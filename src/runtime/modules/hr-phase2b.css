@@ -4,7 +4,7 @@
 .hr-leave-pending-title{border:1px dashed #d79b37}.hr-expired{border-left:3px solid var(--cy-danger);padding-left:10px}.hr-expiring{border-left:3px solid var(--cy-warning);padding-left:10px}
 .hr-leave-notice{max-width:210mm;margin:auto;padding:16mm;font-family:serif;background:white;color:#111}.hr-leave-notice h1{text-align:center;font-size:19pt;margin-bottom:15mm}.hr-leave-signature{margin-top:20mm}
 
-/* The notice prints on its own named A4 portrait page; the roster keeps its landscape @page. */
+/* The notice and roster use separate named pages. */
 @page hr-notice{size:A4 portrait;margin:12mm}
 @media print{body.hr-printing-notice *{visibility:hidden!important}body.hr-printing-notice .hr-leave-notice,body.hr-printing-notice .hr-leave-notice *{visibility:visible!important}
  body.hr-printing-notice .hr-leave-notice{page:hr-notice;position:absolute;inset:0;width:100%!important;max-width:none!important}}

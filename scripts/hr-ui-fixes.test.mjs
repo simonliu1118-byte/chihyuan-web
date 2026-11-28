@@ -145,9 +145,9 @@ test('roster: uniform fixed day columns that fit a 31-day month, 每日人力 wr
  const block=css.slice(css.indexOf('.hr-roster-table{--cy-roster-holiday'),css.indexOf('/* 國定假日／週末底色'));
  assert.match(block,/table-layout:fixed;width:100%;min-width:1100px/);
  assert.doesNotMatch(block,/min-width:38px|width:max-content/);
- assert.match(block,/\.hr-staffing td\{font-size:13px;[^}]*white-space:normal/);
+ assert.match(block,/\.hr-staffing td\{font-size:14px;[^}]*white-space:normal/);
  assert.match(tsx,/<colgroup><col className="hr-col-title"\/><col className="hr-col-name"\/>\{dates\.map\(d=><col key=\{d\}\/>\)\}<col className="hr-col-note"\/><\/colgroup>/);
- assert.match(block,/font-size:14px/);
+ assert.match(block,/height:40px;font-size:15px/);
 });
 test('money: a zero deduction is 0, never −0 or $-0, in every HR formatter',()=>{
  for(const f of ['HrOperationalPage','MyProfilePage','HrPayrollDetail','HrBonusPanel','HrSalaryOverview','HrPayrollMonthly']){
@@ -232,7 +232,7 @@ test("roster text settings, monthly notes and every leave diagonal",()=>{
  assert.match(ui,/"國":"國定假日"/);
  assert.ok(ui.indexOf(">不用來</button>")<ui.indexOf('<section aria-label="休假／請假">'));
  assert.match(ui,/noteItems.length<MAX_ROSTER_NOTES/);
- assert.match(ui,/item.prefix===null\?<button/);
+ assert.match(ui,/item.prefix===null\?<IconButton variant="table" tone="danger" icon=\{Icons.remove\}/);
  assert.match(ui,/className="hr-roster-rules">\{data.rules\}/);
  assert.match(ui,/staff.name\+"本月備註"/);
  assert.match(css,/grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
