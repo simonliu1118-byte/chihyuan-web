@@ -8,13 +8,13 @@
 /* 固定版面：每個日期欄等寬（職稱、姓名、備註固定寬），31 天整月在內容寬度 1440 視窗內不需橫向捲動；更窄的視窗只在表格區內捲動。 */
 .hr-roster-table{--cy-roster-holiday:color-mix(in srgb,var(--cy-text) 9%,var(--cy-surface));border-collapse:collapse;table-layout:fixed;width:100%;min-width:1100px;font-variant-numeric:tabular-nums;font-size:var(--cy-fs-md)}
 .hr-roster-table col.hr-col-title{width:58px}.hr-roster-table col.hr-col-name{width:74px}.hr-roster-table col.hr-col-note{width:84px}
-.hr-roster-table th,.hr-roster-table td{border:1px solid var(--cy-border);padding:0 1px;text-align:center;min-width:0;height:40px;font-size:14px;line-height:1.25;position:relative;overflow:hidden;overflow-wrap:anywhere}
+.hr-roster-table th,.hr-roster-table td{border:1px solid var(--cy-border);padding:0 1px;text-align:center;min-width:0;height:40px;font-size:15px;line-height:1.25;position:relative;overflow:hidden;overflow-wrap:anywhere}
 .hr-roster-table th:first-child,.hr-roster-table td:first-child{background:var(--cy-surface);position:sticky;left:0;z-index:2}
 .hr-roster-table th:nth-child(2){position:sticky;left:58px;z-index:2;background:var(--cy-surface)}
 .hr-roster-table thead th{background:var(--cy-surface-muted);font-weight:600;height:34px}
 .hr-roster-table thead tr+tr th:first-child,.hr-roster-table thead tr+tr th:nth-child(2){position:relative;left:auto;z-index:auto}
 .hr-roster-table th small{display:block;font-size:12px;font-weight:400;overflow-wrap:anywhere;line-height:1.15}
-.hr-roster-table .hr-staffing td{font-size:13px;line-height:1.2;white-space:normal}
+.hr-roster-table .hr-staffing td{font-size:14px;line-height:1.2;white-space:normal}
 /* 國定假日／週末底色：表頭、每位員工與每日人力同一欄同一色。 */
 .hr-roster-table .hr-holiday{background:var(--cy-roster-holiday);color:var(--cy-text)}
 .hr-roster-table thead .hr-holiday{background:color-mix(in srgb,var(--cy-roster-holiday) 80%,var(--cy-surface-muted))}
@@ -38,10 +38,8 @@
 .hr-cell-leave-row .cy-expand-toggle{margin-left:auto}
 .hr-cell-leave-row+.hr-cell-choices{margin-top:6px}
 .hr-cell-actions{display:flex;justify-content:flex-end;align-items:center;gap:8px;width:100%;flex-wrap:wrap}
-.hr-roster-table td.hr-roster-off{background-image:linear-gradient(to top right,transparent calc(50% - .5px),var(--cy-text-muted) 50%,transparent calc(50% + .5px));print-color-adjust:exact;-webkit-print-color-adjust:exact}
+.hr-roster-table td.hr-roster-off{background-image:linear-gradient(to top right,transparent calc(50% - .55px),var(--hr-roster-slash,var(--cy-border-input)) calc(50% - .55px) calc(50% + .55px),transparent calc(50% + .55px));print-color-adjust:exact;-webkit-print-color-adjust:exact}
 .hr-roster-table td{vertical-align:middle}
-.hr-roster-off .print-only{text-align:center;vertical-align:middle;line-height:1.15}
-@media print{.hr-roster-table td.hr-roster-off{background-image:linear-gradient(to top right,transparent calc(50% - .5px),#333 50%,transparent calc(50% + .5px))!important;print-color-adjust:exact;-webkit-print-color-adjust:exact}}
 .hr-cell-note .cy-f{display:flex;align-items:center;gap:8px;max-width:none;width:100%}
 .hr-cell-note .cy-f-label{flex:none}
 .hr-cell-note .cy-op-input{flex:1;min-width:0}
@@ -53,28 +51,6 @@
 .hr-attendance-table .hr-worked-cell{white-space:nowrap}
 .hr-attendance-totals{display:flex;gap:18px;flex-wrap:wrap;margin-top:14px}
 .print-only{display:none}
-
-@page{size:A4 landscape;margin:5mm}
-@media print {
- .hr-roster-table .hr-invalid{outline:none}
- .hr-roster-table .hr-sixth:after{display:none}
- body *{visibility:hidden!important}
- .cy-hr-phase2a,.cy-hr-phase2a *{visibility:visible!important}
- .cy-hr-phase2a{position:absolute!important;left:0!important;top:0!important;width:100%!important;overflow:visible!important}
- .hr-roster-scroll{border:0!important;overflow:visible!important}
- .hr-roster-table{width:100%!important;min-width:0!important;table-layout:fixed!important;border:2px solid #333;font-size:13px}
- .hr-roster-table th,.hr-roster-table td{font-size:13px!important;min-width:0!important;height:auto!important;padding:2px 1px!important;position:static!important;border:1px solid #777}
- .hr-roster-table th small{font-size:10px!important;max-width:none}
- .hr-roster-table th:first-child,.hr-roster-table td:first-child{width:18mm!important;min-width:0!important;position:static!important}
- .hr-roster-table th:nth-child(2){width:20mm!important;min-width:0!important;position:static!important}
- .hr-roster-table thead tr+tr th:first-child,.hr-roster-table thead tr+tr th:nth-child(2){width:auto!important}
- .hr-roster-table tr{break-inside:avoid}
- .hr-roster-table .hr-holiday{background:#e6e6e6!important;color:#000!important;print-color-adjust:exact;-webkit-print-color-adjust:exact}
- .hr-roster-table .hr-cycle{border-left:3px double #333!important}
- .hr-roster-print-title{font-size:18px;margin:0 0 4mm}
- .print-only{display:inline!important}
- .no-print,.hr-roster-cell,.hr-roster-toolbar,button,textarea{display:none!important;visibility:hidden!important}
-}
 
 td.hr-sheet-cell{padding:0!important}
 td.hr-sheet-cell>textarea.cy-sheet-input{min-height:64px}
@@ -104,23 +80,59 @@ td.hr-sheet-cell>textarea.cy-sheet-input{min-height:64px}
 .hr-roster-table tbody>tr>th[scope="row"],
 .hr-roster-table tbody>tr>th[colspan="2"]{border-right:var(--hr-roster-divider)}
 .hr-roster-table tbody>tr.hr-staffing>*{border-top:var(--hr-roster-divider)}
-@media print{.hr-roster-table{--hr-roster-divider:2px solid #333}}
 
 /* National holidays take priority over weekend shading, including the staffing row. */
 .hr-roster-table th.hr-national-holiday,.hr-roster-table td.hr-national-holiday{background-color:color-mix(in srgb,#e879a3 22%,var(--cy-surface));color:var(--cy-text)}
-@media print{.hr-roster-table th.hr-national-holiday,.hr-roster-table td.hr-national-holiday{background-color:#fbe2eb!important;color:#000!important;print-color-adjust:exact;-webkit-print-color-adjust:exact}}
 
 .hr-roster-table .hr-roster-notes-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(26px,auto);gap:0 14px;padding:4px 8px;text-align:left}
 .hr-roster-note-item{display:flex;align-items:center;gap:4px;min-width:0;white-space:nowrap;overflow:hidden}
-.hr-roster-note-item input{flex:1;min-width:0;width:0;padding:2px 4px;border:0;background:transparent;font:inherit}
+.hr-roster-note-item>span:first-child{flex:0 0 1.25em;text-align:right}
+.hr-roster-note-item input{flex:1;min-width:0;width:0;padding:2px 0;border:0;background:transparent;font:inherit}
 .hr-roster-note-item .print-only{white-space:normal;overflow-wrap:anywhere}
-.hr-note-add{margin:2px 8px;float:left}
+.hr-roster-notes-heading{display:flex;flex-direction:column;align-items:center;gap:4px;padding:4px 0}
 .hr-roster-rules,.hr-legacy-notes{padding:6px 8px;white-space:pre-wrap;text-align:left}
-.hr-person-note input{width:100%;min-width:0;box-sizing:border-box;border:0;background:transparent;font:inherit;padding:3px;text-align:left}
+.hr-roster-rules{line-height:1.55}
+.hr-person-note-content{display:flex;flex-direction:column;justify-content:center;line-height:16px}
+.hr-person-total{white-space:nowrap;font-size:13px}
+.hr-person-note input.cy-sheet-input{height:20px;padding:0 3px;text-align:left}
 .hr-person-note .print-only{white-space:pre-wrap;overflow-wrap:anywhere}
-@media print{.hr-roster-note-item{white-space:normal;align-items:flex-start}.hr-roster-note-item input,.hr-person-note input{display:none!important}.hr-roster-notes-grid{gap:0 10px}}
 
 .hr-staffing-line{display:block;white-space:nowrap;line-height:1.25}
 .hr-roster-table .hr-roster-notes-grid{grid-template-rows:repeat(3,minmax(26px,auto))}
 
 .hr-roster-save-status{min-height:1.5em;line-height:1.5;margin:4px 0;color:var(--cy-text-muted);font-size:12px}
+
+/* Size the temporary copy before opening preview so the screen layout never enters pagination. */
+.hr-roster-print-sheet{--hr-roster-print-density:1;--cy-text:#171717;--cy-surface:#fff;--cy-surface-muted:#f2f2f2;position:fixed;top:0;left:-10000px;width:287mm;visibility:hidden;color:var(--cy-text);background:var(--cy-surface);font-family:var(--cy-font,system-ui);color-scheme:light}
+.hr-roster-print-sheet .hr-roster-print-title{font-size:calc(21px * var(--hr-roster-print-density));line-height:1.25;margin:0;padding:0 0 calc(3mm * var(--hr-roster-print-density))}
+.hr-roster-print-sheet .hr-roster-table{--hr-roster-divider:2px solid #333;--hr-roster-slash:#777;width:100%;min-width:0;border:2px solid #333}
+.hr-roster-print-sheet .hr-roster-table col.hr-col-title{width:15mm}
+.hr-roster-print-sheet .hr-roster-table col.hr-col-name{width:22mm}
+.hr-roster-print-sheet .hr-roster-table col.hr-col-note{width:24mm}
+.hr-roster-print-sheet .hr-roster-table :is(th,td){position:static;left:auto;z-index:auto;height:auto;padding:1px 2px;border-color:#888;background-color:#fff;color:inherit;font-size:calc(15px * var(--hr-roster-print-density))}
+.hr-roster-print-sheet .hr-roster-table thead th{height:calc(7mm * var(--hr-roster-print-density));font-size:calc(14px * var(--hr-roster-print-density));font-weight:700}
+.hr-roster-print-sheet .hr-roster-employee>:is(th,td){height:calc(var(--hr-roster-print-row,0px) * var(--hr-roster-print-density))}
+.hr-roster-print-sheet .hr-roster-table tr{break-inside:avoid}
+.hr-roster-print-sheet .hr-roster-table .hr-cycle{border-left:3px double #333}
+.hr-roster-print-sheet .hr-roster-table .hr-holiday{background-color:#ececec}
+.hr-roster-print-sheet .hr-roster-table .hr-national-holiday{background-color:#fbe2eb}
+.hr-roster-print-sheet .hr-roster-table .hr-invalid{outline:none}
+.hr-roster-print-sheet .hr-roster-table .hr-sixth::after{display:none}
+.hr-roster-print-sheet .hr-roster-table .hr-staffing>:is(th,td){height:calc(15mm * var(--hr-roster-print-density));padding-block:2px;font-size:calc(14px * var(--hr-roster-print-density))}
+.hr-roster-print-sheet .hr-staffing-line{line-height:1.35}
+.hr-roster-print-sheet .hr-roster-table .hr-sheet-cell{vertical-align:top}
+.hr-roster-print-sheet :is(.hr-roster-notes,.hr-roster-attention)>th{vertical-align:top;padding-top:3mm}
+.hr-roster-print-sheet .hr-roster-table .hr-roster-notes-grid{padding:3mm 3mm 2mm;grid-template-rows:repeat(3,minmax(calc(26px * var(--hr-roster-print-density)),auto))}
+.hr-roster-print-sheet .hr-roster-note-item{white-space:normal;align-items:flex-start;line-height:1.4;overflow:visible}
+.hr-roster-print-sheet .hr-roster-rules,.hr-roster-print-sheet .hr-legacy-notes,.hr-person-note-continuation{padding:2mm 3mm;white-space:pre-wrap;text-align:left;line-height:1.55}
+.hr-roster-print-sheet .print-only{display:inline}
+.hr-roster-print-sheet .hr-roster-table td.hr-person-note{position:relative}
+.hr-roster-print-sheet .hr-person-note-content{position:absolute;inset:0 3px;display:flex;justify-content:safe center;overflow:hidden;font-size:calc(12px * var(--hr-roster-print-density));line-height:1.05}
+.hr-roster-print-sheet .hr-person-total{font-size:inherit}
+
+@page hr-roster{size:A4 landscape;margin:5mm}
+@media print{
+ html:has(>body>.hr-roster-print-sheet),body:has(>.hr-roster-print-sheet){margin:0!important;padding:0!important;min-height:0!important;background:#fff}
+ body:has(>.hr-roster-print-sheet)>:not(.hr-roster-print-sheet){display:none!important}
+ body>.hr-roster-print-sheet{page:hr-roster;position:static;margin-inline:auto;visibility:visible;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+}
