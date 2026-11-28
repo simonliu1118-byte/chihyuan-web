@@ -19,6 +19,8 @@ export interface MonthPickerProps {
   max?: string;
   disabled?: boolean;
   label?: string;
+  /** Month precision only: use the date itself as a compact heading trigger. */
+  variant?: "title";
 }
 
 const MONTH = /^(\d{4})-(0[1-9]|1[0-2])$/;
@@ -95,7 +97,7 @@ function YearPicker({ value, onChange, min, max, disabled = false, label = "年�
   </span>;
 }
 
-function MonthPickerBody({ value, onChange, min, max, disabled = false, label = "月份" }: MonthPickerProps) {
+function MonthPickerBody({ value, onChange, min, max, disabled = false, label = "月份", variant }: MonthPickerProps) {
   const parsed = MONTH.exec(value);
   const year = parsed ? Number(parsed[1]) : Number(taipeiToday().slice(0, 4));
   const month = parsed ? Number(parsed[2]) : 1;
@@ -126,15 +128,15 @@ function MonthPickerBody({ value, onChange, min, max, disabled = false, label = 
   }, [open]);
 
   function toggle() { if (disabled) return; setViewYear(year); setOpen(v => !v); }
-  function choose(target: string) { if (blocked(target)) return; setOpen(false); if (target !== value) onChange(target); }
+  function choose(target: string) { if (blocked(target)) return; setOpen(false); if (variant === "title") root.current?.querySelector<HTMLElement>(".cy-month-label")?.focus(); if (target !== value) onChange(target); }
 
   return <span className="cy-month-picker" ref={root} role="group" aria-label={label}>
-    <button type="button" className="cy-month-arrow" aria-label="上個月" disabled={disabled || blocked(previous)} onClick={() => choose(previous)}><Chevron dir="left" /></button>
+    {variant !== "title" ? <button type="button" className="cy-month-arrow" aria-label="上個月" disabled={disabled || blocked(previous)} onClick={() => choose(previous)}><Chevron dir="left" /></button> : null}
     <button type="button" className="cy-month-label" aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? popoverId : undefined} disabled={disabled} onClick={toggle}>
-      <span>{year} 年 {month} 月</span>
+      <span>{variant === "title" ? `${year}年${month}月` : `${year} 年 ${month} 月`}</span>
       <svg className="cy-month-caret" viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true"><path d="M5 9h14l-7 8z" /></svg>
     </button>
-    <button type="button" className="cy-month-arrow" aria-label="下個月" disabled={disabled || blocked(next)} onClick={() => choose(next)}><Chevron dir="right" /></button>
+    {variant !== "title" ? <button type="button" className="cy-month-arrow" aria-label="下個月" disabled={disabled || blocked(next)} onClick={() => choose(next)}><Chevron dir="right" /></button> : null}
     {open ? <div className="cy-month-popover" id={popoverId} role="dialog" aria-label={`${label}選擇`}>
       <div className="cy-month-year">
         <button type="button" className="cy-month-arrow" aria-label="上一年" disabled={viewYear <= minYear} onClick={() => setViewYear(y => y - 1)}><Chevron dir="left" /></button>

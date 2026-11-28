@@ -165,7 +165,10 @@ test('salary dialog: current-pay line is a notice above the form; empty 津貼 s
 test('settings, attendance, leave and phone fixes are in place',()=>{
  const s=read('src/runtime/modules/HrPayrollSettings.tsx');assert.equal((s.match(/empty=\{loaded&&/g)||[]).length,2);
  assert.match(read('src/runtime/modules/HrAttendancePanel.tsx'),/<option value="">無員工<\/option>/);
- assert.match(read('src/runtime/modules/HrRosterPanel.tsx'),/<option value="">無門市<\/option>/);
+ const roster=read('src/runtime/modules/HrRosterPanel.tsx');
+ assert.match(roster,/\.name\?\?"無門市"/);
+ assert.match(roster,/beforeSearch=\{<div className="hr-roster-heading">[\s\S]*?<OverflowMenu[\s\S]*?triggerText=\{storeName\}[\s\S]*?<MonthPicker variant="title"/);
+ assert.match(roster,/<th rowSpan=\{2\}>人員姓名<\/th>/);
  const leave=read('src/runtime/modules/HrLeavePanel.tsx');assert.doesNotMatch(leave,/"／"\+period/);assert.match(leave,/" "\+period/);
  const op=read('src/runtime/modules/HrOperationalPage.tsx');assert.equal((op.match(/data-label="異動日期" className="nowrap" data-priority="wide"/g)||[]).length,2,'日期 cell spans the card so no blank block appears beside it');
  const flow=read('src/runtime/modules/hr-payroll-flow.css');assert.match(flow,/\.cy-hr-profile-form \.cy-entry-table td\[data-entry-label\]\{grid-template-columns:minmax\(0,1fr\)\}/);assert.match(flow,/grid-template-areas:"d b" "p p" "a a" "r r"!important/);
@@ -196,7 +199,7 @@ test("roster draft off classification and repeat choice retain existing next cel
  assert.match(roster,/value\?\.kind==="leave"\|\|value\?\.kind==="off"&&value.off_mark!=="x"\?"hr-roster-off"/);
  assert.match(css,/\.hr-cell-actions\{display:flex;justify-content:flex-end/);
  assert.match(css,/\.hr-cell-leave-row \.cy-expand-toggle\{margin-left:auto\}/);
- assert.match(css,/linear-gradient\(to top right/);
+ assert.match(css,/td\.hr-roster-off::before\{[^}]*pointer-events:none;[^}]*clip-path:polygon\(0 0,/);
 });
 
 test("roster heading, name column and staffing row have stronger section dividers",()=>{
@@ -215,7 +218,8 @@ test("roster holiday columns, center alignment and settings shortcut",()=>{
  assert.doesNotMatch(roster,/每日人力為全門市|<small>\{holidays.get\(d\)\}/);
  assert.match(roster,/<HrSettingsButton holidayYear=/);
  assert.match(css,/td.hr-national-holiday\{background-color:/);
- assert.match(css,/linear-gradient\(to top right/);
+ assert.match(css,/td\.hr-roster-leave-pending\{background-color:var\(--cy-warning-soft\)\}/);
+ assert.match(css,/\.hr-roster-cell\.hr-leave-pending\{background:transparent;/);
  assert.match(css,/align-items:center;justify-content:center;text-align:center/);
  const settings=read("src/runtime/modules/HrPhase2aSettings.tsx");
  assert.match(settings,/\["","項次","名稱",/);

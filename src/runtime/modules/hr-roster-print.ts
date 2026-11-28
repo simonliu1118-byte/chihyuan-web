@@ -6,8 +6,10 @@ export function createRosterPrintSheet(title: HTMLHeadingElement, source: HTMLTa
   const sheet = document.createElement("section");
   sheet.className = "hr-roster-print-sheet";
   const table = source.cloneNode(true) as HTMLTableElement;
+  const printTitle = title.cloneNode(true) as HTMLHeadingElement;
+  printTitle.classList.remove("cy-visually-hidden");
   table.querySelectorAll(".no-print, button, input").forEach(control => control.remove());
-  sheet.append(title.cloneNode(true), table);
+  sheet.append(printTitle, table);
   document.body.append(sheet);
 
   const dayWidth = table.tHead?.rows[1]?.cells[0]?.getBoundingClientRect().width ?? 0;

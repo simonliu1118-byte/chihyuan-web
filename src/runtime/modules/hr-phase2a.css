@@ -1,9 +1,23 @@
 /* WO-0.9.24 HR roster, compact Excel-style grid and landscape print */
 .cy-hr-phase2a{min-width:0;overflow:hidden}
-.hr-roster-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:9px}
-.hr-roster-toolbar label{display:flex;align-items:center;gap:8px;white-space:nowrap}
-.hr-roster-toolbar select{max-width:210px}
-.hr-roster-print-title{text-align:center;margin:10px 0 8px;font-weight:700}
+.cy-hr-roster{overflow:visible}
+.cy-hr-roster .cy-data-toolbar{margin-bottom:8px}
+.hr-roster-heading{position:relative;display:flex;align-items:center;gap:4px;min-width:0;font-size:var(--cy-fs-xl);font-weight:700;white-space:nowrap}
+.hr-roster-heading .cy-overflow{min-width:0}
+.hr-roster-heading .cy-overflow-text-trigger,.hr-roster-heading .cy-month-label{display:inline-flex;align-items:center;gap:4px;min-width:0;min-height:32px;padding:0 4px;border:0;border-radius:var(--cy-radius-sm);color:var(--cy-text);background:transparent;font:inherit;cursor:pointer}
+.hr-roster-heading .cy-overflow-text-trigger>span:first-child{max-width:min(30vw,12rem);overflow:hidden;text-overflow:ellipsis}
+.hr-roster-heading .cy-overflow-text-trigger>span[aria-hidden]{color:var(--cy-text-muted);font-size:var(--cy-fs-xs)}
+.hr-roster-heading .cy-overflow-text-trigger:hover:not(:disabled){background:var(--cy-surface-muted)}
+.hr-roster-heading .cy-overflow-text-trigger:focus-visible{outline:2px solid var(--cy-accent);outline-offset:1px}
+.hr-roster-heading .cy-overflow-text-trigger:disabled{opacity:.4;cursor:not-allowed}
+.hr-roster-heading .cy-overflow-menu{font-weight:400}
+.hr-roster-heading .cy-overflow-menu button{font-size:var(--cy-fs-md);white-space:normal;overflow-wrap:anywhere}
+.hr-roster-print-title{text-align:center;font-weight:700}
+@media(max-width:680px){
+ .hr-roster-heading .cy-month-picker{position:static}
+ .hr-roster-heading .cy-month-popover{width:min(248px,100%)}
+ .cy-hr-roster .cy-data-actions{flex-flow:row wrap}
+}
 .hr-roster-scroll{max-width:100%;overflow-x:auto;overscroll-behavior-inline:contain;border:1px solid var(--cy-border)}
 /* 固定版面：每個日期欄等寬（職稱、姓名、備註固定寬），31 天整月在內容寬度 1440 視窗內不需橫向捲動；更窄的視窗只在表格區內捲動。 */
 .hr-roster-table{--cy-roster-holiday:color-mix(in srgb,var(--cy-text) 9%,var(--cy-surface));border-collapse:collapse;table-layout:fixed;width:100%;min-width:1100px;font-variant-numeric:tabular-nums;font-size:var(--cy-fs-md)}
@@ -24,7 +38,7 @@
 .hr-roster-table .hr-sixth:after{content:"連六";font-size:10px;color:#a44800;position:absolute;right:1px;top:0}
 .hr-roster-table .hr-staffing th,.hr-roster-table .hr-staffing td{font-weight:700;background:var(--cy-surface-muted)}
 .hr-roster-table .hr-staffing td.hr-holiday{background:var(--cy-roster-holiday)}
-.hr-roster-cell{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;background:transparent;color:inherit;border:0;width:100%;min-height:38px;font:inherit;cursor:pointer}
+.hr-roster-cell{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;background:transparent;color:inherit;border:0;width:100%;min-height:38px;font:inherit;cursor:pointer}
 .hr-roster-cell small{display:block;font-size:12px;line-height:1.1}
 .hr-roster-cell:focus-visible{outline:2px solid var(--cy-accent)}
 .hr-cell-choices{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
@@ -38,7 +52,10 @@
 .hr-cell-leave-row .cy-expand-toggle{margin-left:auto}
 .hr-cell-leave-row+.hr-cell-choices{margin-top:6px}
 .hr-cell-actions{display:flex;justify-content:flex-end;align-items:center;gap:8px;width:100%;flex-wrap:wrap}
-.hr-roster-table td.hr-roster-off{background-image:linear-gradient(to top right,transparent calc(50% - .55px),var(--hr-roster-slash,var(--cy-border-input)) calc(50% - .55px) calc(50% + .55px),transparent calc(50% + .55px));print-color-adjust:exact;-webkit-print-color-adjust:exact}
+.hr-roster-table td.hr-roster-off::before{content:"";position:absolute;inset:0;pointer-events:none;background-color:var(--hr-roster-slash,var(--cy-border-input));clip-path:polygon(0 0,1.2px 0,100% calc(100% - 1.2px),100% 100%,calc(100% - 1.2px) 100%,0 1.2px)}
+.hr-roster-table td.hr-roster-leave-pending{background-color:var(--cy-warning-soft)}
+.hr-roster-table .hr-roster-cell.hr-leave-pending{background:transparent;padding:0}
+.hr-roster-leave .hr-roster-cell-label{display:inline-block;transform:translate(.34em,-.34em)}
 .hr-roster-table td{vertical-align:middle}
 .hr-cell-note .cy-f{display:flex;align-items:center;gap:8px;max-width:none;width:100%}
 .hr-cell-note .cy-f-label{flex:none}
@@ -100,7 +117,8 @@ td.hr-sheet-cell>textarea.cy-sheet-input{min-height:64px}
 .hr-staffing-line{display:block;white-space:nowrap;line-height:1.25}
 .hr-roster-table .hr-roster-notes-grid{grid-template-rows:repeat(3,minmax(26px,auto))}
 
-.hr-roster-save-status{min-height:1.5em;line-height:1.5;margin:4px 0;color:var(--cy-text-muted);font-size:12px}
+.hr-roster-save-status{color:var(--cy-text-muted);font-size:12px}
+.cy-hr-roster .cy-data-result-summary:has(>.hr-roster-save-status:empty){position:absolute}
 
 /* Size the temporary copy before opening preview so the screen layout never enters pagination. */
 .hr-roster-print-sheet{--hr-roster-print-density:1;--cy-text:#171717;--cy-surface:#fff;--cy-surface-muted:#f2f2f2;position:fixed;top:0;left:-10000px;width:287mm;visibility:hidden;color:var(--cy-text);background:var(--cy-surface);font-family:var(--cy-font,system-ui);color-scheme:light}
@@ -116,6 +134,7 @@ td.hr-sheet-cell>textarea.cy-sheet-input{min-height:64px}
 .hr-roster-print-sheet .hr-roster-table .hr-cycle{border-left:3px double #333}
 .hr-roster-print-sheet .hr-roster-table .hr-holiday{background-color:#ececec}
 .hr-roster-print-sheet .hr-roster-table .hr-national-holiday{background-color:#fbe2eb}
+.hr-roster-print-sheet .hr-roster-table td.hr-roster-off,.hr-roster-print-sheet .hr-roster-off>.print-only{position:relative}
 .hr-roster-print-sheet .hr-roster-table .hr-invalid{outline:none}
 .hr-roster-print-sheet .hr-roster-table .hr-sixth::after{display:none}
 .hr-roster-print-sheet .hr-roster-table .hr-staffing>:is(th,td){height:calc(15mm * var(--hr-roster-print-density));padding-block:2px;font-size:calc(14px * var(--hr-roster-print-density))}

@@ -17,6 +17,7 @@
 .cy-overflow-menu{position:fixed;z-index:1100;max-width:calc(100vw - 16px);min-width:160px;display:grid;padding:4px;background:var(--cy-surface);border:1px solid var(--cy-border);border-radius:var(--cy-radius-sm);box-shadow:var(--cy-shadow-lg)}
 .cy-overflow-menu button{padding:9px 12px;border:0;border-radius:6px;background:transparent;color:var(--cy-text);font:inherit;text-align:left;cursor:pointer;white-space:nowrap}
 .cy-overflow-menu button:hover:not(:disabled){background:var(--cy-surface-muted)}
+.cy-overflow-menu button[aria-checked="true"]{color:var(--cy-accent);background:var(--cy-accent-soft);font-weight:600}
 .cy-overflow-menu button.danger{color:var(--cy-danger)}
 
 /* ActionBar: inline on desktop. */
