@@ -122,10 +122,12 @@
 .cy-stocktake-ignore-input>.cy-op-button{flex:none;white-space:nowrap}
 .cy-op-table.cy-stocktake-ignored-table{min-width:0}
 .cy-stocktake-ignored-table td,.cy-stocktake-ignored-table th{padding:8px}
-.cy-stocktake-ignored-table td:last-child,.cy-stocktake-ignored-table th:last-child{text-align:right}
+.cy-stocktake-ignored-table th:last-child,.cy-stocktake-table-center{text-align:center}
+.cy-stocktake-manual-table{width:100%;min-width:0;table-layout:fixed}
+.cy-stocktake-manual-table th,.cy-stocktake-manual-table td{padding-inline:6px;vertical-align:middle;overflow-wrap:anywhere}
 @media(max-width:420px){
  .cy-stocktake-ignore-input{gap:6px}
- .cy-stocktake-ignored-table td,.cy-stocktake-ignored-table th{padding:8px 5px;font-size:var(--cy-fs-xs)}
+ .cy-stocktake-ignored-table td,.cy-stocktake-ignored-table th{padding:8px 6px;font-size:var(--cy-fs-xs)}
 }
 
 /* A single item card is the mobile unit, regardless of ERP source-line count. */
@@ -280,12 +282,13 @@
 .cy-store-history ol>li{display:grid;grid-template-columns:140px 84px 86px minmax(0,1fr);gap:8px;padding:3px 0;border-bottom:1px solid var(--cy-border);white-space:nowrap}
 .cy-store-history ol>li>*{overflow:hidden;text-overflow:ellipsis}
 .cy-store-history-summary{min-width:0}
-.cy-store-entry-table{min-width:600px!important;color:var(--cy-text)}
-.cy-store-entry-table th{padding:6px 8px}
+.cy-ordering-grid.cy-store-entry-table{min-width:0;color:var(--cy-text)}
+.cy-store-entry-table th{padding:6px 8px;white-space:normal}
 .cy-store-entry-table td{padding:0;vertical-align:middle}
+.cy-store-entry-table td:has(>.cy-row-actions){padding-inline:6px}
 .cy-store-entry-table td:first-child{color:var(--cy-text);text-align:left}
 .cy-store-entry-table .cy-store-basic-cell{padding:0;border-right:0}
-.cy-ordering-grid.cy-store-basic-table{border:0;border-radius:0;font-size:inherit}
+.cy-ordering-grid.cy-store-basic-table{min-width:0;border:0;border-radius:0;font-size:inherit}
 .cy-store-basic-table th{border-top:0}
 .cy-store-basic-date{width:132px}
 .cy-store-basic-code{width:90px}
@@ -294,16 +297,12 @@
 .cy-store-black-phone{width:calc((100% - 62px)/4 - 14px)}
 .cy-store-note-text{white-space:pre-wrap;overflow-wrap:anywhere}
 .cy-store-list-note>.cy-store-note-text{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
-.cy-dialog.cy-store-blacklist-ask > .cy-dialog-surface{width:max-content;min-width:0;max-width:calc(100vw - 32px)}
-.cy-dialog.cy-store-blacklist-ask .cy-dialog-body{padding:14px}
-.cy-dialog.cy-store-blacklist-ask .cy-dialog-body>p{margin:0 0 20px;white-space:nowrap}
-.cy-store-blacklist-ask .cy-op-form-footer{margin:0;padding:0;border:0;justify-content:flex-end}
 .cy-store-history ol.cy-store-history-chain{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;margin:0;padding:0;min-width:0}
 .cy-store-history-chain>li{display:inline-flex!important;flex:none;align-items:baseline;gap:6px;padding:2px 0!important;border:0!important;overflow:visible;white-space:nowrap}
 .cy-store-history-chain>li+li::before{content:"→";margin-right:2px;color:var(--cy-text-muted)}
 .cy-store-history-chain>li>*{overflow:visible!important;text-overflow:clip!important}
 .cy-store-entry-code{width:100px}.cy-store-entry-quantity{width:70px}
-.cy-store-entry-price,.cy-store-entry-amount,.cy-store-entry-actions{width:88px}
+.cy-store-entry-price,.cy-store-entry-amount{width:88px}
 .cy-store-entry-line input[type="number"],.cy-store-entry-line-amount{text-align:right;font-variant-numeric:tabular-nums}
 .cy-store-orders input[type="number"]{appearance:textfield;-moz-appearance:textfield}
 .cy-store-orders input[type="number"]::-webkit-inner-spin-button,.cy-store-orders input[type="number"]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
@@ -313,8 +312,6 @@
 .cy-store-entry-summary .cy-ordering-cell:not(textarea){text-align:center;font-weight:700}
 .cy-store-entry-summary textarea.cy-ordering-cell{resize:none}
 .cy-store-entry-summary strong{display:block;padding:6px;font-size:inherit;font-weight:700;white-space:nowrap}
-.cy-store-entry-row-actions{display:flex;align-items:center;justify-content:center;gap:6px}
-.cy-store-entry-row-actions svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .cy-store-edit-reason{display:grid;grid-template-columns:210px minmax(0,1fr);gap:12px;margin-bottom:14px}
 .cy-store-edit-reason .cy-f{min-width:0;max-width:none}
 .cy-store-edit-reason .cy-op-input{box-sizing:border-box}
@@ -369,7 +366,6 @@
 .cy-store-price-empty{position:absolute;inset:0;display:block;width:100%;height:100%;border:0;background:transparent;cursor:pointer}
 .cy-store-price-empty:hover,.cy-store-price-empty:focus-visible{background:var(--cy-accent-soft)}
 .cy-store-price-input{width:90px!important;box-sizing:border-box;text-align:right}
-.cy-dialog.cy-store-cancel-dialog > .cy-dialog-surface{width:min(288px,calc(100vw - 32px))}
 .cy-store-entry-name{display:flex;align-items:center;min-width:0}
 .cy-store-entry-name>.cy-f{flex:1;min-width:0}
 .cy-store-entry-name>.cy-store-item-expand{flex:0 0 22px;min-width:22px;width:22px;height:24px;min-height:24px;padding:0;margin:0 3px}
@@ -413,6 +409,8 @@
 .cy-repair-date-cell{display:flex;align-items:center;flex-wrap:wrap}
 .cy-repair-date-cell>:first-child{flex:1 0 8.5em;min-width:0}
 .cy-repair-date-cell .cy-check-field,.cy-repair-date-cell>:last-child{flex:none;padding:0 6px;white-space:nowrap}
+.cy-repair-print-settings .cy-entry-table{min-width:0;table-layout:fixed}
+.cy-repair-print-settings th{white-space:normal}
 .cy-repair-print-settings textarea{min-height:4.5em}
 .cy-repair-photo-entry{display:inline-flex;align-items:center;gap:3px;padding:2px 4px;border:0;border-radius:4px;background:transparent;color:var(--cy-text-muted);cursor:pointer}
 .cy-repair-photo-entry:hover{background:var(--cy-surface-muted)}

@@ -1,4 +1,5 @@
 import {Field} from "../../ui/forms/Field";
+import {RowActions} from "../../ui/actions/RowActions";
 import {IconButton} from "../../ui/actions/IconButton";
 import {Icons} from "../../ui/actions/icons";
 import {lineAmount} from "../../../shared/store";
@@ -13,6 +14,6 @@ export function StoreOrderLines({lines,onChange,onInsert,onRemove,onLookup}:{lin
   <td><Field label={"數量 "+(index+1)} required presentation="cell"><input className="cy-ordering-cell" type="number" min="0.0001" step="any" value={line.quantity} onChange={e=>onChange(line.key,{quantity:e.target.value})}/></Field></td>
   <td><Field label={"單價 "+(index+1)} presentation="cell"><input className="cy-ordering-cell" type="number" min="0" step="1" value={line.unitPrice} onChange={e=>onChange(line.key,{unitPrice:e.target.value})}/></Field></td>
   <td className="cy-store-entry-line-amount"><span className="cy-ordering-cell-text">{line.unitPrice.trim()===""?"":lineAmount({quantity:Number(line.quantity)||0,unitPrice:Number(line.unitPrice)}).toLocaleString('zh-TW')}</span></td>
-  <td><div className="cy-store-entry-row-actions"><IconButton label={"在品項 "+(index+1)+" 下方新增一列"} variant="table" icon={Icons.add} onClick={()=>onInsert(index)}/><IconButton label={"刪除品項 "+(index+1)} disabled={lines.length===1} variant="table" tone="danger" icon={Icons.remove} onClick={()=>onRemove(line.key)}/></div></td>
+  <td><RowActions><IconButton label={"在品項 "+(index+1)+" 下方新增一列"} variant="table" icon={Icons.add} onClick={()=>onInsert(index)}/><IconButton label={"刪除品項 "+(index+1)} disabled={lines.length===1} variant="table" tone="danger" icon={Icons.remove} onClick={()=>onRemove(line.key)}/></RowActions></td>
  </tr>)}</>;
 }

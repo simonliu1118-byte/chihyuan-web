@@ -1,6 +1,9 @@
 import {useCallback,useEffect,useRef,useState,type FormEvent} from "react";
 import {apiRequest,ApiClientError} from "../../api/client";
 import {Field,FormSection} from "../../ui/forms/Field";
+import {RowActions,rowActionsWidth} from "../../ui/actions/RowActions";
+import {IconButton} from "../../ui/actions/IconButton";
+import {Icons} from "../../ui/actions/icons";
 import {Dialog} from "../../ui/overlays/Dialog";
 import {useConfirmation} from "../../ui/overlays/useConfirmation";
 import {useFeedback,useFeedbackMessage} from "../../ui/feedback/FeedbackProvider";
@@ -369,19 +372,22 @@ export function StoreStocktake({role}:{role:string}){
     <h3>已忽略底稿（{ignored.length}）</h3>
     {ignored.length?<div className="cy-op-table-wrap">
      <table className="cy-op-table cy-rt cy-stocktake-ignored-table">
+      <colgroup><col/><col style={{width:"12em"}}/><col style={{width:rowActionsWidth(1)}}/></colgroup>
       <thead><tr><th scope="col">底稿編號</th><th scope="col">加入時間</th><th scope="col">操作</th></tr></thead>
       <tbody>{ignored.map(sh=><tr key={sh.sheetNo}>
        <td data-label="底稿編號" data-priority="title"><strong>{sh.sheetNo}</strong></td>
        <td data-label="加入時間">{date(sh.createdAt)}</td>
-       <td data-label="操作"><button type="button" className="cy-op-button compact danger" disabled={busy}
-        onClick={()=>void removeIgnored(sh)}>移除</button></td>
+       <td data-label="操作"><RowActions><IconButton variant="table" icon={Icons.remove} tone="danger" label={"移除 "+sh.sheetNo} disabled={busy}
+        onClick={()=>void removeIgnored(sh)}/></RowActions></td>
       </tr>)}</tbody>
      </table>
     </div>:<p className="cy-op-empty">目前沒有忽略底稿。</p>}
    </section>
   </Dialog>:null}
-  {batchForm?<Dialog size="small" showCloseButton={false} open title="新增批號" onClose={()=>setBatchForm(null)}>
-   <form onKeyDown={enterAdvancesFields} onSubmit={e=>void addBatch(e)}>
+  {batchForm?<Dialog size="medium" showCloseButton={false} open title="新增批號" onClose={()=>setBatchForm(null)}
+   footer={<div className="cy-dialog-action-row"><button type="button" className="cy-op-button" onClick={()=>setBatchForm(null)}>取消</button>
+    <button type="submit" form="cy-stocktake-batch-form" className="cy-op-button primary" disabled={busy}>新增</button></div>}>
+   <form id="cy-stocktake-batch-form" onKeyDown={enterAdvancesFields} onSubmit={e=>void addBatch(e)}>
     <FormSection>
      <Field label="品號" size="m"><input className="cy-op-input" value={batchForm.itemCode} readOnly/></Field>
       <Field label="庫別" size="m"><input className="cy-op-input" value={batchForm.warehouseName} readOnly/></Field>
@@ -391,21 +397,20 @@ export function StoreStocktake({role}:{role:string}){
      <Field label={currentSheet?.status==="RECOUNTING"?"複盤數量":"初盤數量"} size="s"><input className="cy-op-input" inputMode="decimal" value={batchForm.quantity}
        onChange={e=>setBatchForm(s=>s?{...s,quantity:e.target.value}:null)}/></Field>
     </FormSection>
-    <div className="cy-op-form-footer"><button type="button" className="cy-op-button" onClick={()=>setBatchForm(null)}>取消</button>
-     <button type="submit" className="cy-op-button primary" disabled={busy}>新增</button></div>
    </form>
   </Dialog>:null}
   {manualOpen?<Dialog size="large" open title="ERP 儲位待手動修改" onClose={()=>setManualOpen(false)}>
    <p>此清單只用來核對人工 ERP 作業，本頁不會呼叫 QUERY 修改儲位。須在 ERP 完成作業後再標記完成。</p>
    {manualRows.length?<div className="cy-op-table-wrap">
     <table className="cy-op-table cy-rt cy-stocktake-manual-table">
-     <thead><tr><th>品號／批號</th><th>庫別</th><th>ERP 儲位</th><th>WEB 儲位</th><th>狀態與操作</th></tr></thead>
+     <colgroup><col/><col style={{width:"17%"}}/><col style={{width:"17%"}}/><col style={{width:"17%"}}/><col style={{width:"9em"}}/><col style={{width:rowActionsWidth(1)}}/></colgroup>
+     <thead><tr><th>品號／批號</th><th>庫別</th><th>ERP 儲位</th><th>WEB 儲位</th><th className="cy-stocktake-table-center">狀態</th><th className="cy-stocktake-table-center">操作</th></tr></thead>
      <tbody>{manualRows.map(row=><tr key={row.locationCountId}>
       <td data-label="品號／批號" data-priority="title">{row.itemCode}／{row.batch||"無"}</td><td data-label="庫別">{row.warehouseName}</td>
       <td data-label="ERP 儲位">{row.erpLocationCode||"未指定"}</td><td data-label="WEB 儲位">{row.locationCode||"未指定"}</td>
-      <td data-label="狀態與操作" data-priority="wide"><StatusChip tone={row.verifiedAt?"success":"warning"}>{row.verifiedAt?"已人工完成":"待手動修改"}</StatusChip>
-       <button className="cy-op-button compact" type="button" disabled={busy}
-        onClick={()=>void verifyManual(row,!row.verifiedAt)}>{row.verifiedAt?"撤銷完成":"標記完成"}</button></td>
+      <td data-label="狀態" className="cy-stocktake-table-center"><StatusChip tone={row.verifiedAt?"success":"warning"}>{row.verifiedAt?"已人工完成":"待手動修改"}</StatusChip></td>
+      <td data-label="操作"><RowActions><IconButton variant="table" icon={row.verifiedAt?Icons.back:Icons.check} label={row.verifiedAt?"撤銷完成":"標記完成"} disabled={busy}
+       onClick={()=>void verifyManual(row,!row.verifiedAt)}/></RowActions></td>
      </tr>)}</tbody>
     </table>
    </div>:<p className="cy-op-empty">目前沒有需要人工修改的 ERP 儲位。</p>}

@@ -2,6 +2,10 @@ import {useCallback,useEffect,useRef,useState} from "react";
 import {ApiClientError} from "../../api/client";
 import {BOT_REVIEW_LABELS,botAttention,taipeiTodayRange,type BotAttentionItem,type BotCenterState,type BotCompletionView,type BotDraftView,type BotPatrolSummary,type BotReviewStatus} from "../../../shared/bot-center";
 import {issueBotCredential,loadBotCenter,loadBotProgress,revokeBotCredential,saveBotPush,retryBotPush,loadPublishedPosts} from "../api/bot-center-client";
+import {IconButton} from "../../ui/actions/IconButton";
+import {Icons} from "../../ui/actions/icons";
+import {RowActions,RowActionSlot,rowActionsWidth} from "../../ui/actions/RowActions";
+import {StatusToggle} from "../../ui/forms/StatusToggle";
 import {ExpandToggle} from "../../ui/data/ExpandToggle";
 import {useCompactLayout} from "../../ui/foundation/useCompactLayout";
 import {OverflowMenu} from "../../ui/mobile/OverflowMenu";
@@ -233,9 +237,9 @@ export function BotCenterPage(){
       subtitle={<span className="cy-bot-mobile-summary"><time dateTime={draft.createdAt}>{formatDateTime(draft.createdAt).slice(5)}</time><span>{draft.botLabel}</span>{draft.decision?.deadline?<span className={deadlineUrgent(draft.decision.deadline,nowMs)&&draft.status==="pending"?"cy-bot-deadline-text":undefined}>期限 {deadlineText(draft.decision.deadline,nowMs)}</span>:null}<span className="cy-bot-mobile-content">{content}</span></span>}
       trailing={<StatusChip tone={status.tone}>{status.label}</StatusChip>}
       onClick={()=>openDraft(draft)}/>
-     {draft.pushStatus==="failed"&&state.canManageCredentials?<button type="button" className="cy-op-button mini soft" disabled={busy} onClick={()=>void retryPush(draft.id)}>重送推播</button>:null}
+     {draft.pushStatus==="failed"&&state.canManageCredentials?<IconButton variant="table" icon={Icons.retry} label="重送推播" disabled={busy} onClick={()=>void retryPush(draft.id)}/>:null}
     </div>}):<p>尚無{draftStatus==="pending"?"待審稿件":"審稿紀錄"}</p>}</div>:    <div className="cy-op-table-wrap"><table className="cy-op-table cy-rt cy-mobile-wrap-table cy-bot-review-table" aria-label="審稿清單">
-     <colgroup><col style={{width:"3.5em"}}/><col style={{width:"4em"}}/><col style={{width:"11em"}}/><col style={{width:"6.5em"}}/><col style={{width:"18%"}}/><col/><col style={{width:"8em"}}/><col style={{width:"5.5em"}}/>{draftStatus!=="pending"?<><col style={{width:"14em"}}/><col style={{width:'5.5em'}}/></>:null}<col style={{width:"8em"}}/></colgroup>
+     <colgroup><col style={{width:"3.5em"}}/><col style={{width:"4em"}}/><col style={{width:"11em"}}/><col style={{width:"6.5em"}}/><col style={{width:"18%"}}/><col/><col style={{width:"8em"}}/><col style={{width:"5.5em"}}/>{draftStatus!=="pending"?<><col style={{width:"14em"}}/><col style={{width:'5.5em'}}/></>:null}<col style={{width:rowActionsWidth(2)}}/></colgroup>
      <thead><tr><th className="is-center">項次</th><th>版本</th><th>送審時間</th><th>BOT</th><th>事項</th><th>內容</th><th>期限</th><th className="is-center">狀態</th>{draftStatus!=="pending"?<><th>審核資訊</th><th className="is-center">推播</th></>:null}<th className="is-center">操作</th></tr></thead>
      <tbody>{state.drafts.length?state.drafts.map((draft,index)=>{
       const status=statusOf(draft),open=draft.status==="pending"&&!(draft.decision?.expired);
@@ -245,8 +249,10 @@ export function BotCenterPage(){
        <td data-label="事項" data-priority="title" title={draft.title}>{draft.title}</td><td data-label="內容" data-priority="wide"><span className="cy-bot-review-preview">{draft.decision?<><StatusChip tone="info">拍板</StatusChip><span className="cy-bot-decision-category">［{draft.decision.category}］</span></>:draft.itemCounts?<StatusChip tone="info">{BOT_DRAFT_KIND_LABELS[draft.kind]} {draft.itemCounts.total} 則</StatusChip>:null}{firstLine(draft.body)}</span></td>
        <td data-label="期限">{draft.decision?.deadline?<span className={draft.status==="pending"&&deadlineUrgent(draft.decision.deadline,nowMs)?"cy-bot-deadline-text":undefined}>{deadlineText(draft.decision.deadline,nowMs)}</span>:null}</td>
        <td data-label="狀態" className="is-center"><StatusChip tone={status.tone}>{status.label}</StatusChip></td>
-       {draftStatus!=="pending"?<><td data-label="審核資訊" data-priority="wide" title={reviewInfo}>{reviewInfo}</td><td data-label="推播" className="is-center">{draft.pushStatus?<StatusChip tone={draft.pushStatus==='failed'?'danger':draft.pushStatus==='accepted'?'success':'warning'}>{PUSH_LABELS[draft.pushStatus]}</StatusChip>:null}</td></>:null}<td data-label="操作" data-priority="wide"><div className="cy-bot-actions"><button type="button" className={"cy-op-button compact"+(open?" primary":"")} disabled={busy} onClick={()=>openDraft(draft)}>{open?(draft.decision?"決定":"審閱"):"查看"}</button>
-       {draft.status!=="pending"&&draft.pushStatus==='failed'&&state.canManageCredentials?<button type="button" className="cy-op-button compact" disabled={busy} onClick={()=>void retryPush(draft.id)}>重送</button>:null}</div></td>
+       {draftStatus!=="pending"?<><td data-label="審核資訊" data-priority="wide" title={reviewInfo}>{reviewInfo}</td><td data-label="推播" className="is-center">{draft.pushStatus?<StatusChip tone={draft.pushStatus==='failed'?'danger':draft.pushStatus==='accepted'?'success':'warning'}>{PUSH_LABELS[draft.pushStatus]}</StatusChip>:null}</td></>:null}<td data-label="操作" data-priority="wide"><RowActions>
+        <IconButton variant="table" icon={Icons.eye} label={open?(draft.decision?"決定":"審閱"):"查看"} disabled={busy} onClick={()=>openDraft(draft)}/>
+        {draft.status!=="pending"&&draft.pushStatus==="failed"&&state.canManageCredentials?<IconButton variant="table" icon={Icons.retry} label="重送推播" disabled={busy} onClick={()=>void retryPush(draft.id)}/>:<RowActionSlot/>}
+       </RowActions></td>
       </tr>;
      }):<tr><td colSpan={columns}>尚無{draftStatus==="pending"?"待審稿件":"審稿紀錄"}</td></tr>}</tbody>
     </table></div>}
@@ -257,28 +263,32 @@ export function BotCenterPage(){
     {state.timeline.length?<TimelineList items={state.timeline}/>:<p className="cy-bot-empty">今天還沒有完成項目</p>}
     {state.timelineMore?<div className="cy-bot-more"><button type="button" className="cy-op-button compact" disabled={busy} onClick={()=>void loadMore("timeline")}>載入更多今日完成項目</button></div>:null}
    </Dialog>:null}
-{reportsOpen?<Dialog open title="BOT 回報紀錄" size="large" dismissible={false} showCloseButton={false} onClose={()=>setReportsOpen(false)} footer={<button type="button" className="cy-op-button" onClick={()=>setReportsOpen(false)}>關閉</button>}>
+{reportsOpen?<Dialog open title="BOT 回報紀錄" size="medium" dismissible={false} showCloseButton={false} onClose={()=>setReportsOpen(false)} footer={<button type="button" className="cy-op-button" onClick={()=>setReportsOpen(false)}>關閉</button>}>
    <ul className="cy-bot-report-list">{state.reports.map(report=><li key={report.id}><div className="cy-bot-item-meta"><time dateTime={report.reportedAt}>{formatDateTime(report.reportedAt)}</time><span>{report.botLabel}</span></div>
     <div className="cy-bot-review-title"><ExpandToggle expanded={openReport===report.id} label={report.title} onToggle={()=>setOpenReport(openReport===report.id?null:report.id)}/><strong>{report.title}</strong></div>{openReport===report.id?<p className="cy-bot-text">{report.body}</p>:null}</li>)}</ul>
    {!state.reports.length?<p className="cy-bot-empty">尚無回報</p>:null}{state.reportsMore?<div className="cy-bot-more"><button type="button" className="cy-op-button compact" disabled={busy} onClick={()=>void loadMore("reports")}>載入更多回報</button></div>:null}
   </Dialog>:null}
-     {settingsOpen?<Dialog open title="BOT 設定" size="large" className="cy-bot-settings-dialog" dismissible={false} showCloseButton={false} onClose={()=>setSettingsOpen(false)}
+     {settingsOpen?<Dialog open title="BOT 設定" size="medium" className="cy-bot-settings-dialog" dismissible={false} showCloseButton={false} onClose={()=>setSettingsOpen(false)}
     footer={<button type="button" className="cy-op-button" disabled={busy} onClick={()=>setSettingsOpen(false)}>關閉</button>}>
     <div className="cy-bot-settings"><div className="cy-bot-settings-heading"><h3>連線憑證</h3></div><div className="cy-op-table-wrap"><table className="cy-op-table cy-rt cy-mobile-wrap-table cy-bot-credential-table">
-     <thead><tr><th>BOT</th><th>連線狀態</th><th>產生時間</th><th className="is-center">推播</th><th className="is-center">操作</th></tr></thead>
-     <tbody>{state.credentials.map(item=><tr key={item.botCode}><td data-label="BOT" data-priority="title">{item.botLabel}</td>
-      <td data-label="連線狀態"><StatusChip tone={item.configured?"success":"neutral"}>{item.configured?"已設定":item.revokedAt?"已撤銷":"未設定"}</StatusChip></td>
-      <td data-label="產生時間">{item.createdAt?formatDateTime(item.createdAt):""}</td>
-      <td data-label="推播" className="is-center">{!state.pushReady?"服務未啟用":state.pushSettings.find(setting=>setting.botCode===item.botCode)?.enabled?"已啟用":state.pushSettings.find(setting=>setting.botCode===item.botCode)?.configured?"已停用":"未設定"}</td>
-      <td data-label="操作" data-priority="wide">{state.canManageCredentials?<div className="cy-bot-actions cy-bot-settings-actions">
-       <button type="button" className="cy-op-button compact" disabled={busy} onClick={()=>void issue(item.botCode)}>{item.configured?"輪換":"產生"}</button>
-       {item.configured?<button type="button" className="cy-op-button compact danger" disabled={busy} onClick={()=>void revoke(item.botCode)}>撤銷</button>:null}
-       <button type="button" className="cy-op-button compact" disabled={busy||!state.pushReady} onClick={()=>setPushCode(item.botCode)}>推播設定</button>
-       <button type="button" className={"cy-op-button compact"+(state.pushSettings.find(setting=>setting.botCode===item.botCode)?.enabled?" danger":"")}
-        disabled={busy||!state.pushReady||!state.pushSettings.find(setting=>setting.botCode===item.botCode)?.configured}
-        title={!state.pushReady?"推播服務未啟用":!state.pushSettings.find(setting=>setting.botCode===item.botCode)?.configured?"請先完成推播設定":undefined}
-        onClick={()=>void togglePush(item.botCode)}>{state.pushSettings.find(setting=>setting.botCode===item.botCode)?.enabled?"停用":"啟用"}</button>
-      </div>:null}</td></tr>)}</tbody>
+     <colgroup><col/><col style={{width:78}}/><col style={{width:116}}/><col style={{width:96}}/>{state.canManageCredentials?<col style={{width:rowActionsWidth(3)}}/>:null}</colgroup>
+     <thead><tr><th>BOT</th><th>連線狀態</th><th>產生時間</th><th className="is-center">推播</th>{state.canManageCredentials?<th className="is-center">操作</th>:null}</tr></thead>
+     <tbody>{state.credentials.map(item=>{
+      const push=state.pushSettings.find(setting=>setting.botCode===item.botCode);
+      const offLabel=!state.pushReady?"服務未啟用":push?.configured?"已停用":"未設定";
+      return <tr key={item.botCode}><td data-label="BOT" data-priority="title">{item.botLabel}</td>
+       <td data-label="連線狀態"><StatusChip tone={item.configured?"success":"neutral"}>{item.configured?"已設定":item.revokedAt?"已撤銷":"未設定"}</StatusChip></td>
+       <td data-label="產生時間">{item.createdAt?formatDateTime(item.createdAt):"—"}</td>
+       <td data-label="推播" className="is-center"><StatusToggle checked={state.pushReady&&!!push?.enabled}
+        label={item.botLabel+" 推播："+(state.pushReady&&push?.enabled?"已啟用":offLabel)}
+        onText="已啟用" offText={offLabel} disabled={busy||!state.canManageCredentials||!state.pushReady||!push?.configured}
+        onChange={()=>void togglePush(item.botCode)}/></td>
+       {state.canManageCredentials?<td data-label="操作" data-priority="wide"><RowActions>
+        <IconButton variant="table" icon={Icons.settings} label={item.botLabel+" 推播設定"} disabled={busy||!state.pushReady} onClick={()=>setPushCode(item.botCode)}/>
+        <IconButton variant="table" icon={item.configured?Icons.retry:Icons.add} label={item.botLabel+(item.configured?" 輪換憑證":" 產生憑證")} disabled={busy} onClick={()=>void issue(item.botCode)}/>
+        {item.configured?<IconButton variant="table" icon={Icons.remove} tone="danger" label={item.botLabel+" 撤銷憑證"} disabled={busy} onClick={()=>void revoke(item.botCode)}/>:<RowActionSlot/>}
+       </RowActions></td>:null}</tr>;
+     })}</tbody>
     </table></div></div>
    </Dialog>:null}
 {pushCode?<BotPushSettingsDialog label={state.bots.find(bot=>bot.code===pushCode)?.label??pushCode} configured={state.pushSettings.find(item=>item.botCode===pushCode)?.configured??false} enabled={state.pushSettings.find(item=>item.botCode===pushCode)?.enabled??false}

@@ -15,7 +15,7 @@ export function StoreRepairPrintSettingsDialog({value,busy,onClose,onSave}:{valu
  const submit=(e:FormEvent)=>{e.preventDefault();onSave({...draft,expectedVersion:value.version})};
  const area=(label:string,key:"contact"|"notes"|"cardFooter",max:number,lines:number)=><Field label={label} presentation="cell">
   <textarea className="cy-ordering-cell" rows={lines} maxLength={max} placeholder={`每行一項，最多 ${lines} 行`} value={draft[key]} onChange={e=>set({[key]:e.target.value})}/></Field>;
- return <Dialog size="small" open dismissible={false} title="列印設定" className="cy-repair-print-settings" onClose={()=>!busy&&onClose()}><form onKeyDown={enterAdvancesFields} onSubmit={submit}>
+ return <Dialog size="small" open dismissible={false} title="列印設定" className="cy-repair-print-settings" onClose={()=>!busy&&onClose()} footer={<div className="cy-dialog-action-row"><button type="button" className="cy-op-button" disabled={busy} onClick={onClose}>取消</button><button type="submit" form="cy-repair-print-settings-form" className="cy-op-button primary" disabled={busy}>儲存</button></div>}><form id="cy-repair-print-settings-form" onKeyDown={enterAdvancesFields} onSubmit={submit}>
   <EntryTable label="維修單（點陣式）">
    <colgroup><col style={{width:"8em"}}/><col/></colgroup>
    <tbody>
@@ -28,6 +28,5 @@ export function StoreRepairPrintSettingsDialog({value,busy,onClose,onSave}:{valu
     <tr><th scope="row">下方文字</th><td>{area("資訊卡下方文字",'cardFooter',LIMITS.cardFooter,LIMITS.cardFooterLines)}</td></tr>
    </tbody>
   </EntryTable>
-  <div className="cy-op-form-footer"><button type="button" className="cy-op-button" disabled={busy} onClick={onClose}>取消</button><button type="submit" className="cy-op-button primary" disabled={busy}>儲存</button></div>
  </form></Dialog>;
 }

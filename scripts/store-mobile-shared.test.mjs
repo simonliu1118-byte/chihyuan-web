@@ -21,7 +21,8 @@ test("store workflow and repair tables use the existing responsive-table owner",
 test("stocktake administrative tables use cy-rt without changing count mutations",()=>{
  assert.match(inventory,/cy-rt cy-stocktake-ignored-table/);
  assert.match(inventory,/cy-rt cy-stocktake-manual-table/);
- assert.match(inventory,/data-label="狀態與操作" data-priority="wide"/);
+ assert.match(inventory,/data-label="狀態" className="cy-stocktake-table-center"/);
+ assert.match(inventory,/data-label="操作"><RowActions><IconButton variant="table"/);
  assert.match(inventory,/verifyManual\(row,!row.verifiedAt\)/);
 });
 test("only replaced mobile card styles are gone, desktop table budget remains",()=>{
