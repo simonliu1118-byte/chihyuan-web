@@ -11,7 +11,7 @@ const directory = mkdtempSync(fileURLToPath(new URL("../node_modules/.ordering-p
 const outfile = join(directory, "page.mjs");
 const stubs = {
   "react": ["useState", "useRef", "useEffect", "useMemo"].map(name =>
-    `export const ${name}=(...args)=>globalThis.orderingPageHost.${name}(...args);`).join("\n")+"\nexport const useContext=()=>true; export const useId=()=>\"ordering-test-picker\";",
+    `export const ${name}=(...args)=>globalThis.orderingPageHost.${name}(...args);`).join("\n")+"\nexport const useContext=()=>true; export const useId=()=>\"ordering-test-picker\"; export const Fragment=Symbol.for(\"react.fragment\");",
   "../../api/client": `export class ApiClientError extends Error{}; export const apiRequest=(...args)=>globalThis.orderingPageTransport(...args);`,
   "../../ui/layout/MasterDetail": `export const MasterDetailBack=()=>null,MasterDetailEmpty=()=>null; export const useMasterDetailPane=()=>({pane:globalThis.orderingPageMobilePane??'list',open(){globalThis.orderingPageMobilePane='detail'},close(){globalThis.orderingPageMobilePane='list'}});`,
   "../../ui/overlays/useConfirmation": `export const useConfirmation=()=>({confirm:options=>globalThis.orderingPageConfirm(options),confirmationDialog:null});`,
@@ -162,7 +162,7 @@ test("a selected zero receipt quantity is rejected rather than silently omitted"
 test("opening an existing draft needs only list and detail; initial history is not fetched twice", async () => {
   const page = mount(normalTransport); await page.tick();
   assert.deepEqual(page.calls.map(x => x.path).sort(), ["/sources", "/pending", "/preferences/vendors"].sort());
-  assert.equal(page.heading, "未到貨明細"); assert.deepEqual(page.selectedTabs.map(t => t.trim()), ["未到貨"], "未到貨 is the first tab of the source bar");
+  assert.equal(page.heading, "未到貨總清單"); assert.deepEqual(page.selectedTabs.map(t => t.trim()), ["未到貨"], "未到貨 is the first tab of the source bar");
   assert.equal(page.grid, undefined, "entering the module never loads or creates a draft");
   page.calls.length = 0; page.click("測試來源甲"); await page.tick();
   assert.deepEqual(page.calls.map(x => x.path), ["/drafts/open?sourceId=1"], "one request opens a source tab");
@@ -405,9 +405,9 @@ test("a draft row naming an item still waiting to arrive is flagged by 品號, �
 test("from 未到貨 a source tab switches at once and shows Loading while its draft loads",async()=>{
  const slow=deferred();
  const page=mount((path,options)=>path==="/orders/10"?slow.promise:normalTransport(path,options));
- await page.tick();assert.equal(page.heading,"未到貨明細");
+ await page.tick();assert.equal(page.heading,"未到貨總清單");
  page.click("測試來源甲");await page.tick();
- assert.notEqual(page.heading,"未到貨明細","the pending view is left immediately");
+ assert.notEqual(page.heading,"未到貨總清單","the pending view is left immediately");
  assert.deepEqual(page.selectedTabs.map(t=>t.trim()),["測試來源甲"]);
  assert.ok(page.nodes.some(n=>n.type?.name==="Loading"),"Loading is shown");
  slow.resolve(order(1));await page.tick();assert.ok(page.grid);
@@ -418,7 +418,7 @@ test("phone opens pending first through ModuleSections and preserves the origina
  const nav=()=>page.nodes.find(n=>n.type?.name==="ModuleSections");
  assert.deepEqual(nav().props.sections.map(s=>s.label),["未到貨","草稿","叫貨單"]);
  assert.equal(nav().props.value,"pending");
- assert.ok(page.nodes.some(n=>n.type==="h2"&&text(n)==="未到貨明細"));
+ assert.ok(page.nodes.some(n=>n.type==="h2"&&text(n)==="未到貨總清單"));
  assert.equal(page.calls.some(c=>c.path==="/orders?status=DRAFT"),false);
  assert.equal(page.nodes.some(n=>n.props?.className==="cy-ordering-tabbar"),false);
  nav().props.onChange("history");await page.tick();

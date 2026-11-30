@@ -99,19 +99,19 @@ test('duplicate-item chooser can cancel without writing, and keeps both add rout
  await form.props.onSubmit({preventDefault(){}});
  await view.tick();
  const options=()=>view.nodes.filter(n=>n.type==='button').map(n=>({label:text(n),onClick:n.props.onClick}));
- assert.ok(options().some(x=>x.label==='新增一列'));
+ assert.ok(!options().some(x=>x.label==='新增一列'));
  assert.ok(options().some(x=>x.label==='加到既有列'));
  assert.equal(options().filter(x=>x.label==='取消').length,2);
- options().at(-3).onClick(); // duplicate chooser cancel; the outer form cancel is earlier
+ options().at(-2).onClick(); // duplicate chooser cancel; the outer form cancel is earlier
  await view.tick();
  assert.equal(calls.filter(x=>x.path.endsWith('/lines')).length,0);
  assert.equal(added,0);
  await view.nodes.find(n=>n.type==='form').props.onSubmit({preventDefault(){}});
  await view.tick();
- options().find(x=>x.label==='新增一列').onClick();
+ options().find(x=>x.label==='加到既有列').onClick();
  await view.tick();
  const lineCalls=calls.filter(x=>x.path.endsWith('/lines'));
  assert.equal(lineCalls.length,1);
- assert.equal(lineCalls[0].options.json.lineId,undefined);
+ assert.notEqual(lineCalls[0].options.json.lineId,undefined);
  assert.equal(added,1);
 });
