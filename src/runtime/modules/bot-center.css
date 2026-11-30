@@ -140,7 +140,6 @@ button.cy-bot-work-row:hover:not(:disabled){background:var(--cy-accent-soft)}
 .cy-bot-mobile-title>.cy-bot-mobile-no{min-width:1.4em;color:var(--cy-text-muted);text-align:right}
 .cy-bot-mobile-item-nav{display:flex;align-items:center;justify-content:space-between;gap:8px}
 @media(max-width:820px){
- .cy-bot-review-dialog > .cy-dialog-surface{width:calc(100vw - 16px);max-height:calc(100dvh - 16px)}
  .cy-bot-review-dialog > .cy-dialog-surface > .cy-dialog-header{padding:10px 12px}
  .cy-bot-review-dialog > .cy-dialog-surface > .cy-dialog-body{padding:10px 12px}
  .cy-bot-review-meta{gap:4px 8px;margin-bottom:8px;font-size:var(--cy-fs-xs)}

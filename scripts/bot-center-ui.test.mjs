@@ -62,7 +62,7 @@ test("targeted dialogs have narrower widths and the Threads card shows one row p
  assert.match(dialog,/size="small" className="cy-bot-push-dialog"/);
  assert.doesNotMatch(css,/cy-bot-push-dialog > \.cy-dialog-surface\{width/);
  assert.match(page,/size="medium" className="cy-bot-settings-dialog"/);
- assert.doesNotMatch(css,/cy-bot-settings-dialog > \.cy-dialog-surface\{width|cy-bot-review-dialog > \.cy-dialog-surface\{width:min/);
+ assert.doesNotMatch(css,/cy-bot-(?:settings|review)-dialog > \.cy-dialog-surface\{[^}]*\bwidth:/);
  assert.match(css,/\.cy-bot-credential-table\{width:100%;min-width:0;table-layout:fixed\}/);
 });
 test("the four summary cards share one structure and order; the timeline sits below them",()=>{
