@@ -72,7 +72,7 @@ try{
   await page.getByRole("dialog",{name:/逐台維護登記/}).waitFor();
   await page.getByText("第一趟保養").first().waitFor();
   await page.screenshot({path:output+"/"+v.label+"-02-per-machine-dialog.png",fullPage:true,animations:"disabled"});
-  if(v.width>600){await page.getByRole("button",{name:/取消登記/}).first().hover();await delay(150);await page.screenshot({path:output+"/"+v.label+"-02b-tooltip.png",animations:"disabled"});}
+  if(v.width>600){await page.getByRole("button",{name:/取消登記/}).first().hover();await delay(150);await page.screenshot({path:output+"/"+v.label+"-02b-tooltip.png",animations:"disabled"});await page.emulateMedia({colorScheme:"dark"});await page.mouse.move(0,0);await page.getByRole("button",{name:/取消登記/}).first().hover();await delay(150);await page.screenshot({path:output+"/"+v.label+"-02c-tooltip-dark.png",animations:"disabled"});await page.emulateMedia({colorScheme:"light"});}
   await page.goto(base+"?view=equipment",{waitUntil:"networkidle"});
   await page.getByRole("button",{name:"＋ 新增出機"}).waitFor();
   await page.getByRole("button",{name:"＋ 新增出機"}).click();
