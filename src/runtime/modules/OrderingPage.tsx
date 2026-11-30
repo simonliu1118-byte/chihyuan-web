@@ -35,6 +35,8 @@ import {buildXlsx} from "../../../shared/xlsx-writer";
 import {downloadExcelFile,shareExcelFile,XLSX_MIME} from "./ordering-file-share";
 import {CLOSED_AS_LABELS,parseQuantity,receiptItemSummary,type OrderingClosedAs,type OrderingReceipt} from "../../../shared/ordering";
 /** Older 指定結案 records stored the raw code ("洞巾 OTHER") or the earlier word 結掉; show them like new ones ("洞巾 指定結案：其他"). */
+/** 新增到貨 already shows in 到貨紀錄 with who/when; 修改紀錄 keeps edits, deletions and 指定結案 only. */
+const editRevisions=<T extends {summary:string}>(rows:readonly T[])=>rows.filter(x=>!x.summary.startsWith("到貨 "));
 export const revisionSummary=(summary:string)=>summary.replace(/ (SHORTAGE|CANCELLED|OTHER)$/,(_,code:OrderingClosedAs)=>" 指定結案："+CLOSED_AS_LABELS[code]).replace(/ 結掉：/g," 指定結案：");
 import {createOrderingWriteQueue,orderingTaipeiDateTime,exportFileName,pickDraft,ORDERING_STATUS_LABELS,orderingSections,type OrderingOrder,type OrderingSource,type OrderingPendingLine,type OrderingListRow,type OrderingSection} from "../../../shared/ordering";
 const ROOT="/api/business/ordering";
@@ -607,7 +609,7 @@ export function OrderingPage({canRestock=false,canQueryItem=false,canCnPurchase=
         ...(current.storedStatus!=="DRAFT"?[{label:"回到草稿",onClick:()=>void openDraft(current.sourceId)}]:[]),
         ...(revisable?[{label:"修改",onClick:()=>startRevision()}]:[]),
         ...(current.storedStatus==="SENT"?[{label:"作廢",onClick:()=>void voidOrder(),danger:true}]:[]),
-        ...(current.revisions.length?[{label:"修改紀錄",onClick:()=>setShowHistory(true)}]:[])
+        ...(editRevisions(current.revisions).length?[{label:"修改紀錄",onClick:()=>setShowHistory(true)}]:[])
        ]}/>:<div className="cy-record-actions">
         {revisingNow?<><button type="button" className="cy-op-button" onClick={()=>void cancelRevision()} disabled={busy}>取消</button>
          <button type="button" className="cy-op-button primary" onClick={()=>void saveRevision()} disabled={busy}>儲存</button></>:<>
@@ -681,10 +683,10 @@ export function OrderingPage({canRestock=false,canQueryItem=false,canCnPurchase=
         <span className="cy-ordering-order-note-label">單據備註</span>
         {revisingNow&&!vendorOnly?<input className="cy-op-input" aria-label="單據備註" maxLength={300} value={revising!.note} onChange={e=>setRevising({...revising!,note:e.target.value})}/>:<span className="cy-ordering-order-note-text">{current.note}</span>}
        </div>:null}
-      {current.revisions.length?<section className="cy-ordering-lines"><h3>修改紀錄<small>{current.revisions.length} 筆</small>
+      {editRevisions(current.revisions).length?<section className="cy-ordering-lines"><h3>修改紀錄<small>{editRevisions(current.revisions).length} 筆</small>
         <button type="button" className="cy-op-button compact quiet" aria-expanded={showHistory} onClick={()=>setShowHistory(v=>!v)}>{showHistory?"收合":"展開"}</button></h3>
        {showHistory?<div className="cy-op-table-wrap"><table className="cy-op-table"><thead><tr><th>版本</th><th>時間</th><th>人員</th><th>內容</th></tr></thead><tbody>
-        {current.revisions.map(x=><tr key={x.revision}><td>{x.revision}</td><td>{displayTime(x.at)}</td><td>{x.by}</td><td>{revisionSummary(x.summary)}</td></tr>)}</tbody></table></div>:null}</section>:null}
+        {editRevisions(current.revisions).map(x=><tr key={x.revision}><td>{x.revision}</td><td>{displayTime(x.at)}</td><td>{x.by}</td><td>{revisionSummary(x.summary)}</td></tr>)}</tbody></table></div>:null}</section>:null}
 </>:null;
  return <section className="cy-ordering-page">
   <FeedbackBanner message={message} tone={messageTone}/>
