@@ -106,7 +106,7 @@ export function OrderingPage({canRestock=false,canQueryItem=false,canCnPurchase=
  const [orderView_,setOrderView]=useState<"lines"|"purchase">("lines"),cnDirty=useRef(false);
  const [sources,setSources]=useState<OrderingSource[]>([]),[list,setList]=useState<OrderingListRow[]>([]),[pending,setPending]=useState<OrderingPendingLine[]>([]);
  const [tab,setTab]=useState<number|null>(null),[vendorAll,setVendorAll]=useState(false),[selected,setSelected]=useState<DisplayOrder|null>(null);
- const [openOnly,setOpenOnly]=useState(false);
+ const [openOnly,setOpenOnly]=useState(true);
  const [search,setSearch]=useState(""),[status,setStatus]=useState(""),[from,setFrom]=useState(""),[to,setTo]=useState("");
  const [busy,setBusy]=useState(false);
  const [message,setMessage,reportError,messageTone]=useFeedbackMessage<string|null>(null);
