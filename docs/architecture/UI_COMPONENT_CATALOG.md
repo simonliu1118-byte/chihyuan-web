@@ -33,6 +33,7 @@
 - `forms/TimeInput.tsx`：所有時間輸入（24 小時 HH:MM），不要用原生 `type="time"`。
 - `forms/DateInput.tsx`：所有日期輸入（YYYY/MM/DD）；`precision="month"` 為共用 YYYY/MM 年月選擇模式，對外值是 YYYY-MM。日期可為「無」時，旁邊放 `CheckField label="無日期"`。
 - `forms/PhoneInput.tsx`：`PhoneInput`（輸入）、`PhoneText`（顯示）、`PhoneEntryInput`／`phoneEntryColumns`（含分機欄）。電話一律用這組。
+- `forms/StatusToggle.tsx`：狀態按鈕，啟用時顯示綠色「啟用中」，按一下變灰色「停用」；設定表的「狀態」欄一律用它。
 - `forms/PresetTextInput.tsx`：預設選項＋「其他」自填（例：付款條件、發票開立；選其他沒填就存「其他」）。
 - `primitives/TextInput`、`TextArea`、`SelectField`、`SegmentedControl`（2–4 個互斥選項）。
 - textarea 不可手動拉大，會隨內容自動長高（`foundation/text-autosize.ts` 全域安裝，不用另外處理）。
@@ -40,12 +41,23 @@
 
 ### 按鈕與圖示
 - `actions/IconButton.tsx`：表格內操作一律用它（`variant="table"`，危險操作 `tone="danger"`，展開用 `expanded`/`controls`）。
-- `actions/icons.tsx`：`Icons.*` 唯一圖示來源（edit、cancel、back、history、camera、print、check、close、add、remove、retry、verify、chevronRight、grip、settings、eye）。**新圖示加在這裡**，不要在模組內寫 inline SVG。
+- `actions/icons.tsx`：`Icons.*` 唯一圖示來源（edit、cancel、back、history、camera、print、check、close、add、remove、retry、verify、chevronRight、grip、settings、eye、wrench）。**新圖示加在這裡**，不要在模組內寫 inline SVG。
 - 一般按鈕：`cy-op-button`（`primary`、`compact`；`quiet` 透明文字按鈕；`soft` 淡底色無框，用於列內次要動作，例如「指定結案」「移除」「修改」「載入更多」）。`quiet` 只留給本來就該像文字的地方：返回連結、工具列切換、展開／收合、灰底標題列上的按鈕（灰底上 `soft` 會看不出來）。不要再新增沒有底色也沒有框的一般按鈕。
 - 卡片／面板標題列上的小動作（「查看全部 ›」「＋ 新增待辦」）：`cy-op-button mini soft cy-header-action`（主動作用 `mini primary cy-header-action`），22px 高，不撐高標題列（2026-11-09）。
 - 浮出選單與提醒視窗必須留在畫面內：⋯ 一律用共用 `OverflowMenu`（依畫面定位），不要自己寫 `position:absolute; right:0` 的下拉。
 - 整列刪除線：在 `<tr>` 加 `cy-row-struck`（整列一條橫線、文字變灰），用於已移出的黑名單、已指定結案的叫貨品項等「保留顯示但已失效」的列。忙碌中的按鈕用 `feedback/usePendingAction`。
 - 展開箭頭：`data/ExpandToggle.tsx`（全系統共用；`variant="down"` 用於預設向下的展開箭頭）。
+
+#### 操作欄規範（2026-11-30 依使用者要求訂定，所有表格必須遵守）
+- 共用元件：`actions/RowActions.tsx`（`RowActions`、`RowActionSlot`、`rowActionsWidth(n)`、`EXPAND_COLUMN_WIDTH`）。不要再自己寫 `cy-xxx-row-actions` 容器。
+- **展開箭頭不放操作欄**：放在表格最左邊的獨立欄（欄寬 `EXPAND_COLUMN_WIDTH`，表頭留空並加 `aria-label`），在項次左邊。
+- 操作欄是最後一欄，只放 `IconButton variant="table"`，**不放文字按鈕**（「查看維護」「停用」這類也改成圖示或移到別欄）。
+- 圖示順序固定：① 前往／查看關聯（例：查看維護、照片）→ ② 修改 → ③ 其他資料動作（例：補填財產編號、列印）→ ④ 操作紀錄（history）→ ⑤ 刪除（`tone="danger"`，永遠最後）。
+- 某列沒有某個動作時用 `RowActionSlot` 佔位，**整欄每列的圖示要上下對齊**；只有權限決定整欄都沒有的動作才省略。
+- 欄寬一律 `rowActionsWidth(圖示數)`；表格要留一欄（通常是名稱）不給寬度，讓它吃掉多餘空間，操作欄不會被撐寬。
+- **任何欄位內容都不可貼著格線**：靠左或靠右也要留至少 6px 內距（文字、勾選框、分段按鈕、狀態按鈕都一樣）；只有整格輸入框（`cy-f-cell`）可以撐滿，因為輸入框本身有內距。只放狀態按鈕或圖示的欄位置中，表頭也置中。
+- 啟用／停用不是操作：用 `forms/StatusToggle.tsx` 放在獨立的「狀態」欄。
+- 視窗裡的表格同樣適用；新增按鈕放在表格上方右側（`＋ 新增xx`），不塞在操作欄表頭；儲存／取消用 `Dialog` 的 `footer`，不要放在會捲動的內容裡。
 
 ### 清單與資料
 - `data/DataViewToolbar.tsx`：清單上方工具列（搜尋＋左側切換＋右側動作按鈕）。

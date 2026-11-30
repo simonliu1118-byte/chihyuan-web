@@ -3,7 +3,7 @@
 .cy-store-after-sales>.cy-segmented{justify-self:start}
 .cy-equipment-list{min-width:1160px;table-layout:fixed}
 .cy-equipment-list td{overflow-wrap:anywhere}
-.cy-equipment-planned-inline{color:var(--cy-text);display:flex;gap:4px;align-items:flex-start;flex-direction:column}
+.cy-equipment-list td.cy-equipment-expand{padding:0;text-align:center}
 .cy-equipment-detail-compact{width:min(100%,520px);max-width:520px}
 .cy-equipment-detail-compact .cy-entry-table{width:100%;min-width:0;table-layout:fixed}
 .cy-equipment-detail-compact td{overflow-wrap:anywhere}

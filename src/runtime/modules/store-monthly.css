@@ -34,10 +34,9 @@
 .cy-monthly-undo{margin-right:auto!important}
 /* The item table now has a 週期 column; the dialog fits it without horizontal scrolling. */
 /* 刻意寬於 large(860)：設定項目表有項次、名稱、適用門市核取清單、週期、備註、操作六欄，860 會讓「適用門市」欄擠壓；維持 1080px，窄螢幕在表格區內捲動。 */
-.cy-monthly-settings-dialog > .cy-dialog-surface{width:min(1080px,calc(100vw - 32px))}
-.cy-monthly-settings-table{min-width:850px!important}
+.cy-monthly-settings-toolbar{display:flex;justify-content:flex-end;margin-bottom:8px}
 .cy-monthly-settings-table th{padding:6px 8px}
-.cy-monthly-settings-table td{padding:0;vertical-align:middle}
+.cy-monthly-settings-table td{padding:0 6px;vertical-align:middle}
 .cy-monthly-settings-table td:first-child{text-align:left;color:var(--cy-text)}
 .cy-monthly-settings-table th:last-child{white-space:nowrap}
 .cy-monthly-settings-table .cy-f-check{min-height:28px;font-size:var(--cy-fs-sm)}
@@ -47,7 +46,6 @@
 .cy-monthly-schedule-options .cy-segmented button{font-size:var(--cy-fs-xs);padding:4px 6px}
 .cy-monthly-schedule-months{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px 4px;margin-top:6px}
 .cy-monthly-schedule-months .cy-f-check{white-space:nowrap;font-size:var(--cy-fs-xs);gap:2px;min-height:24px}
-.cy-monthly-ops-heading{display:flex;align-items:center;justify-content:space-between;gap:4px}
 .cy-monthly-sequence{display:flex;align-items:center;justify-content:center;gap:4px;font-variant-numeric:tabular-nums}
 .cy-monthly-drag-handle{display:inline-flex;align-items:center;justify-content:center;width:22px;height:28px;padding:0;border:0;background:transparent;color:var(--cy-text-muted);touch-action:none;cursor:grab}
 .cy-monthly-drag-handle:active{cursor:grabbing}

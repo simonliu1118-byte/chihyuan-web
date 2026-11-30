@@ -1,0 +1,4 @@
+.cy-row-actions{display:flex;flex-wrap:nowrap;align-items:center;justify-content:center;gap:2px}
+.cy-row-action-slot{flex:0 0 26px;width:26px;height:26px}
+td:has(>.cy-row-actions){padding-inline:6px;white-space:nowrap}
+@media (max-width:820px){.cy-row-action-slot{display:none}.cy-row-actions{justify-content:flex-start;gap:6px}}
