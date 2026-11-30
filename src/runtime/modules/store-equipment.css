@@ -1,7 +1,7 @@
 /* Layout only; tables, switches, fields and milestone controls use their shared styles. */
 .cy-store-after-sales{display:grid;gap:12px;min-width:0}
 .cy-store-after-sales>.cy-segmented{justify-self:start}
-.cy-equipment-list{min-width:1160px;table-layout:fixed}
+.cy-equipment-list{min-width:1280px;table-layout:fixed}
 .cy-equipment-list td{overflow-wrap:anywhere}
 .cy-equipment-list td.cy-equipment-expand{padding:0;text-align:center}
 .cy-equipment-detail-compact{width:min(100%,520px);max-width:520px}
@@ -104,3 +104,6 @@
 }
 
 .cy-equipment-other-completed{margin:6px 0;color:var(--cy-text-muted);font-size:var(--cy-fs-xs)}
+.cy-equipment-list td.cy-equipment-nowrap{white-space:nowrap;overflow-wrap:normal}
+.cy-equipment-month-done{color:var(--cy-text-muted);text-decoration-thickness:1.5px}
+.cy-store-equipment .cy-data-search{flex-basis:420px;max-width:440px}
