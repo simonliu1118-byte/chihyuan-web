@@ -115,6 +115,14 @@ export async function acceptHrPhase2a(db:D1Database){
  for(const invalid of [{noteItems:[]},{rules:"違規修改"},{noteItems:[...noteItems,...Array.from({length:4},()=>({prefix:null,text:"超額"}))]},{employeeNotes:{"99999999":"非本門市"}}]){
   let denied=false;try{await roster.put(store,"2099-06",{changes:[],...invalid},ctx)}catch{denied=true}check(denied,"ROSTER_TEXT_INVALID");
  }
+ // A saved future month follows a changed default; adopting the default is the only roster-side change.
+ const ruleRow=(await settings.rosterTextDefaults()).find(x=>x.text==="合成注意事項")!;
+ await settings.saveRosterText({kind:"rule",text:"合成注意事項二",storeIds:ruleRow.storeIds},ctx,ruleRow.id);
+ check((await roster.get(store,"2099-06")).rules.includes("合成注意事項二"),"ROSTER_RULES_FUTURE_FOLLOW_DEFAULT");
+ await settings.saveRosterText({kind:"rule",text:"合成注意事項",storeIds:ruleRow.storeIds},ctx,ruleRow.id);
+ const adopted=await roster.get(store,"2099-06");
+ await roster.put(store,"2099-06",{changes:[],rules:adopted.ruleDefault},ctx);
+ check((await roster.get(store,"2099-06")).rules===adopted.ruleDefault,"ROSTER_RULES_ADOPT_DEFAULT");
  for(const row of (await settings.rosterTextDefaults()).filter(x=>["月會:","盤點:","合成注意事項"].includes(x.text)))await settings.deleteRosterText(row.id,ctx);
  check((await roster.get(store,"2099-06")).noteItems[0].prefix==="月會:","ROSTER_TEXT_SNAPSHOT");
  await db.prepare("DELETE FROM hr_stores WHERE name=?").bind("合成排序門市").run();

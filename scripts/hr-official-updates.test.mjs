@@ -4,7 +4,7 @@ import {compiled} from "./test-support/hr-ui-fixture.mjs";
 import {botCenterFixture} from "./test-support/bot-center-fixture.mjs";
 import {cywebCronTasks} from "../shared/cyweb-cron.ts";
 import {HR_LAW_SOURCES,HOLIDAY_DATASET} from "../shared/hr-official-updates.ts";
-const {normalizeHolidays,holidayResource,lawRevision,updateHolidays,updateLaws,officialUpdateStatus}=await compiled("worker/hr/hr-official-updates.ts");
+const {normalizeHolidays,holidayResource,lawRevision,updateHolidays,updateLaws,officialUpdateStatus,acknowledgeLaw}=await compiled("worker/hr/hr-official-updates.ts");
 const {HrSettingsService}=await compiled("worker/hr/hr-settings-service.ts");
 const now="2026-11-28T04:00:00.000Z",ctx={actor:1,now,requestId:"synthetic-official-update"};
 const fixed=["01-01","02-28","04-04","04-05","05-01","09-28","10-10","10-25","12-25"];
@@ -73,4 +73,9 @@ test("legal revision dates, failure retains baseline, duplicate period, review f
  const rows=await officialUpdateStatus(f.db,"legal");assert.equal(rows.length,HR_LAW_SOURCES.length);assert.ok(rows.every(r=>r.review_required===1&&r.revision==="2026-09-30"));
  await updateLaws(f.db,"2026-11-29T04:00:00Z",async()=>new Response("blocked",{status:403}));
  assert.ok((await officialUpdateStatus(f.db,"legal")).every(r=>r.error&&r.revision==="2026-09-30"));
+ await acknowledgeLaw(f.db,"law:labor",1);
+ const after=await officialUpdateStatus(f.db,"legal");
+ assert.equal(after.find(r=>r.key==="law:labor").review_required,0);
+ assert.ok(after.filter(r=>r.key!=="law:labor").every(r=>r.review_required===1));
+ await assert.rejects(acknowledgeLaw(f.db,"holiday:2026",1));
 });

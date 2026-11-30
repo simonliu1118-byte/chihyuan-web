@@ -106,7 +106,7 @@ export function OrderingPage({canRestock=false,canQueryItem=false,canCnPurchase=
  const [orderView_,setOrderView]=useState<"lines"|"purchase">("lines"),cnDirty=useRef(false);
  const [sources,setSources]=useState<OrderingSource[]>([]),[list,setList]=useState<OrderingListRow[]>([]),[pending,setPending]=useState<OrderingPendingLine[]>([]);
  const [tab,setTab]=useState<number|null>(null),[vendorAll,setVendorAll]=useState(false),[selected,setSelected]=useState<DisplayOrder|null>(null);
- const [openOnly,setOpenOnly]=useState(false);
+ const [openOnly,setOpenOnly]=useState(true);
  const [search,setSearch]=useState(""),[status,setStatus]=useState(""),[from,setFrom]=useState(""),[to,setTo]=useState("");
  const [busy,setBusy]=useState(false);
  const [message,setMessage,reportError,messageTone]=useFeedbackMessage<string|null>(null);
@@ -719,7 +719,7 @@ export function OrderingPage({canRestock=false,canQueryItem=false,canCnPurchase=
       searchPlaceholder="搜尋品號、品名、進貨單號"
       beforeSearch={<OpenOnlyToggle value={openOnly} onChange={v=>{setOpenOnly(v);setStatus("")}}/>}
       filters={historyFilterControls}
-      activeFilterCount={[openOnly,status,sourceFilter,from,to].filter(Boolean).length}
+      activeFilterCount={[!openOnly,status,sourceFilter,from,to].filter(Boolean).length}
       resultSummary={"共 "+shown.length+" 筆"}/>
     :<div className="cy-md-toolbar">
       <div className="cy-md-toolbar-lead">

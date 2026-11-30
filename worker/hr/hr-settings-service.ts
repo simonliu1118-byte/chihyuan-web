@@ -91,14 +91,22 @@ export class HrSettingsService {
   if(kind==="note"&&storeIds.some(s=>rows.filter(x=>x.id!==id&&x.kind==="note"&&x.storeIds.includes(s)).length>=MAX_ROSTER_NOTES))throw new HrValidationError("storeIds","每間門市預設備註最多六項");
   const sql=id?"UPDATE hr_roster_text_defaults SET text=?,store_ids_json=?,updated_at=? WHERE id=?":"INSERT INTO hr_roster_text_defaults(text,store_ids_json,updated_at,kind) VALUES(?,?,?,?)";
   const guard=kind==="note"?this.db.prepare("SELECT CASE WHEN EXISTS(SELECT 1 FROM json_each(?) s WHERE (SELECT COUNT(*) FROM hr_roster_text_defaults d WHERE d.kind='note' AND d.id<>? AND EXISTS(SELECT 1 FROM json_each(d.store_ids_json) j WHERE j.value=s.value))>=6) THEN json('') ELSE 1 END").bind(JSON.stringify(storeIds),id??0):null;
-  try{await this.db.batch([...(guard?[guard]:[]),this.db.prepare(sql).bind(text,JSON.stringify(storeIds),ctx.now,id??kind),this.audit(ctx,"roster-text:"+(id??"new"),before??null,{kind,text,storeIds})])}
+  const affected=[...new Set([...storeIds,...(before?.storeIds??[])])];
+  try{await this.db.batch([...(guard?[guard]:[]),this.db.prepare(sql).bind(text,JSON.stringify(storeIds),ctx.now,id??kind),...(kind==="rule"?[this.futureRules(affected,ctx)]:[]),this.audit(ctx,"roster-text:"+(id??"new"),before??null,{kind,text,storeIds})])}
   catch(e){if(e instanceof Error&&/malformed JSON/i.test(e.message))throw new HrValidationError("storeIds","每間門市預設備註最多六項",409);throw e}
   return {saved:true};
+ }
+ /** A changed 注意事項 default applies from next month: months after the current Taipei month that were
+  *  already saved take the new text; this month and earlier keep theirs (the roster offers 更新預設). */
+ private futureRules(storeIds:number[],ctx:HrContext){
+  const thisMonth=new Date(Date.parse(ctx.now)+8*3600000).toISOString().slice(0,7);
+  return this.db.prepare("UPDATE hr_schedule_months SET rules=COALESCE((SELECT group_concat(text,char(10)) FROM (SELECT d.text FROM hr_roster_text_defaults d WHERE d.kind='rule' AND EXISTS(SELECT 1 FROM json_each(d.store_ids_json) j WHERE j.value=hr_schedule_months.store_id) ORDER BY d.id)),''),updated_at=?,updated_by=? WHERE month>? AND store_id IN (SELECT value FROM json_each(?))")
+   .bind(ctx.now,ctx.actor,thisMonth,JSON.stringify(storeIds));
  }
  async deleteRosterText(id:number,ctx:HrContext){
   const before=(await this.rosterTextDefaults()).find(x=>x.id===id);
   if(!before)throw new HrValidationError("id","預設文字不存在",404);
-  await this.db.batch([this.db.prepare("DELETE FROM hr_roster_text_defaults WHERE id=?").bind(id),this.audit(ctx,"roster-text:"+id,before,null)]);
+  await this.db.batch([this.db.prepare("DELETE FROM hr_roster_text_defaults WHERE id=?").bind(id),...(before.kind==="rule"?[this.futureRules(before.storeIds,ctx)]:[]),this.audit(ctx,"roster-text:"+id,before,null)]);
   return {deleted:true};
  }
  async holidays(year:number) {

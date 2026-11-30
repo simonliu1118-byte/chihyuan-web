@@ -102,8 +102,9 @@ export class HrRosterService {
   // Preserve old free text separately if it cannot fit a single new note.
   const legacyNotes=m?.notes??"";
   const noteItems=readRosterJson<RosterNoteItem[]>(m?.note_items_json,initialNotes);
-  const rules=m?m.rules:defaults.filter(x=>x.kind==="rule").map(x=>x.text).join("\n");
-  return {store,bounds,lookStart,lookEnd,month,employees,days,shifts,leaveTypes,holidays:h.results??[],notes:legacyNotes,rules,noteItems,legacyNotes,employeeNotes:readRosterJson<Record<string,string>>(m?.employee_notes_json,{}),monthTextSaved:m?.note_items_json!=null,approvals:a.results??[],byKey,previousRegular};
+  const ruleDefault=defaults.filter(x=>x.kind==="rule").map(x=>x.text).join("\n");
+  const rules=m?m.rules:ruleDefault;
+  return {store,bounds,lookStart,lookEnd,month,employees,days,shifts,leaveTypes,holidays:h.results??[],notes:legacyNotes,rules,noteItems,legacyNotes,ruleDefault,employeeNotes:readRosterJson<Record<string,string>>(m?.employee_notes_json,{}),monthTextSaved:m?.note_items_json!=null,approvals:a.results??[],byKey,previousRegular};
  }
  private evaluate(b:Awaited<ReturnType<HrRosterService["read"]>>,rows:Map<string,Cell>,today:string){
   const start=millis(b.lookStart),end=millis(b.lookEnd),dates=Array.from({length:Math.round((end-start)/DAY)+1},(_,i)=>day(start+i*DAY));
@@ -217,7 +218,7 @@ export class HrRosterService {
   }
   const leaveForms=(await this.db.prepare("SELECT r.employee_id,r.work_date,r.batch_id,r.whole_day,r.minutes,t.code FROM hr_leave_records r JOIN hr_leave_types t ON t.id=r.leave_type_id WHERE r.cancelled_at IS NULL AND r.work_date BETWEEN ? AND ? AND r.employee_id IN (SELECT id FROM hr_employee_current WHERE store_id=?) ORDER BY r.id LIMIT 10000").bind(b.bounds.start,b.bounds.finish,storeId).all<{employee_id:number;work_date:string;batch_id:string;whole_day:number;minutes:number;code:string}>()).results??[];
   return {leaveForms,actualHours,store:b.store,month,bounds:b.bounds,employees:b.employees,shifts:b.shifts,leaveTypes:b.leaveTypes,
-   holidays:b.holidays,notes:b.notes,rules:b.rules,noteItems:b.noteItems,legacyNotes:b.legacyNotes,employeeNotes:b.employeeNotes,days:b.days,approvals:b.approvals,classificationContext:{start:b.lookStart,end:b.lookEnd,asOf,previousRegular:Object.fromEntries(b.previousRegular)},...checked};
+   holidays:b.holidays,notes:b.notes,rules:b.rules,noteItems:b.noteItems,legacyNotes:b.legacyNotes,ruleDefault:b.ruleDefault,employeeNotes:b.employeeNotes,days:b.days,approvals:b.approvals,classificationContext:{start:b.lookStart,end:b.lookEnd,asOf,previousRegular:Object.fromEntries(b.previousRegular)},...checked};
  }
  async put(storeId:number,month:string,raw:unknown,ctx:HrContext){
   const payload=object(raw),b=await this.read(storeId,month);
@@ -256,7 +257,10 @@ export class HrRosterService {
   // Historical anomalies are returned but never stop retrospective corrections.
   if(violations.some(v=>v.dates.some(d=>d>=at)))throw new HrRosterError("HR_ROSTER_VIOLATION",violations);
   if(pending.length)throw new HrRosterError("HR_ROSTER_CONSECUTIVE",pending);
-  if(payload.rules!==undefined&&payload.rules!==b.rules)throw new HrValidationError("rules","注意事項只能在人事設定修改");
+  // 注意事項 is edited only in 人事設定. A month keeps its snapshot; the only change allowed here is
+  // adopting the store's current default (the 更新預設 button).
+  if(payload.rules!==undefined&&payload.rules!==b.rules&&payload.rules!==b.ruleDefault)throw new HrValidationError("rules","注意事項只能在人事設定修改");
+  const rules=payload.rules===undefined?b.rules:String(payload.rules);
   if(payload.notes!==undefined&&payload.notes!==b.notes)throw new HrValidationError("notes","請使用條列備註");
   let noteItems=b.noteItems;
   if(payload.noteItems!==undefined){
@@ -281,7 +285,7 @@ export class HrRosterService {
     if(note)employeeNotes[key]=note;else delete employeeNotes[key];
    }
   }
-  const notesChanged=JSON.stringify(noteItems)!==JSON.stringify(b.noteItems)||JSON.stringify(employeeNotes)!==JSON.stringify(b.employeeNotes);
+  const notesChanged=rules!==b.rules||JSON.stringify(noteItems)!==JSON.stringify(b.noteItems)||JSON.stringify(employeeNotes)!==JSON.stringify(b.employeeNotes);
   const stmts:D1PreparedStatement[]=[];
   for(const c of changed){
    if(c.kind===null){stmts.push(this.db.prepare("DELETE FROM hr_schedule_days WHERE employee_id=? AND work_date=?").bind(c.employeeId,c.date));continue;}
@@ -295,10 +299,10 @@ export class HrRosterService {
    const desired=label==="regular_off"?"regular":label==="rest_day"?"rest":null;
    if(row.rest_label!==desired)stmts.push(this.db.prepare("UPDATE hr_schedule_days SET rest_label=?,updated_at=?,updated_by=? WHERE employee_id=? AND work_date=?").bind(desired,ctx.now,ctx.actor,row.employee_id,row.work_date));
   }
-  if(notesChanged||!b.monthTextSaved)stmts.push(this.db.prepare("INSERT INTO hr_schedule_months(store_id,month,notes,rules,note_items_json,employee_notes_json,updated_at,updated_by) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(store_id,month) DO UPDATE SET note_items_json=excluded.note_items_json,employee_notes_json=excluded.employee_notes_json,updated_at=excluded.updated_at,updated_by=excluded.updated_by").bind(storeId,month,b.notes,b.rules,JSON.stringify(noteItems),JSON.stringify(employeeNotes),ctx.now,ctx.actor));
+  if(notesChanged||!b.monthTextSaved)stmts.push(this.db.prepare("INSERT INTO hr_schedule_months(store_id,month,notes,rules,note_items_json,employee_notes_json,updated_at,updated_by) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(store_id,month) DO UPDATE SET rules=excluded.rules,note_items_json=excluded.note_items_json,employee_notes_json=excluded.employee_notes_json,updated_at=excluded.updated_at,updated_by=excluded.updated_by").bind(storeId,month,b.notes,rules,JSON.stringify(noteItems),JSON.stringify(employeeNotes),ctx.now,ctx.actor));
   for(const a of granted)stmts.push(this.db.prepare("INSERT OR IGNORE INTO hr_roster_approvals(employee_id,kind,start_date,end_date,approved_by,approved_at) VALUES(?,?,?,?,?,?)").bind(a.employeeId,a.kind,a.startDate,a.endDate,ctx.actor,ctx.now));
   if(stmts.length){
-   stmts.push(new AuditService(this.db).prepareRecord({entityType:"hr_roster",entityKey:storeId+"|"+month,action:"hr_roster.updated",actorEmployeeId:ctx.actor,requestId:ctx.requestId,after:{days:changed.map(c=>({employeeId:c.employeeId,date:c.date,kind:c.kind,shiftTypeId:c.shiftTypeId??null,leaveTypeId:c.leaveTypeId??null,hours:c.hours??null})),approved:granted,notesChanged}}));
+   stmts.push(new AuditService(this.db).prepareRecord({entityType:"hr_roster",entityKey:storeId+"|"+month,action:"hr_roster.updated",actorEmployeeId:ctx.actor,requestId:ctx.requestId,after:{days:changed.map(c=>({employeeId:c.employeeId,date:c.date,kind:c.kind,shiftTypeId:c.shiftTypeId??null,leaveTypeId:c.leaveTypeId??null,hours:c.hours??null})),approved:granted,notesChanged,rulesChanged:rules!==b.rules}}));
    await this.db.batch(stmts);
   }
   return {saved:true,changedDays:changed.length,violations,roster:await this.get(storeId,month)};

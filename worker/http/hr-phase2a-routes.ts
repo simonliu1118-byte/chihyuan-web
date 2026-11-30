@@ -1,4 +1,4 @@
-import {officialUpdateStatus,updateHolidays,updateLaws} from "../hr/hr-official-updates";
+import {acknowledgeLaw,officialUpdateStatus,updateHolidays,updateLaws} from "../hr/hr-official-updates";
 import {HrSettingsService,type HrSettingName} from "../hr/hr-settings-service";
 import {HrRosterService,HrRosterError} from "../hr/hr-roster-service";
 import {HrAttendanceService} from "../hr/hr-attendance-service";
@@ -37,6 +37,7 @@ export async function handleHrPhase2aRoute(request:Request,db:D1Database,ctx:HrC
   if(official){
    if(request.method==="GET")return success(await officialUpdateStatus(db,official),id);
    if(request.method==="POST")return success(official==="holidays"?await updateHolidays(db,ctx.now,ctx.actor):await updateLaws(db,ctx.now),id);
+   if(request.method==="PATCH"&&official==="legal")return success(await acknowledgeLaw(db,(await body()).key,ctx.actor),id);
   }
   if(holidays){
    const svc=new HrSettingsService(db);
