@@ -547,10 +547,11 @@ export function OrderingPage({canRestock=false,canQueryItem=false,canCnPurchase=
  },[search,sourceFilter,from,to]);
  // 顯示未結案 keeps 已送出／部分到貨 only (user 2026-11-03), like 門市訂購.
  const base=useMemo(()=>openOnly?list.filter(x=>x.status==="SENT"||x.status==="PARTIAL"):list,[list,openOnly]);
- const counts=useMemo(()=>base.reduce<Record<string,number>>((n,x)=>({...n,[x.status]:(n[x.status]??0)+1}),{}),[base]);
+ // Counts always describe every order matching the search/source/date filters, not only open ones.
+ const counts=useMemo(()=>list.reduce<Record<string,number>>((n,x)=>({...n,[x.status]:(n[x.status]??0)+1}),{}),[list]);
  const shown=status?base.filter(x=>x.status===status):base;
  const historyFilterControls=<>
-  <StatusFilter label="叫貨狀態" value={status} onChange={setStatus} counts={counts}
+  <StatusFilter label="叫貨狀態" value={openOnly&&!status?"OPEN_ONLY":status} onChange={code=>{setStatus(code);if(code===""||code==="CLOSED"||code==="VOID")setOpenOnly(false)}} counts={counts}
    options={(["SENT","PARTIAL","CLOSED","VOID"] as const).map(code=>({code,label:ORDERING_STATUS_LABELS[code],tone:STATUS_TONE[code]}))}/>
   <div className="cy-ordering-list-filters">
    <OrderingSourcePicker sources={sources} value={Number(sourceFilter)||0} onChange={id=>setSourceFilter(id?String(id):"")} includeHidden allowAll label="篩選叫貨來源"/>
@@ -776,7 +777,7 @@ export function OrderingPage({canRestock=false,canQueryItem=false,canCnPurchase=
         </div>
         {open?<table className="cy-op-table cy-rt cy-rt-list cy-ordering-pending-table">
          <colgroup><col className="cy-ordering-pending-col-code"/><col/><col className="cy-ordering-pending-col-vcode"/><col/><col className="cy-ordering-pending-col-num"/><col className="cy-ordering-pending-col-num"/><col className="cy-ordering-pending-col-num"/><col className="cy-ordering-pending-col-action"/></colgroup>
-         <thead><tr><th>品號</th><th>品名</th><th>廠商品號</th><th>廠商品名</th><th className="is-number">叫貨</th><th className="is-number">已到</th><th className="is-number">剩餘</th><th><span className="cy-ordering-visually-hidden">操作</span></th></tr></thead><tbody>
+         <thead><tr><th>品號</th><th>品名</th><th>廠商品號</th><th>廠商品名</th><th className="is-number">叫貨</th><th className="is-number">已到</th><th className="is-number">剩餘</th><th className="is-center">操作</th></tr></thead><tbody>
          {group.lines.map(l=>{const vendorName=l.vendorItemName||"",sameName=!vendorName||vendorName===l.itemName;return <tr key={l.lineId}>
           <td data-label="品號" data-priority="hide" className="cy-mono">{l.itemCode||<span className="cy-ordering-pending-empty">—</span>}</td>
           <td data-label="品名" data-priority="title">{l.itemName||vendorName}</td>

@@ -79,9 +79,17 @@ export function useFeedbackMessage<T extends string | null>(initial: T) {
   const mounted = useRef(true);
   useLayoutEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const notify = useFeedback();
-  const setMessage = useCallback((value: T) => { setTone("success"); setRawMessage(value); }, []);
+  // Success notices (已儲存…) fade after 4 s; errors stay until the next action replaces them.
+  const timer = useRef<number | null>(null);
+  useLayoutEffect(() => () => { if (timer.current !== null) window.clearTimeout(timer.current); }, []);
+  const setMessage = useCallback((value: T) => {
+    setTone("success"); setRawMessage(value);
+    if (timer.current !== null) window.clearTimeout(timer.current);
+    timer.current = value ? window.setTimeout(() => { timer.current = null; if (mounted.current) setRawMessage(current => current === value ? (null as T) : current); }, 4000) : null;
+  }, []);
   const reportError = useCallback((value: T) => {
     if (!mounted.current) return;
+    if (timer.current !== null) { window.clearTimeout(timer.current); timer.current = null; }
     const translated = value ? chineseMessage(value) as T : value;
     setTone("danger");
     setRawMessage(translated);
