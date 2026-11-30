@@ -1,6 +1,7 @@
 import {HOLIDAY_DATASET,HR_LAW_SOURCES,type OfficialUpdateState} from "../../shared/hr-official-updates";
 import {officialText,officialUrl,parseCsv,resourceLinks,syncPayrollRules} from "./hr-payroll-import";
 import {AuditService} from "../audit/audit-service";
+import {HrValidationError} from "./hr-validation";
 type Fetcher=typeof fetch;
 const DAY=86400000;
 const taipei=(now:string)=>new Date(Date.parse(now)+8*3600000).toISOString().slice(0,10);
@@ -78,6 +79,16 @@ async function finish(db:D1Database,key:string,lease:string,now:string,error:str
 }
 export async function officialUpdateStatus(db:D1Database,kind:"holidays"|"legal"){
  return (await db.prepare("SELECT key,checked_at,success_at,error,revision,review_required,source_url FROM hr_official_update_state WHERE key LIKE ? ORDER BY key").bind(kind==="holidays"?"holiday:%":"law:%").all<OfficialUpdateState>()).results??[];
+}
+/** Clears 待人工核對 once a person has read the changed law; the next revision change sets it again. */
+export async function acknowledgeLaw(db:D1Database,key:unknown,actor:number|null){
+ if(typeof key!=="string"||!/^law:[a-z-]+$/.test(key))throw new HrValidationError("key","法規項目不正確");
+ const row=await db.prepare("SELECT revision,review_required FROM hr_official_update_state WHERE key=?").bind(key).first<{revision:string;review_required:number}>();
+ if(!row)throw new HrValidationError("key","法規尚未檢查",404);
+ if(!row.review_required)return {saved:true};
+ await db.batch([db.prepare("UPDATE hr_official_update_state SET review_required=0 WHERE key=? AND revision=?").bind(key,row.revision),
+  new AuditService(db).prepareRecord({entityType:"hr_setting",entityKey:key,action:"hr_setting.updated",actorEmployeeId:actor,requestId:crypto.randomUUID(),before:{reviewRequired:true,revision:row.revision},after:{reviewRequired:false,revision:row.revision}})]);
+ return {saved:true};
 }
 export async function updateHolidays(db:D1Database,now:string,actor:number|null,transport:Fetcher=fetch,period?:string){
  const year=Number(taipei(now).slice(0,4)),out:{year:number;ok:boolean;message:string}[]=[];

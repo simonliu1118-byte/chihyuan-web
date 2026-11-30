@@ -30,13 +30,15 @@ type Cell={employee_id:number;work_date:string;kind:"shift"|"hours"|"off"|"leave
 type Change={employeeId:number;date:string;kind:"shift"|"hours"|"off"|"leave"|null;offMark?:string;shiftTypeId?:number;leaveTypeId?:number;hours?:number;startTime?:string;endTime?:string;marker?:string;note?:string};
 type Approval={employeeId:number;kind:"consecutive"|"over_eight";startDate:string;endDate:string;suggestion:string};
 type Ro={classificationContext:{start:string;end:string;asOf:string;previousRegular:Record<string,string>};leaveForms:{employee_id:number;work_date:string;whole_day:number;minutes:number;code:string;batch_id:string}[];store:Store;month:string;bounds:{start:string;finish:string;first:string;end:string};employees:Staff[];shifts:Shift[];leaveTypes:Leave[];
- holidays:{date:string;name:string}[];days:Cell[];classification:Record<string,RosterResult>;staffing:Record<string,Record<string,number>>;actualHours:Record<string,Record<string,number>>;notes:string;rules:string;noteItems:RosterNoteItem[];legacyNotes:string;employeeNotes:Record<string,string>;approvals:unknown[]};
+ holidays:{date:string;name:string}[];days:Cell[];classification:Record<string,RosterResult>;staffing:Record<string,Record<string,number>>;actualHours:Record<string,Record<string,number>>;notes:string;rules:string;noteItems:RosterNoteItem[];legacyNotes:string;ruleDefault:string;employeeNotes:Record<string,string>;approvals:unknown[]};
 const ROOT="/api/business/hr",dayMs=86400000,weekdays=["日","一","二","三","四","五","六"];
 const isWeekend=(d:string)=>[0,6].includes(new Date(d+"T00:00:00Z").getUTCDay());
 const monthDates=(m:string)=>{const [y,n]=m.split("-").map(Number);return Array.from({length:new Date(Date.UTC(y,n,0)).getUTCDate()},(_,i)=>m+"-"+String(i+1).padStart(2,"0"))};
 export function HrRosterPanel() {
  const [stores,setStores]=useState<Store[]>([]),[storeId,setStoreId]=useState(0),[month,setMonth]=useState(taipeiToday().slice(0,7));
+ const thisMonth=taipeiToday().slice(0,7);
  const [data,setData]=useState<Ro|null>(null),[changes,setChanges]=useState<Record<string,Change>>({});
+ const [rules,setRules]=useState("");
  const [noteItems,setNoteItems]=useState<RosterNoteItem[]>([]),[employeeNotes,setEmployeeNotes]=useState<Record<string,string>>({}),[loading,setLoading]=useState(false);
  const [error,setError]=useState(""),[notice,setNotice]=useState(""),[violations,setViolations]=useState<(RosterViolation&{employeeId:number})[]>([]);
  const [pending,setPending]=useState<Approval[]>([]);
@@ -69,14 +71,15 @@ export function HrRosterPanel() {
  const rosterRequest=useLatestRequest(storeId+"|"+month),alertRequest=useLatestRequest(storeId+"|"+month);
  const saving=useRef(false);
  const [autoBusy,setAutoBusy]=useState(false);
- const live=useRef({data,changes,noteItems,employeeNotes});
+ const live=useRef({data,changes,noteItems,employeeNotes,rules});
  const saveLane=useRef<Promise<boolean>|null>(null),saveAgain=useRef(false);
  const updateChanges=(next:Record<string,Change>)=>{live.current.changes=next;setChanges(next)};
  const updateNotes=(next:RosterNoteItem[])=>{live.current.noteItems=next;setNoteItems(next)};
+ const updateRules=(next:string)=>{live.current.rules=next;setRules(next)};
  const updatePersonNotes=(next:Record<string,string>)=>{live.current.employeeNotes=next;setEmployeeNotes(next)};
  const updateData=(next:Ro|null)=>{live.current.data=next;setData(next)};
- const hasEdits=()=>{const x=live.current;return !!x.data&&(Object.keys(x.changes).length>0||JSON.stringify(x.noteItems)!==JSON.stringify(x.data.noteItems)||JSON.stringify(x.employeeNotes)!==JSON.stringify(x.data.employeeNotes))};
- const dirty=Object.keys(changes).length>0||!!data&&(JSON.stringify(noteItems)!==JSON.stringify(data.noteItems)||JSON.stringify(employeeNotes)!==JSON.stringify(data.employeeNotes));
+ const hasEdits=()=>{const x=live.current;return !!x.data&&(Object.keys(x.changes).length>0||x.rules!==x.data.rules||JSON.stringify(x.noteItems)!==JSON.stringify(x.data.noteItems)||JSON.stringify(x.employeeNotes)!==JSON.stringify(x.data.employeeNotes))};
+ const dirty=Object.keys(changes).length>0||!!data&&(rules!==data.rules||JSON.stringify(noteItems)!==JSON.stringify(data.noteItems)||JSON.stringify(employeeNotes)!==JSON.stringify(data.employeeNotes));
  useUnsavedChangesGuard({active:dirty||staff!==null||cell!==null,blocked:loading||autoBusy,message:"排班尚未儲存，確定離開？"});
  const discard=async()=>{if(saveLane.current)await saveLane.current;if(hasEdits())await submit();return !hasEdits()||await confirm({title:"放棄未儲存的排班",description:"切換後，尚未儲存的排班會遺失。",confirmLabel:"放棄",cancelLabel:"繼續編輯",confirmTone:"danger"})};
  // Saved-roster violations show on load; a rejected save replaces them with what the server found in the edit.
@@ -93,7 +96,7 @@ export function HrRosterPanel() {
  useEffect(()=>{void apiRequest<Store[]>(ROOT+"/settings/stores").then(x=>{setStores(x);setStoreId(x[0]?.id??0)}).catch(e=>setError(String(e)))},[]);
  const reload=useCallback(async()=>{
   const ticket=rosterRequest.begin();if(!storeId)return;setLoading(true);updateData(null);
-  try{const d=await apiRequest<Ro>(ROOT+"/rosters/"+storeId+"/"+month);if(!ticket.current())return;updateData(d);updateNotes(d.noteItems);updatePersonNotes(d.employeeNotes);updateChanges({});setViolations([]);setPending([]);setError("")}
+  try{const d=await apiRequest<Ro>(ROOT+"/rosters/"+storeId+"/"+month);if(!ticket.current())return;updateData(d);updateNotes(d.noteItems);updateRules(d.rules);updatePersonNotes(d.employeeNotes);updateChanges({});setViolations([]);setPending([]);setError("")}
   catch(e){if(ticket.current())setError(e instanceof Error?e.message:"排班查詢失敗")}finally{if(ticket.current())setLoading(false)}
  },[storeId,month,rosterRequest]);
  useEffect(()=>{void reload()},[reload]);
@@ -198,9 +201,9 @@ export function HrRosterPanel() {
  async function saveSnapshot(approve:Approval[]):Promise<boolean>{
   const snapshot=live.current,base=snapshot.data;
   if(!base)return false;
-  const sentChanges=snapshot.changes,sentNotes=snapshot.noteItems,sentPersons=snapshot.employeeNotes;
+  const sentChanges=snapshot.changes,sentNotes=snapshot.noteItems,sentPersons=snapshot.employeeNotes,sentRules=snapshot.rules;
   const employeePatch=Object.fromEntries(base.employees.filter(e=>(sentPersons[String(e.id)]??"")!==(base.employeeNotes[String(e.id)]??"")).map(e=>[String(e.id),sentPersons[String(e.id)]??""]));
-  const body={changes:Object.values(sentChanges),noteItems:sentNotes,employeeNotes:employeePatch,approve};
+  const body={changes:Object.values(sentChanges),noteItems:sentNotes,employeeNotes:employeePatch,approve,...(sentRules!==base.rules?{rules:sentRules}:{})};
   try{
    const response=await fetch(ROOT+"/rosters/"+base.store.id+"/"+base.month,{method:"PUT",credentials:"same-origin",headers:{"content-type":"application/json","accept":"application/json"},body:JSON.stringify(body)});
    const json=await response.json() as {ok:boolean;data?:{changedDays:number;roster:Ro};error?:{code:string;message:string;items?:unknown[]}};
@@ -219,7 +222,7 @@ export function HrRosterPanel() {
     if((current.employeeNotes[key]??"")!==(sentPersons[key]??"")){if(current.employeeNotes[key])persons[key]=current.employeeNotes[key];else delete persons[key]}
    }
    const notes=current.noteItems===sentNotes?next.noteItems:current.noteItems;
-   updateData(next);updateChanges(remaining);updateNotes(notes);updatePersonNotes(persons);
+   updateData(next);updateChanges(remaining);updateNotes(notes);updateRules(current.rules===sentRules?next.rules:current.rules);updatePersonNotes(persons);
    setPending([]);setViolations([]);setNotice("已自動儲存");return true;
   }catch(e){setError(e instanceof Error?e.message:"儲存失敗，修改仍保留");return false}
  }
@@ -276,21 +279,30 @@ export function HrRosterPanel() {
       return <td key={d} className={dayClass(d)+(bad?"hr-invalid ":"")+(sixth?"hr-sixth ":"")+(pendingLeave?"hr-roster-leave-pending ":"")+(value?.kind==="leave"?"hr-roster-leave ":"")+(value?.kind==="leave"||value?.kind==="off"&&value.off_mark!=="x"?"hr-roster-off":"")}>
        <button type="button" title={pendingLeave?"尚未補假單":form?"已完成假單":""} id={"hr-roster-"+staff.id+"-"+d} disabled={loading} className={"hr-roster-cell no-print "+(pendingLeave?"hr-leave-pending":"")} onClick={()=>open(staff.id,d)} onKeyDown={e=>keyDown(e,staff,d)} aria-label={staff.name+" "+d}><span className="hr-roster-cell-label">{cellLabel}</span>{value?.marker?<small>{value.marker==="home"?"居":"擺攤"}</small>:null}{partial.map(x=><small key={x.batch_id}>{x.code+(x.minutes/60)}</small>)}</button>
        <span className="print-only">{partial.map(x=>x.code+(x.minutes/60)).join(" ")}<span className="hr-roster-cell-label">{cellLabel}</span></span></td>})}
-     <td className="hr-person-note"><div className="hr-person-note-content">
-      {staff.schedule_mode==="hours"||staff.schedule_mode==="none"?<span className="hr-person-total">合計 {dates.reduce((sum,d)=>sum+(staff.schedule_mode==="none"?(data.actualHours[String(staff.id)]?.[d]??0):(staged.get(staff.id+"|"+d)?.hours??0)),0).toFixed(1)}h</span>:null}
-      <input className="cy-sheet-input no-print" aria-label={staff.name+"本月備註"} disabled={loading} maxLength={500} value={employeeNotes[String(staff.id)]??""} onChange={e=>{const next={...live.current.employeeNotes},key=String(staff.id);if(e.target.value)next[key]=e.target.value;else delete next[key];updatePersonNotes(next)}} onBlur={()=>void submit()}/>
-      <span className="print-only">{employeeNotes[String(staff.id)]??""}</span>
-     </div></td>
+     {(()=>{const note=employeeNotes[String(staff.id)]??"",total=staff.schedule_mode==="hours"||staff.schedule_mode==="none"?"合計 "+dates.reduce((sum,d)=>sum+(staff.schedule_mode==="none"?(data.actualHours[String(staff.id)]?.[d]??0):(staged.get(staff.id+"|"+d)?.hours??0)),0).toFixed(1)+"h":"";
+      return <td className={"hr-person-note"+(note?"":" is-empty")} onClick={e=>e.currentTarget.querySelector("input")?.focus()}><div className="hr-person-note-content">
+      {total?<span className="hr-person-total">{total}</span>:null}
+      <input className="hr-person-note-input no-print" aria-label={staff.name+"本月備註"} disabled={loading} maxLength={500} value={note} onChange={e=>{const next={...live.current.employeeNotes},key=String(staff.id);if(e.target.value)next[key]=e.target.value;else delete next[key];updatePersonNotes(next)}} onBlur={()=>void submit()}/>
+      {note?<span className="print-only hr-person-note-text">{note}</span>:null}
+     </div></td>})()}
     </tr>)}
     <tr className="hr-staffing"><th colSpan={2}>每日人力</th>{dates.map(d=><td key={d} className={dayClass(d)}>{data.shifts.map(s=>({code:s.code,count:data.employees.filter(e=>{const x=staged.get(e.id+"|"+d);return x?.kind==="shift"&&x.shift_type_id===s.id}).length})).filter(s=>s.count>0).map(s=><div className="hr-staffing-line" key={s.code}>{s.code}{s.count}</div>)}</td>)}<td/></tr>
-    <tr className="hr-roster-notes"><th colSpan={2}><div className="hr-roster-notes-heading"><span>備註</span>
-     {noteItems.length<MAX_ROSTER_NOTES?<button type="button" className="cy-op-button compact no-print" disabled={loading} onClick={()=>{if(live.current.noteItems.length<MAX_ROSTER_NOTES)updateNotes([...live.current.noteItems,{prefix:null,text:""}]);void submit()}}>＋ 新增備註</button>:null}
-    </div></th><td colSpan={dates.length+1} className="hr-sheet-cell"><div className="hr-roster-notes-grid">{noteItems.map((item,i)=><div className="hr-roster-note-item" key={i} style={{gridColumn:Math.floor(i/3)+1,gridRow:i%3+1}}>
-     <span>{i+1}.</span>{item.prefix!==null?<span>{item.prefix}</span>:null}
-     <input className="cy-sheet-input no-print" disabled={loading} aria-label={"備註 "+(i+1)} maxLength={MAX_ROSTER_NOTE_LENGTH} value={item.text} onChange={e=>updateNotes(live.current.noteItems.map((x,j)=>j===i?{...x,text:e.target.value}:x))} onBlur={()=>void submit()}/>
-     <span className="print-only">{item.text}</span>{item.prefix===null?<IconButton variant="table" tone="danger" icon={Icons.remove} label={"刪除備註 "+(i+1)} disabled={loading} onClick={()=>{updateNotes(live.current.noteItems.filter((_,j)=>j!==i));void submit()}}/>:null}
-    </div>)}</div>{data.legacyNotes?<div className="hr-legacy-notes">{data.legacyNotes}</div>:null}</td></tr>
-    <tr className="hr-roster-attention"><th colSpan={2}>注意事項</th><td colSpan={dates.length+1} className="hr-sheet-cell"><div className="hr-roster-rules">{data.rules}</div></td></tr></tbody></table></div>
+    <tr className="hr-roster-text"><td colSpan={dates.length+3} className="hr-sheet-cell"><div className="hr-roster-text-grid">
+     <section className="hr-roster-text-block" aria-label="本月備註"><div className="hr-roster-text-head"><h3>備註</h3><span className="hr-roster-text-hint no-print">本月・最多 {MAX_ROSTER_NOTES} 項</span></div>
+      <ol className="hr-roster-note-list">{noteItems.map((item,i)=><li className="hr-roster-note-item" key={i}>
+       <span className="hr-roster-note-no">{i+1}.</span>{item.prefix!==null?<b>{item.prefix}</b>:<span/>}
+       <input className="hr-roster-note-input no-print" disabled={loading} aria-label={"備註 "+(i+1)} maxLength={MAX_ROSTER_NOTE_LENGTH} value={item.text} onChange={e=>updateNotes(live.current.noteItems.map((x,j)=>j===i?{...x,text:e.target.value}:x))} onBlur={()=>void submit()}/>
+       <span className="print-only">{item.text}</span>
+       {item.prefix===null?<span className="no-print"><IconButton variant="table" tone="danger" icon={Icons.remove} label={"刪除備註 "+(i+1)} disabled={loading} onClick={()=>{updateNotes(live.current.noteItems.filter((_,j)=>j!==i));void submit()}}/></span>:<span/>}
+      </li>)}</ol>
+      {noteItems.length<MAX_ROSTER_NOTES?<button type="button" className="hr-roster-text-add no-print" disabled={loading} onClick={()=>{if(live.current.noteItems.length<MAX_ROSTER_NOTES)updateNotes([...live.current.noteItems,{prefix:null,text:""}]);void submit()}}>＋ 新增備註</button>:null}
+      {data.legacyNotes?<div className="hr-legacy-notes">{data.legacyNotes}</div>:null}
+     </section>
+     <section className="hr-roster-text-block" aria-label="本月注意事項"><div className="hr-roster-text-head"><h3>注意事項</h3>
+      {data.ruleDefault!==rules&&month>=thisMonth?<button type="button" className="hr-roster-text-link no-print" disabled={loading} title="人事設定的注意事項已變更，套用到這個月" onClick={()=>{updateRules(data.ruleDefault);void submit()}}>更新預設</button>:null}</div>
+      <div className="hr-roster-rules">{rules}</div>
+     </section>
+    </div></td></tr></tbody></table></div>
    {compAlerts.length?<div className="cy-op-panel no-print hr-comp-alerts"><h3>補休提醒</h3>{compAlerts.map(x=><p key={x}>{x}</p>)}</div>:null}
    {shown.length?<div className="cy-op-panel no-print"><h3>違規清單</h3>{shown.map((x,i)=><p key={i}>{data.employees.find(e=>e.id===x.employeeId)?.name??""}　{x.from}～{x.to}：{x.message}</p>)}</div>:null}
    {pending.length?<div className="cy-op-panel no-print"><h3>主管核准</h3>{pending.map((x,i)=><p key={i}>{data.employees.find(e=>e.id===x.employeeId)?.name??x.employeeId}　{x.startDate}～{x.endDate}　{x.kind==="over_eight"?"兼職超過八小時":"連六"}。{x.suggestion}</p>)}

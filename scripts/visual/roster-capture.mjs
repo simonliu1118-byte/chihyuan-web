@@ -27,7 +27,7 @@ for(const e of employees){const input=dates.map(d=>{const r=days.find(x=>x.emplo
 const rules="1.早班 09:00-17:30 (13:00-13:30休息)　晚班 12:30-21:00 (16:30-17:00休息)　週日 10:30-19:00 (14:30-15:00休息)\n  A班 09:00-13:00　B班 13:00-17:00　C班 17:00-21:00\n2.每周休假 2 天，請於每月 20 日前畫休。休假原則上以婚喪喜慶、看病、考試等優先，如有上述需求請告知店長。\n3.遲到超過 5 分鐘，以分鐘為單位不計薪，且扣除當月全勤。\n4.事假、特休須至少兩日前提出，未告知且未出勤者，事假以曠職論處，特休以事假論處。\n5.病假請於上班前 30 分鐘前提出，並於隔日起算 7 天內提供看診收據或診斷診明 (藥袋不可)，若無證明以事假論處。";
 const noteItems=[{prefix:"月會:",text:"12/28"},{prefix:"盤點:",text:"12/8-12/11"},{prefix:null,text:"國定假日: 12/25行憲紀念日"},{prefix:null,text:"12/31單人上班，元旦1/1當天店休"}];
 const store={id:1,name:"高雄門市",cycle_anchor_date:"2026-09-28",rules_template:""};
-const roster={classificationContext:{start:"2026-11-16",end:"2027-01-17",asOf:"2026-11-30",previousRegular:{}},leaveForms:[],store,month,bounds:{start:"2026-11-30",finish:"2027-01-10",first:"2026-12-01",end:"2026-12-31"},employees,shifts,leaveTypes,holidays:[{date:"2026-12-25",name:"行憲紀念日"}],days,classification,staffing:{},actualHours:{},notes:"",rules,noteItems,legacyNotes:"",employeeNotes:{"3":"12/15 起支援台南店"},approvals:[]};
+const roster={classificationContext:{start:"2026-11-16",end:"2027-01-17",asOf:"2026-11-30",previousRegular:{}},leaveForms:[],store,month,bounds:{start:"2026-11-30",finish:"2027-01-10",first:"2026-12-01",end:"2026-12-31"},employees,shifts,leaveTypes,holidays:[{date:"2026-12-25",name:"行憲紀念日"}],days,classification,staffing:{},actualHours:{},notes:"",rules,noteItems,legacyNotes:"",ruleDefault:process.env.RULEDIFF?rules.replace("5 天","7 天")+"\n6.新規定示範":rules,employeeNotes:{"3":"12/15 起支援台南店"},approvals:[]};
 function respond(url){const p=new URL(url).pathname;
  if(p.endsWith("/settings/stores"))return [store];
  if(p.endsWith("/settings/leave-types"))return leaveTypes;

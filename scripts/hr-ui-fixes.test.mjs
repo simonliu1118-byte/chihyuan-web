@@ -236,10 +236,10 @@ test("roster text settings, monthly notes and every leave diagonal",()=>{
  assert.match(ui,/"國":"國定假日"/);
  assert.ok(ui.indexOf(">不用來</button>")<ui.indexOf('<section aria-label="休假／請假">'));
  assert.match(ui,/noteItems.length<MAX_ROSTER_NOTES/);
- assert.match(ui,/item.prefix===null\?<IconButton variant="table" tone="danger" icon=\{Icons.remove\}/);
- assert.match(ui,/className="hr-roster-rules">\{data.rules\}/);
+ assert.match(ui,/item.prefix===null\?<span className="no-print"><IconButton variant="table" tone="danger" icon=\{Icons.remove\}/);
+ assert.match(ui,/className="hr-roster-rules">\{rules\}/);
  assert.match(ui,/staff.name\+"本月備註"/);
- assert.match(css,/grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+ assert.match(css,/\.hr-roster-note-item\{display:grid/);
  assert.match(read("src/runtime/modules/HrSettingsButton.tsx"),/label:"預設文字"/);
  assert.match(read("src/runtime/modules/HrRosterTextSettings.tsx"),/storeIds.includes\(s.id\)/);
 });
@@ -250,9 +250,9 @@ test("roster autosave serializes and acknowledges only submitted revisions; staf
  assert.match(ui,/current.noteItems===sentNotes\?next.noteItems:current.noteItems/);
  assert.match(ui,/if\(saveLane.current\)\{saveAgain.current=true/);
  assert.match(ui,/onBlur=\{\(\)=>void submit\(\)\}/);
- assert.match(ui,/gridColumn:Math.floor\(i\/3\)\+1,gridRow:i%3\+1/);
+ assert.match(ui,/className="hr-roster-text-grid"/);assert.match(css,/grid-template-columns:minmax\(0,1fr\) minmax\(0,2fr\)/);
  assert.match(ui,/className="hr-staffing-line"/);
- assert.match(css,/grid-template-rows:repeat\(3,minmax\(26px,auto\)\)/);
+ assert.match(read("src/runtime/modules/hr-roster-print.ts"),/hr-roster-blank/);
  const save=ui.slice(ui.indexOf(" async function saveSnapshot"),ui.indexOf(" async function chooseMonth"));
  assert.doesNotMatch(save,/await reload\(|setLoading\(true\)|setData\(null\)/);
 });

@@ -1,37 +1,28 @@
 // A4 landscape has 200 mm of usable height with 5 mm top and bottom margins.
 // Keep a small allowance for collapsed borders and browser page rounding.
 const printableHeight = Math.floor(197 * 96 / 25.4);
+const MAX_BLANK_ROWS = 20;
 
+/**
+ * Builds the one-page A4 copy of the roster. Staff rows keep a normal height; any height left on the
+ * page is filled with empty grid rows (for handwritten additions) above 每日人力, and the 備註／注意事項
+ * block keeps only the height its text needs.
+ */
 export function createRosterPrintSheet(title: HTMLHeadingElement, source: HTMLTableElement): HTMLElement {
   const sheet = document.createElement("section");
   sheet.className = "hr-roster-print-sheet";
   const table = source.cloneNode(true) as HTMLTableElement;
   const printTitle = title.cloneNode(true) as HTMLHeadingElement;
   printTitle.classList.remove("cy-visually-hidden");
-  table.querySelectorAll(".no-print, button, input").forEach(control => control.remove());
+  table.querySelectorAll(".no-print, button, input, textarea").forEach(control => control.remove());
   sheet.append(printTitle, table);
   document.body.append(sheet);
 
-  const dayWidth = table.tHead?.rows[1]?.cells[0]?.getBoundingClientRect().width ?? 0;
+  const dayHeads = [...(table.tHead?.rows[1]?.cells ?? [])];
+  const dayWidth = dayHeads[0]?.getBoundingClientRect().width ?? 0;
   const employees = [...table.querySelectorAll<HTMLTableRowElement>(".hr-roster-employee")];
   const rowHeight = Math.ceil(Math.max(dayWidth, ...employees.map(row => row.getBoundingClientRect().height)));
   table.style.setProperty("--hr-roster-print-row", `${rowHeight}px`);
-
-  const notes = table.querySelector<HTMLTableRowElement>(".hr-roster-notes");
-  const attention = table.querySelector<HTMLTableRowElement>(".hr-roster-attention");
-  const notesCell = notes?.cells[1];
-  if (notesCell) {
-    for (const row of employees) {
-      const note = row.querySelector<HTMLElement>(".hr-person-note-content");
-      const text = note?.querySelector<HTMLElement>(".print-only");
-      if (!note || !text?.textContent || note.scrollHeight <= note.clientHeight) continue;
-      const continuation = document.createElement("div");
-      continuation.className = "hr-person-note-continuation";
-      continuation.textContent = `${row.querySelector('th[scope="row"]')?.textContent}：${text.textContent}`;
-      notesCell.append(continuation);
-      text.textContent = "見下方備註";
-    }
-  }
 
   let height = Math.ceil(sheet.getBoundingClientRect().height);
   let density = 1;
@@ -40,15 +31,29 @@ export function createRosterPrintSheet(title: HTMLHeadingElement, source: HTMLTa
     sheet.style.setProperty("--hr-roster-print-density", String(density));
     height = Math.ceil(sheet.getBoundingClientRect().height);
   }
-  const spare = printableHeight - height;
-  if (spare > 0 && notes && attention) {
-    const notesExtra = Math.floor(spare / 2);
-    const notesHeight = notes.getBoundingClientRect().height;
-    const attentionHeight = attention.getBoundingClientRect().height;
-    notes.style.height = `${notesHeight + notesExtra}px`;
-    attention.style.height = `${attentionHeight + spare - notesExtra}px`;
-  } else if (spare < 0) {
-    sheet.style.zoom = String(printableHeight / height);
+
+  const staffing = table.querySelector<HTMLTableRowElement>(".hr-staffing");
+  if (staffing && rowHeight > 0 && height < printableHeight) {
+    const blank = () => {
+      const row = document.createElement("tr");
+      row.className = "hr-roster-blank";
+      row.append(document.createElement("td"), document.createElement("th"));
+      for (const head of dayHeads) {
+        const cell = document.createElement("td");
+        cell.className = head.className;
+        row.append(cell);
+      }
+      row.append(document.createElement("td"));
+      return row;
+    };
+    for (let count = 0; count < MAX_BLANK_ROWS; count += 1) {
+      const row = blank();
+      staffing.before(row);
+      const next = Math.ceil(sheet.getBoundingClientRect().height);
+      if (next > printableHeight) { row.remove(); break; }
+      height = next;
+    }
   }
+  if (height > printableHeight) sheet.style.zoom = String(printableHeight / height);
   return sheet;
 }
