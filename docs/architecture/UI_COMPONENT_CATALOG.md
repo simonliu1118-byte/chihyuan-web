@@ -41,7 +41,7 @@
 
 ### 按鈕與圖示
 - `actions/IconButton.tsx`：表格內操作一律用它（`variant="table"`，危險操作 `tone="danger"`，展開用 `expanded`/`controls`）。
-- `actions/icons.tsx`：`Icons.*` 唯一圖示來源（edit、cancel、back、history、camera、print、check、close、add、remove、retry、verify、chevronRight、grip、settings、eye、wrench）。**新圖示加在這裡**，不要在模組內寫 inline SVG。
+- `actions/icons.tsx`：`Icons.*` 唯一圖示來源（edit、cancel、back、history、camera、print、check、close、add、remove、retry、verify、chevronRight、grip、settings、eye、wrench、undo）。**新圖示加在這裡**，不要在模組內寫 inline SVG。
 - 一般按鈕：`cy-op-button`（`primary`、`compact`；`quiet` 透明文字按鈕；`soft` 淡底色無框，用於列內次要動作，例如「指定結案」「移除」「修改」「載入更多」）。`quiet` 只留給本來就該像文字的地方：返回連結、工具列切換、展開／收合、灰底標題列上的按鈕（灰底上 `soft` 會看不出來）。不要再新增沒有底色也沒有框的一般按鈕。
 - 卡片／面板標題列上的小動作（「查看全部 ›」「＋ 新增待辦」）：`cy-op-button mini soft cy-header-action`（主動作用 `mini primary cy-header-action`），22px 高，不撐高標題列（2026-11-09）。
 - 浮出選單與提醒視窗必須留在畫面內：⋯ 一律用共用 `OverflowMenu`（依畫面定位），不要自己寫 `position:absolute; right:0` 的下拉。
@@ -52,6 +52,7 @@
 - 共用元件：`actions/RowActions.tsx`（`RowActions`、`RowActionSlot`、`rowActionsWidth(n)`、`EXPAND_COLUMN_WIDTH`）。不要再自己寫 `cy-xxx-row-actions` 容器。
 - **展開箭頭不放操作欄**：放在表格最左邊的獨立欄（欄寬 `EXPAND_COLUMN_WIDTH`，表頭留空並加 `aria-label`），在項次左邊。
 - 操作欄是最後一欄，只放 `IconButton variant="table"`，**不放文字按鈕**（「查看維護」「停用」這類也改成圖示或移到別欄）。
+- 圖示意義固定：`remove`（垃圾桶）只用於刪除；撤回、取消登記用 `undo`（返回箭頭）；`cancel`（圈叉）只用於取消編輯。看不出意思的動作寧可放文字按鈕在「操作」欄，不要硬套相近圖示。
 - 圖示順序固定：① 前往／查看關聯（例：查看維護、照片）→ ② 修改 → ③ 其他資料動作（例：補填財產編號、列印）→ ④ 操作紀錄（history）→ ⑤ 刪除（`tone="danger"`，永遠最後）。
 - 某列沒有某個動作時用 `RowActionSlot` 佔位，**整欄每列的圖示要上下對齊**；只有權限決定整欄都沒有的動作才省略。
 - 欄寬一律 `rowActionsWidth(圖示數)`；表格要留一欄（通常是名稱）不給寬度，讓它吃掉多餘空間，操作欄不會被撐寬。
