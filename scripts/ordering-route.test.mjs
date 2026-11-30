@@ -209,6 +209,30 @@ test("receipt performs multi-line update and settles shortages with correct stat
  }finally{sql.close()}
 });
 
+test("batch receipt saves one ERP 進貨單 across orders of one source atomically",async()=>{
+ const {sql,call}=fixture();try{
+  const sources=(await call("/sources")).body.data,taipei=sources.find(x=>x.name==="台北").id,other=sources.find(x=>x.name!=="台北"&&x.isActive!==false).id;
+  const make=async(sourceId,qty)=>{let o=(await call("/orders","POST",{sourceId})).body.data;
+   o=(await call("/orders/"+o.id+"/lines","POST",{expectedVersion:o.version,line:{itemName:"批次品",quantityText:String(qty),itemCode:"BATCH1"}})).body.data;
+   return (await call("/orders/"+o.id+"/send","POST",{expectedVersion:o.version})).body.data;};
+  const a=await make(taipei,6),b=await make(taipei,50),c=await make(other,5);
+  const pending=(await call("/pending")).body.data;assert.ok(pending.every(x=>x.sourceId&&x.orderVersion));
+  // Too much for b: nothing is saved for a either.
+  let r=await call("/receipts/batch","POST",{erpPurchaseNo:"20261130005",receivedDate:"2026-11-30",orders:[{orderId:a.id,expectedVersion:a.version,lines:[{lineId:a.lines[0].id,quantity:6}]},{orderId:b.id,expectedVersion:b.version,lines:[{lineId:b.lines[0].id,quantity:51}]}]});
+  assert.equal(r.status,422);assert.equal((await call("/orders/"+a.id)).body.data.lines[0].received,0);
+  // Different sources are refused.
+  r=await call("/receipts/batch","POST",{erpPurchaseNo:"20261130005",receivedDate:"2026-11-30",orders:[{orderId:a.id,expectedVersion:a.version,lines:[{lineId:a.lines[0].id,quantity:1}]},{orderId:c.id,expectedVersion:c.version,lines:[{lineId:c.lines[0].id,quantity:1}]}]});
+  assert.equal(r.status,422);
+  r=await call("/receipts/batch","POST",{erpPurchaseNo:"20261130005",receivedDate:"2026-11-30",orders:[{orderId:a.id,expectedVersion:a.version,lines:[{lineId:a.lines[0].id,quantity:6}]},{orderId:b.id,expectedVersion:b.version,lines:[{lineId:b.lines[0].id,quantity:50}]}]});
+  assert.equal(r.status,200,JSON.stringify(r.body));
+  const [ra,rb]=r.body.data.orders;assert.equal(ra.status,"CLOSED");assert.equal(rb.status,"CLOSED");
+  assert.equal(ra.receipts[0].erpPurchaseNo,rb.receipts[0].erpPurchaseNo);assert.equal(ra.version,a.version+1);
+  // A stale version on any order rejects the whole batch.
+  r=await call("/receipts/batch","POST",{erpPurchaseNo:"20261130006",receivedDate:"2026-11-30",orders:[{orderId:c.id,expectedVersion:c.version+5,lines:[{lineId:c.lines[0].id,quantity:1}]}]});
+  assert.equal(r.status,409);
+ }finally{sql.close()}
+});
+
 for(const kind of ["GENERAL","VENDOR"])test(`${kind}: vendor-only draft persists on reopen and can send without copying our item fields`,async()=>{
  const {sql,call,queries}=fixture();try{
   const source=(await call("/sources")).body.data.find(x=>x.kind===kind);

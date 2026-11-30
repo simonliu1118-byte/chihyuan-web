@@ -82,7 +82,9 @@ export interface OrderingListRow {
   plannedSendDate: string | null; sentAt: string | null; createdAt: string;
 }
 export interface OrderingPendingLine {
-  orderId: number; lineId: number; sourceName: string; orderDate: string; itemCode: string; itemName: string; vendorItemCode?: string; vendorItemName?: string;
+  orderId: number; lineId: number; sourceName: string; orderDate: string;
+  /** The order's source, current version and send time (for the per-source 未到貨 board and batch receipts). */
+  sourceId: number; orderVersion: number; sentAt: string | null; itemCode: string; itemName: string; vendorItemCode?: string; vendorItemName?: string;
   quantity: number; unit: string; received: number; remaining: number;
 }
 

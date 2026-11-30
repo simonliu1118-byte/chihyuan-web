@@ -11,6 +11,6 @@ export function ExpandToggle({ expanded, onToggle, label, className = "", varian
 }) {
   if (variant === "text") return <button type="button" className={"cy-op-button compact soft cy-expand-text" + (className ? " " + className : "")} aria-expanded={expanded}
     aria-label={(expanded ? "收起 " : "展開 ") + label} onClick={event => { event.stopPropagation(); onToggle(); }}>{expanded ? "收起" : "展開"}</button>;
-  return <button type="button" className={"cy-expand-toggle"+(variant==="down"?" cy-expand-down":"") + (className ? " " + className : "")} aria-expanded={expanded}
+  return <button type="button" data-tooltip={expanded ? "收合" : "展開"} className={"cy-expand-toggle"+(variant==="down"?" cy-expand-down":"") + (className ? " " + className : "")} aria-expanded={expanded}
     aria-label={(expanded ? "收合 " : "展開 ") + label} onClick={event => { event.stopPropagation(); onToggle(); }}>{variant==="down"?Icons.triangleDown:Icons.chevronRight}</button>;
 }

@@ -286,7 +286,6 @@ function AddToOrdering({row,onClose,onAdded}:{row:Row;onClose:()=>void;onAdded:(
   {duplicate?<Dialog open size="small" title="已有同品號品項" dismissible={false} onClose={()=>setDuplicate(null)}
    footer={<div className="cy-dialog-action-row">
     <button type="button" className="cy-op-button" onClick={()=>setDuplicate(null)}>取消</button>
-    <button type="button" className="cy-op-button" onClick={()=>void chooseDuplicate(false)}>新增一列</button>
     <button type="button" className="cy-op-button primary" onClick={()=>void chooseDuplicate(true)}>加到既有列</button>
    </div>}>
    <p>{draftText({sourceName:duplicate.order.sourceName,plannedSendDate:duplicate.order.plannedSendDate,quantityText:duplicate.line.quantityText,unit:duplicate.line.unit})}，請選擇加入方式。</p>

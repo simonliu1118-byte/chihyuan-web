@@ -4,6 +4,7 @@ import App from "./App";
 import SsoPortal from "./auth/SsoPortal";
 import { applyStoredTheme } from "./ui/foundation/ThemeToggle";
 import { installTextAutosize } from "./ui/foundation/text-autosize";
+import { installInstantTooltips } from "./ui/feedback/instant-tooltip";
 import "./app.css";
 import "./auth/auth.css";
 import "./identity/identity.css";
@@ -17,6 +18,7 @@ import "./ui/related/related-record-panel.css";
 
 applyStoredTheme();
 installTextAutosize();
+installInstantTooltips();
 
 const root = document.getElementById("root");
 

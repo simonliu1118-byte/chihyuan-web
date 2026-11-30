@@ -65,7 +65,7 @@ test("all mobile destinations retain original page authority and unsaved guard",
  assert.match(ordering,/async function backToMobileList\(\)\{\s*if\(!await prepareSwitch\(\)\)return/);
  assert.match(ordering,/async function openDraft\(sourceId:number\)\{\s*if\(!await prepareSwitch\(\)\)return/);
  assert.match(ordering,/async function showPending\(\)\{if\(!await prepareSwitch\(\)\)return/);
- assert.match(ordering,/pendingOrders\(pending\)\.map/);
+ assert.match(ordering,/pendingBySource\(pending\)\.map/);
  assert.match(ordering,/useUnsavedChangesGuard/);
  assert.match(ordering,/<OrderingGrid kind=\{current.sourceKind\}/);
 });
@@ -98,13 +98,13 @@ test("ordering toolbar routes history filtering through DataViewToolbar and keep
  assert.match(ordering,/<div className="cy-md-toolbar-lead">/);
 });
 
-test("pending rows use the shared cy-rt-list presentation, one 登記到貨 per order and per-line 指定結案",()=>{
+test("pending rows use the shared cy-rt-list presentation, one 登記到貨 per source and per-line 指定結案",()=>{
  assert.match(ordering,/cy-rt cy-rt-list cy-ordering-pending-table/);
  assert.match(ordering,/data-label="品名" data-priority="title"/);
  assert.match(ordering,/<th>廠商品號<\/th><th>廠商品名<\/th>/);
- assert.match(ordering,/setReceipt\(\{id:group\.orderId/);
+ assert.match(ordering,/onClick=\{\(\)=>setBatch\(group\)\}>登記到貨/);
  assert.doesNotMatch(ordering,/setReceipt\(\{id:l\.orderId/,"no per-line 登記到貨");
- assert.match(ordering,/onClick=\{\(\)=>void reloadOrder\(group\.orderId\)\}>開啟叫貨單/);
+ assert.match(ordering,/onClick=\{\(\)=>void reloadOrder\(order\.orderId\)\}>開啟叫貨單/);
  assert.match(read("src/ui/mobile/mobile.css","utf8"),/\.cy-rt\.cy-rt-list tbody>tr\{grid-template-columns/);
  assert.match(ordering,/setClosing\(\{id:l\.lineId/);
  assert.doesNotMatch(css,/cy-ordering-pending-table tr\{display:grid/);
