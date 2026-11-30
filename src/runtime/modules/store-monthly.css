@@ -36,7 +36,7 @@
 /* 刻意寬於 large(860)：設定項目表有項次、名稱、適用門市核取清單、週期、備註、操作六欄，860 會讓「適用門市」欄擠壓；維持 1080px，窄螢幕在表格區內捲動。 */
 .cy-monthly-settings-toolbar{display:flex;justify-content:flex-end;margin-bottom:8px}
 .cy-monthly-settings-table th{padding:6px 8px}
-.cy-monthly-settings-table td{padding:0;vertical-align:middle}
+.cy-monthly-settings-table td{padding:0 6px;vertical-align:middle}
 .cy-monthly-settings-table td:first-child{text-align:left;color:var(--cy-text)}
 .cy-monthly-settings-table th:last-child{white-space:nowrap}
 .cy-monthly-settings-table .cy-f-check{min-height:28px;font-size:var(--cy-fs-sm)}
@@ -66,4 +66,3 @@
  .cy-monthly-scroll{scroll-padding-left:100px;scroll-padding-right:52px}
  .cy-store-monthly .cy-store-date-popover{position:absolute;right:0;top:0}
 }
-.cy-monthly-settings-table td:has(.cy-status-toggle){text-align:center}
