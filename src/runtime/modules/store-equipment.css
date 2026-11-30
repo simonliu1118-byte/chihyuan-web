@@ -106,3 +106,4 @@
 .cy-equipment-list td.cy-equipment-nowrap{white-space:nowrap;overflow-wrap:normal}
 .cy-equipment-month-done{color:var(--cy-text-muted);text-decoration-thickness:1.5px}
 .cy-store-equipment .cy-data-search{flex-basis:420px;max-width:440px}
+.cy-store-maintenance .cy-matrix-popover .cy-entry-table th.cy-maintenance-ops{width:68px;text-align:center!important}

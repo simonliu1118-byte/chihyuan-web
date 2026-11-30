@@ -15,6 +15,7 @@ function fitPopover(el:HTMLElement|null){
 }
 
 import {apiRequest} from '../../api/client';
+import {RowActions} from '../../ui/actions/RowActions';
 import {DataViewToolbar} from '../../ui/data/DataViewToolbar';
 import {OpenOnlyToggle} from '../../ui/data/OpenOnlyToggle';
 import {ExpandToggle} from '../../ui/data/ExpandToggle';
@@ -113,17 +114,17 @@ export function StoreMaintenanceMatrix({initialCustomer='',onEquipment}:{initial
     <tbody>{panel.entry.visits.map(v=><tr key={v.id}><td>{display(v.month)}</td><td>{v.completedCount}/{v.totalCount}</td>
       <td><button type="button" className="cy-op-button compact" onClick={()=>begin(v)}>查看／登記</button></td></tr>)}</tbody></EntryTable>:null}
    {active?<form onKeyDown={enterAdvancesFields} onSubmit={e=>{e.preventDefault();void save('complete')}}>
-    <EntryTable label="維護機器" className="cy-maintenance-machines"><thead><tr><th>項次</th><th>品牌／機型</th><th>數量</th><th>狀態</th><th>備註</th><th>操作</th></tr></thead>
+    <EntryTable label="維護機器" className="cy-maintenance-machines"><thead><tr><th>項次</th><th>品牌／機型</th><th>數量</th><th>狀態</th><th>備註</th><th className="cy-maintenance-ops">操作</th></tr></thead>
      <tbody>{candidates.map((e,i)=><tr key={e.id}><td>{i+1}</td><td>{[e.brand,e.model].filter(Boolean).join('／')||'—'}</td><td>{e.quantity}</td>
       <td>{!e.completed&&e.active?<Field label={'登記第 '+(i+1)+' 台'} presentation="cell"><input type="checkbox" checked={work?.selectedIds.includes(e.id)??false} disabled={busy}
         onChange={event=>setWork(w=>w?{...w,selectedIds:event.target.checked?[...w.selectedIds,e.id]:w.selectedIds.filter(id=>id!==e.id),mode:'complete',value:today,note:''}:w)}/></Field>
       :e.completed?'已完成 '+(e.completionDate?display(e.completionDate):'未填日期'):'已取消排程'}</td>
       <td>{e.completed?e.note:'—'}</td>
-      <td>{e.completed?<div className="cy-store-row-actions"><button type="button" className="cy-op-button compact" disabled={busy} onClick={()=>begin(active,e.id)}>修改</button>
-       <button type="button" className="cy-op-button compact danger" disabled={busy} onClick={()=>void(async()=>{
+      <td>{e.completed?<RowActions><IconButton variant="table" icon={Icons.edit} label={'修改 '+[e.brand,e.model].filter(Boolean).join('／')+' 的維護登記'} disabled={busy} onClick={()=>begin(active,e.id)}/>
+       <IconButton variant="table" tone="danger" icon={Icons.cancel} label={'取消 '+[e.brand,e.model].filter(Boolean).join('／')+' 的維護登記'} disabled={busy} onClick={()=>void(async()=>{
         if(await confirm({title:'取消這台機器的維護登記？',description:[e.brand,e.model,e.completionDate??''].filter(Boolean).join('／'),confirmLabel:'取消登記',cancelLabel:'返回'}))
          await save('undo',{visit:active,equipmentIds:[e.id]});
-       })()}>取消登記</button></div>:null}</td></tr>)}</tbody>
+       })()}/></RowActions>:null}</td></tr>)}</tbody>
     </EntryTable>
     {work&&work.selectedIds.length>0?<div className="cy-matrix-machine-fields">
       <StoreMilestoneDateFields label="實際" min="0001-01-01" max={today} value={work.value} withoutDate={false} allowWithoutDate={false} disabled={busy}
