@@ -52,7 +52,7 @@ test("phone ordering uses shared bottom sections, pending first, and the origina
 test("phone filters are shared DataViewToolbar controls, desktop remains unchanged",()=>{
  assert.match(ordering,/<DataViewToolbar searchValue=\{search\}/);
  assert.match(ordering,/filters=\{historyFilterControls\}/);
- assert.match(ordering,/activeFilterCount=\{\[openOnly,status,sourceFilter,from,to\]/);
+ assert.match(ordering,/activeFilterCount=\{\[!openOnly,status,sourceFilter,from,to\]/);
  assert.match(ordering,/<StatusFilter label="叫貨狀態"/);
  assert.match(ordering,/<OrderingSourcePicker sources=\{sources\}/);
  assert.match(ordering,/aria-label="起日"/);
@@ -93,7 +93,7 @@ test("phone top bar: CY mark, title as module-sheet button, no hamburger or edge
 test("ordering toolbar routes history filtering through DataViewToolbar and keeps the same filter state",()=>{
  assert.match(ordering,/searchValue=\{search\} onSearchChange=\{setSearch\}/);
  assert.match(ordering,/beforeSearch=\{<OpenOnlyToggle value=\{openOnly\}/);
- assert.match(ordering,/activeFilterCount=\{\[openOnly,status,sourceFilter,from,to\]/);
+ assert.match(ordering,/activeFilterCount=\{\[!openOnly,status,sourceFilter,from,to\]/);
  assert.match(ordering,/\{compact\?<DataViewToolbar/);
  assert.match(ordering,/<div className="cy-md-toolbar-lead">/);
 });

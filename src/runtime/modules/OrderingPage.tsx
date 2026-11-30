@@ -719,7 +719,7 @@ export function OrderingPage({canRestock=false,canQueryItem=false,canCnPurchase=
       searchPlaceholder="搜尋品號、品名、進貨單號"
       beforeSearch={<OpenOnlyToggle value={openOnly} onChange={v=>{setOpenOnly(v);setStatus("")}}/>}
       filters={historyFilterControls}
-      activeFilterCount={[openOnly,status,sourceFilter,from,to].filter(Boolean).length}
+      activeFilterCount={[!openOnly,status,sourceFilter,from,to].filter(Boolean).length}
       resultSummary={"共 "+shown.length+" 筆"}/>
     :<div className="cy-md-toolbar">
       <div className="cy-md-toolbar-lead">
