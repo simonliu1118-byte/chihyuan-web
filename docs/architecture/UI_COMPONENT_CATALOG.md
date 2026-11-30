@@ -52,7 +52,7 @@
 - 共用元件：`actions/RowActions.tsx`（`RowActions`、`RowActionSlot`、`rowActionsWidth(n)`、`EXPAND_COLUMN_WIDTH`）。不要再自己寫 `cy-xxx-row-actions` 容器。
 - **展開箭頭不放操作欄**：放在表格最左邊的獨立欄（欄寬 `EXPAND_COLUMN_WIDTH`，表頭留空並加 `aria-label`），在項次左邊。
 - 操作欄是最後一欄，只放 `IconButton variant="table"`，**不放文字按鈕**（「查看維護」「停用」這類也改成圖示或移到別欄）。
-- **每個圖示按鈕都要有說明提示，滑鼠滑過立刻顯示**（不用瀏覽器 `title`，它要停 1～2 秒）：用 `IconButton`／`ExpandToggle`／`ReorderHandle`／`OverflowMenu` 會自動帶 `data-tooltip`；自己寫的圖示按鈕要加 `data-tooltip="說明"`（`ui/feedback/instant-tooltip.ts` 全站已安裝）。說明寫動作和對象，例如「修改 示範品牌／A 型 的維護登記」。
+- **每個圖示按鈕都要有說明提示，滑鼠滑過立刻顯示**（不用瀏覽器 `title`，它要停 1～2 秒）：用 `IconButton`／`ExpandToggle`／`ReorderHandle`／`OverflowMenu` 會自動帶 `data-tooltip`；自己寫的圖示按鈕要加 `data-tooltip="說明"`（`ui/feedback/instant-tooltip.ts` 全站已安裝）。說明只寫動作（例「修改」「取消登記」），淺色小卡片；常用圖示由 `IconButton` 自動帶（修改、刪除、撤回、操作紀錄…），特殊動作用 `tooltip` 傳兩到六字；完整對象描述放 `label`（給螢幕閱讀器）。
 - 圖示意義固定：`remove`（垃圾桶）只用於刪除；撤回、取消登記用 `undo`（返回箭頭）；`cancel`（圈叉）只用於取消編輯。看不出意思的動作寧可放文字按鈕在「操作」欄，不要硬套相近圖示。
 - 圖示順序固定：① 前往／查看關聯（例：查看維護、照片）→ ② 修改 → ③ 其他資料動作（例：補填財產編號、列印）→ ④ 操作紀錄（history）→ ⑤ 刪除（`tone="danger"`，永遠最後）。
 - 某列沒有某個動作時用 `RowActionSlot` 佔位，**整欄每列的圖示要上下對齊**；只有權限決定整欄都沒有的動作才省略。

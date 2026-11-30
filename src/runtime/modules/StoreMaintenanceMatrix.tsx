@@ -121,7 +121,7 @@ export function StoreMaintenanceMatrix({initialCustomer='',onEquipment}:{initial
       :e.completed?'已完成 '+(e.completionDate?display(e.completionDate):'未填日期'):'已取消排程'}</td>
       <td>{e.completed?e.note:'—'}</td>
       <td>{e.completed?<RowActions><IconButton variant="table" icon={Icons.edit} label={'修改 '+[e.brand,e.model].filter(Boolean).join('／')+' 的維護登記'} disabled={busy} onClick={()=>begin(active,e.id)}/>
-       <IconButton variant="table" tone="danger" icon={Icons.undo} label={'取消登記 '+[e.brand,e.model].filter(Boolean).join('／')+' 的維護登記'} disabled={busy} onClick={()=>void(async()=>{
+       <IconButton variant="table" tone="danger" icon={Icons.undo} tooltip="取消登記" label={'取消登記 '+[e.brand,e.model].filter(Boolean).join('／')+' 的維護登記'} disabled={busy} onClick={()=>void(async()=>{
         if(await confirm({title:'取消這台機器的維護登記？',description:[e.brand,e.model,e.completionDate??''].filter(Boolean).join('／'),confirmLabel:'取消登記',cancelLabel:'返回'}))
          await save('undo',{visit:active,equipmentIds:[e.id]});
        })()}/></RowActions>:null}</td></tr>)}</tbody>
