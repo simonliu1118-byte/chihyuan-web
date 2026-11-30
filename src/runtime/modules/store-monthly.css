@@ -66,3 +66,4 @@
  .cy-monthly-scroll{scroll-padding-left:100px;scroll-padding-right:52px}
  .cy-store-monthly .cy-store-date-popover{position:absolute;right:0;top:0}
 }
+.cy-monthly-settings-table td:has(.cy-status-toggle){text-align:center}

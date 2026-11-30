@@ -19,6 +19,7 @@ try{
  await page_.goto(base);await delay(1200);
  for(const [btn,file] of [["設定門市","stores"],["設定項目","items"]]){
   await page_.getByRole("button",{name:btn,exact:true}).first().click();await delay(500);
+  if(file==="items")await page_.getByRole("switch").nth(1).click();
   await page_.screenshot({path:out+"/"+file+".png"});
   await page_.getByRole("dialog").getByRole("button",{name:"取消"}).click();await delay(300);
  }

@@ -33,7 +33,7 @@
 - `forms/TimeInput.tsx`：所有時間輸入（24 小時 HH:MM），不要用原生 `type="time"`。
 - `forms/DateInput.tsx`：所有日期輸入（YYYY/MM/DD）；`precision="month"` 為共用 YYYY/MM 年月選擇模式，對外值是 YYYY-MM。日期可為「無」時，旁邊放 `CheckField label="無日期"`。
 - `forms/PhoneInput.tsx`：`PhoneInput`（輸入）、`PhoneText`（顯示）、`PhoneEntryInput`／`phoneEntryColumns`（含分機欄）。電話一律用這組。
-- `forms/Switch.tsx`：啟用／停用開關（`role="switch"`，旁邊文字顯示目前狀態），設定表的「狀態」欄一律用它。
+- `forms/StatusToggle.tsx`：狀態按鈕，啟用時顯示綠色「啟用中」，按一下變灰色「停用」；設定表的「狀態」欄一律用它。
 - `forms/PresetTextInput.tsx`：預設選項＋「其他」自填（例：付款條件、發票開立；選其他沒填就存「其他」）。
 - `primitives/TextInput`、`TextArea`、`SelectField`、`SegmentedControl`（2–4 個互斥選項）。
 - textarea 不可手動拉大，會隨內容自動長高（`foundation/text-autosize.ts` 全域安裝，不用另外處理）。
@@ -55,7 +55,7 @@
 - 圖示順序固定：① 前往／查看關聯（例：查看維護、照片）→ ② 修改 → ③ 其他資料動作（例：補填財產編號、列印）→ ④ 操作紀錄（history）→ ⑤ 刪除（`tone="danger"`，永遠最後）。
 - 某列沒有某個動作時用 `RowActionSlot` 佔位，**整欄每列的圖示要上下對齊**；只有權限決定整欄都沒有的動作才省略。
 - 欄寬一律 `rowActionsWidth(圖示數)`；表格要留一欄（通常是名稱）不給寬度，讓它吃掉多餘空間，操作欄不會被撐寬。
-- 啟用／停用不是操作：用 `forms/Switch.tsx` 放在獨立的「狀態」欄。
+- 啟用／停用不是操作：用 `forms/StatusToggle.tsx` 放在獨立的「狀態」欄。
 - 視窗裡的表格同樣適用；新增按鈕放在表格上方右側（`＋ 新增xx`），不塞在操作欄表頭；儲存／取消用 `Dialog` 的 `footer`，不要放在會捲動的內容裡。
 
 ### 清單與資料
