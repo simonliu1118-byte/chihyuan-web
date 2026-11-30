@@ -18,9 +18,9 @@ const visits=[
 const rows=[{customerCode:"DE0001",customerName:"示範醫院",activeMaintenance:true,
  equipment:machines.map(m=>({id:m.id,sequence:m.sequence,brand:m.brand,model:m.model,quantity:m.quantity,saleDate:m.saleDate})),visits}];
 const equipment={
- id:102,sequence:2,customerCode:"DE0001",customerName:"示範醫院",brand:"示範品牌",category:"STEAM",categoryOther:"",
- model:"B 型",saleDate:"2025-08-15",quantity:1,warrantyStart:"2025-08-15",warrantyEnd:"2027-08-14",
- maintenance:true,months:["2026-07"],machines:[{serialNo:"SN-EXAMPLE",manufacturedMonth:"2024-07-15",assetNumber:""}],
+ id:102,sequence:2,customerCode:"DE0001",customerName:"示範醫院 中醫科",brand:"示範品牌",category:"STEAM",categoryOther:"",
+ model:"B 型",saleDate:"2025-08-15",quantity:1,warrantyStart:"2025-04-17",warrantyEnd:"2027-04-16",
+ maintenance:true,months:["2025-10","2026-04","2026-10","2027-04"],completedMonths:["2025-10","2026-04"],machines:[{serialNo:"SN-EXAMPLE",manufacturedMonth:"2024-07-15",assetNumber:""}],
  version:1,createdAt:"2025-08-15T00:00:00Z",updatedAt:"2026-07-01T00:00:00Z"
 };
 function respond(url,method){

@@ -4,7 +4,9 @@ export const EQUIPMENT_LIMITS={customerCode:40,customerName:80,brand:80,model:12
 export type EquipmentMachine={serialNo:string;manufacturedMonth:string;assetNumber:string};
 import type {StoreRepairProductKind} from './store-repairs';
 export type EquipmentFields={customerCode:string;customerName:string;brand:string;category:StoreRepairProductKind|'';categoryOther:string;model:string;saleDate:string;quantity:number;warrantyStart:string;warrantyEnd:string;machines:EquipmentMachine[];maintenance:boolean;months:string[]};
-export type EquipmentRecord=EquipmentFields&{id:number;sequence:number;version:number;createdAt:string;updatedAt:string};
+export type EquipmentRecord=EquipmentFields&{id:number;sequence:number;version:number;createdAt:string;updatedAt:string;
+ /** Planned months whose maintenance of this dispatch is completed (shown struck through). */
+ completedMonths?:string[]};
 export type EquipmentSnapshot={id:number;sequence:number;brand:string;model:string;quantity:number;saleDate:string};
 export type MaintenanceEquipment=EquipmentSnapshot&{completed:boolean;completionDate:string|null;note:string;active:boolean};
 export type MaintenanceVisit={id:number;customerCode:string;customerName:string;month:string;completed:boolean;completionDate:string|null;note:string;completedCount:number;totalCount:number;version:number;equipment:MaintenanceEquipment[]};

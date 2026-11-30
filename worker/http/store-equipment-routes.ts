@@ -10,7 +10,7 @@ import {EQUIPMENT_LIMITS as L,equipmentCustomerCode,equipmentSnapshot,validEquip
 const ROOT='/api/business/store/equipment';
 class Invalid extends Error{constructor(message:string,public status=422,public code='EQUIPMENT_INVALID'){super(message)}}
 type Context={db:D1Database;actor:number;at:string;requestId:string};
-type RecordRow={id:number;list_sequence:number;customer_code:string;customer_name:string;brand:string;category:string;category_other:string;model:string;sale_date:string;quantity:number;warranty_start:string;warranty_end:string;machines_json:string;maintenance:number;version:number;created_at:string;updated_at:string;months_json:string};
+type RecordRow={id:number;list_sequence:number;customer_code:string;customer_name:string;brand:string;category:string;category_other:string;model:string;sale_date:string;quantity:number;warranty_start:string;warranty_end:string;machines_json:string;maintenance:number;version:number;created_at:string;updated_at:string;months_json:string;completed_months_json?:string};
 type VisitRow={id:number;customer_code:string;customer_name:string;planned_month:string;completed:number;completion_date:string|null;note:string;completed_count:number;total_count:number;version:number;equipment_json:string};
 const all=async<T>(db:D1Database,sql:string,...v:unknown[])=>((await db.prepare(sql).bind(...v).all<T>()).results??[]);
 const one=async<T>(db:D1Database,sql:string,...v:unknown[])=>db.prepare(sql).bind(...v).first<T>();
@@ -45,7 +45,7 @@ function fields(v:Record<string,unknown>,at:string):EquipmentFields{
   if(category!=='OTHER'&&categoryOther)throw new Invalid('非其他類別不可填自訂類別');
   return {customerCode,customerName,brand:text(v.brand,'品牌',L.brand),category:category as EquipmentFields['category'],categoryOther,model:text(v.model,'機型',L.model),saleDate,quantity,warrantyStart,warrantyEnd,machines,maintenance:v.maintenance,months};
 }
-const recordSelect="SELECT r.*,(SELECT json_group_array(v.planned_month) FROM store_equipment_plans p JOIN store_maintenance_visits v ON v.id=p.visit_id WHERE p.equipment_id=r.id AND p.active=1) months_json FROM store_equipment_records r";
+const recordSelect="SELECT r.*,(SELECT json_group_array(v.planned_month) FROM store_equipment_plans p JOIN store_maintenance_visits v ON v.id=p.visit_id WHERE p.equipment_id=r.id AND p.active=1) months_json,(SELECT json_group_array(v.planned_month) FROM store_equipment_plans p JOIN store_maintenance_visits v ON v.id=p.visit_id WHERE p.equipment_id=r.id AND p.active=1 AND p.completed=1) completed_months_json FROM store_equipment_records r";
 // Machine arrays can be large. Fetch them only for one expanded/edited dispatch.
 const recordListSelect=recordSelect.replace('r.*',"r.id,r.list_sequence,r.customer_code,r.customer_name,r.brand,r.category,r.category_other,r.model,r.sale_date,r.quantity,r.warranty_start,r.warranty_end,r.maintenance,r.version,r.created_at,r.updated_at,'[]' machines_json");
 const visitCountersSql="(SELECT COUNT(*) FROM store_equipment_plans p WHERE p.visit_id=v.id AND p.completed=1) completed_count,(SELECT COUNT(*) FROM store_equipment_plans p WHERE p.visit_id=v.id AND (p.active=1 OR p.completed=1)) total_count";
@@ -63,7 +63,7 @@ const aggregateVisitSql=`UPDATE store_maintenance_visits SET
  WHERE id IN (SELECT value FROM json_each(?))`;
 const recalcVisits=(c:Context,ids:string)=>c.db.prepare(aggregateVisitSql).bind(ids);
 
-const recordJson=(r:RecordRow):EquipmentRecord=>({id:r.id,sequence:r.list_sequence,customerCode:r.customer_code,customerName:r.customer_name,brand:r.brand,category:r.category as EquipmentFields['category'],categoryOther:r.category_other,model:r.model,saleDate:r.sale_date,quantity:r.quantity,warrantyStart:r.warranty_start,warrantyEnd:r.warranty_end,machines:(JSON.parse(r.machines_json) as EquipmentRecord['machines']).map(m=>({...m,assetNumber:m.assetNumber??''})),maintenance:!!r.maintenance,months:JSON.parse(r.months_json).sort(),version:r.version,createdAt:r.created_at,updatedAt:r.updated_at});
+const recordJson=(r:RecordRow):EquipmentRecord=>({id:r.id,sequence:r.list_sequence,customerCode:r.customer_code,customerName:r.customer_name,brand:r.brand,category:r.category as EquipmentFields['category'],categoryOther:r.category_other,model:r.model,saleDate:r.sale_date,quantity:r.quantity,warrantyStart:r.warranty_start,warrantyEnd:r.warranty_end,machines:(JSON.parse(r.machines_json) as EquipmentRecord['machines']).map(m=>({...m,assetNumber:m.assetNumber??''})),maintenance:!!r.maintenance,months:JSON.parse(r.months_json).sort(),completedMonths:JSON.parse(r.completed_months_json??'[]').sort(),version:r.version,createdAt:r.created_at,updatedAt:r.updated_at});
 const visitJson=(r:VisitRow):MaintenanceVisit=>{
  const equipment=(JSON.parse(r.equipment_json) as Array<Record<string,unknown>>).map(p=>({...p,completed:!!p.completed,active:!!p.active,completionDate:p.completionDate??null,note:p.note??""})) as MaintenanceVisit["equipment"];
  const dates=equipment.filter(e=>e.completed&&e.completionDate).map(e=>e.completionDate!) ;
@@ -107,10 +107,12 @@ export async function handleStoreEquipmentRoute(req:Request,env:IdentityRuntimeE
  const c:Context={db:env.DB,actor:gate.member.id,at,requestId},path=u.pathname.slice(ROOT.length),method=req.method;
  try{
   if(method==='GET'&&(path===''||path==='/')){
-   const before=u.searchParams.get('before')??String(Number.MAX_SAFE_INTEGER);if(!/^\d+$/.test(before)||!Number.isSafeInteger(Number(before)))throw new Invalid('分頁不正確');
+   // Newest sale first; the cursor is the last row's "saleDate|sequence".
+   const before=u.searchParams.get('before')??'',cursor=/^(\d{4}-\d{2}-\d{2}|)\|(\d{1,15})$/.exec(before);if(before&&!cursor)throw new Invalid('分頁不正確');
+   const [afterDate,afterSeq]=cursor?[cursor[1],Number(cursor[2])]:['9999-12-31',Number.MAX_SAFE_INTEGER];
    const q=(u.searchParams.get('q')??'').trim().slice(0,80),like='%'+q.replace(/[\\%_]/g,x=>'\\'+x)+'%';
-   const list=await all<RecordRow>(c.db,recordListSelect+" WHERE r.list_sequence<? AND (?='' OR r.customer_code LIKE ? ESCAPE '\\' OR r.customer_name LIKE ? ESCAPE '\\' OR r.brand LIKE ? ESCAPE '\\' OR r.category_other LIKE ? ESCAPE '\\' OR r.model LIKE ? ESCAPE '\\' OR EXISTS(SELECT 1 FROM json_each(r.machines_json) m WHERE json_extract(m.value,'$.serialNo') LIKE ? ESCAPE '\\')) ORDER BY r.list_sequence DESC LIMIT 101",Number(before),q,like,like,like,like,like,like);
-   return success({rows:list.slice(0,100).map(recordJson),nextBefore:list.length>100?list[99].list_sequence:null},requestId);
+   const list=await all<RecordRow>(c.db,recordListSelect+" WHERE (r.sale_date<? OR (r.sale_date=? AND r.list_sequence<?)) AND (?='' OR r.customer_code LIKE ? ESCAPE '\\' OR r.customer_name LIKE ? ESCAPE '\\' OR r.brand LIKE ? ESCAPE '\\' OR r.category_other LIKE ? ESCAPE '\\' OR r.model LIKE ? ESCAPE '\\' OR EXISTS(SELECT 1 FROM json_each(r.machines_json) m WHERE json_extract(m.value,'$.serialNo') LIKE ? ESCAPE '\\')) ORDER BY r.sale_date DESC,r.list_sequence DESC LIMIT 101",afterDate,afterDate,afterSeq,q,like,like,like,like,like,like);
+   return success({rows:list.slice(0,100).map(recordJson),nextBefore:list.length>100?list[99].sale_date+'|'+list[99].list_sequence:null},requestId);
   }
   if(method==='GET'&&path==='/month-status'){
     const code=equipmentCustomerCode(u.searchParams.get('customerCode')??'');
