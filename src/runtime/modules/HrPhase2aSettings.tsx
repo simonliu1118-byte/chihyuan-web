@@ -137,7 +137,7 @@ export function HrHolidaySettings({initialYear}:{initialYear?:number}={}){
  return <SettingsPane title="國定假日" hint={HR_OFFICIAL_UPDATE_SCHEDULE+"（臺灣時間）；保留人工設定。"} actionLabel="立即更新" onAction={()=>void update()} actionDisabled={busy||!loaded||adding} error={error} notice={updateNotice}>
   {confirmationDialog}
   <SettingsTable label="國定假日更新狀態" head={<><th>年度</th><th>最近檢查</th><th>最近成功</th><th>狀態</th></>}>
-   {[thisYear,thisYear+1].map(y=>{const s=updateStates.find(x=>x.key==="holiday:"+y);return <tr key={y}><td>{y}</td><td>{s?.checked_at?formatDateTime(s.checked_at):"尚未檢查"}</td><td>{s?.success_at?formatDateTime(s.success_at):"尚未成功"}</td><td>{s?.error|| (s?.success_at?"正常":"尚未更新")}</td></tr>})}
+   {[thisYear,thisYear+1].map(y=>{const s=updateStates.find(x=>x.key==="holiday:"+y);return <tr key={y}><td>{y}</td><td className="cy-hrs-time">{s?.checked_at?formatDateTime(s.checked_at):"尚未檢查"}</td><td className="cy-hrs-time">{s?.success_at?formatDateTime(s.success_at):"尚未成功"}</td><td>{s?.error|| (s?.success_at?"正常":"尚未更新")}</td></tr>})}
   </SettingsTable>
   <div className="cy-hrs-pane-head"><a href={HOLIDAY_DATASET} target="_blank" rel="noreferrer">行政院人事行政總處官方資料</a><button type="button" className="cy-op-button" disabled={busy||!loaded||adding} onClick={()=>open()}>＋ 新增國定假日</button></div>
   <MonthPicker precision="year" label="年份" value={String(year)} min={String(Math.min(thisYear-1,year))} max={String(Math.max(thisYear+1,year))} disabled={busy} onChange={v=>setYear(Number(v))}/>

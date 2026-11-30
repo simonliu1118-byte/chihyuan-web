@@ -177,3 +177,8 @@ td.hr-sheet-cell>textarea.cy-sheet-input{min-height:64px}
  body:has(>.hr-roster-print-sheet)>:not(.hr-roster-print-sheet){display:none!important}
  body>.hr-roster-print-sheet{page:hr-roster;position:static;margin-inline:auto;visibility:visible;print-color-adjust:exact;-webkit-print-color-adjust:exact}
 }
+/* Phone: the notes cell spans the whole scrolling table; keep both blocks stacked inside the viewport. */
+@media(max-width:680px){
+ .hr-roster-text-grid{position:sticky;left:0;width:calc(100vw - 34px);grid-template-columns:minmax(0,1fr)}
+ .hr-roster-text-block+.hr-roster-text-block{border-left:0;border-top:1px solid var(--cy-border)}
+}

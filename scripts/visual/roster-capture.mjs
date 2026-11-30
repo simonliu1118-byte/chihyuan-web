@@ -43,6 +43,14 @@ try{
  await page.clock.setFixedTime(new Date("2026-12-05T10:00:00+08:00"));
  page.on("console",m=>console.log("C",m.text().slice(0,200)));page.on("pageerror",e=>console.log("E",e.message.slice(0,300)));await page.goto(base);await page.waitForSelector(".hr-roster-table",{timeout:15000}).catch(async()=>{await page.screenshot({path:out+"/fail.png"});throw Error("nosel")});await delay(500);
  await page.screenshot({path:out+"/desktop.png",fullPage:true});
+ if(process.env.DIALOGS){
+  await page.locator("#hr-roster-3-2026-12-09").click();await delay(400);await page.getByRole("dialog").screenshot({path:out+"/cell.png"});
+  await page.keyboard.press("Escape");await delay(300);
+  await page.getByRole("button",{name:"人員設定"}).click();await delay(400);await page.getByRole("dialog").screenshot({path:out+"/staff.png"});
+  await page.keyboard.press("Escape");await delay(300);
+  await page.setViewportSize({width:390,height:844});await delay(400);await page.screenshot({path:out+"/phone.png",fullPage:true});
+  await page.setViewportSize({width:1440,height:1000});await delay(300);
+ }
  await page.evaluate(()=>window.dispatchEvent(new Event("beforeprint")));
  await page.emulateMedia({media:"print"});
  await page.pdf({path:out+"/print.pdf",format:"A4",landscape:true,printBackground:true,preferCSSPageSize:true});

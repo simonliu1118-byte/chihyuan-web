@@ -45,3 +45,4 @@
 
 .cy-hrs-text-section+.cy-hrs-text-section{margin-top:20px}.cy-hrs-text-value{white-space:pre-wrap;overflow-wrap:anywhere}.cy-hrs-store-checks{display:flex;flex-wrap:wrap;gap:8px 16px}.cy-hrs-store-checks label{display:flex;align-items:center;gap:6px}
 .hr-legal-review{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+.cy-hrs-stores{min-width:7.5em}.cy-hrs-time{white-space:nowrap}.cy-hrs-law{min-width:11em}
