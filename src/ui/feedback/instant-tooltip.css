@@ -1,3 +1,6 @@
-/* Light, compact hint matching the app's cards (user 2026-11-30: dark tooltips looked heavy). */
-.cy-tooltip{position:fixed;z-index:10000;max-width:min(220px,calc(100vw - 16px));padding:2px 8px;border:1px solid var(--cy-border,#d6d8e4);border-radius:6px;background:var(--cy-surface,#fff);color:var(--cy-text,#23252f);font-size:12px;line-height:1.5;white-space:nowrap;pointer-events:none;box-shadow:0 2px 6px rgba(20,22,35,.12)}
+/* Compact hint (user 2026-11-30): pale yellow in light mode so it stands apart from white surfaces,
+   deep navy in dark mode. */
+.cy-tooltip{--cy-tip-bg:#fff6d6;--cy-tip-border:#e6cf86;--cy-tip-text:#4a3b00;position:fixed;z-index:10000;max-width:min(220px,calc(100vw - 16px));padding:2px 8px;border:1px solid var(--cy-tip-border);border-radius:6px;background:var(--cy-tip-bg);color:var(--cy-tip-text);font-size:12px;line-height:1.5;white-space:nowrap;pointer-events:none;box-shadow:0 2px 6px rgba(20,22,35,.14)}
 .cy-tooltip[hidden]{display:none}
+@media (prefers-color-scheme:dark){:root:not([data-cy-theme="light"]) .cy-tooltip{--cy-tip-bg:#1f2d4d;--cy-tip-border:#3a5286;--cy-tip-text:#e6ecfa;box-shadow:0 2px 8px rgba(0,0,0,.45)}}
+:root[data-cy-theme="dark"] .cy-tooltip{--cy-tip-bg:#1f2d4d;--cy-tip-border:#3a5286;--cy-tip-text:#e6ecfa;box-shadow:0 2px 8px rgba(0,0,0,.45)}
