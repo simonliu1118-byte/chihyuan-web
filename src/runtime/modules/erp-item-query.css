@@ -9,6 +9,7 @@
 .cy-erp-history-check input{width:18px;height:18px}
 .cy-erp-history-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem;max-width:620px;padding:.75rem;border-radius:var(--cy-radius-md);background:var(--cy-surface-muted)}
 .cy-erp-history-options label{display:grid;gap:.3rem;font-weight:600;min-width:0}
+.cy-restock-content .cy-erp-history-options label{grid-template-columns:minmax(0,1fr)}
 .cy-erp-history-options p{font-size:var(--cy-fs-sm);color:var(--cy-text-muted);margin:0;grid-column:1/-1}
 .cy-erp-results{margin-top:1rem}
 .cy-erp-results h2{margin:0 0 .65rem}
@@ -139,8 +140,7 @@
 .cy-restock-table tbody tr:hover td,.cy-restock-table tbody tr:hover th{background:var(--cy-accent-soft)}
 
 .cy-restock-table th.cy-restock-total{width:64px;min-width:0}
-.cy-restock-table th.cy-restock-action{width:44px}
-.cy-restock-table .cy-restock-action{text-align:center;padding:0}
+.cy-restock-table .cy-restock-action{text-align:center;padding:0 6px}
 .cy-restock-table[data-daily]{width:max-content;table-layout:auto}
 .cy-restock-table[data-daily] .cy-restock-item{width:300px}
 @media(max-width:820px){.cy-restock-daily-toggle{display:none}}
@@ -150,7 +150,7 @@
  .cy-restock-table,.cy-restock-table[data-daily],.cy-restock-table tbody{display:block;width:100%}
  .cy-restock-table thead,.cy-restock-table .cy-restock-day{display:none}
  .cy-restock-table tbody tr{position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:8px 0;border:1px solid var(--cy-border);border-radius:var(--cy-radius-md);overflow:hidden}
- .cy-restock-table tbody .cy-restock-item{grid-column:1/-1;position:static;z-index:auto;width:auto;min-width:0;max-width:none;border-right:0;padding:10px 44px 8px 10px}
+ .cy-restock-table tbody .cy-restock-item{grid-column:1/-1;position:static;z-index:auto;width:auto;min-width:0;max-width:none;border-right:0;padding:10px 54px 8px 10px}
  .cy-restock-table td.cy-restock-total{border:0;padding:6px;text-align:center;min-width:0}
  .cy-restock-table td[data-label]::before{content:attr(data-label);display:block;font-size:var(--cy-fs-xs);font-weight:400;color:var(--cy-text-muted);margin-bottom:4px}
  .cy-restock-table .cy-restock-action{position:absolute;right:3px;top:1px;border:0;background:transparent}

@@ -6,6 +6,9 @@ import {apiRequest} from "../../api/client";
 import {MAX_ROSTER_NOTE_LENGTH,type RosterTextDefault,type RosterTextKind} from "../../../shared/hr-roster-text";
 import {SettingsPane,SettingsTable,SettingsEditor} from "./HrSettingsPane";
 import {SETTINGS_SAVED_EVENT} from "./settings-events";
+import {IconButton} from "../../ui/actions/IconButton";
+import {Icons} from "../../ui/actions/icons";
+import {RowActions,rowActionsWidth} from "../../ui/actions/RowActions";
 const ROOT="/api/business/hr/settings";
 type Store={id:number;name:string;is_active:number};
 const labels={note:"備註",rule:"注意事項"};
@@ -30,8 +33,8 @@ export function HrRosterTextSettings(){
   {confirmationDialog}
   {(["note","rule"] as const).map(kind=><section key={kind} className="cy-hrs-text-section">
    <header className="cy-hrs-pane-head"><div><h3>{labels[kind]}</h3></div><button type="button" className="cy-op-button primary" disabled={!loaded||busy||!!editing} onClick={()=>open(kind)}>＋ 新增{labels[kind]}</button></header>
-   <SettingsTable label={"預設"+labels[kind]} head={<><th className="cy-hrs-seq">項次</th><th>文字</th><th className="cy-hrs-stores">門市</th><th className="cy-hrs-actions">操作</th></>} empty={loaded&&!rows.some(r=>r.kind===kind)?"尚未設定":undefined}>
-    {rows.filter(r=>r.kind===kind).map((r,i)=><tr key={r.id}><td className="cy-hrs-seq">{i+1}</td><td className="cy-hrs-text-value">{r.text}</td><td className="cy-hrs-stores">{r.storeIds.map(id=>stores.find(s=>s.id===id)?.name??String(id)).join("、")}</td><td className="cy-hrs-actions"><button type="button" className="cy-op-button compact" disabled={busy} onClick={()=>open(kind,r)}>修改</button>{" "}<button type="button" className="cy-op-button compact" disabled={busy} onClick={()=>void remove(r)}>刪除</button></td></tr>)}
+   <SettingsTable label={"預設"+labels[kind]} columns={<><col className="cy-hrs-seq"/><col/><col className="cy-hrs-store-col"/><col style={{width:rowActionsWidth(2)}}/></>} head={<><th className="cy-hrs-seq">項次</th><th>文字</th><th>門市</th><th className="cy-hrs-actions">操作</th></>} empty={loaded&&!rows.some(r=>r.kind===kind)?"尚未設定":undefined}>
+    {rows.filter(r=>r.kind===kind).map((r,i)=><tr key={r.id}><td className="cy-hrs-seq">{i+1}</td><td className="cy-hrs-text-value">{r.text}</td><td>{r.storeIds.map(id=>stores.find(s=>s.id===id)?.name??String(id)).join("、")}</td><td className="cy-hrs-actions"><RowActions><IconButton variant="table" icon={Icons.edit} label={"修改"+labels[kind]+" "+(i+1)} disabled={busy} onClick={()=>open(kind,r)}/><IconButton variant="table" icon={Icons.remove} tone="danger" label={"刪除"+labels[kind]+" "+(i+1)} disabled={busy} onClick={()=>void remove(r)}/></RowActions></td></tr>)}
    </SettingsTable>
   </section>)}
   {editing?<SettingsEditor title={(editing.id?"修改":"新增")+labels[editing.kind]} size="medium" busy={busy} error={editorError} onClose={()=>setEditing(null)} onSubmit={e=>void save(e)}>

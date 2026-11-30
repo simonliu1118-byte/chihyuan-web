@@ -1,5 +1,5 @@
 import {MonthPicker} from "../../ui/forms/MonthPicker";
-import {useEffect,useRef,useState,type FormEvent} from 'react';
+import {useEffect,useId,useRef,useState,type FormEvent} from 'react';
 import {apiRequest} from '../../api/client';
 import {BONUS_CATEGORIES,type BonusBatch,type BonusHistoryRow} from '../../../shared/hr-bonus';
 import {EntryFields} from '../../ui/forms/EntryFields';
@@ -7,6 +7,9 @@ import {EntryTable,EntryHeading} from '../../ui/forms/EntryTable';
 import {Field,CheckField} from '../../ui/forms/Field';
 import {DateInput} from '../../ui/forms/DateInput';
 import {Dialog} from '../../ui/overlays/Dialog';
+import {IconButton} from '../../ui/actions/IconButton';
+import {Icons} from '../../ui/actions/icons';
+import {RowActions,RowActionSlot,rowActionsWidth} from '../../ui/actions/RowActions';
 import {RelatedCard} from '../../ui/records/RelatedCard';
 import {DataViewToolbar} from '../../ui/data/DataViewToolbar';
 import {enterAdvancesFields} from '../../ui/foundation/enter-advance';
@@ -23,6 +26,7 @@ interface EditRow {employeeId:number;amount:string;note:string}
 
 /** One editor and mutation owner for individual and bulk bonus payments. */
 function BonusEditor({initial,employee,onSaved,onClose}:{initial:BonusBatch|null;employee?:Person;onSaved:()=>void;onClose:()=>void}){
+ const formId=useId();
  const [batch,setBatch]=useState(initial),[payDate,setPayDate]=useState(initial?.pay_date??taipeiToday()),[category,setCategory]=useState<string>(initial&& !BONUS_CATEGORIES.includes(initial.category as typeof BONUS_CATEGORIES[number])?'其他':initial?.category??'年終獎金');
  const [custom,setCustom]=useState(initial&&category==='其他'?initial.category:''),[year,setYear]=useState(initial?.attribution_year?String(initial.attribution_year):''),[sameAmount,setSameAmount]=useState('');
  const [rows,setRows]=useState<EditRow[]>(initial?.payments.map(p=>({employeeId:p.employee_id,amount:String(p.amount),note:p.note}))??(employee?[{employeeId:employee.id,amount:'',note:''}]:[]));
@@ -39,10 +43,17 @@ function BonusEditor({initial,employee,onSaved,onClose}:{initial:BonusBatch|null
  async function transition(action:'pay'|'void'){if(!batch)return;await run(async()=>{const result=await apiRequest<BonusBatch>(ROOT+'/'+batch.id,{method:'POST',json:{action,revision:batch.revision,reason}});setBatch(result);setDirty(false);setVoiding(false);onSaved();});}
  const visible=people.filter(p=>rows.some(r=>r.employeeId===p.id)||(p.employee_no+' '+p.name).includes(search.trim()));
  const total=rows.reduce((n,r)=>n+Number(r.amount||0),0),hasIssues=!!batch?.payments.some(p=>p.result.issues.length);
- return <Dialog open size={employee?"medium":"large"} title={`${employee?'獎金發放｜'+employee.employee_no+' '+employee.name:'獎金發放'}${batch?' — '+status[batch.status]:''}`} showCloseButton={false} dismissible={!busy} onClose={()=>void navigation.canLeave().then(ok=>{if(ok)onClose();})}>
+ function close(){void navigation.canLeave().then(ok=>{if(ok)onClose();});}
+ const footer=<div className="cy-dialog-action-row"><button type="button" className="cy-op-button" disabled={busy} onClick={close}>取消</button>
+  {editable&&!voiding?<button type="submit" form={formId} className="cy-op-button" disabled={busy||!rows.length}>計算並儲存草稿</button>:null}
+  {batch&&batch.status!=='void'&&!dirty&&!voiding?<button type="button" className="cy-op-button danger" disabled={busy} onClick={()=>setVoiding(true)}>作廢</button>:null}
+  {voiding?<><button type="button" className="cy-op-button" disabled={busy} onClick={()=>{setVoiding(false);setReason('');}}>返回</button><button type="button" className="cy-op-button danger" disabled={busy||!reason.trim()} onClick={()=>void transition('void')}>確認作廢</button></>:null}
+  {batch?.status==='draft'&&!voiding?<button type="button" className="cy-op-button primary" disabled={busy||dirty||hasIssues} onClick={()=>void transition('pay')}>確認已發放</button>:null}
+ </div>;
+ return <Dialog open size={employee?"medium":"large"} title={`${employee?'獎金發放｜'+employee.employee_no+' '+employee.name:'獎金發放'}${batch?' — '+status[batch.status]:''}`} showCloseButton={false} dismissible={!busy} onClose={close} footer={footer}>
   {error?<p className="cy-op-notice danger" role="alert">{error}</p>:null}
-  <form className="cy-op-form cy-hr-bonus-editor" onKeyDown={enterAdvancesFields} onSubmit={e=>void save(e)}>
-   <EntryFields label="獎金發放資料" columns={3} rows={[
+  <form id={formId} className="cy-op-form cy-hr-bonus-editor" onKeyDown={enterAdvancesFields} onSubmit={e=>void save(e)}>
+   <EntryFields label="獎金發放資料" columns={employee?2:3} rows={[
     {label:'發放日期',required:true,content:<DateInput className="cy-sheet-input" disabled={busy||!editable} value={payDate} onChange={v=>change(()=>setPayDate(v))}/>},
     {label:'獎金項目',required:true,content:<select className="cy-sheet-input" disabled={busy||!editable} value={category} onChange={e=>change(()=>setCategory(e.target.value))}>{BONUS_CATEGORIES.map(c=><option key={c}>{c}</option>)}</select>},
     ...(category==='其他'?[{label:'自訂獎金項目',required:true,content:<input className="cy-sheet-input" disabled={busy||!editable} maxLength={100} value={custom} onChange={e=>change(()=>setCustom(e.target.value))}/>}]:[]),
@@ -64,12 +75,6 @@ function BonusEditor({initial,employee,onSaved,onClose}:{initial:BonusBatch|null
    {batch?<div className="cy-op-table-wrap"><table className="cy-op-table cy-rt" aria-label="獎金計算結果"><thead><tr><th>員工</th><th>應發</th><th>所得稅</th><th>補充保費</th><th>實領</th><th>待補事項</th></tr></thead><tbody>{batch.payments.map(p=><tr key={p.id}><td data-label="員工">{p.employee_no} {p.name}</td><td data-label="應發">{money(p.amount)}</td><td data-label="所得稅">{money(p.result.taxRegular+p.result.taxBonus)}</td><td data-label="補充保費">{money(p.result.nhiPremium)}</td><td data-label="實領">{p.result.issues.length?'待確認':money(p.result.net)}</td><td data-label="待補事項">{p.result.issues.join('；')||'—'}</td></tr>)}</tbody></table></div>:null}
    {voiding?<Field label="作廢原因" required size="l"><input className="cy-op-input" disabled={busy} value={reason} maxLength={1000} onChange={e=>setReason(e.target.value)}/></Field>:null}
    {batch?.void_reason?<p>作廢原因：{batch.void_reason}</p>:null}
-   <div className="cy-op-form-footer"><button type="button" className="cy-op-button" disabled={busy} onClick={()=>void navigation.canLeave().then(ok=>{if(ok)onClose();})}>取消</button>
-    {editable&&!voiding?<button className="cy-op-button" disabled={busy||!rows.length}>計算並儲存草稿</button>:null}
-    {batch&&batch.status!=='void'&&!dirty&&!voiding?<button type="button" className="cy-op-button danger" disabled={busy} onClick={()=>setVoiding(true)}>作廢</button>:null}
-    {voiding?<><button type="button" className="cy-op-button" disabled={busy} onClick={()=>{setVoiding(false);setReason('');}}>返回</button><button type="button" className="cy-op-button danger" disabled={busy||!reason.trim()} onClick={()=>void transition('void')}>確認作廢</button></>:null}
-    {batch?.status==='draft'&&!voiding?<button type="button" className="cy-op-button primary" disabled={busy||dirty||hasIssues} onClick={()=>void transition('pay')}>確認已發放</button>:null}
-   </div>
   </form>
  </Dialog>;
 }
@@ -81,7 +86,14 @@ function BonusRecords({employee}:{employee?:Person}){
  useEffect(()=>{setPage({items:[],nextCursor:null});setEditor(undefined);setHistory(false);void load();},[employee?.id,year]);
  async function open(id:number){setBusy(true);try{setEditor(await apiRequest<BonusBatch>(ROOT+'/'+id));}catch(e){setError(e instanceof Error?e.message:'讀取獎金失敗');}finally{setBusy(false);}}
  const filtered=page.items.filter(p=>(p.employee_no+' '+p.name+' '+p.category+' '+p.note).includes(search.trim()));
- const table=<><div className="cy-op-table-wrap"><table className="cy-op-table cy-rt" aria-label="獎金發放紀錄"><thead><tr>{['發放日期',...(!employee?['員工']:[]),'獎金項目','金額','實領','備註','狀態','操作'].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{filtered.map(p=><tr key={p.id}><td data-label="發放日期">{date(p.pay_date)}</td>{!employee?<td data-label="員工">{p.employee_no} {p.name}</td>:null}<td data-label="獎金項目">{p.category}{p.attribution_year?'（'+p.attribution_year+'）':''}</td><td data-label="金額">{money(p.amount)}</td><td data-label="實領">{p.result.issues.length?'待確認':money(p.result.net)}</td><td data-label="備註">{p.note||'—'}</td><td data-label="狀態">{status[p.status]}</td><td data-label="操作"><button type="button" className="cy-op-button compact" disabled={busy} onClick={()=>void open(p.batch_id)}>{p.status==='draft'?'修改':'查看'}</button></td></tr>)}</tbody></table></div>{!filtered.length?<p className="cy-op-empty">{search.trim()?"沒有符合的獎金發放紀錄。":"這一年尚無獎金發放紀錄。"}</p>:null}{page.nextCursor?<button type="button" className="cy-op-button" onClick={()=>void load(true)}>載入更多</button>:null}</>;
+ const table=<><div className="cy-op-table-wrap"><table className="cy-op-table cy-rt" aria-label="獎金發放紀錄">
+  <colgroup><col span={employee?6:7}/><col style={{width:rowActionsWidth(2)}}/></colgroup>
+  <thead><tr>{['發放日期',...(!employee?['員工']:[]),'獎金項目','金額','實領','備註','狀態'].map(h=><th key={h}>{h}</th>)}<th className="cy-status-head">操作</th></tr></thead>
+  <tbody>{filtered.map(p=><tr key={p.id}><td data-label="發放日期">{date(p.pay_date)}</td>{!employee?<td data-label="員工">{p.employee_no} {p.name}</td>:null}<td data-label="獎金項目">{p.category}{p.attribution_year?'（'+p.attribution_year+'）':''}</td><td data-label="金額">{money(p.amount)}</td><td data-label="實領">{p.result.issues.length?'待確認':money(p.result.net)}</td><td data-label="備註">{p.note||'—'}</td><td data-label="狀態">{status[p.status]}</td>
+   <td data-label="操作"><RowActions>
+    {p.status==='draft'?<RowActionSlot/>:<IconButton variant="table" icon={Icons.eye} label="查看獎金" disabled={busy} onClick={()=>void open(p.batch_id)}/>}
+    {p.status==='draft'?<IconButton variant="table" icon={Icons.edit} label="修改獎金" disabled={busy} onClick={()=>void open(p.batch_id)}/>:<RowActionSlot/>}
+   </RowActions></td></tr>)}</tbody></table></div>{!filtered.length?<p className="cy-op-empty">{search.trim()?"沒有符合的獎金發放紀錄。":"這一年尚無獎金發放紀錄。"}</p>:null}{page.nextCursor?<button type="button" className="cy-op-button" onClick={()=>void load(true)}>載入更多</button>:null}</>;
  return <>
   {employee?<RelatedCard title="獎金" count={page.items.length+(page.nextCursor?'+':'')} empty="尚無獎金發放紀錄。" rows={page.items.slice(0,3).map(p=><span key={p.id}>{date(p.pay_date)}　{p.category}　{money(p.amount)}{p.status!=='paid'?'（'+status[p.status]+'）':''}</span>)} onAdd={()=>setEditor(null)} onView={()=>setHistory(true)} summary={error?<span role="alert">{error}</span>:undefined}/>:<section className="cy-op-module" aria-label="獎金發放">
    <DataViewToolbar searchValue={search} onSearchChange={setSearch} searchLabel="搜尋獎金" searchPlaceholder="員工編號、姓名、獎金項目、備註" beforeSearch={<MonthPicker precision="year" value={year} onChange={setYear}/>} actions={<button className="cy-op-button primary" type="button" onClick={()=>setEditor(null)}>統一發放獎金</button>}/>

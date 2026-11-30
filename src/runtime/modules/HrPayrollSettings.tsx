@@ -5,7 +5,8 @@ import {apiRequest} from '../../api/client';
 import {useLatestRequest} from '../../ui/foundation/useLatestRequest';
 import {Field} from '../../ui/forms/Field';
 import {useUnsavedChangesGuard} from '../../ui/foundation/useUnsavedChangesGuard';
-import {ActiveChip,SettingsEditor,SettingsPane,SettingsTable} from './HrSettingsPane';
+import {SettingsEditor,SettingsPane,SettingsTable} from './HrSettingsPane';
+import {StatusToggle} from '../../ui/forms/StatusToggle';
 interface Version {id:number;kind:string;effective_date:string;valid_until:string;source_url:string;source_hash:string}
 interface State {kind:string;checked_at:string;success_at:string|null;error:string}
 interface Grant {id:number;member_id:number;store_id:number;is_active:number;revision:number;employee_no:string;display_name:string;store_name:string}
@@ -50,9 +51,8 @@ export function HrCorrectionGrantSettings(){
    setDialog(null);setReason('');await load();
   }catch(e){setEditorError(message(e,'設定更新失敗'))}finally{writing.current=false;setBusy(false)}}
  return <SettingsPane title="出勤更正授權" hint="指定管理員可更正哪些門市的出勤；帳號仍須具有管理員角色。" actionLabel="＋ 新增授權" onAction={()=>open({kind:'add'})} actionDisabled={busy||!ready} error={error} notice={notice}>
-  <SettingsTable label="出勤更正授權" head={<><th>帳號</th><th>門市</th><th>狀態</th><th/></>} empty={ready&&!grants.length?'尚無指定授權。':undefined}>
-   {grants.map(g=><tr key={g.id}><td>{g.employee_no} {g.display_name}</td><td>{g.store_name}</td><td><ActiveChip active={g.is_active===1}/></td>
-    <td className="cy-hrs-actions"><button key="toggle" type="button" className="cy-op-button compact" disabled={busy||!ready} onClick={()=>open({kind:'toggle',grant:g})}>{g.is_active?'停用':'啟用'}</button></td></tr>)}
+  <SettingsTable label="出勤更正授權" columns={<><col/><col/><col className="cy-hrs-status-col"/></>} head={<><th>帳號</th><th>門市</th><th className="cy-status-head">狀態</th></>} empty={ready&&!grants.length?'尚無指定授權。':undefined}>
+   {grants.map(g=><tr key={g.id}><td>{g.employee_no} {g.display_name}</td><td>{g.store_name}</td><td><StatusToggle checked={g.is_active===1} label={g.display_name+" "+g.store_name+"授權狀態"} disabled={busy||!ready} onChange={()=>open({kind:'toggle',grant:g})}/></td></tr>)}
   </SettingsTable>
   {dialog?<SettingsEditor title={dialog.kind==='add'?'新增出勤更正授權':(dialog.grant.is_active?'停用授權':'啟用授權')} size="small" busy={busy} error={editorError} onClose={()=>setDialog(null)} onSubmit={e=>void submit(e)} submitLabel={dialog.kind==='add'?'保存指定授權':'確定'}>
    <>

@@ -27,6 +27,7 @@
 .cy-hr-leave .cy-md-detail h4{margin:22px 0 10px}
 .cy-hr-leave .cy-md-detail .cy-data-toolbar{margin-bottom:10px}
 .cy-hr-leave .cy-md-detail .cy-op-table-wrap+.cy-op-empty,.cy-hr-leave .cy-md-detail .cy-op-empty{margin:10px 0 0}
-.cy-hr-leave .cy-md-detail .cy-op-table-wrap+.cy-hr-leave-grant,.cy-hr-leave .cy-md-detail .cy-op-empty+.cy-hr-leave-grant{margin-top:12px}
+.cy-hr-leave-comp-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:12px}
+.cy-hr-leave-comp-head h4{margin:0}
 .cy-hr-leave .cy-md-detail>p{margin:0 0 10px}
 .cy-hr-leave .cy-md-list{padding:12px 12px 14px}

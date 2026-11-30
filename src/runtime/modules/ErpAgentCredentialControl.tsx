@@ -1,5 +1,5 @@
 import "./erp-item-query.css";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useCompactLayout } from "../../ui/foundation/useCompactLayout";
 import { Dialog } from "../../ui/overlays/Dialog";
 import { Field } from "../../ui/forms/Field";
@@ -54,6 +54,7 @@ export type ErpQueryFailedDetail = { code: string | null; message: string };
  * ERP 關閉／暫停 controls for every ERP member (user 2026-10-27), and the Super Admin's token.
  */
 export function ErpAgentCredentialControl({ isSuperAdmin }: { isSuperAdmin: boolean }) {
+  const untilFormId = useId();
   const compact = useCompactLayout();
   const [agent, setAgent] = useState<ErpAgentStatus | null>(null);
   const [agentError, setAgentError] = useState(false);
@@ -160,7 +161,11 @@ export function ErpAgentCredentialControl({ isSuperAdmin }: { isSuperAdmin: bool
       <span className="cy-status-dot" data-tone={tone} aria-hidden="true" />
       {compact ? compactLabel : connected && !held && !pending ? "查詢程式 · " + label : summary}
     </button>
-    <Dialog open={open} title={"ERP 查詢程式 · " + label} size="medium" onClose={close} dismissible={!busy && !controlBusy}>
+    <Dialog open={open} title={"ERP 查詢程式 · " + label} size="medium" onClose={close} dismissible={!busy && !controlBusy} showCloseButton={false}
+      footer={<div className="cy-dialog-action-row">
+        <button type="button" className="cy-op-button" disabled={busy || controlBusy} onClick={close}>關閉</button>
+        {!held && untilOpen && <button type="submit" form={untilFormId} className="cy-op-button primary" disabled={controlBusy || !untilTime}>確定</button>}
+      </div>}>
       <h3 className="cy-erp-control-title">關閉 ERP</h3>
       <p>把 ERP 的使用人數空出來給需要的同事。會等目前排隊的查詢跑完才關閉；暫停期間不能送出新的 ERP 查詢，查詢程式也不會自動開啟 ERP。</p>
       {held
@@ -176,13 +181,12 @@ export function ErpAgentCredentialControl({ isSuperAdmin }: { isSuperAdmin: bool
             <button type="button" className="cy-op-button" disabled={controlBusy} onClick={() => void control({ action: "CLOSE", minutes: 60 })}>關閉 1 小時</button>
             <button type="button" className="cy-op-button" aria-expanded={untilOpen} disabled={controlBusy} onClick={() => setUntilOpen(open => !open)}>關閉到…</button>
           </div>
-          {untilOpen && <form className="cy-erp-until" onKeyDown={enterAdvancesFields} onSubmit={event => { event.preventDefault(); const until = untilIso(untilTime);
+          {untilOpen && <form id={untilFormId} className="cy-erp-until" onKeyDown={enterAdvancesFields} onSubmit={event => { event.preventDefault(); const until = untilIso(untilTime);
             if (!until) { setControlError("請選擇時間。"); return; }
             void control({ action: "CLOSE", until }).then(ok => { if (ok) setUntilOpen(false); }); }}>
             <Field label="關閉到" size="s" hint={untilHint(untilTime)}>
               <input className="cy-op-input" type="time" value={untilTime} onChange={event => setUntilTime(event.target.value)} />
             </Field>
-            <button type="submit" className="cy-op-button primary" disabled={controlBusy || !untilTime}>確定</button>
           </form>}
         </>}
       {pending ? <p role="status">{pending === "FORCE_CLOSE" ? "等待查詢程式強制關閉 ERP…" : "等待查詢程式關閉 ERP…"}</p>
