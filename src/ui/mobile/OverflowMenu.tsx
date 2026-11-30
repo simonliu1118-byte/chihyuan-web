@@ -45,7 +45,7 @@ export function OverflowMenu({label="更多操作",items,disabled=false,triggerT
   const index=options.findIndex(option=>option===document.activeElement);
   options[(index+step+options.length)%options.length]?.focus();
  }}>
-  <button ref={trigger} type="button" className={triggerText?"cy-overflow-text-trigger":"cy-op-button compact cy-icon-button"} aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open} disabled={disabled} onClick={()=>setOpen(v=>!v)}>{triggerText?<><span>{triggerText}</span><span aria-hidden="true">▾</span></>:Icons.more}</button>
+  <button ref={trigger} type="button" className={triggerText?"cy-overflow-text-trigger":"cy-op-button compact cy-icon-button"} aria-label={label} data-tooltip={triggerText?undefined:label} aria-haspopup="menu" aria-expanded={open} disabled={disabled} onClick={()=>setOpen(v=>!v)}>{triggerText?<><span>{triggerText}</span><span aria-hidden="true">▾</span></>:Icons.more}</button>
   {open?<div ref={place} className="cy-overflow-menu" role="menu" aria-label={label} style={{visibility:"hidden"}}>
    {shown.map(item=><button key={item.label} type="button" role={item.selected===undefined?"menuitem":"menuitemradio"} aria-checked={item.selected} className={item.danger?"danger":undefined} disabled={item.disabled} onClick={()=>{setOpen(false);if(triggerText)trigger.current?.focus();item.onClick()}}>{item.label}</button>)}
   </div>:null}

@@ -1,0 +1,5 @@
+.cy-tooltip{position:fixed;z-index:10000;max-width:min(280px,calc(100vw - 16px));padding:4px 8px;border-radius:6px;background:#23252f;color:#fff;font-size:12.5px;line-height:1.4;white-space:normal;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.18)}
+.cy-tooltip[hidden]{display:none}
+@media (prefers-color-scheme:dark){.cy-tooltip{background:#f1f2f6;color:#1b1c24}}
+:root[data-theme="dark"] .cy-tooltip{background:#f1f2f6;color:#1b1c24}
+:root[data-theme="light"] .cy-tooltip{background:#23252f;color:#fff}

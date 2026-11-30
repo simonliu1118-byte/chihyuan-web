@@ -4,6 +4,8 @@ import {StoreMaintenanceMatrix} from "../../src/runtime/modules/StoreMaintenance
 import {StoreEquipmentRecords} from "../../src/runtime/modules/StoreEquipment";
 import {FeedbackProvider} from "../../src/ui/feedback/FeedbackProvider";
 import "../../src/app.css";
+import {installInstantTooltips} from "../../src/ui/feedback/instant-tooltip";
+installInstantTooltips();
 import.meta.glob(["../../src/**/*.css","!../../src/**/print*.css"],{eager:true});
 import "../../src/ui/forms.css";
 import "../../src/ui/data/data-view.css";

@@ -17,7 +17,7 @@ interface IconButtonProps {
 export function IconButton({ icon, label, onClick, disabled = false, variant = "default", tone = "default", expanded, controls }: IconButtonProps) {
   return <button type="button"
     className={"cy-op-button compact cy-icon-button" + (variant === "table" ? " cy-icon-button-table" : "") + (tone === "danger" ? " cy-icon-button-danger" : "")}
-    title={label} aria-label={label} aria-expanded={expanded} aria-controls={controls} disabled={disabled} onClick={onClick}>
+    data-tooltip={label} title={disabled ? label : undefined} aria-label={label} aria-expanded={expanded} aria-controls={controls} disabled={disabled} onClick={onClick}>
     <span aria-hidden="true">{icon}</span>
   </button>;
 }
