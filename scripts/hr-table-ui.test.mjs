@@ -38,7 +38,13 @@ test('leave tables filter cancelled records while keeping the effective cancel t
  globalThis.hrTransport=(url)=>Promise.resolve(url.includes('/settings/')?[]:url.includes('/leave/summary')?{year:2026,types:[{id:1,code:'事',name:'事假'}],employees:[{id:1,employeeNo:'T1',name:'合成',storeId:1,employmentType:'full',annualRemainingMinutes:0,used:{},pending:0,comp}]}:{types:[{id:1,code:'事',name:'事假'}],annual:[],pending:[],comp,records:[{id:1,batch_id:'active-batch',work_date:'2026-11-18',whole_day:1,minutes:480,reason:'有效記錄',cancelled_at:null,leave_type_id:1,attachmentCount:1,attachmentIds:[9]},{id:2,batch_id:'cancelled-batch',work_date:'2026-11-19',whole_day:1,minutes:480,reason:'已取消記錄',cancelled_at:'2026-11-14',leave_type_id:1,attachmentCount:0,attachmentIds:[]}]});
  try{host.render(HrLeavePanel);let tree=await host.settle(HrLeavePanel);walk(tree).find(n=>n.type==='tr'&&n.props.onClick).props.onClick();tree=await host.settle(HrLeavePanel);
  assert.ok(text(tree).includes('有效記錄'));assert.ok(!text(tree).includes('已取消記錄'));assert.ok(walk(tree).some(n=>n.type==='table'&&n.props.className?.includes('cy-rt')));
- walk(tree).find(n=>n.type==='button'&&text(n)==='銷假').props.onClick();tree=host.render(HrLeavePanel);assert.equal(walk(tree).find(n=>n.type?.name==='HrLeaveDialog').props.completed.batchId,'active-batch');
+ const proof=walk(tree).find(n=>n.type?.name==='IconButton'&&n.props.label==='查看請假證明 1 張');
+ assert.equal(proof.props.variant,'table');
+ proof.props.onClick();tree=host.render(HrLeavePanel);
+ assert.ok(walk(tree).some(n=>n.type==='img'&&n.props.src==='/api/business/hr/leave-attachments/9'));
+ const cancel=walk(tree).find(n=>n.type?.name==='IconButton'&&n.props.label==='銷假');
+ assert.equal(cancel.props.variant,'table');
+ cancel.props.onClick();tree=host.render(HrLeavePanel);assert.equal(walk(tree).find(n=>n.type?.name==='HrLeaveDialog').props.completed.batchId,'active-batch');
  const toolbar=walk(tree).find(n=>n.props.searchLabel==='搜尋假單');toolbar.props.filters.props.onChange({target:{value:'cancelled'}});tree=host.render(HrLeavePanel);assert.ok(text(tree).includes('已取消記錄'));assert.ok(!text(tree).includes('有效記錄'));
  }finally{host.close();delete globalThis.hrHost;delete globalThis.hrTransport;delete globalThis.window}
 });

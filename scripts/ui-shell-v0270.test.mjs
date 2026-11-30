@@ -57,9 +57,12 @@ test('人事設定 has the category list, single-table panes and editor dialogs,
  assert.match(button,/data-pane=/);assert.match(button,/設定分類/);
  const pane=read('src/runtime/modules/HrSettingsPane.tsx');assert.match(pane,/<Dialog open title=\{title\} size=\{size\}/);
  for(const file of ['HrPhase2aSettings','HrLeaveTypeSettings','HrPayrollSettings'])assert.doesNotMatch(read(`src/runtime/modules/${file}.tsx`),/cy-sheet-input|EntryTable/,file);
- // The 修改／儲存 swap that submitted on click (#548) must not return: each button has its own key and type.
+ // Opening the editor is a non-submit button. Only the dialog footer submits the separate form (#548).
  const lookups=read('src/runtime/modules/HrPhase2aSettings.tsx');
- assert.match(lookups,/<button key="edit" type="button"/);assert.match(read('src/runtime/modules/HrSettingsPane.tsx'),/<button key="save" type="submit"/);
+ assert.match(lookups,/<IconButton variant="table" icon=\{Icons\.edit\}[^>]*onClick=\{\(\)=>edit\(row\)\}/);
+ assert.match(read('src/ui/actions/IconButton.tsx'),/<button type="button"/);
+ assert.match(pane,/footer=\{[\s\S]+?<button type="submit" form=\{formId\}/);
+ assert.match(pane,/<form id=\{formId\}[^>]+onSubmit=\{onSubmit\}/);
 });
 test('HR list rows are one line in both lists and the store shows as an outlined tag',()=>{
  const hr=read('src/runtime/modules/HrOperationalPage.tsx'),customer=read('src/runtime/modules/CustomerOperationalPage.tsx');
