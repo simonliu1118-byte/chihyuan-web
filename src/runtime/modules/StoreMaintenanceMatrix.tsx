@@ -1,4 +1,19 @@
 import {useEffect,useRef,useState} from 'react';
+/** Keep the month editor on screen (user 2026-11-30: it stuck out of the matrix and added a horizontal
+ *  scrollbar). Desktop: fixed to the viewport under its month cell, shifted left/up only as far as needed;
+ *  re-measured on every render, scroll and resize. The phone panel keeps its own static layout. */
+function fitPopover(el:HTMLElement|null){
+ if(!el)return;
+ if(el.closest('.cy-matrix-panel')){el.style.position='';el.style.left='';el.style.top='';el.style.right='';return}
+ const anchor=el.parentElement;if(!anchor)return;
+ const cell=anchor.getBoundingClientRect(),gap=12;
+ el.style.position='fixed';el.style.right='auto';
+ const width=el.offsetWidth,height=el.offsetHeight;
+ el.style.left=Math.max(gap,Math.min(cell.left,window.innerWidth-width-gap))+'px';
+ const below=cell.bottom+4;
+ el.style.top=(below+height>window.innerHeight-gap&&cell.top-height-4>gap?cell.top-height-4:below)+'px';
+}
+
 import {apiRequest} from '../../api/client';
 import {DataViewToolbar} from '../../ui/data/DataViewToolbar';
 import {OpenOnlyToggle} from '../../ui/data/OpenOnlyToggle';
@@ -34,6 +49,9 @@ export function StoreMaintenanceMatrix({initialCustomer='',onEquipment}:{initial
  useUnsavedChangesGuard({active:!!work,blocked:busy});
  // Catch month/year rollover locally, including a sleeping browser, without API polling.
  useEffect(()=>{const sync=()=>setToday(taipeiToday()),next=Date.parse(today+'T00:00:00+08:00')+86400000,timer=globalThis.window.setTimeout(sync,Math.max(1000,next-Date.now()));globalThis.window.addEventListener('focus',sync);return()=>{clearTimeout(timer);globalThis.window.removeEventListener('focus',sync)}},[today]);
+ // A fixed popover must follow its cell when the page or the matrix scrolls.
+ useEffect(()=>{if(!panel)return;const follow=()=>fitPopover(document.querySelector<HTMLElement>('.cy-matrix-machine-popover'));
+  globalThis.addEventListener('scroll',follow,true);globalThis.addEventListener('resize',follow);return()=>{globalThis.removeEventListener('scroll',follow,true);globalThis.removeEventListener('resize',follow)}},[panel]);
  function close(){setPanel(null);setWork(null)}
  function begin(v:MaintenanceVisit,equipmentId?:number){
    const selected=equipmentId?v.equipment.filter(e=>e.id===equipmentId):v.equipment.filter(e=>e.active&&!e.completed);
@@ -88,7 +106,7 @@ export function StoreMaintenanceMatrix({initialCustomer='',onEquipment}:{initial
   const active=work?.visit??(panel.entry.visits.length===1?panel.entry.visits[0]:null);
   const candidates=active?.equipment??[];
   const unchecked=candidates.filter(e=>e.active&&!e.completed);
-  return <div className="cy-store-date-popover cy-matrix-popover cy-matrix-machine-popover" data-align={index>25?'end':undefined}
+  return <div ref={fitPopover} className="cy-store-date-popover cy-matrix-popover cy-matrix-machine-popover"
     role="dialog" aria-label={row.customerName+' 逐台維護登記'}>
    <div className="cy-matrix-visit-heading">{row.customerCode} {row.customerName} · 預計 {display(active?.month??month)}</div>
    {panel.entry.visits.length>1?<EntryTable label="同日維護安排"><thead><tr><th>預計年月</th><th>已完成／總台數</th><th>操作</th></tr></thead>
@@ -108,7 +126,7 @@ export function StoreMaintenanceMatrix({initialCustomer='',onEquipment}:{initial
        })()}>取消登記</button></div>:null}</td></tr>)}</tbody>
     </EntryTable>
     {work&&work.selectedIds.length>0?<div className="cy-matrix-machine-fields">
-      <StoreMilestoneDateFields label="實際日期" min="0001-01-01" max={today} value={work.value} withoutDate={false} allowWithoutDate={false} disabled={busy}
+      <StoreMilestoneDateFields label="實際" min="0001-01-01" max={today} value={work.value} withoutDate={false} allowWithoutDate={false} disabled={busy}
         onChange={p=>setWork(w=>w?{...w,value:p.value??w.value}:w)}/>
       <Field label="備註" size="l"><input className="cy-op-input cy-equipment-visit-note" aria-label="維護備註" maxLength={EQUIPMENT_LIMITS.note} value={work.note}
         disabled={busy} onChange={e=>setWork(w=>w?{...w,note:e.target.value}:w)}/></Field>

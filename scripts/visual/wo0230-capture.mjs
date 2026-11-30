@@ -45,7 +45,7 @@ let browser;
 try{
  await ready();
  browser=await chromium.launch({headless:true,args:["--no-sandbox"]});
- for(const v of [{label:"desktop-1440",width:1440,height:900},{label:"mobile-390",width:390,height:844}]){
+ for(const v of [{label:"desktop-1440",width:Number(process.env.EQ_WIDTH??1440),height:900},{label:"mobile-390",width:390,height:844}]){
   const ctx=await browser.newContext({viewport:{width:v.width,height:v.height},deviceScaleFactor:2,locale:"zh-TW"});
   const page=await ctx.newPage(),errors=[];
   page.on("pageerror",e=>errors.push(e.message));
