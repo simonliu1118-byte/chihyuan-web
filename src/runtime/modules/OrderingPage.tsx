@@ -1,6 +1,7 @@
 import { DateInput } from "../../ui/forms/DateInput";
 import {OpenOnlyToggle} from "../../ui/data/OpenOnlyToggle";
 import {Field,CheckField,FormSection,RequiredRows} from "../../ui/forms/Field";
+import {OrderingBatchReceipt,type BatchReceiptOrder,type BatchReceiptPayload} from "./OrderingBatchReceipt";
 import {useContext,useEffect,useMemo,useRef,useState,type FormEvent} from "react";
 import {useCompactLayout} from "../../ui/foundation/useCompactLayout";
 import {apiRequest,ApiClientError} from "../../api/client";
@@ -78,10 +79,18 @@ function OrderingSaveStatus({states}: {states:OrderingGridState[]}){
  </span>;
 }
 /** 未到貨明細 by 叫貨單 (user 2026-10-27: one collapsible card per order), in the list's order. */
-function pendingOrders(lines: readonly OrderingPendingLine[]): { orderId: number; lines: OrderingPendingLine[] }[] {
- const groups=new Map<number,OrderingPendingLine[]>();
- for(const line of lines){const group=groups.get(line.orderId);if(group)group.push(line);else groups.set(line.orderId,[line])}
- return [...groups].map(([orderId,group])=>({orderId,lines:group}));
+interface PendingOrder {orderId:number;version:number;sentAt:string;orderDate:string;lines:OrderingPendingLine[]}
+interface PendingSource {sourceId:number;sourceName:string;latest:string;orders:PendingOrder[];lineCount:number}
+/** 未到貨 grouped by 叫貨來源 (user 2026-11-30): groups by their most recent send, orders newest first. */
+function pendingBySource(lines: readonly OrderingPendingLine[]): PendingSource[] {
+ const orders=new Map<number,PendingOrder>();
+ for(const line of lines){const sentAt=line.sentAt??line.orderDate;const order=orders.get(line.orderId)??{orderId:line.orderId,version:line.orderVersion,sentAt,orderDate:line.orderDate,lines:[]};order.lines.push(line);orders.set(line.orderId,order)}
+ const sources=new Map<number,PendingSource>();
+ for(const order of orders.values()){const first=order.lines[0];const group=sources.get(first.sourceId)??{sourceId:first.sourceId,sourceName:first.sourceName,latest:"",orders:[],lineCount:0};
+  group.orders.push(order);group.lineCount+=order.lines.length;if(order.sentAt>group.latest)group.latest=order.sentAt;sources.set(first.sourceId,group)}
+ const groups=[...sources.values()];
+ for(const g of groups)g.orders.sort((x,y)=>y.sentAt.localeCompare(x.sentAt)||y.orderId-x.orderId);
+ return groups.sort((x,y)=>y.latest.localeCompare(x.latest)||x.sourceName.localeCompare(y.sourceName));
 }
 
 export const ORDERING_OPEN_RESTOCK_EVENT="cy-ordering-open-restock";
@@ -136,6 +145,7 @@ export function OrderingPage({canRestock=false,canQueryItem=false,canCnPurchase=
  type ReceiptForm=NonNullable<typeof receipt>;
  // 未到貨明細 grouped by 叫貨單; the cards a member folded stay folded while on the page.
  const [collapsedPending,setCollapsedPending]=useState<ReadonlySet<number>>(()=>new Set());
+ const [focusOrder,setFocusOrder]=useState<number|null>(null),[batch,setBatch]=useState<PendingSource|null>(null),[batchBusy,setBatchBusy]=useState(false);
  const [closing,setClosing]=useState<{id:number;kind:"SHORTAGE"|"CANCELLED"|"OTHER";reason:string}|null>(null);
  const [viewPending,setViewPending]=useState(true),[pendingLoading,setPendingLoading]=useState(true),[showHistory,setShowHistory]=useState(false),[drafts,setDrafts]=useState<OrderingListRow[]>([]);
  const [vendorQuery,setVendorQuery]=useState("");
@@ -260,7 +270,22 @@ export function OrderingPage({canRestock=false,canQueryItem=false,canCnPurchase=
   if(id){await openDraft(id);return}
   if(!await prepareSwitch())return;++loadSequence.current;setVendorAll(true);setSelected(null);setViewPending(false);pane.open();
  }
- async function showPending(){if(!await prepareSwitch())return;++loadSequence.current;setBusy(false);setViewPending(true);setVendorAll(false);pane.open()}
+ async function showPending(){if(!await prepareSwitch())return;++loadSequence.current;setBusy(false);setViewPending(true);setVendorAll(false);setFocusOrder(null);pane.open()}
+ /** 左邊清單: an order still waiting for goods is shown in place on the 未到貨 board (only its source
+  *  expanded); a finished, voided or draft order opens as before. */
+ async function openFromList(id:number){
+  const line=pending.find(l=>l.orderId===id);
+  if(!line)return void await reloadOrder(id);
+  if(!await prepareSwitch())return;++loadSequence.current;setBusy(false);setViewPending(true);setVendorAll(false);pane.open();
+  setCollapsedPending(new Set(pendingBySource(pending).filter(g=>g.sourceId!==line.sourceId).map(g=>g.sourceId)));
+  setFocusOrder(id);
+  requestAnimationFrame(()=>document.getElementById("cy-ordering-pending-"+id)?.scrollIntoView({block:"center",behavior:"smooth"}));
+ }
+ async function saveBatch(payload:BatchReceiptPayload){
+  if(batchBusy)return;setBatchBusy(true);
+  try{await call("/receipts/batch","POST",payload);setBatch(null);setNotice("已登記到貨 341A-"+payload.erpPurchaseNo+"（"+payload.orders.length+" 張叫貨單）");await refreshLists()}
+  catch(e){setError(errorOf(e))}finally{setBatchBusy(false)}
+ }
  // Phone entry starts at 未到貨; desktop keeps its existing master/detail entry.
  useEffect(()=>{if(compact)void showPending()},[compact]);
  async function write(path:string,method:string,input:Record<string,unknown>,refreshId=selected?.id){
@@ -597,6 +622,7 @@ export function OrderingPage({canRestock=false,canQueryItem=false,canCnPurchase=
  const showCn=cnAvailable&&orderView_==="purchase";
  const applyCnOrder=(x:CnOrder)=>{const data=remember(x as DisplayOrder);setSelected(prev=>prev?.id===data.id?data:prev);void refreshLists().catch(e=>setError(errorOf(e)))};
  const orderView=current?<>
+      {!compact&&current.storedStatus!=="DRAFT"?<button type="button" className="cy-ordering-back-board" onClick={()=>void showPending()}>‹ 回到未到貨總清單</button>:null}
       <div className="cy-record-header">
        <div className="cy-ordering-title"><h2>{current.sourceName}</h2><StatusChip tone={STATUS_TONE[current.status]}>{ORDERING_STATUS_LABELS[current.status]}</StatusChip>
         {editable?<OrderingSaveStatus states={currentSaveStates}/>
@@ -735,10 +761,10 @@ export function OrderingPage({canRestock=false,canQueryItem=false,canCnPurchase=
     <div className="cy-op-list">
      {shown.map(o=>compact?<ListRow key={o.id} title={o.sourceName} subtitle={sentDate(o)+(o.sentAt?" 送出":" 建立")}
       trailing={<StatusChip tone={STATUS_TONE[o.status]}>{ORDERING_STATUS_LABELS[o.status]??o.status}</StatusChip>}
-      selected={current?.id===o.id&&!viewPending} onClick={()=>void reloadOrder(o.id).catch(e=>setError(errorOf(e)))}/>
-     :<button type="button" key={o.id} className={"cy-op-list-row cy-status-row cy-ordering-history-row "+(current?.id===o.id&&!viewPending?"active":"")}
-      aria-current={current?.id===o.id?"true":undefined}
-      onClick={()=>void reloadOrder(o.id).catch(e=>setError(errorOf(e)))}>
+      selected={viewPending?focusOrder===o.id:current?.id===o.id} onClick={()=>void openFromList(o.id).catch(e=>setError(errorOf(e)))}/>
+     :<button type="button" key={o.id} className={"cy-op-list-row cy-status-row cy-ordering-history-row "+((viewPending?focusOrder===o.id:current?.id===o.id)?"active":"")}
+      aria-current={(viewPending?focusOrder===o.id:current?.id===o.id)?"true":undefined}
+      onClick={()=>void openFromList(o.id).catch(e=>setError(errorOf(e)))}>
       <strong>{o.sourceName}</strong>
       <span>{sentDate(o)}{o.sentAt?" 送出":" 建立"}</span>
       <StatusChip tone={STATUS_TONE[o.status]}>{ORDERING_STATUS_LABELS[o.status]??o.status}</StatusChip>
@@ -762,25 +788,27 @@ export function OrderingPage({canRestock=false,canQueryItem=false,canCnPurchase=
       {canRestock?<button type="button" className="cy-op-button primary cy-ordering-restock-trigger" aria-expanded={restockOpen} onClick={()=>setRestockOpen(v=>!v)}>進貨輔助</button>:null}
     </div>:null}
     {viewPending?<>
-      <div className="cy-record-header"><div><h2>未到貨明細</h2><p>{pendingLoading?"正在載入未到貨明細…":"已送出、還有剩餘數量的品項，共 "+pending.length+" 項。"}</p></div></div>
+      <div className="cy-record-header"><div><h2>未到貨總清單</h2><p>{pendingLoading?"正在載入未到貨清單…":"依叫貨來源分組，最近送出的在上；共 "+pending.length+" 項未到。"}</p></div></div>
       {pending.length?<div className="cy-ordering-pending">
-       {pendingOrders(pending).map(group=>{const open=!collapsedPending.has(group.orderId),first=group.lines[0];return <section key={group.orderId} className="cy-ordering-pending-card">
+       {pendingBySource(pending).map(group=>{const open=!collapsedPending.has(group.sourceId);return <section key={group.sourceId} className="cy-ordering-pending-card cy-ordering-pending-source">
         <div className="cy-ordering-pending-head">
          <button type="button" className="cy-ordering-pending-toggle" aria-expanded={open}
-          onClick={()=>setCollapsedPending(prev=>{const next=new Set(prev);if(next.has(group.orderId))next.delete(group.orderId);else next.add(group.orderId);return next})}>
+          onClick={()=>setCollapsedPending(prev=>{const next=new Set(prev);if(next.has(group.sourceId))next.delete(group.sourceId);else next.add(group.sourceId);return next})}>
           <span className={"cy-ordering-pending-caret"+(open?" open":"")} aria-hidden="true">{Icons.chevronRight}</span>
-          <strong>{first.sourceName}</strong><span>叫貨 {displayDate(first.orderDate)}</span>
+          <strong>{group.sourceName}</strong><span>{group.orders.length} 張叫貨單・{group.lineCount} 項未到</span>
          </button>
-         <span className="cy-ordering-pending-count">{group.lines.length} 項未到</span>
-         <button type="button" className="cy-op-button compact quiet" disabled={busy} onClick={()=>void reloadOrder(group.orderId)}>開啟叫貨單</button>
-         {/* One 登記到貨 per order (user 2026-11-09): the dialog lists every waiting line to tick. */}
-         <button type="button" className="cy-op-button compact primary" disabled={busy} onClick={()=>void reloadOrder(group.orderId).then(order=>{if(order)setReceipt({id:group.orderId,no:"",date:nowDate(),
-          quantities:Object.fromEntries(group.lines.map(l=>[l.lineId,String(l.remaining)])),selectedLineIds:group.lines.map(l=>l.lineId)})})}>登記到貨</button>
+         {/* One 登記到貨 per source (user 2026-11-30): one ERP 進貨單 may cover several of its orders. */}
+         <button type="button" className="cy-op-button compact primary" disabled={busy} onClick={()=>setBatch(group)}>登記到貨</button>
         </div>
-        {open?<table className="cy-op-table cy-rt cy-rt-list cy-ordering-pending-table">
+        {open?group.orders.map(order=>{const row=list.find(x=>x.id===order.orderId),status=row?.status??(order.lines.some(l=>l.received>0)?"PARTIAL":"SENT");
+         return <div key={order.orderId} id={"cy-ordering-pending-"+order.orderId} className={"cy-ordering-pending-order"+(focusOrder===order.orderId?" is-focused":"")}>
+          <div className="cy-ordering-pending-order-head"><strong>{displayDate(order.sentAt.slice(0,10))} 送出</strong><StatusChip tone={STATUS_TONE[status]}>{ORDERING_STATUS_LABELS[status]}</StatusChip>
+           <span className="cy-ordering-pending-count">{order.lines.length} 項未到</span>
+           <button type="button" className="cy-op-button compact soft" disabled={busy} onClick={()=>void reloadOrder(order.orderId)}>開啟叫貨單</button></div>
+          <table className="cy-op-table cy-rt cy-rt-list cy-ordering-pending-table">
          <colgroup><col className="cy-ordering-pending-col-code"/><col/><col className="cy-ordering-pending-col-vcode"/><col/><col className="cy-ordering-pending-col-num"/><col className="cy-ordering-pending-col-num"/><col className="cy-ordering-pending-col-num"/><col className="cy-ordering-pending-col-action"/></colgroup>
          <thead><tr><th>品號</th><th>品名</th><th>廠商品號</th><th>廠商品名</th><th className="is-number">叫貨</th><th className="is-number">已到</th><th className="is-number">剩餘</th><th className="is-center">操作</th></tr></thead><tbody>
-         {group.lines.map(l=>{const vendorName=l.vendorItemName||"",sameName=!vendorName||vendorName===l.itemName;return <tr key={l.lineId}>
+         {order.lines.map(l=>{const vendorName=l.vendorItemName||"",sameName=!vendorName||vendorName===l.itemName;return <tr key={l.lineId}>
           <td data-label="品號" data-priority="hide" className="cy-mono">{l.itemCode||<span className="cy-ordering-pending-empty">—</span>}</td>
           <td data-label="品名" data-priority="title">{l.itemName||vendorName}</td>
           <td data-rt="meta" className="cy-mono">{[l.itemCode,l.vendorItemCode&&"廠商 "+l.vendorItemCode].filter(Boolean).join("・")||"—"}</td>
@@ -790,7 +818,7 @@ export function OrderingPage({canRestock=false,canQueryItem=false,canCnPurchase=
           <td data-label="已到" data-priority="hide" className={"is-number"+(l.received>0?" cy-ordering-pending-got":"")}>{l.received}</td>
           <td data-label="剩餘" data-rt="end" className="is-number cy-ordering-pending-left"><span className="cy-ordering-pending-left-label">剩 </span><strong>{l.remaining}</strong><small>{l.unit}</small></td>
           <td data-rt="action" className="cy-ordering-row-actions"><button type="button" className="cy-op-button compact soft" disabled={busy} onClick={()=>void reloadOrder(l.orderId).then(order=>{if(order)setClosing({id:l.lineId,kind:"SHORTAGE",reason:""})})}>指定結案</button></td></tr>})}
-        </tbody></table>:null}
+        </tbody></table></div>}):null}
        </section>})}
       </div>:!pendingLoading?<p className="cy-op-empty">目前沒有未到貨的品項。</p>:null}
     </>
@@ -876,6 +904,8 @@ export function OrderingPage({canRestock=false,canQueryItem=false,canCnPurchase=
     </tr>})}</tbody></table></div>
    <div className="cy-op-form-footer"><button type="button" className="cy-op-button" onClick={()=>setReceipt(null)}>取消</button><button type="submit" className="cy-op-button primary" disabled={receiptSaving} aria-busy={receiptSaving||undefined}>{receipt.receiptId?"儲存修改":"儲存到貨"}</button></div>
   </form></Dialog>:null}
+  {batch?<OrderingBatchReceipt sourceName={batch.sourceName} today={nowDate()} busy={batchBusy} onClose={()=>!batchBusy&&setBatch(null)} onSubmit={saveBatch}
+   orders={batch.orders.map((o):BatchReceiptOrder=>({orderId:o.orderId,version:o.version,sentAt:o.sentAt,lines:o.lines}))}/>:null}
   {closing?<Dialog size="small" showCloseButton={false} open title="指定結案剩餘量" onClose={()=>setClosing(null)}><form onKeyDown={enterAdvancesFields} onSubmit={e=>void closeRemaining(e)}>
     <FormSection><Field label="原因" size="m"><select className="cy-op-input" value={closing.kind} onChange={e=>setClosing(v=>v?{...v,kind:e.target.value as typeof v.kind}:v)}><option value="SHORTAGE">缺貨</option><option value="CANCELLED">取消</option><option value="OTHER">其他</option></select></Field>
    <Field label="備註" size="l" required={closing.kind==="OTHER"}><input className="cy-op-input" value={closing.reason} onChange={e=>setClosing(v=>v?{...v,reason:e.target.value}:v)}/></Field>
