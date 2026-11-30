@@ -4,6 +4,8 @@ import { STATUS_LIGHTS } from "../../../shared/taiwan-regions";
 import { IconButton } from "../../ui/actions/IconButton";
 import { Icons } from "../../ui/actions/icons";
 import { ReorderHandle } from "../../ui/actions/ReorderHandle";
+import { RowActions, RowActionSlot, rowActionsWidth } from "../../ui/actions/RowActions";
+import { StatusToggle } from "../../ui/forms/StatusToggle";
 import { Field } from "../../ui/forms/Field";
 import { StatusPill } from "./customer/StatusName";
 
@@ -17,7 +19,7 @@ export const STATUS_NAME_LIMIT = 7;
 
 /**
  * Structural lookups (客戶分類、客戶狀態、負責部門、商品分類) as one dense table (user 2026-11-03):
- * 項次, rows edited in place, and 操作 holding 修改／停用（啟用）／刪除 — delete only for a row nothing
+ * 項次, rows edited in place, and a separate status column and 操作 holding 修改／刪除 — delete only for a row nothing
  * uses. The grip reorders by dragging (or ↑／↓ on it); the new order shows at once and saves in the
  * background. Statuses show as pills and pick a colour; pinned statuses (正常, 已歇業) do not move.
  */
@@ -77,10 +79,10 @@ export function LookupSettingsTable({ label, rows, editable, busy, status, withC
     onKeyDown={event => { if (event.key === "Enter" && !(event.nativeEvent as globalThis.KeyboardEvent).isComposing) { event.preventDefault(); onSave(); } if (event.key === "Escape") setDraft(null); }}>
     <td className="cy-lookup-grip" />
     <td className="cy-sheet-seq">{number ?? ""}</td>
-    {withCode ? <td><Field label="代碼" required presentation="cell">
+    {withCode ? <td data-label="代碼"><Field label="代碼" required presentation="cell">
       <input className={input + " mono"} maxLength={80} value={current.code} disabled={busy || current.id != null}
         onChange={event => setDraft({ ...current, code: event.target.value })} /></Field></td> : null}
-    <td><div className="cy-lookup-name-edit">
+    <td data-label="名稱"><div className="cy-lookup-name-edit">
       <Field label="名稱" required presentation="cell">
         <input className={input} maxLength={status ? STATUS_NAME_LIMIT : 200} value={current.name} disabled={busy} autoFocus
           placeholder={status ? `最多 ${STATUS_NAME_LIMIT} 字` : undefined} onChange={event => setDraft({ ...current, name: event.target.value })} /></Field>
@@ -90,19 +92,20 @@ export function LookupSettingsTable({ label, rows, editable, busy, status, withC
           onClick={() => setDraft({ ...current, light: light.code })} />)}
       </div> : null}
     </div></td>
-    {parents ? <td><Field label="上層分類" presentation="cell">
+    {parents ? <td data-label="上層分類"><Field label="上層分類" presentation="cell">
       <select className={input} value={current.parentId ?? ""} disabled={busy}
         onChange={event => setDraft({ ...current, parentId: event.target.value ? Number(event.target.value) : null })}>
         <option value="">無</option>
         {parents.filter(row => row.id !== current.id).map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
       </select></Field></td> : null}
-    <td className="cy-sheet-ops"><div className="cy-lookup-ops-cell save">
+    <td className="cy-lookup-active" data-label="狀態"><span className="cy-sheet-value">{current.isActive ? "啟用中" : "停用"}</span></td>
+    <td className="cy-sheet-ops"><RowActions>
       <IconButton variant="table" icon={Icons.check} label="儲存" disabled={busy} onClick={onSave} />
       <IconButton variant="table" icon={Icons.close} label="取消" disabled={busy} onClick={() => setDraft(null)} />
-    </div></td>
+    </RowActions></td>
   </tr>;
 
-  const columns = 3 + (withCode ? 1 : 0) + (parents ? 1 : 0) + 1;
+  const columns = 3 + (withCode ? 1 : 0) + (parents ? 1 : 0) + 1 + (editable ? 1 : 0);
   return <div className="cy-lookup-table-wrap">
     <table className="cy-sheet-table cy-lookup-table" aria-label={label}>
       <colgroup>
@@ -111,7 +114,8 @@ export function LookupSettingsTable({ label, rows, editable, busy, status, withC
         {withCode ? <col style={{ width: "6.5em" }} /> : null}
         <col />
         {parents ? <col style={{ width: "8em" }} /> : null}
-        <col className="cy-lookup-ops" />
+        <col style={{ width: 76 }} />
+        {editable ? <col style={{ width: rowActionsWidth(2) }} /> : null}
       </colgroup>
       <thead><tr>
         <th scope="col" className="cy-lookup-grip"><span className="cy-visually-hidden">拖拉排序</span></th>
@@ -119,7 +123,8 @@ export function LookupSettingsTable({ label, rows, editable, busy, status, withC
         {withCode ? <th scope="col">代碼</th> : null}
         <th scope="col">名稱</th>
         {parents ? <th scope="col">上層分類</th> : null}
-        <th scope="col" className="cy-sheet-ops">操作</th>
+        <th scope="col" className="cy-status-head cy-lookup-active">狀態</th>
+        {editable ? <th scope="col" className="cy-sheet-ops">操作</th> : null}
       </tr></thead>
       <tbody>
         {shown.map(row => draft?.id === row.id ? editRow(draft, seq(row)) : <tr key={row.id}
@@ -130,19 +135,20 @@ export function LookupSettingsTable({ label, rows, editable, busy, status, withC
               title="拖拉調整順序" onDragStart={event => { event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", String(row.id)); setDragging(row.id); }}
               onDragEnd={() => { if (dragging !== null) commit(ids); }} onKeyDown={event => keys(event, row.id)}/>}</td>
           <td className="cy-sheet-seq">{seq(row)}</td>
-          {withCode ? <td className="mono"><span className="cy-sheet-value">{row.code}</span></td> : null}
-          <td><span className="cy-sheet-value cy-lookup-name">{status ? <StatusPill status={row} /> : row.name}
-            {row.isActive ? null : <span className="cy-lookup-off">停用</span>}</span></td>
-          {parents ? <td><span className="cy-sheet-value">{parentName(row.parentId)}</span></td> : null}
-          <td className="cy-sheet-ops">{editable ? <div className="cy-lookup-ops-cell">
+          {withCode ? <td className="mono" data-label="代碼"><span className="cy-sheet-value">{row.code}</span></td> : null}
+          <td data-label="名稱"><span className="cy-sheet-value">{status ? <StatusPill status={row} /> : row.name}</span></td>
+          {parents ? <td data-label="上層分類"><span className="cy-sheet-value">{parentName(row.parentId)}</span></td> : null}
+          <td className="cy-lookup-active" data-label="狀態">
+            <StatusToggle checked={row.isActive} label={`切換「${row.name}」狀態`}
+              disabled={!editable || busy || draft !== null || !!row.pin} onChange={() => onToggle(row)} />
+          </td>
+          {editable ? <td className="cy-sheet-ops"><RowActions>
             <IconButton variant="table" icon={Icons.edit} label={`修改「${row.name}」`} disabled={busy || draft !== null}
               onClick={() => setDraft({ id: row.id, code: row.code, name: row.name, isActive: row.isActive, light: row.light ?? "GREEN",
                 parentId: row.parentId ?? null, expectedUpdatedAt: row.updatedAt })} />
-            {row.pin ? <span /> : <button type="button" className="cy-lookup-toggle" disabled={busy || draft !== null}
-              onClick={() => onToggle(row)}>{row.isActive ? "停用" : "啟用"}</button>}
-            {row.pin || (row.usageCount ?? 1) > 0 ? <span /> : <IconButton variant="table" tone="danger" icon={Icons.remove}
+            {row.pin || (row.usageCount ?? 1) > 0 ? <RowActionSlot /> : <IconButton variant="table" tone="danger" icon={Icons.remove}
               label={`刪除「${row.name}」`} disabled={busy || draft !== null} onClick={() => onDelete(row)} />}
-          </div> : null}</td>
+          </RowActions></td> : null}
         </tr>)}
         {draft && draft.id == null ? editRow(draft, null) : null}
         {!shown.length && !draft ? <tr><td colSpan={columns} className="cy-lookup-empty">尚無資料</td></tr> : null}

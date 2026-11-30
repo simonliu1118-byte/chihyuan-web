@@ -149,7 +149,7 @@ export function ModuleSettingsPanel({ role, only, onDirtyChange }: {
       {sections.length > 1 ? <SegmentedControl label="設定項目" value={section} disabled={busy || marginDirty}
         options={sections.map(row => ({ value: row.key, label: row.label }))} onChange={next => { setSection(next); setDraft(null); setScore(null); setLookupDraft(null); }} /> : null}
       {snapshot && structural && editable && section !== "item_margin" ? <button className="cy-op-button primary compact cy-settings-add" type="button" disabled={busy || lookupDraft !== null}
-        onClick={() => setLookupDraft({ code: "", name: "", isActive: true, light: "GREEN", parentId: null })}>＋ 新增</button> : null}
+        onClick={() => setLookupDraft({ code: "", name: "", isActive: true, light: "GREEN", parentId: null })}>＋ 新增{sections.find(row => row.key === section)?.label}</button> : null}
     </div>
     {!snapshot ? <section className="cy-op-panel"><Loading /></section> : section === "item_margin" ? <PlatformMarginSettings onDirtyChange={setMarginDirty}/> : structural ? <>
       {!editable ? <p className="cy-settings-readonly">僅超級管理員可修改</p> : null}

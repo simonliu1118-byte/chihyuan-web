@@ -289,7 +289,10 @@ test("a double-submitted receipt is recorded once while the first save is in fli
  descendants(dialog()).filter(n=>n.type?.name==="CheckField")[0].props.onChange({target:{checked:true}});page.render();
  const form=()=>descendants(dialog()).find(n=>n.type==="form");
  const first=form().props.onSubmit({preventDefault(){}});await page.tick();
- assert.equal(descendants(dialog()).find(n=>n.type==="button"&&text(n)==="儲存到貨").props.disabled,true);
+ const submit=descendants(dialog().props.footer).find(n=>n.type==="button"&&text(n)==="儲存到貨");
+ assert.ok(submit,"submit button stays in the dialog footer");
+ assert.equal(submit.props.form,form().props.id);
+ assert.equal(submit.props.disabled,true);
  await form().props.onSubmit({preventDefault(){}});
  reply.resolve(sentOrder());await first;await page.tick();
  assert.equal(calls.length,1);assert.equal(dialog(),undefined);
