@@ -1,4 +1,5 @@
-import {chromium} from "playwright";
+import {createRequire} from "node:module";
+const {chromium}=createRequire(import.meta.url)(process.env.PW??"playwright");
 import {spawn} from "node:child_process";
 import {mkdirSync} from "node:fs";
 import {setTimeout as delay} from "node:timers/promises";
@@ -53,6 +54,9 @@ try{
     try{return route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({ok:true,requestId:"wo0230-visual",data:respond(route.request().url(),route.request().method())})});}
     catch(e){errors.push(String(e));return route.fulfill({status:404,contentType:"application/json",body:JSON.stringify({ok:false,error:{code:"MISSING",message:String(e)}})});}
   });
+  if(process.env.EQ_LIST){await page.goto(base+"?view=equipment",{waitUntil:"networkidle"});await page.getByRole("button",{name:"＋ 新增出機"}).waitFor();
+   const toggle=page.getByRole("button",{name:/展開 出機/}).first();if(await toggle.count())await toggle.click();await delay(400);
+   await page.screenshot({path:process.env.EQ_LIST+"/"+v.label+"-equipment-list.png",fullPage:true});if(errors.length)console.log(errors.join("\n"));await ctx.close();continue;}
   await page.goto(base,{waitUntil:"networkidle"});
   await page.locator(".cy-matrix-partial").waitFor({timeout:10000});
   await page.screenshot({path:output+"/"+v.label+"-01-partial.png",fullPage:true,animations:"disabled"});
