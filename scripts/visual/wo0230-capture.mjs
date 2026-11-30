@@ -45,7 +45,7 @@ let browser;
 try{
  await ready();
  browser=await chromium.launch({headless:true,args:["--no-sandbox"]});
- for(const v of [{label:"desktop-1440",width:1440,height:900},{label:"mobile-390",width:390,height:844}]){
+ for(const v of [{label:"desktop-1440",width:Number(process.env.EQ_WIDTH??1440),height:900},{label:"mobile-390",width:390,height:844}]){
   const ctx=await browser.newContext({viewport:{width:v.width,height:v.height},deviceScaleFactor:2,locale:"zh-TW"});
   const page=await ctx.newPage(),errors=[];
   page.on("pageerror",e=>errors.push(e.message));
@@ -72,6 +72,7 @@ try{
   await page.getByRole("dialog",{name:/逐台維護登記/}).waitFor();
   await page.getByText("第一趟保養").first().waitFor();
   await page.screenshot({path:output+"/"+v.label+"-02-per-machine-dialog.png",fullPage:true,animations:"disabled"});
+  if(v.width>600){await page.getByRole("button",{name:/取消登記/}).first().hover();await delay(150);await page.screenshot({path:output+"/"+v.label+"-02b-tooltip.png",animations:"disabled"});}
   await page.goto(base+"?view=equipment",{waitUntil:"networkidle"});
   await page.getByRole("button",{name:"＋ 新增出機"}).waitFor();
   await page.getByRole("button",{name:"＋ 新增出機"}).click();
