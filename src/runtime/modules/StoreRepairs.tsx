@@ -105,7 +105,7 @@ export function StoreRepairs(){
    {/* Designed widths (user 2026-11-04): fixed for short values, 故障狀況 takes the rest; 檢測狀況 follows 檢測; 照片 and the two print buttons (維修單, 維修資訊卡) sit before 操作. */}
    <colgroup>
     {[44,76,86,162,110,60,146,99].map((width,index)=><col key={LIST_HEADINGS[index]} style={{width}}/>)}<col/>
-    {STORE_REPAIR_STEPS.map(s=><col key={s} style={{width:49}}/>)}<col style={{width:54}}/><col style={{width:rowActionsWidth(4,1)}}/>
+    {STORE_REPAIR_STEPS.map(s=><col key={s} style={{width:49}}/>)}<col style={{width:54}}/><col style={{width:rowActionsWidth(5)}}/>
    </colgroup>
    <thead><tr>{LIST_HEADINGS.map((h,i)=><th key={h} className={[i===2||i===9||i===LIST_HEADINGS.length-2?"cy-grid-divider-before":"",CENTERED_HEADINGS.has(h)?"cy-repair-center":""].join(" ").trim()||undefined}>{h}</th>)}</tr></thead>
    {visible.map(r=>{const state=status(r),next=nextRepairStep(r),closed=r.status==="RETURNED",undoClose=canUndoRepairClosure(r),overdue=!!repairOverdue(r);return <tbody key={r.id}><tr data-overdue={overdue||undefined}>

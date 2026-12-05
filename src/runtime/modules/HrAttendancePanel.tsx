@@ -85,7 +85,6 @@ export function HrAttendancePanel({initialEmployeeId,initialMonth,initialDate}:{
   <DataViewToolbar searchValue={search} onSearchChange={setSearch} searchLabel="搜尋出勤日期或異常" searchPlaceholder="日期、排定或異常"
    beforeSearch={<MonthPicker value={month} disabled={busy} onChange={target=>void switchMonth(target)}/>}
    filters={<select aria-label="出勤員工" disabled={busy} className="cy-op-input" value={selected} onChange={e=>void switchEmployee(Number(e.target.value))}>{employees.length?employees.map(e=><option key={e.id} value={e.id}>{e.employee_no} {e.name}</option>):<option value="">無員工</option>}</select>}
-   resultSummary={`顯示 ${shownDays.length}／${data?.days.length??0} 天；合計為整月`}
    actions={<>
     {employeeCursor?<button type="button" className="cy-op-button" disabled={employeeLoading||busy} onClick={()=>void loadEmployees(employeeCursor)}>載入更多員工</button>:null}
     <button type="button" disabled={busy||!data} className="cy-op-button" onClick={()=>void anomalyList()}>異常清單</button>

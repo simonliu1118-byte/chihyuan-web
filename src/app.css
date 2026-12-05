@@ -21,6 +21,7 @@
   --cy-accent-hover: #3354bc;
   --cy-accent-soft: #eaf0fc;
   --cy-on-accent: #ffffff;
+  --cy-btn-shadow: 0 1px 2px rgba(20, 22, 40, .06);
   --cy-focus: rgba(61, 99, 210, 0.32);
   --cy-success: #1f7a4d;
   --cy-success-soft: #e8f5ee;
@@ -82,6 +83,7 @@
     --cy-accent-hover: #b5cbff;
     --cy-accent-soft: #2a3550;
     --cy-on-accent: #172446;
+    --cy-btn-shadow: none;
     --cy-focus: rgba(157, 187, 255, 0.4);
     --cy-success: #6fd3a0;
     --cy-success-soft: #1e3a2e;
@@ -118,6 +120,7 @@
   --cy-accent-hover: #b5cbff;
   --cy-accent-soft: #2a3550;
   --cy-on-accent: #172446;
+  --cy-btn-shadow: none;
   --cy-focus: rgba(157, 187, 255, 0.4);
   --cy-success: #6fd3a0;
   --cy-success-soft: #1e3a2e;
@@ -343,31 +346,35 @@ h1, h2, h3, h4, h5 { line-height: 1.35; }
   min-height: var(--cy-control-h);
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   padding: 4px 12px;
-  border: 1px solid var(--cy-border-strong);
-  border-radius: var(--cy-radius-md);
+  border: 1px solid var(--cy-border);
+  border-radius: 8px;
   background: var(--cy-surface); color: var(--cy-text);
+  box-shadow: var(--cy-btn-shadow);
   font-size: var(--cy-fs-md); font-weight: 500; line-height: 1.3; white-space: nowrap;
-  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, box-shadow 120ms ease;
 }
-.cy-button:hover:not(:disabled), .cy-op-button:hover:not(:disabled) { background: var(--cy-surface-muted); border-color: var(--cy-border-input); }
+.cy-button:hover:not(:disabled), .cy-op-button:hover:not(:disabled) { background: var(--cy-surface-muted); border-color: var(--cy-border-strong); }
+.cy-button:focus-visible, .cy-op-button:focus-visible { outline: none; border-color: var(--cy-accent); box-shadow: 0 0 0 3px var(--cy-accent-soft); }
+.cy-button-primary:focus-visible, .cy-op-button.primary:focus-visible, .cy-op-button.is-primary:focus-visible, .cy-op-button.danger-solid:focus-visible { box-shadow: 0 0 0 3px var(--cy-focus); }
+.cy-op-button.quiet:focus-visible, .cy-op-button.soft:focus-visible { box-shadow: 0 0 0 3px var(--cy-accent-soft); }
 .cy-button-primary, .cy-op-button.primary, .cy-op-button.is-primary {
-  border-color: var(--cy-accent); background: var(--cy-accent); color: var(--cy-on-accent); font-weight: 600;
+  border-color: var(--cy-accent); background: var(--cy-accent); color: var(--cy-on-accent); font-weight: 600; box-shadow: none;
 }
 .cy-button-primary:hover:not(:disabled), .cy-op-button.primary:hover:not(:disabled), .cy-op-button.is-primary:hover:not(:disabled) {
   border-color: var(--cy-accent-hover); background: var(--cy-accent-hover);
 }
-.cy-button-secondary { border-color: var(--cy-border-strong); background: var(--cy-surface); color: var(--cy-text); }
+.cy-button-secondary { border-color: var(--cy-border); background: var(--cy-surface); color: var(--cy-text); }
 .cy-button-danger { border-color: var(--cy-danger); background: var(--cy-danger); color: #fff; }
-.cy-op-button.danger { border-color: var(--cy-border-strong); background: var(--cy-surface); color: var(--cy-danger); }
-.cy-op-button.danger:hover:not(:disabled) { border-color: var(--cy-danger); background: var(--cy-danger-soft); }
+.cy-op-button.danger { border-color: var(--cy-border); background: var(--cy-surface); color: var(--cy-danger); }
+.cy-op-button.danger:hover:not(:disabled) { border-color: var(--cy-border-strong); background: var(--cy-danger-soft); }
 .cy-op-button.danger-solid { border-color: var(--cy-danger); background: var(--cy-danger); color: #fff; font-weight: 600; }
 .cy-op-button.danger-solid:hover:not(:disabled) { filter: brightness(.92); background: var(--cy-danger); }
-.cy-button-quiet, .cy-op-button.quiet { border-color: transparent; background: transparent; color: var(--cy-text-muted); }
+.cy-button-quiet, .cy-op-button.quiet { box-shadow: none; border-color: transparent; background: transparent; color: var(--cy-text-muted); }
 .cy-button-quiet:hover:not(:disabled), .cy-op-button.quiet:hover:not(:disabled) { background: var(--cy-surface-muted); color: var(--cy-text); border-color: transparent; }
 /* Mini: the smallest inline button, e.g. 身分證字號「顯示」 beside a value (user 2026-11-09). */
 .cy-op-button.mini { min-height: 0; height: 20px; padding: 0 7px; font-size: var(--cy-fs-xs); line-height: 20px; vertical-align: 1px; }
 /* Soft: a light-filled button with no border, for secondary row actions that should still read as buttons (e.g. 指定結案). */
-.cy-op-button.soft { border-color: transparent; background: var(--cy-surface-muted); color: var(--cy-text); }
+.cy-op-button.soft { box-shadow: none; border-color: transparent; background: var(--cy-surface-muted); color: var(--cy-text); }
 .cy-op-button.soft:hover:not(:disabled) { border-color: transparent; background: var(--cy-border); }
 /* Small header actions (查看全部 ›, ＋ 新增待辦) on every card/panel header: one small pill that never sets the header height (user 2026-11-09). */
 .cy-op-button.cy-header-action { flex: none; align-self: center; height: 22px; line-height: 22px; white-space: nowrap; }
