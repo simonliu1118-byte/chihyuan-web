@@ -496,12 +496,12 @@ function UserWorkspace({ snapshot, session, refresh }: UserWorkspaceProps) {
       </div>}
       {canIdentityAdmin && !moduleView ? <Loading /> : compact?<div className="cy-identity-mobile-users">
         {rows.map(employee=><ListRow key={employee.employee_id}
-          title={employee.name+(employee.employee_id===session.user.employeeId?"（你）":"")}
-          subtitle={<><span className="cy-identity-mobile-meta">{employee.employee_no} · {roleLabel(employee)}</span>{columns.length?<span className="cy-identity-mobile-grants">{grantedNames(employee)||"尚未開通任何使用權"}</span>:null}</>}
+          title={`${employee.employee_no} ${employee.name}`}
+          subtitle={<><span className="cy-identity-mobile-meta">{roleLabel(employee)}</span>{columns.length?<span className="cy-identity-mobile-grants">{grantedNames(employee)||"尚未開通任何使用權"}</span>:null}</>}
           trailing={<StatusChip tone={stateOf(employee).tone}>{stateOf(employee).label}</StatusChip>}
           onClick={()=>setDrawerId(employee.employee_id)}/>)}
         {!rows.length?<div className="cy-op-empty">沒有符合條件的使用者。</div>:null}
-       </div> : <AccessOverviewTable rows={rows} columns={columns} showGroup={canIdentityAdmin} currentEmployeeId={session.user.employeeId}
+       </div> : <AccessOverviewTable rows={rows} columns={columns} showGroup={canIdentityAdmin}
           allowed={allowed} roleLabel={roleLabel} groupLabel={groupLabel} state={stateOf} canOpen={canOpen} onOpen={(employee) => setDrawerId(employee.employee_id)} />}
     </section>
   </>;
