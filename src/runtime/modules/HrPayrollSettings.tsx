@@ -24,11 +24,11 @@ export function HrLegalBracketSettings(){
   try{const result=await apiRequest<{kind:string;ok:boolean;message:string}[]>(ROOT+'/settings/payroll-rules',{method:'POST'});setNotice(result.map(r=>(labels[r.kind]??r.kind)+'：'+r.message).join('；'));await load();}
   catch(e){setError(message(e,'設定更新失敗'))}finally{writing.current=false;setBusy(false)}}
  return <SettingsPane title="法定級距" hint={HR_OFFICIAL_UPDATE_SCHEDULE+'（臺灣時間）；薪資依生效日取用版本。'} actionLabel="立即更新" onAction={()=>void sync()} actionDisabled={busy||!loaded} error={error} notice={notice}>
-  <SettingsTable label="法定級距更新狀態" head={<><th>項目</th><th>最近檢查</th><th>最近成功</th><th>狀態</th></>} empty={loaded&&!states.length?'尚未檢查過官方表，請按「立即更新」。':undefined}>
-   {states.map(s=><tr key={s.kind}><td>{labels[s.kind]}</td><td>{formatDateTime(s.checked_at)}</td><td>{s.success_at?formatDateTime(s.success_at):'尚未成功'}</td><td>{s.error||'正常'}</td></tr>)}
+  <SettingsTable stacked label="法定級距更新狀態" head={<><th>項目</th><th>最近檢查</th><th>最近成功</th><th>狀態</th></>} empty={loaded&&!states.length?'尚未檢查過官方表，請按「立即更新」。':undefined}>
+   {states.map(s=><tr key={s.kind}><td data-label="項目" data-priority="title">{labels[s.kind]}</td><td data-label="最近檢查">{formatDateTime(s.checked_at)}</td><td data-label="最近成功">{s.success_at?formatDateTime(s.success_at):'尚未成功'}</td><td data-label="狀態">{s.error||'正常'}</td></tr>)}
   </SettingsTable>
-  <SettingsTable label="法定級距版本" head={<><th>項目</th><th>版本</th><th>生效日</th><th>適用迄日</th><th>官方來源</th></>} empty={loaded&&!versions.length?'尚無法定級距版本，請先按「立即更新」。':undefined}>
-   {versions.map(v=><tr key={v.kind+v.id}><td>{labels[v.kind]}</td><td>{v.id}</td><td>{formatDate(v.effective_date)}</td><td>{v.valid_until==='9999-12-31'?'至下次變更':formatDate(v.valid_until)}</td><td><a href={v.source_url} target="_blank" rel="noreferrer">查看官方表</a></td></tr>)}
+  <SettingsTable stacked label="法定級距版本" head={<><th>項目</th><th>版本</th><th>生效日</th><th>適用迄日</th><th>官方來源</th></>} empty={loaded&&!versions.length?'尚無法定級距版本，請先按「立即更新」。':undefined}>
+   {versions.map(v=><tr key={v.kind+v.id}><td data-label="項目" data-priority="title">{labels[v.kind]}</td><td data-label="版本">{v.id}</td><td data-label="生效日">{formatDate(v.effective_date)}</td><td data-label="適用迄日">{v.valid_until==='9999-12-31'?'至下次變更':formatDate(v.valid_until)}</td><td data-label="官方來源"><a href={v.source_url} target="_blank" rel="noreferrer">查看官方表</a></td></tr>)}
   </SettingsTable>
  </SettingsPane>;
 }

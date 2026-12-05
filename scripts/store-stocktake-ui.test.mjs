@@ -105,11 +105,11 @@ test("old global location dropdown remains absent; search and ALL filter stay in
  assert.match(css,/\.cy-stocktake-main \.cy-data-filters\{display:flex;flex:0 0 106px;flex-direction:row/);
 });
 
-test("new stocktake batch deletion is an icon beside the batch, never a wrapped action-column button",()=>{
+test("new stocktake batch deletion uses an aligned desktop icon and stays beside its batch on phone",()=>{
  assert.match(grouped,/const deleteBatchButton=\(r:Row\)=>r\.line\.isAdded&&editable&&!r\.line\.locked\?/);
  assert.match(grouped,/<IconButton variant="table" tone="danger" icon=\{Icons\.remove\}/);
  assert.match(grouped,/label=\{"刪除批號 "\+\(r\.line\.batch\|\|"無"\)\} onClick=\{\(\)=>onDeleteBatch\(r\.line\)\}/);
- assert.match(grouped,/<td><div className="cy-stocktake-batch-inline"><span>\{r\.line\.batch\|\|"無"\}<\/span>\{deleteBatchButton\(r\)\}<\/div><\/td>/);
+ assert.match(grouped,/<RowActions><IconButton[^>]*icon=\{Icons\.history\}[^\r\n]*\{deleteBatchButton\(r\)\?\?<RowActionSlot\/>\}<\/RowActions>/);
  assert.match(grouped,/className="cy-stocktake-batch-name cy-stocktake-batch-inline"/);
  assert.match(grouped,/<summary>修改紀錄<\/summary>/);
  assert.doesNotMatch(grouped,/<button className="cy-op-button compact danger" type="button" onClick=\{\(\)=>onDeleteBatch\(r\.line\)\}>刪除批號<\/button>/);
@@ -124,7 +124,8 @@ test("ERP book quantities appear in desktop and mobile only after first-count re
  assert.match(grouped,/bookOwner\.set\(row\.line\.lineKey,row\)/,"one location owns each batch total");
  assert.match(grouped,/owner\.cell\.id===r\.cell\.id\?\(r\.line\.bookQty\?\?"—"\)/,"other locations point to the owner instead of repeating the number");
  assert.match(grouped,/showBookQty\?<small className="cy-stocktake-book-mobile">ERP 帳面數量（批號合計）：<strong>\{bookQty\(r\)\}<\/strong><\/small>:null/);
- assert.match(grouped,/\[8,16,14,9,16,11,9,9,3,5\]:\[8,18,16,9,18,12,9,4,6\]/);
+ assert.match(grouped,/<colgroup><col style=\{\{width:"8%"\}\}\/><col\/>\{\(showBookQty\?/);
+ assert.match(grouped,/<col style=\{\{width:rowActionsWidth\(2\)\}\}\/><\/colgroup>/);
  assert.match(css,/\.cy-ordering-grid\.cy-stocktake-list-table\.cy-stocktake-show-book\{min-width:1120px\}/);
  assert.match(css,/\.cy-stocktake-batch-inline\{display:flex;align-items:center;gap:4px;min-width:0;white-space:nowrap\}/);
 });

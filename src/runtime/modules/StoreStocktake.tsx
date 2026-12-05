@@ -415,7 +415,8 @@ export function StoreStocktake({role}:{role:string}){
     </table>
    </div>:<p className="cy-op-empty">目前沒有需要人工修改的 ERP 儲位。</p>}
   </Dialog>:null}
-  {history?<Dialog size="medium" open title={history.line.itemCode+"／"+(history.cell.locationCode||"未指定儲位")+"／"+history.line.batch+" 修改紀錄"} onClose={()=>setHistory(null)}>
+  {history?<Dialog size="medium" open title={history.line.itemCode+"／"+(history.cell.locationCode||"未指定儲位")+"／"+history.line.batch+" 修改紀錄"} dismissible={false} showCloseButton={false} onClose={()=>setHistory(null)}
+    footer={<button type="button" className="cy-op-button" onClick={()=>setHistory(null)}>關閉</button>}>
     {history.rows.length? <ul>{history.rows.map(h=><li key={h.id}>{date(h.at)} {h.actorName}：{h.field} {h.beforeValue??"未填"} → {h.afterValue??"空"}</li>)}</ul>:
      <p>尚無修改紀錄。</p>}
    </Dialog>:null}

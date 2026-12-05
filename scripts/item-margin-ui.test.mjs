@@ -56,7 +56,7 @@ test('comparison is one matrix; collapsed tiers aggregate all coupons and expand
  const p={platformId:1,name:'合成平台',price:'300',status:null,basic:point('130.00').result,activity:point('120.00').result,basicShipping:null,shipping:null,basicTiers:[range],tiers:[range],rules:{basicFees:[],activityFees:[],shipping:{enabled:false},tiers:[range],coupons:[]}};
  try{
  const tree=OnlineMarginTables({platforms:[p]});const nodes=walk(tree);const matrix=nodes.find(n=>n.type==='table'&&n.props['aria-label']==='合成平台毛利比較');assert.ok(matrix);
- assert.deepEqual(walk(matrix).filter(n=>n.type==='th').map(n=>n.props.children),['條件','基本費率','基本＋活動費率']);
+ assert.deepEqual(walk(matrix).filter(n=>n.type==='th').map(n=>n.props['aria-label']??n.props.children),['展開','條件','基本費率','基本＋活動費率']);
  const tier=walk(matrix).find(n=>n.type?.name==='Tier');let content=tier.type(tier.props);
  assert.equal(walk(content).filter(n=>n.props['data-label']==='各券區間'||n.props['data-label']==='逐券明細').length,0);
  const toggle=walk(content).find(n=>n.type?.name==='ExpandToggle');toggle.props.onToggle();content=tier.type(tier.props);

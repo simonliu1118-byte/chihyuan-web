@@ -1,3 +1,6 @@
+import {RowActions,rowActionsWidth} from "../../ui/actions/RowActions";
+import {IconButton} from "../../ui/actions/IconButton";
+import {Icons} from "../../ui/actions/icons";
 import {useEffect,useRef,useState} from 'react';
 import {apiRequest} from '../../api/client';
 import {StatusChip} from '../../ui/primitives/StatusChip';
@@ -166,9 +169,9 @@ export function HrPayrollDetail(props:PayrollDetailProps){
    </details>
    <details className="cy-pay-more"><summary>特殊出勤確認紀錄{reviews.length?'（'+reviews.length+'）':''}</summary>
     {!reviews.length?<p className="cy-op-empty">本月沒有特殊出勤確認。</p>:
-     <div className="cy-op-table-wrap"><table className="cy-op-table cy-rt"><thead><tr><th>日期</th><th>確認內容</th><th>原因</th><th>操作</th></tr></thead>
+     <div className="cy-op-table-wrap"><table className="cy-op-table cy-rt"><thead><tr><th>日期</th><th>確認內容</th><th>原因</th><th className="is-center" style={{width:rowActionsWidth(1)}}>操作</th></tr></thead>
       <tbody>{reviews.map(r=><tr key={r.work_date}><td data-label="日期">{slashDate(r.work_date)}</td><td data-label="確認內容">{reviewLabels[r.kind]??r.kind}</td><td data-label="原因">{r.reason}</td>
-       <td data-label="操作"><button type="button" className="cy-op-button compact" disabled={disabled||!editable} onClick={()=>void editReview(r)}>修改確認</button></td></tr>)}</tbody></table></div>}
+       <td data-label="操作"><RowActions><IconButton variant="table" icon={Icons.edit} label="修改確認" disabled={disabled||!editable} onClick={()=>void editReview(r)}/></RowActions></td></tr>)}</tbody></table></div>}
    </details>
    <details className="cy-pay-more"><summary>前期已發薪更正</summary><HrPayrollCorrections key={'corrections:'+row.employeeId+':'+month} employeeId={row.employeeId} month={month} refreshToken={revision}/></details>
    <details className="cy-pay-more"><summary>法定假別計薪基準</summary><HrPayrollLegalCases key={'legal:'+row.employeeId+':'+month} employeeId={row.employeeId} month={month}/></details>

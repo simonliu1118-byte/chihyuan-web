@@ -56,6 +56,8 @@
 .cy-erp-receivable-wrap{max-width:100%;overflow-x:auto}
 .cy-op-table.cy-erp-receivable-table{table-layout:fixed;min-width:780px}
 .cy-erp-receivable-customer{cursor:pointer}
+.cy-erp-receivable-table td.cy-erp-expand-cell{padding-inline:6px}
+.cy-erp-expand-cell .cy-expand-toggle{width:22px}
 .cy-erp-receivable-customer:focus-visible{outline:2px solid var(--cy-accent);outline-offset:-2px}
 .cy-erp-receivable-customer[data-open=true]>td{background:var(--cy-accent-soft)}
 .cy-erp-receivable-table .cy-erp-receivable-code,.cy-erp-receivable-table .cy-erp-receivable-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

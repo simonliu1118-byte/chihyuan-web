@@ -28,7 +28,7 @@ test('salary overview clearly identifies settings, preserves the raise target, a
  const props={refreshToken:0,onRaise:(...args)=>{target=args}};
  try{host.render(HrSalaryOverview,props);let tree=await host.settle(HrSalaryOverview,props);const toolbar=walk(tree).find(n=>n.props.searchLabel==='搜尋員工');
  assert.ok(text(toolbar.props.resultSummary).includes('月薪合計'));assert.ok(text(toolbar.props.resultSummary).includes('含津貼，不含時薪人員'));
- walk(tree).find(n=>n.type==='button'&&text(n)==='調薪').props.onClick();assert.deepEqual(target,[8,'合成員工']);
+ walk(tree).find(n=>n.props?.variant==='table'&&n.props.label==='調薪').props.onClick();assert.deepEqual(target,[8,'合成員工']);
  walk(tree).find(n=>n.type?.name==='ExpandToggle').props.onToggle();tree=host.render(HrSalaryOverview,props);assert.ok(walk(tree).some(n=>n.type==='table'&&n.props.className?.includes('cy-hr-salary-history')));
  }finally{host.close();delete globalThis.hrHost;delete globalThis.hrTransport}
 });

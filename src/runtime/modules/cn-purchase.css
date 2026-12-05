@@ -14,7 +14,7 @@
 .cy-cn-print-title { display: none; }
 
 /* The shared 叫貨 grid (`cy-ordering-grid`, cells `cy-ordering-cell`): same lines, cells and focus as 叫貨明細. */
-.cy-ordering-grid.cy-cn-table { min-width: 1080px; font-size: 13px; }
+.cy-ordering-grid.cy-cn-table { min-width: 1280px; font-size: 13px; }
 .cy-ordering-grid.cy-cn-table td, .cy-ordering-grid.cy-cn-table th { padding: 4px 6px; vertical-align: middle; height: 34px; box-sizing: border-box; }
 .cy-ordering-grid.cy-cn-table td:first-child { color: inherit; }
 .cy-ordering-grid.cy-cn-table tbody tr:nth-child(even) { background: transparent; }
@@ -22,10 +22,11 @@
 .cy-ordering-grid.cy-cn-table .cy-ordering-cell.is-n { text-align: right; font-variant-numeric: tabular-nums; }
 .cy-ordering-grid.cy-cn-table .cy-date-input { width: 100%; }
 .cy-ordering-grid.cy-cn-table .cy-date-input > .cy-date-trigger { width: 20px; min-width: 20px; height: 26px; padding: 2px; }
+.cy-ordering-grid.cy-cn-table.is-editing { min-width: 1370px; }
 .cy-ordering-grid.cy-cn-table.is-editing col.w-date { width: 108px; }
 .cy-ordering-grid.cy-cn-table .cy-cn-seq input[type=checkbox] { margin: 0; }
 .cy-ordering-grid.cy-cn-table tr.cy-cn-subhead td { color: var(--cy-text-muted); font-size: 12px; font-weight: 600; }
-.cy-ordering-grid.cy-cn-table.is-items { min-width: 960px; }
+.cy-ordering-grid.cy-cn-table.is-items { min-width: 1100px; }
 .cy-ordering-grid.cy-cn-table col.w-ntd2 { width: 84px; }
 @media print { body.cy-cn-printing .cy-cn-title .cy-segmented { display: none; } }
 .cy-ordering-grid.cy-cn-table th { font-size: 12.5px; }

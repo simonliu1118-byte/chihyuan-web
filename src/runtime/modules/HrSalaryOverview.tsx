@@ -1,3 +1,6 @@
+import {EXPAND_COLUMN_WIDTH,RowActions,rowActionsWidth} from "../../ui/actions/RowActions";
+import {IconButton} from "../../ui/actions/IconButton";
+import {Icons} from "../../ui/actions/icons";
 import {useEffect,useMemo,useState} from "react";
 import "./hr-payroll-flow.css";
 import {StatusChip} from "../../ui/primitives/StatusChip";
@@ -94,11 +97,13 @@ export function HrSalaryOverview({onRaise,refreshToken}:{onRaise:(id:number,name
   {error?<p className="cy-op-notice danger" role="alert">{error}</p>:null}{notice?<p className="cy-op-notice" role="status">{notice}</p>:null}
   {loading?<Loading/>:<div className="cy-op-table-wrap" role="region" aria-label="員工目前薪資" tabIndex={0}>
     <table className="cy-op-table cy-rt cy-rt-list cy-hr-salary-table">
-      <thead><tr><th>員工</th><th>門市・職稱</th><th>計薪</th><th className="num">月薪合計</th><th>生效日</th><th className="cy-hr-salary-mobile-meta">手機摘要</th><th className="cy-hr-salary-actions-head">操作</th></tr></thead>
+      <colgroup><col style={{width:EXPAND_COLUMN_WIDTH}}/><col/><col/><col/><col/><col/><col className="cy-hr-salary-mobile-meta"/><col style={{width:rowActionsWidth(2)}}/></colgroup>
+      <thead><tr><th aria-label="展開"/><th>員工</th><th>門市・職稱</th><th>計薪</th><th className="num">月薪合計</th><th>生效日</th><th className="cy-hr-salary-mobile-meta">手機摘要</th><th className="cy-hr-salary-actions-head">操作</th></tr></thead>
       {shown.map(row=>{
        const current=todaySalary(row,today),open=expanded.has(row.id),hourly=current?.payment_type==="hourly";
        return <tbody key={row.id} className="cy-hr-salary-group">
         <tr>
+         <td className="cy-hr-salary-expand" data-label="展開"><ExpandToggle expanded={open} onToggle={()=>toggle(row.id)} label={row.name+"薪資紀錄與計薪／投保設定"}/></td>
          <td data-label="員工" data-priority="title"><strong>{row.name}</strong> <small className="cy-hr-salary-no">{row.employeeNo}</small></td>
          <td data-label="門市・職稱" data-priority="hide">{row.storeName??"—"}・{row.jobTitle??"—"}</td>
          <td data-label="計薪" data-priority="hide">{!current?<StatusChip tone="warning">未設定</StatusChip>:hourly?"時薪":"月薪"}</td>
@@ -106,12 +111,13 @@ export function HrSalaryOverview({onRaise,refreshToken}:{onRaise:(id:number,name
          <td data-label="生效日" data-priority="hide">{current?formatDate(current.effective_date):"—"}</td>
          <td data-rt="meta">{row.storeName??"未設定門市"}・{row.jobTitle??"—"}・{current?hourly?"時薪":"月薪":"未設定薪資"}</td>
          <td data-label="操作" data-rt="action" className="cy-hr-salary-actions">
-          <button type="button" className={"cy-op-button"+(current?" soft":" primary")} onClick={()=>onRaise(row.id,row.name)}>{current?"調薪":"設定薪資"}</button>
-          <button type="button" className="cy-op-button soft" onClick={()=>{setNotice("");setProfileFor({id:row.id,name:row.name})}}>計薪／投保</button>
-          <ExpandToggle expanded={open} onToggle={()=>toggle(row.id)} label={row.name+"薪資紀錄與計薪／投保設定"}/>
+          <RowActions>
+           <IconButton variant="table" icon={Icons.money} label={current?"調薪":"設定薪資"} onClick={()=>onRaise(row.id,row.name)}/>
+           <IconButton variant="table" icon={Icons.settings} label="計薪／投保" onClick={()=>{setNotice("");setProfileFor({id:row.id,name:row.name})}}/>
+          </RowActions>
          </td>
         </tr>
-        {open?<tr className="cy-table-expansion cy-hr-salary-history-row"><td colSpan={7} data-priority="wide">
+        {open?<tr className="cy-table-expansion cy-hr-salary-history-row"><td colSpan={8} data-priority="wide">
           <div className="cy-hr-salary-expansion">
            <div>
             <h4>薪資紀錄</h4>

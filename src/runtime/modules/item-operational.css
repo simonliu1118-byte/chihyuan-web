@@ -48,3 +48,6 @@
 .cy-item-quote-group .cy-item-related-row { padding-left: 16px; }
 .cy-item-row > span { font-size: var(--cy-fs-sm); color: var(--cy-text-muted); }
 .cy-item-row > strong { font-size: var(--cy-fs-sm); font-weight: 600; }
+
+.cy-op-table td.cy-margin-expand{padding-inline:6px}
+.cy-margin-expand .cy-expand-toggle{width:22px}

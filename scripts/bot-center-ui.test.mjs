@@ -57,9 +57,9 @@ test("targeted dialogs have narrower widths and the Threads card shows one row p
  assert.doesNotMatch(page,/state\.workSummary\.patrols\.latest\?\.detail/);
  assert.match(cards,/count=\{summary\.patrols\.sentToday\} unit="則・今日送出留言"/);
  assert.match(cards,/sessions\.map\(session=><button key=\{`\$\{session\.id\}\$\{session\.late/);
- assert.match(dialog,/className="cy-bot-push-dialog"/);
+ assert.doesNotMatch(dialog,/className="cy-bot-push-dialog"/);
  assert.match(page,/className="cy-bot-settings-dialog"/);
- assert.match(dialog,/size="small" className="cy-bot-push-dialog"/);
+ assert.match(dialog,/<Dialog open[^>]*size="small"/);
  assert.doesNotMatch(css,/cy-bot-push-dialog > \.cy-dialog-surface\{width/);
  assert.match(page,/size="medium" className="cy-bot-settings-dialog"/);
  assert.doesNotMatch(css,/cy-bot-(?:settings|review)-dialog > \.cy-dialog-surface\{[^}]*\bwidth:/);
