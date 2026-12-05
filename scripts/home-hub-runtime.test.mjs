@@ -140,3 +140,17 @@ test("company notices before a member's join date count as read (user 2026-11-09
   assert.notEqual(listed[0].readAt,null);
  }finally{f.close()}
 });
+
+test("BOT 待審稿件 count toward 待辦事項 and the bell only for members with BOT 管理中心 access",async()=>{
+ const f=fixture();try{
+  f.sql.exec("INSERT INTO bot_profiles(id,code,label,updated_at) VALUES(1,'EDITOR','示範小編','2026-11-01T00:00:00Z')");
+  f.sql.exec("INSERT INTO bot_drafts(id,bot_id,title,body,created_at) VALUES(1,1,'舊稿','內容','2026-11-01T02:00:00Z'),(2,1,'今日稿','內容',strftime('%Y-%m-%dT%H:%M:%fZ','now'))");
+  const admin=ok(await f.call(1,"/api/hub/summary")).counts;
+  assert.equal(admin.bot,2);assert.equal(admin.botOverdue,1);assert.equal(admin.total,2);
+  const bell=ok(await f.call(1,"/api/hub/reminders"));
+  assert.equal(bell.items[0].kind,"bot");assert.match(bell.items[0].title,/BOT 待審稿件 2 件/);
+  const user=ok(await f.call(2,"/api/hub/summary")).counts;
+  assert.equal(user.bot,0);assert.equal(user.total,0);
+  assert.ok(!ok(await f.call(2,"/api/hub/reminders")).items.some(x=>x.kind==="bot"));
+ }finally{f.close()}
+});
