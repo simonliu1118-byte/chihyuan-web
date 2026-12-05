@@ -33,6 +33,7 @@
 - `forms/TimeInput.tsx`：所有時間輸入（24 小時 HH:MM），不要用原生 `type="time"`。
 - `forms/DateInput.tsx`：所有日期輸入（YYYY/MM/DD）；`precision="month"` 為共用 YYYY/MM 年月選擇模式，對外值是 YYYY-MM。日期可為「無」時，旁邊放 `CheckField label="無日期"`。
 - `forms/PhoneInput.tsx`：`PhoneInput`（輸入）、`PhoneText`（顯示）、`PhoneEntryInput`／`phoneEntryColumns`（含分機欄）。電話一律用這組。
+- `forms/Switch.tsx`：視窗內「一列一項」的開／關開關（整列可按，右側開關鈕；`indent` 用於附屬子項目，例：帳號與權限「個人調整」視窗的系統／模組權限）。表格內的狀態用 StatusToggle，不要混用。
 - `forms/StatusToggle.tsx`：狀態按鈕，啟用時顯示綠色「啟用中」，按一下變灰色「停用」；設定表的「狀態」欄一律用它。
 - `forms/PresetTextInput.tsx`：預設選項＋「其他」自填（例：付款條件、發票開立；選其他沒填就存「其他」）。
 - `primitives/TextInput`、`TextArea`、`SelectField`、`SegmentedControl`（2–4 個互斥選項）。

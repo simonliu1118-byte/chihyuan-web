@@ -4,7 +4,9 @@ import { Loading } from "../ui/feedback/Loading";
 import { CloudflareUsagePanel, type CloudflareUsagePanelProps } from "./CloudflareUsagePanel";
 import { enterAdvancesFields, enterAdvancesThenSubmits } from "../ui/foundation/enter-advance";
 import { FormEvent, type ReactNode, useCallback, useEffect, useId, useMemo, useState } from "react";
-import { Dialog, Drawer } from "../ui/overlays/Dialog";
+import { Dialog } from "../ui/overlays/Dialog";
+import { Switch } from "../ui/forms/Switch";
+import { AccessOverviewTable, columnShortLabel, GrantMark, type AccessColumn } from "./IdentityAccessOverview";
 import { useConfirmation } from "../ui/overlays/useConfirmation";
 import { useFormPrompt } from "../ui/overlays/useFormPrompt";
 import { useUnsavedChangesGuard } from "../ui/foundation/useUnsavedChangesGuard";
@@ -75,11 +77,11 @@ function permissionLabel(role: "SUPER_ADMIN" | "ADMIN" | "USER"): string {
 
 /** Account lifecycle as one status, coloured with the shared status language. */
 type AccountState = "pending" | "unverified" | "active" | "disabled";
-const accountStates: readonly { code: AccountState; label: string; tone: StatusTone }[] = [
-  { code: "pending", label: "尚未啟用", tone: "info" },
-  { code: "unverified", label: "Email 待驗證", tone: "warning" },
-  { code: "active", label: "啟用", tone: "success" },
-  { code: "disabled", label: "停用", tone: "neutral" },
+const accountStates: readonly { code: AccountState; label: string; shortLabel: string; tone: StatusTone }[] = [
+  { code: "pending", label: "尚未啟用", shortLabel: "未啟用", tone: "info" },
+  { code: "unverified", label: "Email 待驗證", shortLabel: "待驗證", tone: "warning" },
+  { code: "active", label: "啟用", shortLabel: "啟用", tone: "success" },
+  { code: "disabled", label: "停用", shortLabel: "停用", tone: "neutral" },
 ];
 function accountState(row: IdentityEmployeeRow): AccountState {
   if (!row.activated_at) return "pending";
@@ -260,20 +262,6 @@ interface UserWorkspaceProps {
   refresh: () => Promise<void>;
 }
 
-/** One column of the access table: another CY system, or a CY Web module. */
-interface AccessColumn {
-  key: string;
-  label: string;
-  group: "系統使用權" | "業務模組" | "ERP 查詢";
-  kind: "app" | "module";
-  /** The grants this module needs too (進貨輔助, user 2026-10-21), shown by the column. */
-  hint?: string;
-  /** How the column relates to a required grant: the grant that needs others, or one of those it needs. */
-  role?: "dependent" | "required";
-  code: string;
-  disabledReason?: string;
-}
-
 type ModuleCode = Parameters<typeof setEmployeeModuleAccess>[1];
 
 function UserWorkspace({ snapshot, session, refresh }: UserWorkspaceProps) {
@@ -282,6 +270,7 @@ function UserWorkspace({ snapshot, session, refresh }: UserWorkspaceProps) {
   const canIdentityAdmin = isSuperAdmin || session.user.isIdentityAdmin;
   const [query, setQuery] = useState("");
   const [stateFilter, setStateFilter] = useState("");
+  const [moduleFilter, setModuleFilter] = useState("");
   const [drawerId, setDrawerId] = useState<string | null>(null);
   const [view, setView] = useState<"people" | "groups">("people");
   const [moduleView, setModuleView] = useState<ModuleAccessAdminSnapshot | null>(null);
@@ -324,15 +313,6 @@ function UserWorkspace({ snapshot, session, refresh }: UserWorkspaceProps) {
     const linked = erp.filter((column) => column.role === "required").concat(erp.filter((column) => column.role === "dependent"));
     return [...apps, ...modules.filter((column) => column.group === "業務模組"), ...linked, ...erp.filter((column) => !column.role)];
   }, [canIdentityAdmin, snapshot.applications, moduleView]);
-  const groups = useMemo(() => {
-    const result: { group: AccessColumn["group"]; span: number }[] = [];
-    for (const column of columns) {
-      const last = result[result.length - 1];
-      if (last?.group === column.group) last.span++; else result.push({ group: column.group, span: 1 });
-    }
-    return result;
-  }, [columns]);
-
   const appAccess = useMemo(() => new Set(snapshot.directAccess.filter((row) => row.enabled === 1).map((row) => `${row.employee_id}:${row.application_id}`)), [snapshot.directAccess]);
   const moduleAccess = useMemo(() => new Set((moduleView?.grants ?? []).filter((row) => row.enabled === 1).map((row) => `${row.employee_id}:${row.module_code}`)), [moduleView]);
   const allowed = (employee: IdentityEmployeeRow, column: AccessColumn) => employee.workspace_role === "SUPER_ADMIN"
@@ -346,13 +326,13 @@ function UserWorkspace({ snapshot, session, refresh }: UserWorkspaceProps) {
     : employee.employee_id === session.user.employeeId ? "自己的使用權由其他管理員設定" : column.disabledReason ?? null;
   const heldModules = (employee: IdentityEmployeeRow) => new Set((moduleView?.grants ?? [])
     .filter((row) => row.enabled === 1 && row.employee_id === employee.employee_id).map((row) => row.module_code as string));
-  /** Why a cell is read-only, or null when it can be changed; a group decides all of its members' access. */
-  const lockReason = (employee: IdentityEmployeeRow, column: AccessColumn) => baseLock(employee, column)
-    ?? (groupOf.has(employee.employee_id) ? `由群組「${groupOf.get(employee.employee_id)!.name}」設定` : null)
-    ?? (column.kind === "module" ? moduleLockReason(heldModules(employee), column.code as ModuleCode) : null);
+  /** Why a cell is read-only whatever the draft says, or null; a group decides all of its members' access. */
+  const lockBase = (employee: IdentityEmployeeRow, column: AccessColumn) => baseLock(employee, column)
+    ?? (groupOf.has(employee.employee_id) ? `由群組「${groupOf.get(employee.employee_id)!.name}」設定` : null);
 
   /** Sets one access cell; module grants update in place, system access reloads the snapshot. */
-  const setAccess = useCallback(async (employee: IdentityEmployeeRow, column: AccessColumn, next: boolean) => {
+  const setAccess = useCallback(async (employee: IdentityEmployeeRow, column: AccessColumn, next: boolean, opts?: { held?: ReadonlySet<string>; onError?: (message: string) => void }) => {
+    const report = opts?.onError ?? reportError;
     const cell = `${employee.employee_id}:${column.key}`;
     setSaving((current) => new Set(current).add(cell));
     try {
@@ -360,8 +340,8 @@ function UserWorkspace({ snapshot, session, refresh }: UserWorkspaceProps) {
       else {
         // Required grants are checked before saving; the server refuses the same (shared rule). Off
         // takes the grants that need this one off too (user 2026-10-21), as the server does.
-        const problem = moduleChangeProblem(heldModules(employee), column.code as ModuleCode, next);
-        if (problem) { reportError(`${employee.name}：${problem}`); return false; }
+        const problem = moduleChangeProblem(opts?.held ?? heldModules(employee), column.code as ModuleCode, next);
+        if (problem) { report(`${employee.name}：${problem}`); return false; }
         const result = await setEmployeeModuleAccess(employee.employee_id, column.code as ModuleCode, next);
         const changed = [column.code as ModuleCode, ...(result.alsoDisabled ?? [])];
         const now = new Date().toISOString();
@@ -373,7 +353,7 @@ function UserWorkspace({ snapshot, session, refresh }: UserWorkspaceProps) {
         if (result.alsoDisabled?.length) return result.alsoDisabled.map(moduleLabel);
       }
       return true;
-    } catch (error) { reportError(`${employee.name}「${column.label}」：${messageOf(error)}`); return false; }
+    } catch (error) { report(`${employee.name}「${column.label}」：${messageOf(error)}`); return false; }
     finally { setSaving((current) => { const copy = new Set(current); copy.delete(cell); return copy; }); }
   }, [refresh, reportError, moduleView]);
 
@@ -381,7 +361,7 @@ function UserWorkspace({ snapshot, session, refresh }: UserWorkspaceProps) {
   const reloadAll = useCallback(async () => { await Promise.all([loadModules(), refresh()]); }, [loadModules, refresh]);
 
   /** Joins a group (its systems and modules replace the person's) or leaves it (current access stays as personal settings). */
-  async function setGroup(employee: IdentityEmployeeRow, groupId: number | null, ask = true) {
+  async function setGroup(employee: IdentityEmployeeRow, groupId: number | null, ask = true, onError: (message: string) => void = reportError) {
     const group = groupId === null ? null : moduleView?.groups.find((item) => item.id === groupId) ?? null;
     if (ask && group && !await confirm({ title: `${employee.name} 加入「${group.name}」`, confirmLabel: "加入群組",
       description: "加入後系統使用權與 CY Web 模組使用權都改成群組的設定，不能個別修改；之後移出群組，會保留當時的設定成為個人設定。" })) return false;
@@ -390,17 +370,36 @@ function UserWorkspace({ snapshot, session, refresh }: UserWorkspaceProps) {
     try {
       const result = await setEmployeeModuleGroup(employee.employee_id, groupId);
       await reloadAll();
-      if (result.applicationSyncFailed.length) reportError(`${employee.name} 已加入「${group?.name}」，模組已套用，但系統使用權未能套用；請到「權限群組」按「重新套用」。`);
+      if (result.applicationSyncFailed.length) onError(`${employee.name} 已加入「${group?.name}」，模組已套用，但系統使用權未能套用；請到「權限群組」按「重新套用」。`);
       else setMessage(group ? `${employee.name} 已加入「${group.name}」，使用權已套用。` : `${employee.name} 已移出群組，目前的使用權保留為個人設定。`);
       return true;
-    } catch (error) { reportError(`${employee.name}：${messageOf(error)}`); return false; }
+    } catch (error) { onError(`${employee.name}：${messageOf(error)}`); return false; }
     finally { setSaving((current) => { const copy = new Set(current); copy.delete(cell); return copy; }); }
   }
 
-  async function toggleCell(employee: IdentityEmployeeRow, column: AccessColumn, next: boolean) {
-    setMessage(null);
-    const done = await setAccess(employee, column, next);
-    if (done) setMessage(`${employee.name}「${column.label}」${next ? "已允許" : "已取消"}${Array.isArray(done) ? `，「${done.join("」、「")}」也一併取消` : ""}，立即生效。`);
+  /**
+   * Saves one person's modal changes in order, with the same per-cell calls as before: grants that go off
+   * first (dependents before what they need), then the ones that go on (required grants before dependents).
+   */
+  async function saveAccessChanges(employee: IdentityEmployeeRow, changes: readonly { column: AccessColumn; next: boolean }[], onError: (message: string) => void) {
+    const needsOthers = (column: AccessColumn) => column.kind === "module" && (MODULE_REQUIREMENTS[column.code as ModuleCode]?.length ?? 0) > 0 ? 1 : 0;
+    const ordered = [...changes.filter((change) => !change.next).sort((a, b) => needsOthers(b.column) - needsOthers(a.column)),
+      ...changes.filter((change) => change.next).sort((a, b) => needsOthers(a.column) - needsOthers(b.column))];
+    const held = heldModules(employee);
+    const done: AccessColumn[] = []; const alsoOff = new Set<string>();
+    let failed = 0;
+    for (const { column, next } of ordered) {
+      const result = await setAccess(employee, column, next, { held, onError });
+      if (result === false) { failed++; continue; }
+      done.push(column);
+      if (column.kind === "module") {
+        if (next) held.add(column.code);
+        else { held.delete(column.code); for (const code of modulesRequiring(column.code as ModuleCode)) held.delete(code); }
+      }
+      // A dependent that the server also switched off, and that is not already a change of its own.
+      if (Array.isArray(result)) for (const label of result) if (!changes.some((change) => change.column.label === label)) alsoOff.add(label);
+    }
+    return { done, failed, alsoOff: [...alsoOff] };
   }
 
   const counts = useMemo(() => {
@@ -410,9 +409,12 @@ function UserWorkspace({ snapshot, session, refresh }: UserWorkspaceProps) {
   }, [snapshot.employees]);
   const rows = useMemo(() => {
     const keyword = query.trim().toLowerCase();
+    const column = moduleFilter ? columns.find((item) => item.key === moduleFilter) : undefined;
     return snapshot.employees.filter((row) => (!stateFilter || accountState(row) === stateFilter)
+      && (!column || allowed(row, column))
       && (!keyword || [row.employee_no, row.name, row.email_normalized].some((value) => value.toLowerCase().includes(keyword))));
-  }, [snapshot.employees, query, stateFilter]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [snapshot.employees, query, stateFilter, moduleFilter, columns, appAccess, moduleAccess]);
   const drawerEmployee = snapshot.employees.find((row) => row.employee_id === drawerId) ?? null;
 
   /** Applies several cell changes one by one and reports how many succeeded. */
@@ -442,12 +444,24 @@ function UserWorkspace({ snapshot, session, refresh }: UserWorkspaceProps) {
 
   const busyAny = saving.size > 0;
   const moduleGroups = moduleView?.groups ?? [];
-  const groupControl = (employee: IdentityEmployeeRow) => {
-    if (employee.workspace_role === "SUPER_ADMIN") return <span className="cy-access-muted">—</span>;
-    const current = groupOf.get(employee.employee_id) ?? null;
-    if (employee.employee_id === session.user.employeeId || !moduleGroups.length) return <span className="cy-access-muted">{current?.name ?? "個人設定"}</span>;
-    return <GroupSelect employee={employee} groups={moduleGroups} current={current} saving={saving.has(`${employee.employee_id}:group`)} onChange={setGroup} />;
-  };
+  const roleLabel = (employee: IdentityEmployeeRow) => employee.identity_admin === 1 ? "帳號管理員" : permissionLabel(employee.workspace_role);
+  const groupLabel = (employee: IdentityEmployeeRow) => employee.workspace_role === "SUPER_ADMIN" ? <span className="cy-access-muted">—</span>
+    : <span className={groupOf.has(employee.employee_id) ? undefined : "cy-access-muted"}>{groupOf.get(employee.employee_id)?.name ?? "個人設定"}</span>;
+  /** The pencil / row click: anyone but a super admin the viewer cannot act on (the super admin may open their own row to transfer). */
+  const canOpen = (employee: IdentityEmployeeRow) => employee.workspace_role !== "SUPER_ADMIN" || isSuperAdmin;
+  const grantedNames = (employee: IdentityEmployeeRow) => employee.workspace_role === "SUPER_ADMIN" ? "全部權限"
+    : columns.filter((column) => allowed(employee, column)).map(columnShortLabel).join("、");
+  const moduleSelect = columns.length ? <select className="cy-op-input cy-identity-filter-select" aria-label="模組篩選" value={moduleFilter} onChange={(event) => setModuleFilter(event.target.value)}>
+    <option value="">全部模組</option>
+    {(["系統使用權", "業務模組", "ERP 查詢"] as const).map((name) => {
+      const items = columns.filter((column) => column.group === name);
+      return items.length ? <optgroup key={name} label={name}>{items.map((column) => <option key={column.key} value={column.key}>{column.label}</option>)}</optgroup> : null;
+    })}
+  </select> : null;
+  const stateSelect = <select className="cy-op-input cy-identity-filter-select" aria-label="帳號狀態" value={stateFilter} onChange={(event) => setStateFilter(event.target.value)}>
+    <option value="">全部狀態</option>
+    {accountStates.map((item) => <option key={item.code} value={item.code}>{item.label}</option>)}
+  </select>;
   const switcher = canIdentityAdmin ? <SegmentedControl label="檢視" value={view} onChange={setView}
     options={[{ value: "people", label: "人員" }, { value: "groups", label: "權限群組" }]} /> : null;
   if (view === "groups" && moduleView) return <GroupWorkspace snapshot={snapshot} session={session} view={moduleView} columns={columns} reload={reloadAll} switcher={switcher} />;
@@ -456,110 +470,41 @@ function UserWorkspace({ snapshot, session, refresh }: UserWorkspaceProps) {
     {createOpen ? <CreateUserDialog canIdentityAdmin={canIdentityAdmin} onClose={() => setCreateOpen(false)}
       onCreated={async (employeeNo, done) => { setCreateOpen(false); setMessage(done); setOpenNo(employeeNo); await refresh(); }}
       reportError={reportError} /> : null}
-    {drawerEmployee ? <UserDrawer key={drawerEmployee.employee_id} employee={drawerEmployee} snapshot={snapshot} session={session} refresh={refresh}
-      columns={columns} allowed={allowed} lockReason={lockReason} saving={saving} onToggle={toggleCell} onCopy={copyFrom}
-      group={groupOf.get(drawerEmployee.employee_id) ?? null} groupControl={groupControl(drawerEmployee)}
+    {drawerEmployee ? <UserAccessDialog key={drawerEmployee.employee_id} employee={drawerEmployee} snapshot={snapshot} session={session} refresh={refresh}
+      columns={columns} allowed={allowed} lockBase={lockBase}
+      saveAccess={saveAccessChanges} setGroup={setGroup} moduleGroups={moduleGroups} onCopy={copyFrom}
+      group={groupOf.get(drawerEmployee.employee_id) ?? null} onSaved={setMessage}
       onClose={() => setDrawerId(null)} onDeleted={() => setDrawerId(null)} /> : null}
 
     <FeedbackBanner message={message} tone={messageTone} />
     <section className="cy-op-panel cy-identity-table-panel">
       {compact?<DataViewToolbar searchValue={query} onSearchChange={setQuery} searchLabel="搜尋使用者"
-        searchPlaceholder="搜尋編號、姓名、Email"
-        filters={<StatusFilter label="帳號狀態" options={accountStates} counts={counts} value={stateFilter} onChange={setStateFilter}/>}
-        activeFilterCount={stateFilter?1:0}
+        searchPlaceholder="搜尋姓名、員工編號"
+        filters={<>{moduleSelect}<StatusFilter label="帳號狀態" options={accountStates} counts={counts} value={stateFilter} onChange={setStateFilter}/></>}
+        activeFilterCount={(stateFilter?1:0)+(moduleFilter?1:0)}
         beforeSearch={switcher}
         actions={<button type="button" className="cy-op-button primary" onClick={()=>setCreateOpen(true)}>＋ 新增使用者</button>}
         resultSummary={busyAny?"載入中":`共 ${rows.length} 位`}/>
       :      <div className="cy-identity-table-toolbar">
         {switcher}
-        <button type="button" className="cy-op-button primary" onClick={() => setCreateOpen(true)}>＋ 新增使用者</button>
-        <input className="cy-op-input" type="search" aria-label="搜尋使用者" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜尋編號、姓名、Email" />
-        <StatusFilter label="帳號狀態" options={accountStates} counts={counts} value={stateFilter} onChange={setStateFilter} />
+        <input className="cy-op-input" type="search" aria-label="搜尋使用者" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜尋姓名、員工編號" />
+        {moduleSelect}
+        {stateSelect}
         <span className="cy-md-count">{busyAny ? <Loading inline /> : `共 ${rows.length} 位`}</span>
+        {columns.length ? <span className="cy-matrix-legend" aria-label="圖例"><span><GrantMark granted label="圖例" /> 有權限</span><span><GrantMark granted={false} label="圖例" /> 沒有</span></span> : null}
+        <button type="button" className="cy-op-button primary" onClick={() => setCreateOpen(true)}>＋ 新增使用者</button>
       </div>}
       {canIdentityAdmin && !moduleView ? <Loading /> : compact?<div className="cy-identity-mobile-users">
         {rows.map(employee=><ListRow key={employee.employee_id}
           title={employee.name+(employee.employee_id===session.user.employeeId?"（你）":"")}
-          subtitle={employee.employee_no+(employee.identity_admin===1?" · 帳號管理員":"")}
+          subtitle={<><span className="cy-identity-mobile-meta">{employee.employee_no} · {roleLabel(employee)}</span>{columns.length?<span className="cy-identity-mobile-grants">{grantedNames(employee)||"尚未開通任何使用權"}</span>:null}</>}
           trailing={<StatusChip tone={stateOf(employee).tone}>{stateOf(employee).label}</StatusChip>}
           onClick={()=>setDrawerId(employee.employee_id)}/>)}
         {!rows.length?<div className="cy-op-empty">沒有符合條件的使用者。</div>:null}
-       </div> : <div className="cy-identity-access-scroll">
-        <table className="cy-op-table cy-identity-access-table">
-          <thead>
-            <tr>
-              <th rowSpan={columns.length ? 2 : 1} className="cy-access-person">使用者</th>
-              <th rowSpan={columns.length ? 2 : 1}>狀態</th>
-              <th rowSpan={columns.length ? 2 : 1} className="cy-access-role">權限</th>
-              {canIdentityAdmin ? <th rowSpan={columns.length ? 2 : 1} className="cy-access-role">權限群組</th> : null}
-              {groups.map((group) => <th key={group.group} colSpan={group.span} className="cy-access-group">{group.group}</th>)}
-            </tr>
-            {columns.length ? <tr>{columns.map((column) => <th key={column.key} className={`cy-access-col${column.role ? ` cy-access-${column.role}` : ""}`} title={column.hint}>
-              {column.label}{column.hint ? <small className="cy-access-col-hint">{column.hint}</small> : null}
-            </th>)}</tr> : null}
-          </thead>
-          <tbody>{rows.map((employee) => {
-            const state = stateOf(employee);
-            const own = employee.employee_id === session.user.employeeId;
-            return <tr key={employee.employee_id}>
-              <th scope="row" className="cy-access-person">
-                <button type="button" className="cy-access-person-button" onClick={() => setDrawerId(employee.employee_id)}>
-                  <strong>{employee.name}{own ? "（你）" : ""}</strong>
-                  <span><span className="cy-mono">{employee.employee_no}</span>{employee.identity_admin === 1 ? " · 帳號管理員" : ""}</span>
-                </button>
-              </th>
-              <td><StatusChip tone={state.tone}>{state.label}</StatusChip></td>
-              <td className="cy-access-role"><RoleCell employee={employee} session={session} refresh={refresh} onError={reportError} onSaved={setMessage} /></td>
-              {canIdentityAdmin ? <td className="cy-access-role">{groupControl(employee)}</td> : null}
-              {columns.map((column) => {
-                const reason = lockReason(employee, column);
-                const cell = `${employee.employee_id}:${column.key}`;
-                return <td key={column.key} data-label={column.label} className={`cy-access-cell${column.role ? ` cy-access-${column.role}` : ""}`}>
-                  {saving.has(cell) ? <span className="cy-loading-spinner" role="status" aria-label="儲存中" />
-                    : <input type="checkbox" checked={allowed(employee, column)} disabled={!!reason} title={reason ?? `${employee.name}「${column.label}」`}
-                        aria-label={`${employee.name}「${column.label}」`} onChange={(event) => void toggleCell(employee, column, event.target.checked)} />}
-                </td>;
-              })}
-            </tr>;
-          })}</tbody>
-        </table>
-        {rows.length === 0 ? <div className="cy-op-empty">沒有符合條件的使用者。</div> : null}
-      </div>}
+       </div> : <AccessOverviewTable rows={rows} columns={columns} showGroup={canIdentityAdmin} currentEmployeeId={session.user.employeeId}
+          allowed={allowed} roleLabel={roleLabel} groupLabel={groupLabel} state={stateOf} canOpen={canOpen} onOpen={(employee) => setDrawerId(employee.employee_id)} />}
     </section>
   </>;
-}
-
-/** Role select in the table; only where the current admin may change it. */
-function RoleCell({ employee, session, refresh, onError, onSaved }: {
-  employee: IdentityEmployeeRow; session: AuthSession; refresh: () => Promise<void>;
-  onError: (message: string) => void; onSaved: (message: string) => void;
-}) {
-  const [busy, setBusy] = useState(false);
-  const isSuperAdmin = session.user.workspaceRole === "SUPER_ADMIN";
-  const canIdentityAdmin = isSuperAdmin || session.user.isIdentityAdmin;
-  const editable = canIdentityAdmin && manageableBy(session, employee) && employee.identity_admin !== 1;
-  if (!editable) return <span>{permissionLabel(employee.workspace_role)}</span>;
-  async function change(next: "USER" | "ADMIN") {
-    setBusy(true);
-    try { await updateIdentityEmployee(employee.employee_id, { roleKey: next, revision: employee.revision }); await refresh(); onSaved(`${employee.name} 已改為${permissionLabel(next)}。`); }
-    catch (error) { onError(messageOf(error)); }
-    finally { setBusy(false); }
-  }
-  return <select className="cy-op-input compact" aria-label={`${employee.name} 的權限`} value={employee.role_key} disabled={busy}
-    aria-busy={busy || undefined} onChange={(event) => void change(event.target.value as "USER" | "ADMIN")}>
-    <option value="USER">一般使用者</option><option value="ADMIN">管理員</option></select>;
-}
-
-/** 權限群組 select: 個人設定 or one group (one group per person). */
-function GroupSelect({ employee, groups, current, saving, onChange }: {
-  employee: IdentityEmployeeRow; groups: readonly ModuleAccessGroup[]; current: ModuleAccessGroup | null; saving: boolean;
-  onChange: (employee: IdentityEmployeeRow, groupId: number | null) => Promise<boolean>;
-}) {
-  return <select className="cy-op-input compact" aria-label={`${employee.name} 的權限群組`} value={current?.id ?? ""} disabled={saving}
-    aria-busy={saving || undefined} onChange={(event) => void onChange(employee, event.target.value ? Number(event.target.value) : null)}>
-    <option value="">個人設定</option>
-    {groups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}
-  </select>;
 }
 
 function manageableBy(session: AuthSession, row: IdentityEmployeeRow): boolean {
@@ -569,23 +514,47 @@ function manageableBy(session: AuthSession, row: IdentityEmployeeRow): boolean {
   return row.workspace_role === "USER" && row.identity_admin !== 1;
 }
 
-/** One person's account actions and access, opened from the table (and the way to edit on a phone). */
-function UserDrawer({ employee, snapshot, session, refresh, columns, allowed, lockReason, saving, onToggle, onCopy, group, groupControl, onClose, onDeleted }: {
+/** What the person modal needs from the page: the persisted state plus the existing save calls. */
+interface AccessDialogProps {
   employee: IdentityEmployeeRow;
   snapshot: IdentityAdminSnapshot;
   session: AuthSession;
   refresh: () => Promise<void>;
   columns: readonly AccessColumn[];
   allowed: (employee: IdentityEmployeeRow, column: AccessColumn) => boolean;
-  lockReason: (employee: IdentityEmployeeRow, column: AccessColumn) => string | null;
-  saving: ReadonlySet<string>;
-  onToggle: (employee: IdentityEmployeeRow, column: AccessColumn, next: boolean) => Promise<void>;
+  /** Read-only reasons that do not depend on the draft (super admin, own account, system disabled, group). */
+  lockBase: (employee: IdentityEmployeeRow, column: AccessColumn) => string | null;
+  saveAccess: (employee: IdentityEmployeeRow, changes: readonly { column: AccessColumn; next: boolean }[], onError: (message: string) => void) => Promise<{ done: AccessColumn[]; failed: number; alsoOff: string[] }>;
+  setGroup: (employee: IdentityEmployeeRow, groupId: number | null, ask?: boolean, onError?: (message: string) => void) => Promise<boolean>;
+  moduleGroups: readonly ModuleAccessGroup[];
   onCopy: (target: IdentityEmployeeRow, source: IdentityEmployeeRow) => Promise<void>;
   group: ModuleAccessGroup | null;
-  groupControl: ReactNode;
+  onSaved: (message: string) => void;
   onClose: () => void;
   onDeleted: () => void;
-}) {
+}
+
+/** A module (or system) row of the modal: a parent plus the sub-permissions that need it. */
+interface SwitchBlock { head: AccessColumn; subs: AccessColumn[] }
+function switchBlocks(columns: readonly AccessColumn[]): SwitchBlock[] {
+  const blocks: SwitchBlock[] = [];
+  for (const column of columns) {
+    const needs = column.kind === "module" ? MODULE_REQUIREMENTS[column.code as ModuleCode] : undefined;
+    // A sub-permission sits under the last of its parents that is in this section (進貨輔助 needs two).
+    const parent = needs ? [...blocks].reverse().find((block) => needs.includes(block.head.code as ModuleCode)) : undefined;
+    if (parent) parent.subs.push(column); else blocks.push({ head: column, subs: [] });
+  }
+  return blocks;
+}
+const subLabel = (column: AccessColumn) => column.label.includes("－") ? column.label.split("－").slice(1).join("－") : column.label;
+
+/**
+ * One person's adjustment modal, opened from the overview. Account actions run at once (as before);
+ * role, group and every 系統／模組 switch are collected and saved together with 儲存, using the same calls
+ * the inline controls used (updateIdentityEmployee, setEmployeeModuleGroup, setEmployeeApplicationAccess,
+ * setEmployeeModuleAccess). 取消 discards.
+ */
+function UserAccessDialog({ employee, snapshot, session, refresh, columns, allowed, lockBase, saveAccess, setGroup, moduleGroups, onCopy, group, onSaved, onClose, onDeleted }: AccessDialogProps) {
   const isSuperAdmin = session.user.workspaceRole === "SUPER_ADMIN";
   const canIdentityAdmin = isSuperAdmin || session.user.isIdentityAdmin;
   const [busy, setBusy] = useState(false);
@@ -595,6 +564,9 @@ function UserDrawer({ employee, snapshot, session, refresh, columns, allowed, lo
   const { ask, promptDialog } = useFormPrompt();
   const [transferOpen, setTransferOpen] = useState(false);
   const [copySource, setCopySource] = useState("");
+  const [draft, setDraft] = useState<ReadonlyMap<string, boolean>>(new Map());
+  const [roleDraft, setRoleDraft] = useState<"USER" | "ADMIN" | null>(null);
+  const [groupDraft, setGroupDraft] = useState<number | null | undefined>(undefined);
 
   const own = employee.employee_id === session.user.employeeId;
   const rowManageable = manageableBy(session, employee);
@@ -602,7 +574,75 @@ function UserDrawer({ employee, snapshot, session, refresh, columns, allowed, lo
   const state = stateOf(employee);
   const canRecover = canIdentityAdmin && employee.workspace_role !== "SUPER_ADMIN" && !own && !isPending;
   const canEditAccess = canIdentityAdmin && employee.workspace_role !== "SUPER_ADMIN" && !own;
+  const roleEditable = canIdentityAdmin && rowManageable && employee.identity_admin !== 1;
+  const groupEditable = canIdentityAdmin && employee.workspace_role !== "SUPER_ADMIN" && !own && moduleGroups.length > 0;
   const copyCandidates = snapshot.employees.filter((row) => row.employee_id !== employee.employee_id && row.workspace_role !== "SUPER_ADMIN");
+
+  const roleChanged = roleDraft !== null && roleDraft !== employee.role_key;
+  const groupChanged = groupDraft !== undefined && groupDraft !== (group?.id ?? null);
+  const dirty = draft.size > 0 || roleChanged || groupChanged;
+  const guard = useUnsavedChangesGuard({ active: dirty, blocked: busy });
+
+  /** The value a switch shows: the draft when the person changed it here, else what is saved. */
+  const effective = (column: AccessColumn) => draft.has(column.key) ? draft.get(column.key)! : allowed(employee, column);
+  const heldNow = new Set(columns.filter((column) => column.kind === "module" && effective(column)).map((column) => column.code));
+  const lockOf = (column: AccessColumn): string | null => lockBase(employee, column)
+    ?? (groupChanged ? "已變更群組，請先儲存" : null)
+    ?? (column.kind === "module" ? moduleLockReason(heldNow, column.code as ModuleCode) : null);
+
+  function toggle(column: AccessColumn, next: boolean) {
+    setDraft((current) => {
+      const copy = new Map(current);
+      const set = (target: AccessColumn, value: boolean) => { if (value === allowed(employee, target)) copy.delete(target.key); else copy.set(target.key, value); };
+      set(column, next);
+      // Off takes the grants that need this one off too (user 2026-10-21), as the server does.
+      if (!next && column.kind === "module") for (const dependent of modulesRequiring(column.code as ModuleCode)) {
+        const target = columns.find((item) => item.kind === "module" && item.code === dependent);
+        if (target) set(target, false);
+      }
+      return copy;
+    });
+  }
+
+  async function close() {
+    if (busy) return;
+    const decision = await guard.confirmNavigationAsync((description) => confirm({
+      title: "放棄未儲存的變更？", description, confirmLabel: "放棄變更", cancelLabel: "繼續編輯", confirmTone: "danger",
+    }));
+    if (decision.allowed) onClose();
+  }
+
+  async function save() {
+    if (busy || !dirty) return;
+    setBusy(true); setMessage(null);
+    const summary: string[] = [];
+    let failed = false;
+    try {
+      if (roleChanged) {
+        try {
+          await updateIdentityEmployee(employee.employee_id, { roleKey: roleDraft!, revision: employee.revision });
+          summary.push(`已改為${permissionLabel(roleDraft!)}`); setRoleDraft(null);
+        } catch (error) { reportError(messageOf(error)); failed = true; }
+      }
+      if (!failed && groupChanged) {
+        const target = groupDraft ?? null;
+        if (await setGroup(employee, target, true, reportError)) {
+          const name = moduleGroups.find((item) => item.id === target)?.name;
+          summary.push(name ? `已加入「${name}」` : "已移出群組"); setGroupDraft(undefined);
+        } else failed = true;
+      }
+      if (!failed && draft.size && !groupChanged) {
+        const changes = columns.filter((column) => draft.has(column.key)).map((column) => ({ column, next: draft.get(column.key)! }));
+        const result = await saveAccess(employee, changes, reportError);
+        setDraft((current) => { const copy = new Map(current); for (const column of result.done) copy.delete(column.key); return copy; });
+        if (result.done.length) summary.push(`使用權已更新 ${result.done.length} 項${result.alsoOff.length ? `（「${result.alsoOff.join("」、「")}」也一併取消）` : ""}`);
+        if (result.failed) failed = true;
+      }
+      await refresh();
+      if (!failed) { onSaved(`${employee.name}：${summary.join("，")}，立即生效。`); onClose(); }
+      else if (summary.length) setMessage(`已儲存：${summary.join("，")}；其餘項目未完成，請檢查後再按「儲存」。`);
+    } finally { setBusy(false); }
+  }
 
   async function act(work: () => Promise<string | null>) {
     setBusy(true); setMessage(null);
@@ -675,99 +715,89 @@ function UserDrawer({ employee, snapshot, session, refresh, columns, allowed, lo
   }
 
   const nextStep = !own && accountState(employee) === "unverified" ? "Email 尚未驗證，密碼找回等功能暫停；可以「重寄 Email 驗證」。" : null;
+  const locked = busy || dirty;
   const button = (key: string, label: string, onClick: () => Promise<void>, tone = "") =>
-    <button type="button" className={`cy-op-button ${tone}`} disabled={busy} aria-busy={(busy && pending === key) || undefined}
+    <button type="button" className={`cy-op-button ${tone}`} disabled={locked} aria-busy={(busy && pending === key) || undefined}
       onClick={() => track(key, onClick())}>{label}</button>;
-  const accessGroups = (["系統使用權", "業務模組", "ERP 查詢"] as const).map((group) => ({ group, columns: columns.filter((column) => column.group === group) })).filter((item) => item.columns.length);
+  const accessSections = (["系統使用權", "業務模組", "ERP 查詢"] as const).map((name) => ({ name, columns: columns.filter((column) => column.group === name) })).filter((item) => item.columns.length);
+  const groupName = (group?.name) ?? "個人設定";
+  const shownGroup = groupDraft === undefined ? group?.id ?? null : groupDraft;
+  const switchFor = (column: AccessColumn, indent: boolean) => {
+    const reason = lockOf(column);
+    // Only a missing prerequisite is worth saying out loud; the other locks are explained by the page text.
+    const needs = !lockBase(employee, column) && !groupChanged && column.kind === "module" ? moduleLockReason(heldNow, column.code as ModuleCode) : null;
+    return <Switch key={column.key} checked={effective(column)} disabled={!!reason || busy} indent={indent}
+      label={indent ? subLabel(column) : column.label} hint={needs ?? undefined}
+      title={reason ?? undefined} onChange={(next) => toggle(column, next)} />;
+  };
+  const hasFooterActions = roleEditable || groupEditable || canEditAccess;
 
-  return <Drawer size="medium" open title={employee.name} description={`${employee.employee_no} · ${employee.email_normalized}`} dismissible={!busy} onClose={onClose}>
+  return <>
     {confirmationDialog}
     {promptDialog}
     {transferOpen ? <TransferDialog employees={snapshot.employees} onClose={() => setTransferOpen(false)} /> : null}
-    <div className="cy-identity-drawer">
-      <div className="cy-identity-drawer-status">
-        <StatusChip tone={state.tone}>{state.label}</StatusChip>
-        <RoleCell employee={employee} session={session} refresh={refresh} onError={reportError} onSaved={setMessage} />
-        {employee.identity_admin === 1 ? <span>帳號管理員</span> : null}
-      </div>
-      <FeedbackBanner message={message} tone={messageTone} />
-      {own ? <p className="cy-next-step finished">這是你的帳號；密碼與 Email 請到「我的帳號」變更，自己的權限與使用權由其他管理員設定。</p>
-        : nextStep ? <NextStep tone={state.tone}>{nextStep}</NextStep> : null}
+    <Dialog showCloseButton={false} open={!transferOpen} title={employee.name} description={`${employee.employee_no} · ${employee.email_normalized}`} size="medium"
+      dismissible={!busy} onClose={() => void close()}
+      footer={<div className="cy-dialog-action-row">
+        <button type="button" className="cy-op-button" disabled={busy} onClick={() => void close()}>{hasFooterActions ? "取消" : "關閉"}</button>
+        {hasFooterActions ? <button type="button" className="cy-op-button primary" disabled={busy || !dirty} aria-busy={busy || undefined} onClick={() => void save()}>儲存</button> : null}
+      </div>}>
+      <div className="cy-identity-drawer cy-identity-person-modal">
+        <FeedbackBanner message={message} tone={messageTone} />
+        {own ? <p className="cy-next-step finished">這是你的帳號；密碼與 Email 請到「我的帳號」變更，自己的權限與使用權由其他管理員設定。</p>
+          : nextStep ? <NextStep tone={state.tone}>{nextStep}</NextStep> : null}
 
-      <div className="cy-identity-drawer-actions">
-        {employee.workspace_role === "SUPER_ADMIN" && isSuperAdmin ? <button type="button" className="cy-op-button" disabled={busy || !snapshot.employees.some(eligibleForTransfer)} onClick={() => setTransferOpen(true)}>移交超級管理員</button> : null}
-        {isPending && rowManageable ? <>
-          <button type="button" className="cy-op-button" disabled={busy} onClick={() => void editPending()}>修改資料</button>
-          {button("resendInvite", "重寄驗證 Email", resendInvite)}
-        </> : null}
-        {!isPending && rowManageable ? button("toggle", employee.enabled === 1 ? "停用帳號" : "啟用帳號", toggleEnabled, employee.enabled === 1 ? "danger" : "primary") : null}
-        {canRecover ? <button type="button" className="cy-op-button" disabled={busy} onClick={() => void recoverEmail()}>更換 Email</button> : null}
-        {canRecover && !employee.email_verified_at ? button("resendVerification", "重寄 Email 驗證", resendVerification) : null}
-        {isSuperAdmin && employee.workspace_role === "ADMIN" && !own ? button("identityAdmin", employee.identity_admin === 1 ? "撤銷帳號管理員" : "設為帳號管理員", () => setIdentityAdmin(employee.identity_admin !== 1)) : null}
-        {rowManageable && (isPending || (isSuperAdmin && snapshot.testingAccountDeletionAllowed === true)) ? button("delete", "刪除帳號", deleteEmployee, "danger") : null}
-      </div>
+        <FormSection>
+          <Field label="權限等級" size="s">{roleEditable
+            ? <select className="cy-op-input" value={roleDraft ?? employee.role_key} disabled={busy} onChange={(event) => setRoleDraft(event.target.value as "USER" | "ADMIN")}>
+              <option value="USER">一般使用者</option><option value="ADMIN">管理員</option></select>
+            : <span className="cy-identity-static">{permissionLabel(employee.workspace_role)}{employee.identity_admin === 1 ? "・帳號管理員" : ""}</span>}</Field>
+          {canIdentityAdmin ? <Field label="權限群組" size="s">{groupEditable
+            ? <select className="cy-op-input" value={shownGroup ?? ""} disabled={busy}
+              onChange={(event) => setGroupDraft(event.target.value ? Number(event.target.value) : null)}>
+              <option value="">個人設定</option>
+              {moduleGroups.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
+            : <span className="cy-identity-static">{employee.workspace_role === "SUPER_ADMIN" ? "—" : groupName}</span>}</Field> : null}
+          <Field label="帳號狀態" size="s"><span className="cy-identity-static"><StatusChip tone={state.tone}>{state.label}</StatusChip></span></Field>
+        </FormSection>
 
-      {canEditAccess && copyCandidates.length ? <div className="cy-op-subsection">
-        <h3>從某人複製使用權</h3>
-        <div className="cy-identity-copy-row">
-          <select className="cy-op-input" aria-label="複製來源" value={copySource} disabled={busy} onChange={(event) => setCopySource(event.target.value)}>
-            <option value="">選擇同事</option>
-            {copyCandidates.map((row) => <option key={row.employee_id} value={row.employee_id}>{row.employee_no} · {row.name}</option>)}
-          </select>
-          <button type="button" className="cy-op-button" disabled={busy || !copySource} aria-busy={busy || undefined} onClick={() => void copy()}>套用</button>
+        <div className="cy-identity-drawer-actions">
+          {employee.workspace_role === "SUPER_ADMIN" && isSuperAdmin ? <button type="button" className="cy-op-button" disabled={locked || !snapshot.employees.some(eligibleForTransfer)} onClick={() => setTransferOpen(true)}>移交超級管理員</button> : null}
+          {isPending && rowManageable ? <>
+            <button type="button" className="cy-op-button" disabled={locked} onClick={() => void editPending()}>修改資料</button>
+            {button("resendInvite", "重寄驗證 Email", resendInvite)}
+          </> : null}
+          {!isPending && rowManageable ? button("toggle", employee.enabled === 1 ? "停用帳號" : "啟用帳號", toggleEnabled, employee.enabled === 1 ? "danger" : "primary") : null}
+          {canRecover ? <button type="button" className="cy-op-button" disabled={locked} onClick={() => void recoverEmail()}>更換 Email</button> : null}
+          {canRecover && !employee.email_verified_at ? button("resendVerification", "重寄 Email 驗證", resendVerification) : null}
+          {isSuperAdmin && employee.workspace_role === "ADMIN" && !own ? button("identityAdmin", employee.identity_admin === 1 ? "撤銷帳號管理員" : "設為帳號管理員", () => setIdentityAdmin(employee.identity_admin !== 1)) : null}
+          {rowManageable && (isPending || (isSuperAdmin && snapshot.testingAccountDeletionAllowed === true)) ? button("delete", "刪除帳號", deleteEmployee, "danger") : null}
         </div>
-      </div> : null}
+        {dirty && (isPending || rowManageable) ? <p className="cy-identity-intro">有尚未儲存的變更；請先按「儲存」或「取消」，再使用上方的帳號操作。</p> : null}
 
-      {canIdentityAdmin ? <div className="cy-op-subsection">
-        <h3>權限群組</h3>
-        <label className="cy-identity-group-row">群組{groupControl}</label>
-        {group ? <p className="cy-identity-intro">{`系統與模組使用權由群組「${group.name}」決定，不能個別修改；要調整請到「權限群組」，或改回「個人設定」（保留目前的勾選）。`}</p> : null}
-      </div> : null}
-      {canIdentityAdmin ? accessGroups.map((item) => item.group === "系統使用權"
-        ? <ApplicationAccessSection key={item.group} employee={employee} columns={item.columns} allowed={allowed} lockReason={lockReason} saving={saving} onToggle={onToggle} quiet={!!group} />
-        : null) : null}
-      {canIdentityAdmin ? <ModuleAccessPanel employee={employee} group={group} groups={accessGroups.filter((item) => item.group !== "系統使用權")}
-        allowed={allowed} lockReason={lockReason} saving={saving} onToggle={onToggle} /> : null}
-    </div>
-  </Drawer>;
-}
+        {canEditAccess && copyCandidates.length ? <div className="cy-op-subsection">
+          <h3>從某人複製使用權</h3>
+          <div className="cy-identity-copy-row">
+            <select className="cy-op-input" aria-label="複製來源" value={copySource} disabled={locked} onChange={(event) => setCopySource(event.target.value)}>
+              <option value="">選擇同事</option>
+              {copyCandidates.map((row) => <option key={row.employee_id} value={row.employee_id}>{row.employee_no} · {row.name}</option>)}
+            </select>
+            <button type="button" className="cy-op-button" disabled={locked || !copySource} aria-busy={busy || undefined} onClick={() => void copy()}>套用</button>
+          </div>
+        </div> : null}
 
-function AccessChecks({ employee, columns, allowed, lockReason, saving, onToggle, quiet }: {
-  employee: IdentityEmployeeRow;
-  columns: readonly AccessColumn[];
-  allowed: (employee: IdentityEmployeeRow, column: AccessColumn) => boolean;
-  lockReason: (employee: IdentityEmployeeRow, column: AccessColumn) => string | null;
-  saving: ReadonlySet<string>;
-  onToggle: (employee: IdentityEmployeeRow, column: AccessColumn, next: boolean) => Promise<void>;
-  /** The section already explains the lock, so items do not repeat it. */
-  quiet?: boolean;
-}) {
-  return <div className="cy-identity-access-list">
-    {columns.map((column) => {
-      const reason = lockReason(employee, column);
-      return <label key={column.key} className={`cy-identity-access-item${column.role ? ` cy-access-${column.role}` : ""}`} title={reason ?? undefined}>
-        <input type="checkbox" checked={allowed(employee, column)} disabled={!!reason || saving.has(`${employee.employee_id}:${column.key}`)}
-          onChange={(event) => void onToggle(employee, column, event.target.checked)} />
-        <span>{column.label}{column.hint ? <small className="cy-access-col-hint">{column.hint}</small> : null}</span>
-        {saving.has(`${employee.employee_id}:${column.key}`) ? <span className="cy-loading-spinner" aria-hidden="true" /> : reason && !quiet ? <small>{reason}</small> : null}
-      </label>;
-    })}
-  </div>;
-}
-
-/** The person's access to other CY systems (CY Web itself is always available). */
-function ApplicationAccessSection(props: Omit<Parameters<typeof AccessChecks>[0], "columns"> & { columns: readonly AccessColumn[] }) {
-  return <div className="cy-op-subsection"><h3>系統使用權</h3><AccessChecks {...props} /></div>;
-}
-
-/** CY Web 模組使用權 for one person, grouped so 業務模組 and ERP 查詢 read separately (writes via setEmployeeModuleAccess). */
-function ModuleAccessPanel({ groups, group, ...props }: Omit<Parameters<typeof AccessChecks>[0], "columns"> & {
-  groups: readonly { group: string; columns: readonly AccessColumn[] }[]; group: ModuleAccessGroup | null;
-}) {
-  return <div className="cy-op-subsection">
-    <h3>CY Web 模組使用權</h3>
-    {groups.map((item) => <fieldset key={item.group} className="cy-identity-module-group"><legend>{item.group}</legend><AccessChecks {...props} columns={item.columns} quiet={!!group} /></fieldset>)}
-  </div>;
+        {canIdentityAdmin && group ? <p className="cy-identity-intro">{`系統與模組使用權由群組「${group.name}」決定，不能個別修改；要調整請到「權限群組」，或改回「個人設定」（保留目前的勾選）。`}</p> : null}
+        {canIdentityAdmin ? accessSections.map((section) => <div key={section.name} className="cy-op-subsection cy-identity-switch-section">
+          <h3>{section.name}</h3>
+          {section.name === "系統使用權"
+            ? <div className="cy-switch-block">{section.columns.map((column) => switchFor(column, false))}</div>
+            : <div className="cy-switch-cols">{switchBlocks(section.columns).map((block) => <div key={block.head.key} className="cy-switch-block">
+              {switchFor(block.head, false)}{block.subs.map((sub) => switchFor(sub, true))}
+            </div>)}</div>}
+        </div>) : null}
+      </div>
+    </Dialog>
+  </>;
 }
 
 function eligibleForTransfer(row: IdentityEmployeeRow): boolean {
@@ -989,7 +1019,7 @@ function GroupWorkspace({ snapshot, session, view, columns, reload, switcher }: 
               {headerGroups.map((item) => <th key={item.group} colSpan={item.span} className="cy-access-group">{item.group}</th>)}
               <th rowSpan={2} className="cy-identity-actions-head" style={{width:rowActionsWidth(2)}}>操作</th>
             </tr>
-            <tr>{columns.map((column) => <th key={column.key} className={`cy-access-col${column.role ? ` cy-access-${column.role}` : ""}`} title={column.hint}>{column.label}{column.hint ? <small className="cy-access-col-hint">{column.hint}</small> : null}</th>)}</tr>
+            <tr>{columns.map((column) => <th key={column.key} className="cy-access-col" title={column.hint ? `${column.label}（${column.hint}）` : column.label}>{column.label}</th>)}</tr>
           </thead>
           <tbody>{view.groups.map((group) => {
             const names = memberIds(group.id).map(nameOf).filter((name): name is string => !!name);
@@ -1000,7 +1030,7 @@ function GroupWorkspace({ snapshot, session, view, columns, reload, switcher }: 
                   <span title={names.join("、")}>{names.length ? `${names.length} 位：${names.slice(0, 3).join("、")}${names.length > 3 ? "…" : ""}` : "尚無成員"}</span>
                 </div>
               </th>
-              {columns.map((column) => <td key={column.key} data-label={column.label} className={`cy-access-cell${column.role ? ` cy-access-${column.role}` : ""}`}>
+              {columns.map((column) => <td key={column.key} data-label={column.label} className="cy-access-cell">
                 {(() => {
                   const lock = column.disabledReason ?? (column.kind === "module" ? moduleLockReason(new Set<string>(group.modules), column.code as ModuleCode) : null);
                   return <input type="checkbox" checked={included(group, column)} disabled={savingId !== null || !!lock}
