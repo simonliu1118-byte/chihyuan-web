@@ -57,6 +57,8 @@ export interface AccessOverviewProps {
 
 /** Full header text: sub-permissions read 「└ 成本及毛利分析」 (the part after 「－」), everything else its full name. */
 export function columnHeaderLabel(column: AccessColumn): string {
+  // Apps drop the CY prefix / Web suffix (CYAccountingWeb → Accounting) so a 64px column never breaks a Latin name into three lines; the title keeps the full name.
+  if (column.kind === "app") return columnShortLabel(column);
   if (column.role !== "dependent") return column.label;
   return "└ " + (column.label.includes("－") ? column.label.split("－").slice(1).join("－") : column.label);
 }

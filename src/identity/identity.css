@@ -266,3 +266,5 @@
 .cy-identity-matrix .cy-col-edit { width: 38px; }
 .cy-identity-person-modal .cy-f-section .cy-f-grid > .cy-f-s { grid-column: span 4; }
 @media (max-width: 820px) { .cy-identity-person-modal .cy-f-section .cy-f-grid > .cy-f-s { grid-column: 1 / -1; } }
+/* App names are single Latin words: keep them on one line instead of breaking 「Accounti／ng」. */
+.cy-matrix-col.is-app { white-space: nowrap; word-break: keep-all; padding-inline: 2px; font-size: 11px; }
