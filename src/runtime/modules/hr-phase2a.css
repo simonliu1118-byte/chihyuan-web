@@ -22,7 +22,7 @@
 /* 固定版面：每個日期欄等寬（職稱、姓名、備註固定寬），31 天整月在內容寬度 1440 視窗內不需橫向捲動；更窄的視窗只在表格區內捲動。 */
 .hr-roster-table{--cy-roster-holiday:color-mix(in srgb,var(--cy-text) 9%,var(--cy-surface));border-collapse:collapse;table-layout:fixed;width:100%;min-width:1100px;font-variant-numeric:tabular-nums;font-size:var(--cy-fs-md)}
 .hr-roster-table col.hr-col-title{width:58px}.hr-roster-table col.hr-col-name{width:74px}.hr-roster-table col.hr-col-note{width:128px}
-.hr-roster-table th,.hr-roster-table td{border:1px solid var(--cy-border);padding:0 1px;text-align:center;min-width:0;height:40px;font-size:15px;line-height:1.25;position:relative;overflow:hidden;overflow-wrap:anywhere}
+.hr-roster-table th,.hr-roster-table td{border:1px solid var(--cy-border);padding:0 6px;text-align:center;min-width:0;height:40px;font-size:15px;line-height:1.25;position:relative;overflow:hidden;overflow-wrap:anywhere}
 .hr-roster-table th:first-child,.hr-roster-table td:first-child{background:var(--cy-surface);position:sticky;left:0;z-index:2}
 .hr-roster-table th:nth-child(2){position:sticky;left:58px;z-index:2;background:var(--cy-surface)}
 .hr-roster-table thead th{background:var(--cy-surface-muted);font-weight:600;height:34px}
@@ -64,7 +64,7 @@
 .hr-attendance-table tr.hr-attendance-flash>*{background:var(--cy-warning-soft,#fff3cd);box-shadow:inset 0 0 0 1px var(--cy-warning,#e0a800);transition:background 1s}.hr-attendance-clock{width:78px}
 /* Edited right in the table cell (shared cy-sheet-input), no boxed inputs inside the table (user rule). */
 .hr-attendance-table td.hr-sheet-cell,.hr-attendance-table td.hr-overtime-cell{padding:0}
-.hr-attendance-table td.hr-overtime-cell{padding-right:4px}
+.hr-attendance-table td.hr-overtime-cell{padding-right:6px}
 .hr-attendance-table .hr-worked-cell{white-space:nowrap}
 .hr-attendance-totals{display:flex;gap:18px;flex-wrap:wrap;margin-top:14px}
 .print-only{display:none}
@@ -81,8 +81,8 @@ td.hr-sheet-cell>textarea.cy-sheet-input{min-height:64px}
 /* 項次／員工編號置中；姓名與職稱為獨立欄位，表身保留內距。 */
 .cy-hr-staff-form .cy-entry-table :is(td,th){vertical-align:middle;text-align:left;padding:6px 8px;overflow-wrap:anywhere}
 .cy-hr-staff-form .cy-entry-table :is(td,th).hr-staff-center{text-align:center}
-.cy-hr-staff-form .cy-entry-table td.hr-staff-select{padding:0 4px}
-.cy-hr-staff-form .cy-entry-table td.hr-staff-handle{padding:0 4px}
+.cy-hr-staff-form .cy-entry-table td.hr-staff-select{padding:0 6px}
+.cy-hr-staff-form .cy-entry-table td.hr-staff-handle{padding:0 6px}
 .hr-staff-handle .cy-lookup-handle{width:100%}
 .hr-staff-handle .cy-lookup-handle:disabled{opacity:.4;cursor:default}
 .hr-staff-grip{width:36px}.hr-staff-sequence{width:48px}.hr-staff-number{width:86px}.hr-staff-role{width:90px}.hr-staff-rule{width:116px}
@@ -123,7 +123,7 @@ td.hr-sheet-cell>textarea.cy-sheet-input{min-height:64px}
 .hr-roster-rules,.hr-legacy-notes{white-space:pre-wrap;text-align:left;line-height:1.6;font-size:14px}
 .hr-legacy-notes{margin-top:6px;color:var(--cy-text-muted)}
 /* Personal note: a borderless sheet cell. With no note, the 合計 line sits alone in the middle. */
-.hr-roster-table td.hr-person-note{padding:0 4px;cursor:text}
+.hr-roster-table td.hr-person-note{padding:0 6px;cursor:text}
 .hr-person-note-content{display:flex;flex-direction:column;justify-content:center;min-height:36px;line-height:16px}
 .hr-person-total{white-space:nowrap;font-size:12.5px;color:var(--cy-text-muted);text-align:center}
 .hr-person-note-input{width:100%;min-width:0;height:22px;padding:0 3px;border:0;border-radius:3px;background:transparent;color:inherit;font:inherit;font-size:13px;text-align:left}

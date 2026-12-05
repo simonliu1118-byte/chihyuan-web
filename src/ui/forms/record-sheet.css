@@ -26,7 +26,8 @@ textarea.cy-sheet-input{height:auto;min-height:64px;resize:none}
 
 /* Repeating rows (RecordRows). */
 .cy-sheet-rows{margin-top:14px;min-width:0}
-.cy-sheet-rows-title{margin:0 0 5px;font-size:var(--cy-fs-md);font-weight:700}
+.cy-sheet-rows-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px}
+.cy-sheet-rows-title{margin:0;font-size:var(--cy-fs-md);font-weight:700}
 .cy-sheet-rows-scroll{overflow-x:auto}
 .cy-sheet-table{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0;border:1px solid var(--cy-border);border-radius:var(--cy-radius-sm);font-size:var(--cy-fs-md);background:var(--cy-surface)}
 .cy-sheet-table th,.cy-sheet-table td{border-right:1px solid var(--cy-border);border-bottom:1px solid var(--cy-border);text-align:left;vertical-align:middle;padding:0}
@@ -35,11 +36,9 @@ textarea.cy-sheet-input{height:auto;min-height:64px;resize:none}
 .cy-sheet-table th{padding:5px 8px;background:var(--cy-surface-muted);color:var(--cy-text-muted);font-size:var(--cy-fs-sm);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cy-sheet-table td{height:34px}
 .cy-sheet-table col.cy-sheet-seq{width:48px}
-.cy-sheet-table col.cy-sheet-ops{width:64px}
 .cy-sheet-table .cy-sheet-seq{text-align:center;color:var(--cy-text-muted);font-size:var(--cy-fs-sm);font-variant-numeric:tabular-nums}
 .cy-sheet-table th.cy-sheet-seq,.cy-sheet-table th.cy-sheet-ops{text-align:center}
 .cy-sheet-table td.cy-sheet-ops{text-align:center;white-space:nowrap}
-.cy-sheet-ops-gap{display:inline-block;width:26px}
 .cy-sheet-table tbody tr:focus-within{background:color-mix(in srgb,var(--cy-accent-soft) 60%,var(--cy-surface))}
 
 @media(max-width:820px){

@@ -45,17 +45,17 @@ export function CloudflareUsagePanel({report,error,loading,onRefresh}:Cloudflare
        <Meter label="今日寫入" used={report.today.rowsWritten} limit={report.limits.rowsWrittenPerDay}/>
      </div>
      <h4>各資料庫今日用量</h4>
-     <div className="cy-op-table-wrap"><table className="cy-op-table">
+     <div className="cy-op-table-wrap"><table className="cy-op-table cy-rt">
        <thead><tr><th>資料庫</th><th>讀取列數</th><th>寫入列數</th><th>全帳號讀取占比</th></tr></thead>
-       <tbody>{used.map(db=><tr key={db.id}><td>{db.name}</td>
-         <td>{number(db.rowsRead)}</td><td>{number(db.rowsWritten)}</td><td>{percent(db.rowsRead,report.today.rowsRead)}</td></tr>)}</tbody>
+       <tbody>{used.map(db=><tr key={db.id}><td data-label="資料庫" data-priority="title">{db.name}</td>
+         <td data-label="讀取列數">{number(db.rowsRead)}</td><td data-label="寫入列數">{number(db.rowsWritten)}</td><td data-label="全帳號讀取占比">{percent(db.rowsRead,report.today.rowsRead)}</td></tr>)}</tbody>
      </table></div>
      {idle.length?<p className="cy-identity-intro" title={idle.map(db=>db.name).join("、")}>其他 {idle.length} 個資料庫今日無用量。</p>:null}
      <h4>最近 {report.days.length} 天（UTC）</h4>
-     <div className="cy-op-table-wrap"><table className="cy-op-table">
+     <div className="cy-op-table-wrap"><table className="cy-op-table cy-rt">
        <thead><tr><th>日期（UTC）</th><th>讀取列數</th><th>寫入列數</th></tr></thead>
-       <tbody>{[...report.days].sort((a,b)=>b.date.localeCompare(a.date)).map(day=><tr key={day.date}><td>{day.date.replaceAll("-","/")}</td>
-         <td>{number(day.rowsRead)}</td><td>{number(day.rowsWritten)}</td></tr>)}</tbody>
+       <tbody>{[...report.days].sort((a,b)=>b.date.localeCompare(a.date)).map(day=><tr key={day.date}><td data-label="日期（UTC）" data-priority="title">{day.date.replaceAll("-","/")}</td>
+         <td data-label="讀取列數">{number(day.rowsRead)}</td><td data-label="寫入列數">{number(day.rowsWritten)}</td></tr>)}</tbody>
      </table></div>
    </>:null}
  </section>;

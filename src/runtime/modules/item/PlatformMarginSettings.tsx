@@ -1,6 +1,7 @@
+import {createPortal} from "react-dom";
 import {ITEM_FEE_CATEGORY_PLATFORMS,needsFeeCategory} from '../../../../shared/item-platform-fee-categories';
 import { ApiClientError } from "../../../api/client";
-import {useEffect,useState,type FormEvent} from 'react';
+import {useEffect,useId,useState,type FormEvent} from 'react';
 import type {ItemWebPlatform} from '../../../../shared/item';
 import type {PlatformMarginRules,PlatformFee,QuantityDiscount,MarginCoupon} from '../../../../shared/item-online-margin';
 import {loadItemPlatforms,loadPlatformMarginRules,savePlatformMarginRules} from '../../api/item-runtime-client';
@@ -12,7 +13,8 @@ import {FeedbackBanner,useFeedbackMessage} from '../../../ui/feedback/FeedbackPr
 import {enterAdvancesFields} from '../../../ui/foundation/enter-advance';
 import {SETTINGS_SAVED_EVENT} from '../settings-events';
 
-export function PlatformMarginSettings({onDirtyChange}:{onDirtyChange:(dirty:boolean)=>void}){
+export function PlatformMarginSettings({onDirtyChange,footerHost}:{onDirtyChange:(dirty:boolean)=>void;footerHost?:HTMLElement|null}){
+ const formId=useId();
  const [platforms,setPlatforms]=useState<readonly ItemWebPlatform[]>([]),[platformId,setPlatformId]=useState<number|null>(null);
  const [draft,setDraft]=useState<PlatformMarginRules|null>(null),[saved,setSaved]=useState<PlatformMarginRules|null>(null);
  const [busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[epoch,setEpoch]=useState(0);
@@ -42,7 +44,8 @@ export function PlatformMarginSettings({onDirtyChange}:{onDirtyChange:(dirty:boo
  if(!draft)return <><FeedbackBanner message={message} tone={tone}/><button className="cy-op-button compact soft" onClick={()=>setEpoch(v=>v+1)}>重新載入</button></>;
  const updateTier=(i:number,p:Partial<QuantityDiscount>)=>patch({tiers:draft.tiers.map((r,n)=>n===i?{...r,...p}:r)});
  const updateCoupon=(i:number,p:Partial<MarginCoupon>)=>patch({coupons:draft.coupons.map((r,n)=>n===i?{...r,...p}:r)});
- return <form className="cy-op-form" onKeyDown={enterAdvancesFields} onSubmit={event=>void save(event)}>
+ const actions=<><button type="button" className="cy-op-button" disabled={busy} onClick={()=>{setDraft(saved);setEpoch(v=>v+1)}}>取消並重讀</button><button type="submit" form={formId} className="cy-op-button primary" disabled={busy||(!dirty&&draft.revision>0)}>儲存平台設定</button></>;
+ return <form id={formId} className="cy-op-form" onKeyDown={enterAdvancesFields} onSubmit={event=>void save(event)}>
   <FeedbackBanner message={message} tone={tone}/>
   <EntryFields label="平台費用" rows={[{label:'平台',content:<select aria-label="平台" value={platformId??''} disabled={busy||dirty} onChange={e=>setPlatformId(Number(e.target.value))}>{platforms.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>}]} />
   <p>設定套用至此平台全部商品；儲存即生效。基本及活動費率各至少一項，零費用請明確填0。百分比費用依優惠後含稅售價計算，固定費與運費按單件扣除，金額按賣家支出額計入。</p>
@@ -72,6 +75,6 @@ export function PlatformMarginSettings({onDirtyChange}:{onDirtyChange:(dirty:boo
    ]} onInsert={i=>{const rows=[...draft.coupons];rows.splice(i+1,0,{name:'',method:'fixed',value:'',threshold:'',cap:null});patch({coupons:rows})}} onRemove={i=>patch({coupons:draft.coupons.filter((_,n)=>i!==n)})}/>
   <p><strong>優惠券一律不可並用；每張券都與滿件折扣一起計算。</strong> 折數按上限封頂，例如9折、滿600、上限20合法，於600元時折20元。</p>
   <p>金額以整數元比較各券門檻：滿600折20、下一門檻800時，計算600至799的兩端，再按商品占比換算折抵。最後一檔固定／封頂券以折抵占比趨零作理論上界；無上限折數券保留原折數。無門檻券門檻填0，最低端以單件商品價計算。</p>
-  <div className="cy-op-form-footer"><button type="button" className="cy-op-button" disabled={busy} onClick={()=>{setDraft(saved);setEpoch(v=>v+1)}}>取消並重讀</button><button className="cy-op-button primary" disabled={busy||(!dirty&&draft.revision>0)}>儲存平台設定</button></div>
+  {footerHost?createPortal(actions,footerHost):<div className="cy-op-form-footer">{actions}</div>}
  </form>;
 }

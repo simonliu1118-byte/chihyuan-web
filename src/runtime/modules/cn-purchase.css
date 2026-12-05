@@ -87,7 +87,7 @@
 /* 商品／書籍 split, lead column (⠿ then ☐), cancel a card (user 2026-11-11). */
 .cy-ordering-grid.cy-cn-table tr.is-book-start > td { border-top: 2px solid var(--cy-text-muted); }
 .cy-ordering-grid.cy-cn-table col.w-lead { width: 52px; }
-.cy-ordering-grid.cy-cn-table td.cy-cn-lead { white-space: nowrap; text-align: center; padding: 0 4px; }
+.cy-ordering-grid.cy-cn-table td.cy-cn-lead { white-space: nowrap; text-align: center; padding: 0 6px; }
 .cy-ordering-grid.cy-cn-table td.cy-cn-lead input[type=checkbox] { margin: 0 0 0 4px; vertical-align: middle; }
 .cy-ordering-grid.cy-cn-table.is-editing col.w-seq { width: 40px; }
 .cy-cn-card-pick { padding: 2px 6px; border: 1px solid transparent; border-radius: 4px; background: transparent; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }

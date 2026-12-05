@@ -3,7 +3,7 @@
 .cy-store-after-sales>.cy-segmented{justify-self:start}
 .cy-equipment-list{min-width:1280px;table-layout:fixed}
 .cy-equipment-list td{overflow-wrap:anywhere}
-.cy-equipment-list td.cy-equipment-expand{padding:0;text-align:center}
+.cy-equipment-list td.cy-equipment-expand{padding:0 6px;text-align:center}
 .cy-equipment-detail-compact{width:min(100%,520px);max-width:520px}
 .cy-equipment-detail-compact .cy-entry-table{width:100%;min-width:0;table-layout:fixed}
 .cy-equipment-detail-compact td{overflow-wrap:anywhere}
@@ -95,6 +95,7 @@
 .cy-matrix-machine-popover .cy-maintenance-machines{min-width:600px;width:100%;table-layout:auto}
 .cy-matrix-machine-popover .cy-maintenance-machines td{vertical-align:middle}
 .cy-matrix-machine-popover .cy-matrix-visit-heading{font-weight:600;margin-bottom:8px}
+.cy-matrix-machine-popover .cy-store-date-actions{position:sticky;bottom:0;background:var(--cy-surface);padding-block:6px;z-index:1}
 .cy-matrix-machine-fields{display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin-top:8px}
 .cy-matrix-machine-fields .cy-f-cell{min-width:190px;flex:1}
 .cy-matrix-partial{font:inherit;font-weight:700;border:1px solid var(--cy-warning);

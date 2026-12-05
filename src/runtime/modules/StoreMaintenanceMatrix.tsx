@@ -8,10 +8,13 @@ function fitPopover(el:HTMLElement|null){
  const anchor=el.parentElement;if(!anchor)return;
  const cell=anchor.getBoundingClientRect(),gap=12;
  el.style.position='fixed';el.style.right='auto';
- const width=el.offsetWidth,height=el.offsetHeight;
+ const width=el.offsetWidth;
  el.style.left=Math.max(gap,Math.min(cell.left,window.innerWidth-width-gap))+'px';
  const below=cell.bottom+4;
- el.style.top=(below+height>window.innerHeight-gap&&cell.top-height-4>gap?cell.top-height-4:below)+'px';
+ const aboveSpace=Math.max(0,cell.top-gap-4),belowSpace=Math.max(0,window.innerHeight-below-gap);
+ const above=el.scrollHeight>belowSpace&&aboveSpace>belowSpace;
+ el.style.maxHeight=Math.min(680,window.innerHeight*0.75,above?aboveSpace:belowSpace)+'px';
+ el.style.top=(above?cell.top-el.offsetHeight-4:below)+'px';
 }
 
 import {apiRequest} from '../../api/client';
