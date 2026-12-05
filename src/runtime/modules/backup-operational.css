@@ -68,5 +68,3 @@
 .cy-backup-table .cy-backup-copies{gap:3px}
 .cy-backup-table tbody tr:hover>td{background:var(--cy-surface-muted)}
 .cy-backup-more{margin-top:8px}
-
-.cy-backup-actions{display:flex;gap:2px;white-space:nowrap}

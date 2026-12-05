@@ -8,7 +8,7 @@
 .cy-erp-history-check{display:flex;align-items:center;gap:.55rem;font-weight:600;cursor:pointer;min-height:var(--cy-control-h)}
 .cy-erp-history-check input{width:18px;height:18px}
 .cy-erp-history-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem;max-width:620px;padding:.75rem;border-radius:var(--cy-radius-md);background:var(--cy-surface-muted)}
-.cy-erp-history-options label{display:grid;gap:.3rem;font-weight:600;min-width:0}
+.cy-erp-history-options label{display:grid;grid-template-columns:minmax(0,1fr);gap:.3rem;font-weight:600;min-width:0}
 .cy-erp-history-options p{font-size:var(--cy-fs-sm);color:var(--cy-text-muted);margin:0;grid-column:1/-1}
 .cy-erp-results{margin-top:1rem}
 .cy-erp-results h2{margin:0 0 .65rem}
@@ -56,6 +56,8 @@
 .cy-erp-receivable-wrap{max-width:100%;overflow-x:auto}
 .cy-op-table.cy-erp-receivable-table{table-layout:fixed;min-width:780px}
 .cy-erp-receivable-customer{cursor:pointer}
+.cy-erp-receivable-table td.cy-erp-expand-cell{padding-inline:6px}
+.cy-erp-expand-cell .cy-expand-toggle{width:22px}
 .cy-erp-receivable-customer:focus-visible{outline:2px solid var(--cy-accent);outline-offset:-2px}
 .cy-erp-receivable-customer[data-open=true]>td{background:var(--cy-accent-soft)}
 .cy-erp-receivable-table .cy-erp-receivable-code,.cy-erp-receivable-table .cy-erp-receivable-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -139,8 +141,7 @@
 .cy-restock-table tbody tr:hover td,.cy-restock-table tbody tr:hover th{background:var(--cy-accent-soft)}
 
 .cy-restock-table th.cy-restock-total{width:64px;min-width:0}
-.cy-restock-table th.cy-restock-action{width:44px}
-.cy-restock-table .cy-restock-action{text-align:center;padding:0}
+.cy-restock-table .cy-restock-action{text-align:center;padding:0 6px}
 .cy-restock-table[data-daily]{width:max-content;table-layout:auto}
 .cy-restock-table[data-daily] .cy-restock-item{width:300px}
 @media(max-width:820px){.cy-restock-daily-toggle{display:none}}
@@ -150,7 +151,7 @@
  .cy-restock-table,.cy-restock-table[data-daily],.cy-restock-table tbody{display:block;width:100%}
  .cy-restock-table thead,.cy-restock-table .cy-restock-day{display:none}
  .cy-restock-table tbody tr{position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:8px 0;border:1px solid var(--cy-border);border-radius:var(--cy-radius-md);overflow:hidden}
- .cy-restock-table tbody .cy-restock-item{grid-column:1/-1;position:static;z-index:auto;width:auto;min-width:0;max-width:none;border-right:0;padding:10px 44px 8px 10px}
+ .cy-restock-table tbody .cy-restock-item{grid-column:1/-1;position:static;z-index:auto;width:auto;min-width:0;max-width:none;border-right:0;padding:10px 54px 8px 10px}
  .cy-restock-table td.cy-restock-total{border:0;padding:6px;text-align:center;min-width:0}
  .cy-restock-table td[data-label]::before{content:attr(data-label);display:block;font-size:var(--cy-fs-xs);font-weight:400;color:var(--cy-text-muted);margin-bottom:4px}
  .cy-restock-table .cy-restock-action{position:absolute;right:3px;top:1px;border:0;background:transparent}
@@ -179,11 +180,10 @@
 .cy-ordering-grid .cy-ordering-multiline:focus { white-space: pre-wrap; }
 .cy-ordering-grid input[data-order-field="quantityText"] { text-align: right; font-variant-numeric: tabular-nums; }
 .cy-ordering-grid input[data-order-field="unit"] { text-align: center; }
-.cy-ordering-col-index { width: 42px; }.cy-ordering-col-actions { width: 42px; }
+.cy-ordering-col-index { width: 42px; }
 .cy-ordering-col-itemCode { width: 88px; }.cy-ordering-col-vendorItemCode { width: 138px; }
 .cy-ordering-col-quantityText { width: 64px; }.cy-ordering-col-unit { width: 54px; }.cy-ordering-col-note { width: 138px; }
-.cy-ordering-grid-actions .cy-icon-button { display: inline-flex; align-items: center; justify-content: center; width: 34px; min-width: 0; height: 34px; padding: 0; border: 0; background: transparent; color: var(--cy-text-muted); }
-.cy-ordering-grid-actions .cy-icon-button:hover { color: var(--cy-danger); background: var(--cy-danger-soft); }
+.cy-ordering-grid td.cy-ordering-grid-actions { padding-inline: 6px; vertical-align: middle; }
 .cy-ordering-cell-text { display: block; min-height: 34px; box-sizing: border-box; padding: 7px 8px; white-space: nowrap; overflow: hidden; }
 .cy-ordering-cell-text.cy-ordering-wrap { white-space: pre-wrap; overflow-wrap: anywhere; overflow: visible; color: var(--cy-text); }
 .cy-ordering-quantity { display: flex; align-items: center; justify-content: flex-end; gap: 5px; font-variant-numeric: tabular-nums; }
@@ -196,17 +196,15 @@
 .cy-ordering-closed-note { display: block; padding: 0 8px 5px; color: var(--cy-text-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
 .cy-ordering-closed-note:first-child { padding-top: 7px; }
 .cy-ordering-grid td[data-locked], .cy-ordering-grid td[data-locked] .cy-ordering-cell-text { background: var(--cy-surface-muted); color: var(--cy-text-muted); cursor: not-allowed; }
-.cy-ordering-receipt-table { table-layout: fixed; min-width: 900px; }
-/* 刻意寬於 large(860)：登記到貨品項表有 9 欄以上（品號、品名、廠商品號、廠商品名、數量等），維持 1120px；窄螢幕在表格區內捲動。 */
-.cy-dialog.cy-ordering-receipt-dialog > .cy-dialog-surface { width: min(1120px, calc(100vw - 32px)); }
-.cy-ordering-receipt-table th { white-space: nowrap; }
+.cy-ordering-grid.cy-ordering-receipt-table { width: 100%; table-layout: fixed; min-width: 0; }
+.cy-ordering-receipt-table th { white-space: normal; }
 .cy-ordering-receipt-table .cy-f,.cy-ordering-receipt-table .cy-f-check { margin: 0; min-height: 0; }
 .cy-ordering-receipt-col-select { width: 42px; }
-.cy-ordering-receipt-col-code { width: 88px; }
-.cy-ordering-receipt-col-vendor-code { width: 138px; }
-.cy-ordering-receipt-col-quantity { width: 76px; }
-.cy-ordering-receipt-col-input { width: 96px; }
-.cy-op-table.cy-ordering-receipt-table th,.cy-op-table.cy-ordering-receipt-table td { padding: 3px 8px; overflow-wrap: anywhere; vertical-align: middle; }
+.cy-ordering-receipt-col-code { width: 10%; }
+.cy-ordering-receipt-col-vendor-code { width: 13%; }
+.cy-ordering-receipt-col-quantity { width: 9%; }
+.cy-ordering-receipt-col-input { width: 13%; }
+.cy-op-table.cy-ordering-receipt-table th,.cy-op-table.cy-ordering-receipt-table td { padding: 3px 6px; overflow-wrap: anywhere; vertical-align: middle; }
 .cy-ordering-receipt-table th:nth-child(n+6),.cy-ordering-receipt-table td:nth-child(n+6) { text-align: right; font-variant-numeric: tabular-nums; }
 .cy-ordering-receipt-table .cy-op-input { min-width: 0; min-height: 0; height: 28px; padding: 2px 8px; text-align: right; }
 .cy-ordering-receipt-table .cy-f-label,.cy-ordering-visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -221,8 +219,7 @@
 @media (max-width: 820px) {
  .cy-ordering-page .cy-md-detail,.cy-ordering-page .cy-md-list { min-width: 0; }
  .cy-ordering-page .cy-page-toolbar { gap: .3rem; }
- .cy-ordering-grid .cy-ordering-cell,.cy-ordering-grid-actions .cy-icon-button { height: 44px; }
- .cy-ordering-grid-actions .cy-icon-button { width: 40px; }
+ .cy-ordering-grid .cy-ordering-cell { height: 44px; }
 }
 
 
@@ -251,7 +248,6 @@
 .cy-ordering-lines{margin-top:20px}
 .cy-ordering-lines h3{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:var(--cy-fs-md);font-weight:600}
 .cy-ordering-lines h3 small{color:var(--cy-text-muted);font-size:var(--cy-fs-xs);font-weight:400}
-.cy-ordering-row-actions{white-space:nowrap;text-align:right}
 @media(max-width:720px){.cy-ordering-list-filters{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}.cy-ordering-list-filters select{grid-column:1/-1}}
 .cy-ordering-grid-actions{white-space:nowrap;text-align:center}
 
@@ -259,16 +255,13 @@
 /* Ordering UI: legible independent status badges and responsive multiline descriptions. */
 .cy-ordering-grid .cy-ordering-status-cell { padding: 6px; text-align: center; vertical-align: top; }
 /* Sent order view keeps each line on one row (user 2026-11-09): 指定結案 has its own narrow column, names give up width to 備註. */
-.cy-ordering-col-close { width: 76px; }
 .cy-ordering-grid .cy-ordering-close-cell { padding: 5px 6px; text-align: center; vertical-align: top; }
-.cy-ordering-grid .cy-ordering-close-line.cy-op-button.compact { min-height: 0; height: 24px; padding: 0 8px; font-size: var(--cy-fs-xs); white-space: nowrap; }
 .cy-ordering-grid[data-readonly] { table-layout: fixed; width: 100%; }
 .cy-ordering-grid[data-readonly] .cy-ordering-col-vendorItemCode { width: 112px; }
 .cy-ordering-grid[data-readonly] .cy-ordering-col-quantityText, .cy-ordering-grid[data-readonly] .cy-ordering-col-received { width: 68px; }
 .cy-ordering-grid[data-readonly] .cy-ordering-col-unit { width: 48px; }
 .cy-ordering-grid[data-readonly] .cy-ordering-col-note { width: 200px; }
 .cy-ordering-grid[data-readonly] .cy-ordering-col-status { width: 96px; }
-.cy-ordering-grid[data-readonly] .cy-ordering-col-close { width: 80px; }
 .cy-ordering-grid[data-readonly] :is(th, td) { overflow-wrap: anywhere; }
 .cy-ordering-grid[data-readonly] .cy-ordering-closed-note { padding-right: 6px; }
 .cy-ordering-status-chip { display: inline-flex; align-items: center; justify-content: center; padding: 3px 7px; min-height: 24px; border-radius: var(--cy-radius-sm); background: var(--cy-surface-muted); color: var(--cy-text-muted); font-size: var(--cy-fs-xs); font-weight: 600; white-space: nowrap; }
@@ -279,13 +272,12 @@
 .cy-ordering-grid-scroll .cy-ordering-received, .cy-ordering-grid-scroll .cy-ordering-receipt-summary .cy-ordering-received { color: var(--cy-success); font-weight: 600; }
 .cy-ordering-grid-scroll .cy-ordering-original-quantity { color: var(--cy-text-muted); text-decoration: line-through; }
 .cy-ordering-grid .cy-ordering-col-itemName,.cy-ordering-grid .cy-ordering-col-vendorItemName { min-width: 120px; }
-.cy-ordering-source-management { display: block; max-height: min(70vh,650px); overflow: auto; }
-.cy-ordering-source-management .cy-op-table { width: 100%; min-width: 700px; }
-.cy-ordering-source-management .cy-op-table td { vertical-align: middle; }
-.cy-ordering-source-management .cy-ordering-source-actions { white-space: nowrap; }
-.cy-ordering-source-management .cy-ordering-source-actions button { margin: 2px; }
-.cy-ordering-source-management tr[data-hidden="true"] { color: var(--cy-text-muted); }
-.cy-ordering-source-management .cy-ordering-source-note { overflow-wrap: anywhere; }
+.cy-ordering-source-toolbar{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.cy-ordering-source-toolbar .primary{margin-left:auto}
+.cy-ordering-source-table{width:100%;min-width:0;table-layout:fixed}
+.cy-ordering-source-table th,.cy-ordering-source-table td{padding-inline:6px;overflow-wrap:anywhere;vertical-align:middle;white-space:normal}
+.cy-ordering-source-table .cy-ordering-source-center{text-align:center}
+@media(max-width:820px){.cy-op-table.cy-ordering-source-table td.cy-ordering-source-center{text-align:center!important}}
 .cy-ordering-receipt-table td:nth-child(3),.cy-ordering-receipt-table td:nth-child(5) { white-space: pre-wrap; overflow-wrap: anywhere; }
 .cy-ordering-receipt-empty { padding: 16px 10px; color: var(--cy-text-muted); }
 @media (max-width: 820px) {
@@ -367,7 +359,7 @@
 .cy-ordering-pending-table { table-layout: fixed; width: 100%; font-size: var(--cy-fs-sm); }
 .cy-ordering-pending-table :is(th, td) { padding: 7px 10px; vertical-align: middle; }
 .cy-ordering-pending-table th { color: var(--cy-text-muted); font-weight: 500; }
-.cy-ordering-pending-col-code { width: 104px; } .cy-ordering-pending-col-vcode { width: 128px; } .cy-ordering-pending-col-num { width: 68px; } .cy-ordering-pending-col-action { width: 96px; }
+.cy-ordering-pending-col-code { width: 104px; } .cy-ordering-pending-col-vcode { width: 128px; } .cy-ordering-pending-col-num { width: 68px; }
 .cy-ordering-pending-table .is-number { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .cy-ordering-pending-table .is-number small { margin-left: 2px; color: var(--cy-text-muted); font-size: var(--cy-fs-xs); }
 .cy-ordering-pending-left strong { font-size: var(--cy-fs-md, 15px); }
@@ -375,7 +367,7 @@
 .cy-ordering-pending-got { color: var(--cy-accent); font-weight: 600; }
 .cy-ordering-pending-same, .cy-ordering-pending-empty { color: var(--cy-text-muted); }
 .cy-ordering-pending-table tbody tr:hover { background: var(--cy-accent-soft); }
-.cy-ordering-pending-table .cy-op-button.compact { min-height: 26px; padding-block: 0; }
+@media(max-width:820px){.cy-ordering-pending-table .cy-row-actions{justify-content:flex-end}.cy-rt.cy-rt-list.cy-ordering-pending-table td[data-rt=action]{padding-inline:6px}}
 @media (max-width: 820px) {
   .cy-ordering-pending-head { flex-wrap: wrap; }
   .cy-ordering-pending-head .cy-ordering-pending-toggle { flex-basis: 100%; }
@@ -460,20 +452,11 @@
 .cy-ordering-restock-trigger{flex:0 0 auto;margin-left:auto;margin-bottom:1px;white-space:nowrap}
 @media(max-width:820px){.cy-ordering-tabbar{gap:3px}.cy-ordering-manage-source{left:0}.cy-ordering-restock-trigger{min-height:40px}}
 /* 到貨紀錄 uses the same bordered grid as 叫貨明細 (user 2026-11-09): one receipt per line, 登記人 and time on one line. */
-.cy-ordering-receipt-col-date{width:104px}.cy-ordering-receipt-col-no{width:170px}.cy-ordering-receipt-col-by{width:210px}.cy-ordering-receipt-col-actions{width:84px}
+.cy-ordering-receipt-col-date{width:104px}.cy-ordering-receipt-col-no{width:170px}.cy-ordering-receipt-col-by{width:210px}
 .cy-ordering-receipts .cy-ordering-receipt-time{margin-left:8px;color:var(--cy-text-muted);font-size:var(--cy-fs-xs);font-variant-numeric:tabular-nums}
-.cy-ordering-receipts .cy-ordering-receipt-actions{display:flex;align-items:center;justify-content:center;gap:4px;padding:3px 4px}
 .cy-ordering-grid th.is-center{text-align:center}.cy-ordering-grid th.is-number{text-align:right}
 .cy-ordering-receipts td:first-child{text-align:left;vertical-align:top;color:inherit}
 .cy-ordering-grid.cy-ordering-receipts{min-width:0}
-/* 登記／修改到貨 on phones: drop the 廠商品號／品名 columns and scroll sideways instead of squeezing
-   names into one character per line (the generic phone table rule had removed the min-width). */
-@media(max-width:680px){
- .cy-op-table.cy-ordering-receipt-table{min-width:560px}
- .cy-ordering-receipt-table col:nth-child(4),.cy-ordering-receipt-table col:nth-child(5),
- .cy-ordering-receipt-table th:nth-child(4),.cy-ordering-receipt-table th:nth-child(5),
- .cy-ordering-receipt-table td:nth-child(4),.cy-ordering-receipt-table td:nth-child(5){display:none}
-}
 
 /* 未到貨 tab, then a divider before the sources (V0.9.77). */
 .cy-ordering-tabbar .cy-ordering-tab-divider{flex:0 0 auto;align-self:center;width:1px;height:20px;margin:0 10px;background:var(--cy-border-strong,var(--cy-border))}
@@ -530,7 +513,6 @@
 .cy-ordering-photo-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .cy-ordering-photo .cy-icon-button-table { width: 26px; height: 26px; }
 /* The photo is shrunk into one fixed box (user 2026-11-11): never a scrollbar, whatever its size. */
-.cy-ordering-photo-dialog .cy-dialog-body { overflow: hidden; }
 .cy-ordering-photo-large { display: block; width: 100%; height: min(56vh, 520px); margin: 0 auto; object-fit: contain; }
 .cy-ordering-photo-hint { margin: 8px 0 0; color: var(--cy-text-muted); font-size: var(--cy-fs-sm); }
 /* 自訂中國貨 (user 2026-11-11): text wraps inside its cell when it is longer than the column. */
@@ -560,10 +542,11 @@
 .cy-ordering-batch-hint { margin: 0 0 8px; color: var(--cy-text-muted); font-size: var(--cy-fs-sm); }
 .cy-ordering-batch-table { width: 100%; table-layout: fixed; }
 .cy-ordering-batch-table th, .cy-ordering-batch-table td { padding: 4px 8px; vertical-align: middle; }
+.cy-ordering-batch-table .cy-f-cell { display:block; }
 .cy-ordering-batch-col-select { width: 52px; }
 .cy-ordering-batch-col-code { width: 96px; }
 .cy-ordering-batch-col-num { width: 96px; }
 .cy-ordering-batch-col-input { width: 112px; }
 .cy-ordering-batch-col-split { width: 34%; }
-.cy-ordering-batch-split { display: flex; align-items: center; gap: 4px; font-size: var(--cy-fs-sm); color: var(--cy-text-muted); }
+.cy-ordering-batch-split { font-size: var(--cy-fs-sm); color: var(--cy-text-muted); overflow-wrap: anywhere; }
 .cy-ordering-batch-sub td { background: color-mix(in srgb, var(--cy-accent) 4%, var(--cy-surface)); color: var(--cy-text-muted); font-size: var(--cy-fs-sm); }

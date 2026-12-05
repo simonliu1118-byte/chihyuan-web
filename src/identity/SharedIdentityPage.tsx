@@ -11,6 +11,9 @@ import { useUnsavedChangesGuard } from "../ui/foundation/useUnsavedChangesGuard"
 import { TextInput } from "../ui/primitives/TextInput";
 import { PasswordInput } from "../ui/forms/PasswordInput";
 import { StatusChip } from "../ui/primitives/StatusChip";
+import { IconButton } from "../ui/actions/IconButton";
+import { Icons } from "../ui/actions/icons";
+import { RowActions, RowActionSlot, rowActionsWidth } from "../ui/actions/RowActions";
 import { StatusFilter } from "../ui/data/StatusFilter";
 import { useCompactLayout } from "../ui/foundation/useCompactLayout";
 import { ModuleSections } from "../ui/mobile/ModuleSections";
@@ -100,6 +103,8 @@ function useReloadNotice() {
 /** Password／Email controls as sheet cells, for 我的資料 (user 2026-11-16: beside 員工編號). */
 export interface AccountCells { password: ReactNode; email: ReactNode }
 export function SelfServicePanel({ session, render }: { session: AuthSession; render?: (cells: AccountCells) => ReactNode }) {
+  const passwordFormId = useId();
+  const emailFormId = useId();
   const [dialog, setDialog] = useState<"password" | "email" | null>(null);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -201,45 +206,48 @@ export function SelfServicePanel({ session, render }: { session: AuthSession; re
         <button type="button" className="cy-op-button" onClick={() => setDialog("password")}>變更</button>
       </div>
     </section>}
-    <Dialog showCloseButton={false} open={dialog === "password"} title="變更密碼" size="small" dismissible={!busy} onClose={closeDialog}>
+    <Dialog showCloseButton={false} open={dialog === "password"} title="變更密碼" size="small" dismissible={!busy} onClose={closeDialog}
+      footer={<div className="cy-dialog-action-row">
+        <button type="button" className="cy-op-button" onClick={closeDialog} disabled={busy}>取消</button>
+        <button type="submit" form={passwordFormId} className="cy-op-button primary" disabled={busy || !currentPassword || !validLength || !matching}>變更密碼</button>
+      </div>}>
       <FeedbackBanner message={message} tone={messageTone} />
-      <form onKeyDown={enterAdvancesThenSubmits} className="cy-op-form" onSubmit={submitPassword}>
-    <FormSection>
-        <Field label="目前密碼" size="m" required><PasswordInput value={currentPassword} onChange={event => setCurrentPassword(event.target.value)} autoComplete="current-password" /></Field>
-        <Field label="新密碼" size="m" required><PasswordInput value={newPassword} onChange={event => setNewPassword(event.target.value)} autoComplete="new-password" /></Field>
-        <Field label="確認新密碼" size="m" required><PasswordInput value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)} autoComplete="new-password" /></Field>
-        <div className="cy-password-checks" aria-live="polite">
-          <span className={validLength ? "valid" : ""}>{validLength ? "✓" : "○"} 8～16 字元</span>
-          <span className={matching ? "valid" : ""}>{matching ? "✓" : "○"} 兩次輸入相同</span>
-        </div>
-        <div className="cy-op-form-footer">
-          <button type="button" className="cy-op-button" onClick={closeDialog} disabled={busy}>取消</button>
-          <button className="cy-op-button primary" disabled={busy || !currentPassword || !validLength || !matching}>變更密碼</button>
-        </div>
-      
-    </FormSection>
-  </form>
+      <form id={passwordFormId} onKeyDown={enterAdvancesThenSubmits} className="cy-op-form" onSubmit={submitPassword}>
+        <FormSection>
+          <Field label="目前密碼" size="m" required><PasswordInput value={currentPassword} onChange={event => setCurrentPassword(event.target.value)} autoComplete="current-password" /></Field>
+          <Field label="新密碼" size="m" required><PasswordInput value={newPassword} onChange={event => setNewPassword(event.target.value)} autoComplete="new-password" /></Field>
+          <Field label="確認新密碼" size="m" required><PasswordInput value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)} autoComplete="new-password" /></Field>
+          <div className="cy-password-checks" aria-live="polite">
+            <span className={validLength ? "valid" : ""}>{validLength ? "✓" : "○"} 8～16 字元</span>
+            <span className={matching ? "valid" : ""}>{matching ? "✓" : "○"} 兩次輸入相同</span>
+          </div>
+        </FormSection>
+      </form>
     </Dialog>
-    <Dialog showCloseButton={!!challengeId} open={dialog === "email"} title={verifyingCurrentEmail ? "驗證目前 Email" : "變更 Email"} size="small" dismissible={!busy} onClose={closeDialog}>
-      <FeedbackBanner message={message} tone={messageTone} />
-      {!challengeId && verifyingCurrentEmail ? <div className="cy-op-form-footer"><button type="button" className="cy-op-button" disabled={busy} onClick={closeDialog}>取消</button><button type="button" className="cy-op-button primary" disabled={busy || countdown > 0} onClick={() => void verifyCurrentEmail()}>{countdown > 0 ? String(countdown) + " 秒後可重新寄送" : "重新寄送驗證碼"}</button></div> : !challengeId ? <form onKeyDown={enterAdvancesThenSubmits} className="cy-op-form" onSubmit={startEmail}>
-    <FormSection>
-        <Field label="新 Email" size="m" required><input className="cy-op-input" type="email" value={newEmail} onChange={event => setNewEmail(event.target.value)} /></Field>
-        <Field label="目前密碼" size="m" required><PasswordInput value={emailPassword} onChange={event => setEmailPassword(event.target.value)} autoComplete="current-password" /></Field>
-        <div className="cy-op-form-footer"><button type="button" className="cy-op-button" onClick={closeDialog}>取消</button><button className="cy-op-button primary" disabled={busy || countdown > 0}>{countdown > 0 ? `${countdown} 秒後可重新寄送` : "寄送驗證碼"}</button></div>
-      
-    </FormSection>
-  </form> : <form onKeyDown={enterAdvancesThenSubmits} className="cy-op-form" onSubmit={confirmEmail}>
-    <FormSection>
-        <Field label="6 位數驗證碼" size="m" required><input className="cy-op-input" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={otp} onChange={event => setOtp(event.target.value.replace(/\D/g, "").slice(0, 6))} /></Field>
-        <div className="cy-op-form-footer">
+    <Dialog showCloseButton={false} open={dialog === "email"} title={verifyingCurrentEmail ? "驗證目前 Email" : "變更 Email"} size="small" dismissible={!busy} onClose={closeDialog}
+      footer={<div className="cy-dialog-action-row">
+        {challengeId ? <>
           <button type="button" className="cy-op-button" disabled={busy} onClick={() => { if (verifyingCurrentEmail) { closeDialog(); } else { setChallengeId(null); setOtp(""); setMessage(null); } }}>{verifyingCurrentEmail ? "關閉" : "返回"}</button>
           <button type="button" className="cy-op-button" disabled={busy || countdown > 0} onClick={() => void (verifyingCurrentEmail ? verifyCurrentEmail() : startEmail())}>{countdown > 0 ? String(countdown) + " 秒後可重新寄送" : "重新寄送"}</button>
-          <button className="cy-op-button primary" disabled={busy || otp.length !== 6}>確認</button>
-        </div>
-      
-    </FormSection>
-  </form>}
+          <button type="submit" form={emailFormId} className="cy-op-button primary" disabled={busy || otp.length !== 6}>確認</button>
+        </> : <>
+          <button type="button" className="cy-op-button" disabled={busy} onClick={closeDialog}>取消</button>
+          {verifyingCurrentEmail
+            ? <button type="button" className="cy-op-button primary" disabled={busy || countdown > 0} onClick={() => void verifyCurrentEmail()}>{countdown > 0 ? String(countdown) + " 秒後可重新寄送" : "重新寄送驗證碼"}</button>
+            : <button type="submit" form={emailFormId} className="cy-op-button primary" disabled={busy || countdown > 0}>{countdown > 0 ? `${countdown} 秒後可重新寄送` : "寄送驗證碼"}</button>}
+        </>}
+      </div>}>
+      <FeedbackBanner message={message} tone={messageTone} />
+      {!challengeId && verifyingCurrentEmail ? null : !challengeId ? <form id={emailFormId} onKeyDown={enterAdvancesThenSubmits} className="cy-op-form" onSubmit={startEmail}>
+        <FormSection>
+          <Field label="新 Email" size="m" required><input className="cy-op-input" type="email" value={newEmail} onChange={event => setNewEmail(event.target.value)} /></Field>
+          <Field label="目前密碼" size="m" required><PasswordInput value={emailPassword} onChange={event => setEmailPassword(event.target.value)} autoComplete="current-password" /></Field>
+        </FormSection>
+      </form> : <form id={emailFormId} onKeyDown={enterAdvancesThenSubmits} className="cy-op-form" onSubmit={confirmEmail}>
+        <FormSection>
+          <Field label="6 位數驗證碼" size="m" required><input className="cy-op-input" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={otp} onChange={event => setOtp(event.target.value.replace(/\D/g, "").slice(0, 6))} /></Field>
+        </FormSection>
+      </form>}
     </Dialog>
   </>;
 }
@@ -979,7 +987,7 @@ function GroupWorkspace({ snapshot, session, view, columns, reload, switcher }: 
             <tr>
               <th rowSpan={2} className="cy-access-person">群組</th>
               {headerGroups.map((item) => <th key={item.group} colSpan={item.span} className="cy-access-group">{item.group}</th>)}
-              <th rowSpan={2}>操作</th>
+              <th rowSpan={2} className="cy-identity-actions-head" style={{width:rowActionsWidth(2)}}>操作</th>
             </tr>
             <tr>{columns.map((column) => <th key={column.key} className={`cy-access-col${column.role ? ` cy-access-${column.role}` : ""}`} title={column.hint}>{column.label}{column.hint ? <small className="cy-access-col-hint">{column.hint}</small> : null}</th>)}</tr>
           </thead>
@@ -999,10 +1007,10 @@ function GroupWorkspace({ snapshot, session, view, columns, reload, switcher }: 
                     title={lock ?? undefined} aria-label={`${group.name}「${column.label}」`} onChange={(event) => toggle(group, column, event.target.checked)} />;
                 })()}
               </td>)}
-              <td data-label="操作" data-priority="wide"><div className="cy-identity-row-actions">
-                <button type="button" className="cy-op-button compact" disabled={savingId !== null} onClick={() => void rename(group)}>重新命名</button>
-                <button type="button" className="cy-op-button compact danger" disabled={savingId !== null} onClick={() => void remove(group)}>刪除</button>
-              </div></td>
+              <td data-label="操作" data-priority="wide"><RowActions>
+                <IconButton variant="table" icon={Icons.edit} label="重新命名" disabled={savingId !== null} onClick={() => void rename(group)}/>
+                <IconButton variant="table" icon={Icons.remove} tone="danger" label="刪除" disabled={savingId !== null} onClick={() => void remove(group)}/>
+              </RowActions></td>
             </tr>;
           })}</tbody>
         </table>
@@ -1070,14 +1078,14 @@ function ApplicationRegistryPanel({ snapshot, refresh }: { snapshot: IdentityAdm
     <div className="cy-op-panel-header"><div><h3>已登記的系統</h3></div>
       <button type="button" className="cy-op-button" disabled={busy} onClick={() => { setRegistration({ applicationId: "", displayName: "", ssoReturnUrl: "", originalSsoReturnUrl: "", displayNameZh: "", originalDisplayNameZh: "", existing: false }); setRegistrationError(null); }}>＋ 登記系統</button></div>
     <FeedbackBanner message={message} tone={messageTone} />
-    <div className="cy-op-table-wrap"><table className="cy-op-table cy-system-registry-table"><thead><tr><th>系統</th><th>中文名稱</th><th>登入回跳網址</th><th>狀態</th><th>操作</th></tr></thead>
-      <tbody>{snapshot.applications.map((app) => <tr key={app.application_id}><td title={"識別碼：" + app.application_id}>{app.display_name}</td>
-        <td>{app.display_name_zh ? app.display_name_zh : "—"}</td>
-        <td>{app.core_access_locked === 1 ? "—" : app.sso_return_url ? <span className="cy-system-return-url">{app.sso_return_url}</span> : "未登記"}</td>
-        <td><StatusChip tone={app.enabled === 1 ? "success" : "neutral"}>{app.core_access_locked === 1 ? "核心・固定啟用" : app.enabled === 1 ? "啟用" : "停用"}</StatusChip></td>
-        <td>{app.core_access_locked === 1 || app.enabled !== 1 ? null : <button type="button" className="cy-op-button" disabled={busy}
-          onClick={() => { setRegistration({ applicationId: app.application_id, displayName: app.display_name, ssoReturnUrl: app.sso_return_url ?? "", originalSsoReturnUrl: app.sso_return_url ?? "", displayNameZh: app.display_name_zh ?? "", originalDisplayNameZh: app.display_name_zh ?? "", existing: true }); setRegistrationError(null); }}>設定</button>}</td></tr>)}</tbody></table></div>
-    {registration ? <Dialog showCloseButton={false} open title={registration.existing ? "系統設定" : "登記並啟用系統"} size="small" dismissible={!busy} onClose={() => void close()}
+    <div className="cy-op-table-wrap"><table className="cy-op-table cy-rt cy-system-registry-table"><colgroup><col span={4}/><col style={{width:rowActionsWidth(1)}}/></colgroup><thead><tr><th>系統</th><th>中文名稱</th><th>登入回跳網址</th><th className="cy-status-head">狀態</th><th className="cy-identity-actions-head">操作</th></tr></thead>
+      <tbody>{snapshot.applications.map((app) => <tr key={app.application_id}><td data-priority="title" title={"識別碼：" + app.application_id}>{app.display_name}</td>
+        <td data-label="中文名稱">{app.display_name_zh ? app.display_name_zh : "—"}</td>
+        <td data-label="登入回跳網址" data-priority="wide">{app.core_access_locked === 1 ? "—" : app.sso_return_url ? <span className="cy-system-return-url">{app.sso_return_url}</span> : "未登記"}</td>
+        <td data-label="狀態" className="cy-system-registry-status"><StatusChip tone={app.enabled === 1 ? "success" : "neutral"}>{app.core_access_locked === 1 ? "核心・固定啟用" : app.enabled === 1 ? "啟用" : "停用"}</StatusChip></td>
+        <td data-label="操作"><RowActions>{app.core_access_locked === 1 || app.enabled !== 1 ? <RowActionSlot/> : <IconButton variant="table" icon={Icons.edit} label={"設定 "+app.display_name} disabled={busy}
+          onClick={() => { setRegistration({ applicationId: app.application_id, displayName: app.display_name, ssoReturnUrl: app.sso_return_url ?? "", originalSsoReturnUrl: app.sso_return_url ?? "", displayNameZh: app.display_name_zh ?? "", originalDisplayNameZh: app.display_name_zh ?? "", existing: true }); setRegistrationError(null); }}/>}</RowActions></td></tr>)}</tbody></table></div>
+    {registration ? <Dialog showCloseButton={false} open title={registration.existing ? "系統設定" : "登記並啟用系統"} size="medium" dismissible={!busy} onClose={() => void close()}
       description="為目前 Workspace 加入系統。超級管理員可直接使用；其他員工仍須另外開放使用權。已停用的系統重新登記後會啟用，原有使用權會保留。"
       footer={<div className="cy-dialog-action-row"><button type="button" className="cy-op-button" disabled={busy} onClick={() => void close()}>取消</button><button type="submit" form={formId} className="cy-op-button primary" disabled={busy} aria-busy={busy || undefined}>{registration.existing ? "儲存" : "登記並啟用"}</button></div>}>
       <form onKeyDown={enterAdvancesFields} id={formId} onSubmit={(event) => void register(event)}>

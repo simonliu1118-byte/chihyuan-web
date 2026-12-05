@@ -31,6 +31,7 @@ export function ConfirmDialog({
 }: ConfirmDialogProps) {
   return (
     <Dialog
+      className="cy-stack-top"
       open={open}
       title={title}
       description={description}

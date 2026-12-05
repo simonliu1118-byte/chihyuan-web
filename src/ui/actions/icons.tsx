@@ -14,6 +14,8 @@ export const Icons = {
   print: <Glyph><path d="M7 9V3h10v6" /><rect x="3" y="9" width="18" height="8" rx="2" /><path d="M7 14h10v7H7z" /></Glyph>,
   camera: <Glyph><rect x="3" y="6" width="18" height="14" rx="2" /><circle cx="12" cy="13" r="4"/><path d="m8 6 1-2h6l1 2"/></Glyph>,
   history: <Glyph><path d="M3 11a9 9 0 1 1 2.5 7M3 4v7h7" /><path d="M12 7v5l3 2" /></Glyph>,
+  calendar: <Glyph><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M7 3v4m10-4v4M3 10h18m-9 2v6m-3-3h6" /></Glyph>,
+  money: <Glyph><rect x="3" y="6" width="18" height="12" rx="2" /><circle cx="12" cy="12" r="2.5" /><path d="M6 12h.01M18 12h.01" /></Glyph>,
   edit: <Glyph><path d="m15 5 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15z" /></Glyph>,
   cancel: <Glyph><circle cx="12" cy="12" r="9" /><path d="m8 8 8 8m-8 0 8-8" /></Glyph>,
   back: <Glyph><path d="m9 4-6 6 6 6" /><path d="M3 10h11a6 6 0 0 1 6 6v4" /></Glyph>,
@@ -28,6 +30,7 @@ export const Icons = {
   triangleUp: <Glyph><path d="M6 15h12l-6-7Z" /></Glyph>,
   wrench: <Glyph><path d="M14.7 6.3a4 4 0 0 0 5 5L21 13a7 7 0 0 1-8.7 1.6L6 21l-3-3 6.4-6.3A7 7 0 0 1 11 3l1.6 1.3a4 4 0 0 0 2.1 2Z" /></Glyph>,
   /** 撤回、取消登記（不是刪除；刪除用 remove）。 */
+  split: <Glyph><path d="M4 12h5m0 0 5-5h6m-11 5 5 5h6m-3-13 3 3-3 3m0 4 3 3-3 3"/></Glyph>,
   undo: <Glyph><path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></Glyph>,
   grip: <Glyph><path d="M8 5h.01M8 12h.01M8 19h.01M16 5h.01M16 12h.01M16 19h.01" /></Glyph>,
   settings: <Glyph><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></Glyph>,

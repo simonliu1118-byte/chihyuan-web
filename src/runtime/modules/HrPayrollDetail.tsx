@@ -1,3 +1,6 @@
+import {RowActions,rowActionsWidth} from "../../ui/actions/RowActions";
+import {IconButton} from "../../ui/actions/IconButton";
+import {Icons} from "../../ui/actions/icons";
 import {useEffect,useRef,useState} from 'react';
 import {apiRequest} from '../../api/client';
 import {StatusChip} from '../../ui/primitives/StatusChip';
@@ -149,7 +152,7 @@ export function HrPayrollDetail(props:PayrollDetailProps){
     </dl>
     <details className="cy-pay-more"><summary>逐日計算依據、法定表版本</summary>
      <div className="cy-op-table-wrap"><table className="cy-op-table cy-rt"><thead><tr><th>日期</th><th>項目</th><th>分鐘</th><th>金額</th><th>計算依據</th></tr></thead>
-      <tbody>{result.lines.filter(l=>l.amount!==0||l.kind!=='deduction').map((l,i)=><tr key={i}><td data-label="日期">{l.date||'當月'}</td><td data-label="項目" data-priority="title">{l.kind==='employer'?'公司負擔／':''}{l.label}</td><td data-label="分鐘">{l.minutes??'—'}</td><td data-label="金額">{l.kind==='deduction'?'−':''}{money(l.amount)}</td><td data-label="計算依據">{l.detail}</td></tr>)}</tbody></table></div>
+      <tbody>{result.lines.filter(l=>l.amount!==0||l.kind!=='deduction').map((l,i)=><tr key={i}><td data-label="日期" className="cy-nowrap">{l.date||'當月'}</td><td data-label="項目" data-priority="title">{l.kind==='employer'?'公司負擔／':''}{l.label}</td><td data-label="分鐘">{l.minutes??'—'}</td><td data-label="金額" className="cy-nowrap">{l.kind==='deduction'?'−':''}{money(l.amount)}</td><td data-label="計算依據">{l.detail}</td></tr>)}</tbody></table></div>
      <div className="cy-op-table-wrap"><table className="cy-op-table cy-rt"><thead><tr><th>法定表</th><th>版本</th><th>官方來源</th></tr></thead>
       <tbody>{result.ruleVersions.map(v=><tr key={v.id}><td data-label="法定表">{ruleLabels[v.kind]??v.kind}</td><td data-label="版本">{v.id}</td><td data-label="來源"><a href={v.source} target="_blank" rel="noreferrer">官方資料</a></td></tr>)}</tbody></table></div>
      {result.nhiPolicyVersion?<p>補充保費版本 {result.nhiPolicyVersion.id}，生效 {result.nhiPolicyVersion.effectiveDate}；<a href={result.nhiPolicyVersion.source} target="_blank" rel="noreferrer">官方來源</a></p>:null}
@@ -162,13 +165,13 @@ export function HrPayrollDetail(props:PayrollDetailProps){
    <details className="cy-pay-more" onToggle={e=>setHistoryOpen((e.currentTarget as HTMLDetailsElement).open)}><summary>歷史快照{row.voidCount?'（'+row.voidCount+'）':''}</summary>
     {history===null?<Loading/>:!history.length?<p className="cy-op-empty">沒有撤回的歷史快照。</p>:
      <div className="cy-op-table-wrap"><table className="cy-op-table cy-rt"><thead><tr><th>快照</th><th>應發</th><th>實領</th><th>撤回原因</th><th>時間</th></tr></thead>
-      <tbody>{history.map(h=><tr key={h.id}><td data-label="快照">#{h.id}（已撤回）</td><td data-label="應發">{money(h.result.gross)}</td><td data-label="實領">{h.result.issues.length?'待確認':money(h.result.net)}</td><td data-label="撤回原因">{h.reason??'—'}</td><td data-label="時間">{h.updated_at}</td></tr>)}</tbody></table></div>}
+      <tbody>{history.map(h=><tr key={h.id}><td data-label="快照">#{h.id}（已撤回）</td><td data-label="應發">{money(h.result.gross)}</td><td data-label="實領">{h.result.issues.length?'待確認':money(h.result.net)}</td><td data-label="撤回原因">{h.reason??'—'}</td><td data-label="時間" className="cy-nowrap">{h.updated_at}</td></tr>)}</tbody></table></div>}
    </details>
    <details className="cy-pay-more"><summary>特殊出勤確認紀錄{reviews.length?'（'+reviews.length+'）':''}</summary>
     {!reviews.length?<p className="cy-op-empty">本月沒有特殊出勤確認。</p>:
-     <div className="cy-op-table-wrap"><table className="cy-op-table cy-rt"><thead><tr><th>日期</th><th>確認內容</th><th>原因</th><th>操作</th></tr></thead>
-      <tbody>{reviews.map(r=><tr key={r.work_date}><td data-label="日期">{slashDate(r.work_date)}</td><td data-label="確認內容">{reviewLabels[r.kind]??r.kind}</td><td data-label="原因">{r.reason}</td>
-       <td data-label="操作"><button type="button" className="cy-op-button compact" disabled={disabled||!editable} onClick={()=>void editReview(r)}>修改確認</button></td></tr>)}</tbody></table></div>}
+     <div className="cy-op-table-wrap"><table className="cy-op-table cy-rt"><thead><tr><th>日期</th><th>確認內容</th><th>原因</th><th className="is-center" style={{width:rowActionsWidth(1)}}>操作</th></tr></thead>
+      <tbody>{reviews.map(r=><tr key={r.work_date}><td data-label="日期" className="cy-nowrap">{slashDate(r.work_date)}</td><td data-label="確認內容">{reviewLabels[r.kind]??r.kind}</td><td data-label="原因">{r.reason}</td>
+       <td data-label="操作"><RowActions><IconButton variant="table" icon={Icons.edit} label="修改確認" disabled={disabled||!editable} onClick={()=>void editReview(r)}/></RowActions></td></tr>)}</tbody></table></div>}
    </details>
    <details className="cy-pay-more"><summary>前期已發薪更正</summary><HrPayrollCorrections key={'corrections:'+row.employeeId+':'+month} employeeId={row.employeeId} month={month} refreshToken={revision}/></details>
    <details className="cy-pay-more"><summary>法定假別計薪基準</summary><HrPayrollLegalCases key={'legal:'+row.employeeId+':'+month} employeeId={row.employeeId} month={month}/></details>

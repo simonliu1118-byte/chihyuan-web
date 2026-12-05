@@ -1,7 +1,8 @@
 import {Field,CheckField,FormSection} from "../../ui/forms/Field";
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useId, useMemo, useState } from "react";
 import {IconButton} from "../../ui/actions/IconButton";
 import {Icons} from "../../ui/actions/icons";
+import {RowActions,rowActionsWidth} from "../../ui/actions/RowActions";
 import {useCompactLayout} from "../../ui/foundation/useCompactLayout";
 import {DataViewToolbar} from "../../ui/data/DataViewToolbar";
 import {DateInput} from "../../ui/forms/DateInput";
@@ -116,7 +117,7 @@ function RestockTable({ from, to, items, canQueryItem, canOrdering, daily, onDai
             {daily && days.map((day, i) => <th key={day} colSpan={2} className={dayClass(day, i)}>
               {day.slice(5).replace("-", "/")}<small>（{WEEKDAYS[weekday(day)]}）</small></th>)}
             <th rowSpan={daily?2:1} className="cy-restock-total is-break">銷貨</th><th rowSpan={daily?2:1} className="cy-restock-total">銷退</th>
-            <th rowSpan={daily?2:1} className="cy-restock-total is-break">淨銷</th><th rowSpan={daily?2:1} className="cy-restock-total is-break">庫存</th>{canOrdering?<th rowSpan={daily?2:1} className="cy-restock-action">叫貨</th>:null}
+            <th rowSpan={daily?2:1} className="cy-restock-total is-break">淨銷</th><th rowSpan={daily?2:1} className="cy-restock-total is-break">庫存</th>{canOrdering?<th rowSpan={daily?2:1} className="cy-restock-action" style={{width:rowActionsWidth(1)}}>操作</th>:null}
           </tr>
           {daily && <tr>{days.map((day, i) => [<th key={day + "s"} className={dayClass(day, i) + " cy-restock-sub"}>銷</th>,
             <th key={day + "r"} className={dayClass(day, i, true) + " cy-restock-sub"}>退</th>])}</tr>}
@@ -145,7 +146,7 @@ function RestockTable({ from, to, items, canQueryItem, canOrdering, daily, onDai
             <td data-label="庫存" className="cy-restock-total is-break cy-restock-strong" title={row.stockValue === null ? row.stockNote || "未查到庫存" : row.short ? "庫存不足：庫存不到期間淨銷，或已無庫存" : undefined}>
               {row.stockValue === null ? <span className="cy-restock-none">—</span>
                 : row.short ? <span className="cy-restock-short">{quantity(row.stockValue)}</span> : quantity(row.stockValue)}</td>
-            {canOrdering?<td data-label="叫貨" data-priority="wide" className="cy-restock-action"><IconButton icon={Icons.add} label="加入叫貨單" variant="table" onClick={()=>setAddRow(row)}/></td>:null}
+            {canOrdering?<td data-label="操作" data-priority="wide" className="cy-restock-action"><RowActions><IconButton icon={Icons.add} label="加入叫貨單" variant="table" onClick={()=>setAddRow(row)}/></RowActions></td>:null}
           </tr>;
         })}</tbody>
       </table>
@@ -216,6 +217,7 @@ export function RestockAssist({ job, canQueryItem, canOrdering }: { job: ErpJob;
 }
 
 function AddToOrdering({row,onClose,onAdded}:{row:Row;onClose:()=>void;onAdded:(text:string)=>void}){
+ const formId=useId();
  const [sources,setSources]=useState<OrderingSource[]>([]),[sourceId,setSourceId]=useState(0),[orderId,setOrderId]=useState(0),[drafts,setDrafts]=useState<OrderingListRow[]>([]);
  const [qty,setQty]=useState(String(Math.max(0,row.net))),[unit,setUnit]=useState(row.unit??""),[busy,setBusy]=useState(false),[error,setError]=useState("");
  const [section,setSection]=useState<OrderingSection>("");
@@ -263,8 +265,10 @@ function AddToOrdering({row,onClose,onAdded}:{row:Row;onClose:()=>void;onAdded:(
   catch(err){setError(err instanceof Error?err.message:"加入失敗")}
   finally{setBusy(false)}
  }
- return <><Dialog open size="medium" className="cy-restock-add-dialog" title={"加入叫貨單："+row.itemName} dismissible={false} onClose={onClose}>{error?<p role="alert">{error}</p>:null}
- <form onKeyDown={enterAdvancesFields} onSubmit={e=>void submit(e)}>
+ return <><Dialog open={!duplicate} size="medium" className="cy-restock-add-dialog" title={"加入叫貨單："+row.itemName} dismissible={false} onClose={onClose}
+ footer={<div className="cy-dialog-action-row"><button type="button" className="cy-op-button" onClick={onClose}>取消</button><button type="submit" form={formId} className="cy-op-button primary" disabled={busy}>加入</button></div>}>
+ {error?<p role="alert">{error}</p>:null}
+ <form id={formId} onKeyDown={enterAdvancesFields} onSubmit={e=>void submit(e)}>
     <FormSection>
  {holding.drafts.length||holding.pending.length?<div className="cy-restock-in-drafts">
   {holding.pending.length?<p><strong>未到貨</strong>{holding.pending.join("；")}</p>:null}
@@ -276,15 +280,14 @@ function AddToOrdering({row,onClose,onAdded}:{row:Row;onClose:()=>void;onAdded:(
  <Field label="草稿" size="m"><select className="cy-op-input" value={orderId} onChange={e=>setOrderId(Number(e.target.value))}><option value={0}>＋ 新草稿</option>{drafts.map(x=><option key={x.id} value={x.id}>{x.plannedSendDate??"未排日期"}（#{x.id}）</option>)}</select></Field>
  <Field label="數量" size="s" required><input className="cy-op-input" type="number" min=".0001" step="any" value={qty} onChange={e=>setQty(e.target.value)}/></Field>
   <Field label="單位" size="s"><input className="cy-op-input" maxLength={10} value={unit} onChange={e=>setUnit(e.target.value)}/></Field>
- <div className="cy-dialog-action-row"><button type="button" className="cy-op-button" onClick={onClose}>取消</button><button type="submit" className="cy-op-button primary" disabled={busy}>加入</button></div>
  
     </FormSection>
   </form></Dialog>
-  {duplicate?<Dialog open size="small" title="已有同品號品項" dismissible={false} onClose={()=>setDuplicate(null)}>
-   <p>{draftText({sourceName:duplicate.order.sourceName,plannedSendDate:duplicate.order.plannedSendDate,quantityText:duplicate.line.quantityText,unit:duplicate.line.unit})}，請選擇加入方式。</p>
-   <div className="cy-dialog-action-row">
+  {duplicate?<Dialog open size="small" title="已有同品號品項" dismissible={false} onClose={()=>setDuplicate(null)}
+   footer={<div className="cy-dialog-action-row">
     <button type="button" className="cy-op-button" onClick={()=>setDuplicate(null)}>取消</button>
     <button type="button" className="cy-op-button primary" onClick={()=>void chooseDuplicate(true)}>加到既有列</button>
-   </div>
+   </div>}>
+   <p>{draftText({sourceName:duplicate.order.sourceName,plannedSendDate:duplicate.order.plannedSendDate,quantityText:duplicate.line.quantityText,unit:duplicate.line.unit})}，請選擇加入方式。</p>
   </Dialog>:null}</>;
 }

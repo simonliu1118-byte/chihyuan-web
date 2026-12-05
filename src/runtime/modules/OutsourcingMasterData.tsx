@@ -16,6 +16,9 @@ import { Dialog } from "../../ui/overlays/Dialog";
 import { useConfirmation } from "../../ui/overlays/useConfirmation";
 import { EntityPicker } from "../../ui/pickers/EntityPicker";
 import { StatusChip } from "../../ui/primitives/StatusChip";
+import { IconButton } from "../../ui/actions/IconButton";
+import { Icons } from "../../ui/actions/icons";
+import { RowActions, rowActionsWidth } from "../../ui/actions/RowActions";
 
 export function outsourcingErrorMessage(error: unknown): string {
   if (error instanceof ApiClientError) {
@@ -248,9 +251,11 @@ export function ContractorWorkspace({ contractors, onChanged, onEditingChange, n
             rowKey={(c,i)=>c.id??i} onInsert={()=>{}} onRemove={()=>{}}/>
           <div className="cy-op-subsection">
             <div className="cy-out-subsection-head"><h3>現行代工單價</h3><button type="button" className="cy-op-button compact" disabled={busy} onClick={() => void openPrice(null)}>＋ 設定單價</button></div>
-            {detail.pricing.length ? <div className="cy-op-table-wrap"><table className="cy-op-table"><thead><tr><th>品號</th><th>商品</th><th className="num">單價</th><th>單位</th><th>備註</th><th /></tr></thead>
-              <tbody>{detail.pricing.map((row) => <tr key={row.id}><td className="cy-mono">{row.itemNo}</td><td>{row.itemName}</td><td className="num">{row.unitPrice}</td><td>{row.pricingUnit}</td><td>{row.note ?? ""}</td>
-                <td className="num"><button type="button" className="cy-op-button compact soft" disabled={busy} onClick={() => void openPrice(row)}>修改</button></td></tr>)}</tbody></table></div>
+            {detail.pricing.length ? <div className="cy-op-table-wrap"><table className="cy-op-table cy-rt" aria-label="現行代工單價">
+              <colgroup><col span={5}/><col style={{width:rowActionsWidth(1)}}/></colgroup>
+              <thead><tr><th>品號</th><th>商品</th><th className="num">單價</th><th>單位</th><th>備註</th><th className="cy-status-head">操作</th></tr></thead>
+              <tbody>{detail.pricing.map((row) => <tr key={row.id}><td className="cy-mono" data-label="品號">{row.itemNo}</td><td data-priority="title">{row.itemName}</td><td className="num" data-label="單價">{row.unitPrice}</td><td data-label="單位">{row.pricingUnit}</td><td data-label="備註">{row.note ?? ""}</td>
+                <td data-label="操作"><RowActions><IconButton variant="table" icon={Icons.edit} label={"修改單價 "+row.itemName} disabled={busy} onClick={() => void openPrice(row)}/></RowActions></td></tr>)}</tbody></table></div>
               : <p className="cy-out-hint">尚未設定現行單價。計價時會依這裡的單價計算。</p>}
           </div>
         </div> : <MasterDetailEmpty title="尚未選擇代工對象" />}

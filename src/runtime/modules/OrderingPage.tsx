@@ -12,6 +12,8 @@ import type {StatusTone} from "./status-flow";
 import {useConfirmation} from "../../ui/overlays/useConfirmation";
 import {Dialog} from "../../ui/overlays/Dialog";
 import {SidePanel} from "../../ui/overlays/SidePanel";
+import {StatusToggle} from "../../ui/forms/StatusToggle";
+import {RowActions,RowTextButton,rowActionsWidth} from "../../ui/actions/RowActions";
 import {IconButton} from "../../ui/actions/IconButton";
 import {Icons} from "../../ui/actions/icons";
 import {RestockAssist} from "./RestockAssist";
@@ -680,17 +682,17 @@ export function OrderingPage({canRestock=false,canQueryItem=false,canCnPurchase=
       {current.receipts.length?<section className="cy-ordering-lines" aria-label="到貨紀錄"><h3>到貨紀錄<small>{current.receipts.length} 筆</small></h3>
        {/* Same bordered grid as 叫貨明細 below (user 2026-11-09); one receipt per line. */}
        <div className="cy-ordering-grid-scroll"><table className="cy-ordering-grid cy-rt cy-ordering-receipts" data-readonly>
-        <colgroup><col className="cy-ordering-receipt-col-date"/><col className="cy-ordering-receipt-col-no"/><col/><col className="cy-ordering-receipt-col-by"/><col className="cy-ordering-receipt-col-actions"/></colgroup>
+        <colgroup><col className="cy-ordering-receipt-col-date"/><col className="cy-ordering-receipt-col-no"/><col/><col className="cy-ordering-receipt-col-by"/><col style={{width:rowActionsWidth(2)}}/></colgroup>
         <thead><tr><th>到貨日期</th><th>ERP 進貨單號</th><th>本次到貨品項</th><th>登記人／時間</th><th className="is-center">操作</th></tr></thead><tbody>
         {current.receipts.map(x=><tr key={x.id}>
-         <td data-label="到貨日期"><span className="cy-ordering-cell-text">{displayDate(x.receivedDate)}</span></td>
+         <td data-label="到貨日期" className="cy-nowrap"><span className="cy-ordering-cell-text">{displayDate(x.receivedDate)}</span></td>
          <td data-label="ERP 進貨單號"><span className="cy-ordering-cell-text cy-mono">{x.erpPurchaseNo}</span></td>
          <td data-label="本次到貨品項" data-priority="title"><span className="cy-ordering-cell-text cy-ordering-wrap">{receiptItemSummary(x.lines.map(l=>{const item=current.lines.find(i=>i.id===l.lineId);return {itemName:item?.itemName||item?.vendorItemName||item?.itemCode||"品項",quantity:l.quantity,unit:item?.unit??""}}))}</span></td>
-         <td data-label="登記人／時間"><span className="cy-ordering-cell-text">{x.createdBy||"—"}<small className="cy-ordering-receipt-time">{displayTime(x.createdAt)}</small></span></td>
-         <td data-label="操作" data-priority="wide"><div className="cy-ordering-receipt-actions">
+         <td data-label="登記人／時間" data-priority="wide"><span className="cy-ordering-cell-text">{x.createdBy||"—"}<small className="cy-ordering-receipt-time">{displayTime(x.createdAt)}</small></span></td>
+         <td data-label="操作" data-priority="wide"><RowActions>
           <IconButton icon={Icons.edit} label="修改到貨" variant="table" disabled={busy||current.storedStatus!=="SENT"} onClick={()=>editReceipt(x,current)}/>
           <IconButton icon={Icons.remove} label="刪除到貨" variant="table" tone="danger" disabled={busy||current.storedStatus!=="SENT"} onClick={()=>void deleteReceipt(x,current)}/>
-         </div></td>
+         </RowActions></td>
         </tr>)}</tbody></table></div></section>:null}
       {editable?<form onKeyDown={enterAdvancesFields} onSubmit={e=>{e.preventDefault();if(headerDirty.date)void saveHeader("date");if(headerDirty.note)void saveHeader("note")}}>
        <FormSection>
@@ -806,7 +808,7 @@ export function OrderingPage({canRestock=false,canQueryItem=false,canCnPurchase=
            <span className="cy-ordering-pending-count">{order.lines.length} 項未到</span>
            <button type="button" className="cy-op-button compact soft" disabled={busy} onClick={()=>void reloadOrder(order.orderId)}>開啟叫貨單</button></div>
           <table className="cy-op-table cy-rt cy-rt-list cy-ordering-pending-table">
-         <colgroup><col className="cy-ordering-pending-col-code"/><col/><col className="cy-ordering-pending-col-vcode"/><col/><col className="cy-ordering-pending-col-num"/><col className="cy-ordering-pending-col-num"/><col className="cy-ordering-pending-col-num"/><col className="cy-ordering-pending-col-action"/></colgroup>
+         <colgroup><col className="cy-ordering-pending-col-code"/><col/><col className="cy-ordering-pending-col-vcode"/><col/><col className="cy-ordering-pending-col-num"/><col className="cy-ordering-pending-col-num"/><col className="cy-ordering-pending-col-num"/><col style={{width:rowActionsWidth(0,1)}}/></colgroup>
          <thead><tr><th>品號</th><th>品名</th><th>廠商品號</th><th>廠商品名</th><th className="is-number">叫貨</th><th className="is-number">已到</th><th className="is-number">剩餘</th><th className="is-center">操作</th></tr></thead><tbody>
          {order.lines.map(l=>{const vendorName=l.vendorItemName||"",sameName=!vendorName||vendorName===l.itemName;return <tr key={l.lineId}>
           <td data-label="品號" data-priority="hide" className="cy-mono">{l.itemCode||<span className="cy-ordering-pending-empty">—</span>}</td>
@@ -817,7 +819,7 @@ export function OrderingPage({canRestock=false,canQueryItem=false,canCnPurchase=
           <td data-label="叫貨" data-priority="hide" className="is-number">{l.quantity}<small>{l.unit}</small></td>
           <td data-label="已到" data-priority="hide" className={"is-number"+(l.received>0?" cy-ordering-pending-got":"")}>{l.received}</td>
           <td data-label="剩餘" data-rt="end" className="is-number cy-ordering-pending-left"><span className="cy-ordering-pending-left-label">剩 </span><strong>{l.remaining}</strong><small>{l.unit}</small></td>
-          <td data-rt="action" className="cy-ordering-row-actions"><button type="button" className="cy-op-button compact soft" disabled={busy} onClick={()=>void reloadOrder(l.orderId).then(order=>{if(order)setClosing({id:l.lineId,kind:"SHORTAGE",reason:""})})}>指定結案</button></td></tr>})}
+          <td data-rt="action"><RowActions><RowTextButton text="指定結案" disabled={busy} onClick={()=>void reloadOrder(l.orderId).then(order=>{if(order)setClosing({id:l.lineId,kind:"SHORTAGE",reason:""})})}/></RowActions></td></tr>})}
         </tbody></table></div>}):null}
        </section>})}
       </div>:!pendingLoading?<p className="cy-op-empty">目前沒有未到貨的品項。</p>:null}
@@ -845,34 +847,39 @@ export function OrderingPage({canRestock=false,canQueryItem=false,canCnPurchase=
     :current?orderView:busy?<Loading/>:<MasterDetailEmpty title="選擇叫貨來源"/>}
    </section>
   </div>
-  {manageSources?<Dialog open title="管理叫貨來源" onClose={()=>setManageSources(false)} size="large">
+  {manageSources&&!hiddenSourcesOpen&&!sourceForm?<Dialog open title="管理叫貨來源" onClose={()=>setManageSources(false)} size="large">
     <div className="cy-ordering-source-management">
-     <div className="cy-record-actions"><button type="button" className="cy-op-button" onClick={()=>setHiddenSourcesOpen(true)}>查看已隱藏來源（{sources.filter(x=>!x.isActive).length}）</button></div>
-     <div className="cy-op-table-wrap"><table className="cy-op-table">
-      <thead><tr><th scope="col">名稱</th><th scope="col">類型</th><th scope="col">叫貨條件</th><th scope="col">付款條件</th><th scope="col">操作</th></tr></thead>
-      <tbody>{sources.filter(x=>x.isActive).map(s=><tr key={s.id} data-hidden={!s.isActive||undefined}>
-       <td><strong>{s.name}</strong>{!s.isActive?<small>（已隱藏）</small>:null}</td>
-       <td>{s.kind==="VENDOR"?"外部廠商":"公司內部"}</td>
-       <td className="cy-ordering-source-note">{s.conditions||"—"}</td>
-       <td className="cy-ordering-source-note">{s.paymentTerms||"—"}</td>
-       <td className="cy-ordering-source-actions">
-        <button type="button" className="cy-op-button compact soft" disabled={busy} onClick={()=>setSourceForm({id:s.id,kind:s.kind==="VENDOR"?"VENDOR":"GENERAL",name:s.name,conditions:s.conditions,paymentTerms:s.paymentTerms,note:s.note,sortOrder:s.sortOrder})}>修改</button>
-        {s.isActive?<><button type="button" className="cy-op-button compact soft" disabled={busy||active[0]?.id===s.id} aria-label={"將 "+s.name+" 排序向前"} onClick={()=>void changeSharedOrder(s.id,-1)}>↑</button>
-         <button type="button" className="cy-op-button compact soft" disabled={busy||active.at(-1)?.id===s.id} aria-label={"將 "+s.name+" 排序向後"} onClick={()=>void changeSharedOrder(s.id,1)}>↓</button></>:null}
-        <button type="button" className="cy-op-button compact soft" disabled={busy} onClick={()=>void updateVisibility(s)}>{s.isActive?"隱藏":"恢復"}</button>
-       </td></tr>)}</tbody>
+     <div className="cy-ordering-source-toolbar">
+      <button type="button" className="cy-op-button" onClick={()=>setHiddenSourcesOpen(true)}>查看已隱藏來源（{sources.filter(x=>!x.isActive).length}）</button>
+      <button type="button" className="cy-op-button primary" onClick={()=>setSourceForm({kind:"GENERAL",name:"",conditions:"",paymentTerms:"",note:""})}>＋ 新增來源</button>
+     </div>
+     <div className="cy-op-table-wrap"><table className="cy-op-table cy-rt cy-ordering-source-table">
+      <colgroup><col/><col style={{width:"7em"}}/><col style={{width:"23%"}}/><col style={{width:"20%"}}/><col style={{width:86}}/><col style={{width:rowActionsWidth(3)}}/></colgroup>
+      <thead><tr><th scope="col">名稱</th><th scope="col">類型</th><th scope="col">叫貨條件</th><th scope="col">付款條件</th><th scope="col" className="cy-ordering-source-center">狀態</th><th scope="col" className="cy-ordering-source-center">操作</th></tr></thead>
+      <tbody>{active.map(s=><tr key={s.id}>
+       <td data-label="名稱" data-priority="title"><strong>{s.name}</strong></td>
+       <td data-label="類型">{s.kind==="VENDOR"?"外部廠商":"公司內部"}</td>
+       <td data-label="叫貨條件">{s.conditions||"—"}</td>
+       <td data-label="付款條件">{s.paymentTerms||"—"}</td>
+       <td data-label="狀態" className="cy-ordering-source-center"><StatusToggle checked={s.isActive} label={"隱藏 "+s.name} disabled={busy} onChange={()=>void updateVisibility(s)}/></td>
+       <td data-label="操作" data-priority="wide"><RowActions>
+        <IconButton variant="table" icon={Icons.edit} label={"修改 "+s.name} disabled={busy} onClick={()=>setSourceForm({id:s.id,kind:s.kind==="VENDOR"?"VENDOR":"GENERAL",name:s.name,conditions:s.conditions,paymentTerms:s.paymentTerms,note:s.note,sortOrder:s.sortOrder})}/>
+        <IconButton variant="table" icon={Icons.triangleUp} label={"將 "+s.name+" 排序向前"} disabled={busy||active[0]?.id===s.id} onClick={()=>void changeSharedOrder(s.id,-1)}/>
+        <IconButton variant="table" icon={Icons.triangleDown} label={"將 "+s.name+" 排序向後"} disabled={busy||active.at(-1)?.id===s.id} onClick={()=>void changeSharedOrder(s.id,1)}/>
+       </RowActions></td></tr>)}</tbody>
      </table></div>
-     <div className="cy-op-form-footer">
-      <button type="button" className="cy-op-button primary" onClick={()=>setSourceForm({kind:"GENERAL",name:"",conditions:"",paymentTerms:"",note:""})}>＋ 新增來源</button></div>
     </div>
   </Dialog>:null}
   {hiddenSourcesOpen?<Dialog size="small" open title="已隱藏叫貨來源" onClose={()=>setHiddenSourcesOpen(false)}>
-   <div className="cy-op-table-wrap"><table className="cy-op-table"><thead><tr><th>名稱</th><th>類型</th><th>操作</th></tr></thead>
-    <tbody>{sources.filter(x=>!x.isActive).map(s=><tr key={s.id}><td>{s.name}</td><td>{s.kind==="VENDOR"?"外部廠商":"公司內部"}</td>
-     <td><button className="cy-op-button compact" type="button" disabled={busy} onClick={()=>void updateVisibility(s)}>恢復</button></td></tr>)}</tbody></table>
-    {!sources.some(x=>!x.isActive)?<p className="cy-op-empty">目前沒有已隱藏的來源。</p>:null}</div>
+   <div className="cy-op-table-wrap"><table className="cy-op-table cy-rt cy-ordering-source-table">
+    <colgroup><col/><col style={{width:"7em"}}/><col style={{width:86}}/></colgroup>
+    <thead><tr><th scope="col">名稱</th><th scope="col">類型</th><th scope="col" className="cy-ordering-source-center">狀態</th></tr></thead>
+    <tbody>{sources.filter(x=>!x.isActive).map(s=><tr key={s.id}>
+     <td data-label="名稱" data-priority="title">{s.name}</td><td data-label="類型">{s.kind==="VENDOR"?"外部廠商":"公司內部"}</td>
+     <td data-label="狀態" className="cy-ordering-source-center"><StatusToggle checked={s.isActive} offText="已隱藏" label={"恢復 "+s.name} disabled={busy} onChange={()=>void updateVisibility(s)}/></td></tr>)}</tbody>
+    </table>{!sources.some(x=>!x.isActive)?<p className="cy-op-empty">目前沒有已隱藏的來源。</p>:null}</div>
   </Dialog>:null}
-  {sourceForm?<Dialog size="medium" showCloseButton={false} open title={sourceForm.id?"修改叫貨來源":"新增叫貨來源"} onClose={()=>setSourceForm(null)}><form onKeyDown={enterAdvancesFields} onSubmit={e=>void saveSource(e)}>
+  {sourceForm?<Dialog size="medium" showCloseButton={false} open title={sourceForm.id?"修改叫貨來源":"新增叫貨來源"} onClose={()=>setSourceForm(null)} footer={<div className="cy-dialog-action-row"><button type="button" className="cy-op-button" onClick={()=>setSourceForm(null)}>取消</button><button type="submit" form="cy-ordering-source-form" className="cy-op-button primary" disabled={busy}>儲存</button></div>}><form id="cy-ordering-source-form" onKeyDown={enterAdvancesFields} onSubmit={e=>void saveSource(e)}>
     <FormSection>
      <Field label="名稱" size="m" required><input className="cy-op-input" maxLength={40} required value={sourceForm.name} onChange={e=>setSourceForm(s=>s?{...s,name:e.target.value}:s)}/></Field>
      {!sourceForm.id?<Field label="類型" size="s"><select className="cy-op-input" value={sourceForm.kind} onChange={e=>setSourceForm(s=>s?{...s,kind:e.target.value as "GENERAL"|"VENDOR"}:s)}><option value="GENERAL">公司內部</option><option value="VENDOR">外部廠商</option></select></Field>:null}
@@ -880,9 +887,8 @@ export function OrderingPage({canRestock=false,canQueryItem=false,canCnPurchase=
      <Field label="付款條件" size="m"><input className="cy-op-input" maxLength={200} placeholder="例如：月結30天、貨到付款" value={sourceForm.paymentTerms} onChange={e=>setSourceForm(s=>s?{...s,paymentTerms:e.target.value}:s)}/></Field>
      <Field label={<span className="cy-ordering-source-note-label">註記<span className="cy-ordering-source-note-count">{[...sourceForm.note].length}/300</span></span>} reportAs="註記" size="l"><textarea aria-label="註記" className="cy-op-input" rows={4} maxLength={300} value={sourceForm.note} onChange={e=>setSourceForm(s=>s?{...s,note:e.target.value}:s)}/></Field>
     </FormSection>
-    <div className="cy-op-form-footer"><button type="button" className="cy-op-button" onClick={()=>setSourceForm(null)}>取消</button><button type="submit" className="cy-op-button primary" disabled={busy}>儲存</button></div>
    </form></Dialog>:null}
-  {receipt&&selected?<Dialog showCloseButton={false} open title={receipt.receiptId?"修改到貨":"登記到貨"} onClose={()=>setReceipt(null)} size="large" className="cy-ordering-receipt-dialog"><form onKeyDown={enterAdvancesFields} onSubmit={e=>void receive(e)}>
+  {receipt&&selected?<Dialog showCloseButton={false} open title={receipt.receiptId?"修改到貨":"登記到貨"} onClose={()=>setReceipt(null)} size="large" footer={<div className="cy-dialog-action-row"><button type="button" className="cy-op-button" onClick={()=>setReceipt(null)}>取消</button><button type="submit" form="cy-ordering-receipt-form" className="cy-op-button primary" disabled={receiptSaving} aria-busy={receiptSaving||undefined}>{receipt.receiptId?"儲存修改":"儲存到貨"}</button></div>}><form id="cy-ordering-receipt-form" onKeyDown={enterAdvancesFields} onSubmit={e=>void receive(e)}>
     <FormSection>
    <Field label="ERP 進貨單號 341A-" size="m" required><input className="cy-op-input" inputMode="numeric" pattern="[0-9]{11}" maxLength={11} value={receipt.no} onChange={e=>setReceipt(v=>v?{...v,no:e.target.value}:v)}/></Field>
    <Field label="到貨日期" size="s" required><DateInput density="regular" className="cy-op-input" max="9999-12-31" value={receipt.date} onChange={e=>setReceipt(v=>v?{...v,date:e}:v)}/></Field>
@@ -902,15 +908,13 @@ export function OrderingPage({canRestock=false,canQueryItem=false,canCnPurchase=
      <td data-label="品號" className="cy-mono">{l.itemCode}</td><td data-label="品名" data-priority="title">{l.itemName}</td><td data-label="廠商品號" className="cy-mono">{l.vendorItemCode}</td><td data-label="廠商品名">{l.vendorItemName}</td><td data-label="叫貨數量">{l.quantity}{l.unit}</td><td data-label="已到數量">{l.received}</td><td data-label="可到貨數量">{remaining}</td>
      <td data-label="本次到貨" data-priority="wide"><Field label={"本次到貨數量 第"+(i+1)+"列"} size="s" required={checked}><input className="cy-op-input" type="number" min="0" max={remaining} step="any" disabled={!checked} value={receipt.quantities[l.id]??String(receipt.receiptId?own:remaining)} onChange={e=>setReceipt(v=>v?{...v,quantities:{...v.quantities,[l.id]:e.target.value}}:v)}/></Field></td>
     </tr>})}</tbody></table></div>
-   <div className="cy-op-form-footer"><button type="button" className="cy-op-button" onClick={()=>setReceipt(null)}>取消</button><button type="submit" className="cy-op-button primary" disabled={receiptSaving} aria-busy={receiptSaving||undefined}>{receipt.receiptId?"儲存修改":"儲存到貨"}</button></div>
   </form></Dialog>:null}
   {batch?<OrderingBatchReceipt sourceName={batch.sourceName} today={nowDate()} busy={batchBusy} onClose={()=>!batchBusy&&setBatch(null)} onSubmit={saveBatch}
    orders={batch.orders.map((o):BatchReceiptOrder=>({orderId:o.orderId,version:o.version,sentAt:o.sentAt,lines:o.lines}))}/>:null}
-  {closing?<Dialog size="small" showCloseButton={false} open title="指定結案剩餘量" onClose={()=>setClosing(null)}><form onKeyDown={enterAdvancesFields} onSubmit={e=>void closeRemaining(e)}>
+  {closing?<Dialog size="small" showCloseButton={false} open title="指定結案剩餘量" onClose={()=>setClosing(null)} footer={<div className="cy-dialog-action-row"><button type="button" className="cy-op-button" onClick={()=>setClosing(null)}>取消</button><button type="submit" form="cy-ordering-close-form" className="cy-op-button primary">確認</button></div>}><form id="cy-ordering-close-form" onKeyDown={enterAdvancesFields} onSubmit={e=>void closeRemaining(e)}>
     <FormSection><Field label="原因" size="m"><select className="cy-op-input" value={closing.kind} onChange={e=>setClosing(v=>v?{...v,kind:e.target.value as typeof v.kind}:v)}><option value="SHORTAGE">缺貨</option><option value="CANCELLED">取消</option><option value="OTHER">其他</option></select></Field>
    <Field label="備註" size="l" required={closing.kind==="OTHER"}><input className="cy-op-input" value={closing.reason} onChange={e=>setClosing(v=>v?{...v,reason:e.target.value}:v)}/></Field>
     </FormSection>
-   <div className="cy-op-form-footer"><button type="button" className="cy-op-button" onClick={()=>setClosing(null)}>取消</button><button type="submit" className="cy-op-button primary">確認</button></div>
   </form></Dialog>:null}
   {confirmationDialog}
   {canRestock?<OrderingRestockDrawer open={restockOpen} onClose={()=>setRestockOpen(false)} canQueryItem={canQueryItem}/>:null}

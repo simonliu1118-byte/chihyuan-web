@@ -1,7 +1,7 @@
 import {salaryAmendmentDraft} from './hr-salary-draft';
 import {useLatestRequest} from '../../ui/foundation/useLatestRequest';
 import { DateInput } from "../../ui/forms/DateInput";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { apiRequest, ApiClientError } from "../../api/client";
 import { taipeiToday } from "../../../shared/erp-query-history";
 import type { HrPaymentType, HrStatus } from "../../../shared/hr";
@@ -21,6 +21,9 @@ import { OverflowMenu } from "../../ui/mobile/OverflowMenu";
 import { DataViewToolbar } from "../../ui/data/DataViewToolbar";
 import { OutlineTag, ResultRow } from "../../ui/data/ResultRow";
 import { Dialog } from "../../ui/overlays/Dialog";
+import { IconButton } from "../../ui/actions/IconButton";
+import { Icons } from "../../ui/actions/icons";
+import { RowActions, rowActionsWidth } from "../../ui/actions/RowActions";
 import { useConfirmation } from "../../ui/overlays/useConfirmation";
 import { StatusChip } from "../../ui/primitives/StatusChip";
 import { RelatedCard } from "../../ui/records/RelatedCard";
@@ -132,6 +135,7 @@ function draftFrom(detail: EmployeeDetail): Draft {
 }
 
 export function HrOperationalPage() {
+  const deleteFormId=useId(),actionFormId=useId();
   const [tab,setTab]=useState<"people"|"roster"|"attendance"|"leave"|"salary">("people");
  const [initialLeaveEmployeeId,setInitialLeaveEmployeeId]=useState<number|null>(null);
  const [attendanceFocus,setAttendanceFocus]=useState<{employeeId:number;month:string;date:string|null}|null>(null);
@@ -556,24 +560,25 @@ export function HrOperationalPage() {
     {detail && browse ? <Dialog open size="large" onClose={() => setBrowse(null)}
       title={`${browse === "leave" ? "特休" : browse === "salary" ? "薪資異動" : browse === "status" ? "狀態異動" : "年資不計期間"} — ${detail.employee_no} ${detail.name}`}>
       <div className="cy-op-table-wrap"><table className="cy-op-table cy-rt" aria-label="人事歷史紀錄">
-       <thead><tr>{(browse==='leave'?['年資','應給日數','年度起訖']:browse==='salary'?['生效日','計薪／本薪','津貼','原因']:browse==='status'?['生效日期','異動日期','異動內容','原因']:['起日','迄日','原因','操作']).map(label=><th key={label}>{label}</th>)}</tr></thead><tbody>
+       {browse==='exclusion'?<colgroup><col/><col/><col/><col style={{width:rowActionsWidth(1)}}/></colgroup>:null}
+       <thead><tr>{(browse==='leave'?['年資','應給日數','年度起訖']:browse==='salary'?['生效日','計薪／本薪','津貼','原因']:browse==='status'?['生效日期','異動日期','異動內容','原因']:['起日','迄日','原因','操作']).map(label=><th key={label} className={label==="操作"?"cy-status-head":undefined}>{label}</th>)}</tr></thead><tbody>
         {browse==='leave'?[...leave].reverse().map(row=><tr key={row.periodStart}><td data-label="年資" data-priority="title">{row.serviceYearsLabel}</td><td data-label="應給">{row.days} 日</td><td data-label="年度">{date(row.periodStart)}～{date(row.periodEnd)}</td></tr>):null}
         {browse==='salary'?detail.salaryRecords.map(row=><tr key={row.id}><td data-label="生效日" data-priority="title">{date(row.effective_date)}</td><td data-label="計薪／本薪">{salaryText(row)}</td><td data-label="津貼">{row.allowances.map(a=>a.item_name+' '+money(a.amount)+(a.is_regular?'':'（非經常性）')).join('、')||'—'}</td><td data-label="原因" data-priority="wide">{row.reason}</td></tr>):null}
         {browse==='status'?personnelChanges(detail).map(row=><tr key={row.key}><td data-label="生效日期" data-priority="title" className="nowrap">{date(row.effective_date)}{row.effective_date>taipeiToday()?<small className="cy-hr-pending">待生效</small>:null}</td><td data-label="異動日期" className="nowrap" data-priority="wide">{date(row.recorded_date)}</td><td data-label="異動內容" data-priority="wide">{changeContent(row)}</td><td data-label="原因" data-priority="wide">{row.reason}</td></tr>):null}
-        {browse==='exclusion'?detail.seniorityExclusions.map(row=><tr key={row.id}><td data-label="起日" data-priority="title">{date(row.start_date)}</td><td data-label="迄日">{date(row.end_date)}</td><td data-label="原因">{row.reason}</td><td data-label="操作"><button type="button" className="cy-op-button compact soft" disabled={busy} onClick={()=>void removeExclusion(row)}>刪除</button></td></tr>):null}
+        {browse==='exclusion'?detail.seniorityExclusions.map(row=><tr key={row.id}><td data-label="起日" data-priority="title">{date(row.start_date)}</td><td data-label="迄日">{date(row.end_date)}</td><td data-label="原因">{row.reason}</td><td data-label="操作"><RowActions><IconButton variant="table" icon={Icons.remove} tone="danger" label="刪除年資不計期間" disabled={busy} onClick={()=>void removeExclusion(row)}/></RowActions></td></tr>):null}
        </tbody></table></div>
 
     </Dialog> : null}
 
-    {deleteNo !== null && detail ? <Dialog showCloseButton={false} open size="small" title="刪除人事資料" onClose={() => setDeleteNo(null)}>
-      <form onKeyDown={enterAdvancesThenSubmits} className="cy-op-form" onSubmit={event => void removeEmployee(event)}>
+    {deleteNo !== null && detail ? <Dialog showCloseButton={false} dismissible={!busy} open size="small" title="刪除人事資料" onClose={() => setDeleteNo(null)}
+      footer={<div className="cy-dialog-action-row">
+        <button type="button" className="cy-op-button" disabled={busy} onClick={() => setDeleteNo(null)}>取消</button>
+        <button type="submit" form={deleteFormId} className="cy-op-button danger" disabled={busy || deleteNo.trim() !== detail.employee_no} aria-busy={busy || undefined}>刪除</button>
+      </div>}>
+      <form id={deleteFormId} onKeyDown={enterAdvancesThenSubmits} className="cy-op-form" onSubmit={event => void removeEmployee(event)}>
     <>
         <p>這筆人事資料還沒有任何薪資、請假、班表或出勤紀錄，可以刪除（例如建錯了）。會一併刪除 {detail.employee_no} {detail.name} 的學經歷與聯絡人，無法復原。請輸入員工編號確認。</p>
         <EntryFields columns={2} label="確認刪除員工" rows={[{label:"員工編號",required:true,content:<input className="cy-sheet-input" autoFocus value={deleteNo} onChange={e=>setDeleteNo(e.target.value)}/>}]} />
-        <div className="cy-op-form-footer">
-          <button type="button" className="cy-op-button" disabled={busy} onClick={() => setDeleteNo(null)}>取消</button>
-          <button className="cy-op-button danger" disabled={busy || deleteNo.trim() !== detail.employee_no} aria-busy={busy || undefined}>刪除</button>
-        </div>
       
     </>
   </form>
@@ -583,8 +588,13 @@ export function HrOperationalPage() {
     {action&&actionEmployeeId!==null?<Dialog showCloseButton={false} open
       size={action==="salary"?"large":action==="exclusion"?"small":"medium"} dismissible={!busy&&!actionLoading}
       title={(action==="status"?"新增狀態異動":action==="salary"?"新增薪資異動":"新增年資不計期間")+(actionName?"｜"+actionName:"")}
-      onClose={()=>{actionRequest.invalidate();setAction(null);setActionEmployeeId(null)}}>
-      {actionLoading?<Loading/>:<form className="cy-op-form" onKeyDown={enterAdvancesFields} onSubmit={e=>void submitAction(e)}>
+      onClose={()=>{actionRequest.invalidate();setAction(null);setActionEmployeeId(null)}}
+      footer={actionLoading?undefined:<div className="cy-dialog-action-row">
+        {action==="status"?<span className="cy-hr-change-summary">{statusSummary()}</span>:null}
+        <button type="button" className="cy-op-button" disabled={busy} onClick={()=>{actionRequest.invalidate();setAction(null);setActionEmployeeId(null)}}>取消</button>
+        <button type="submit" form={actionFormId} className="cy-op-button primary" disabled={busy||!actionReady} aria-busy={busy||undefined}>{action==="status"?"儲存":"新增"}</button>
+      </div>}>
+      {actionLoading?<Loading/>:<form id={actionFormId} className="cy-op-form" onKeyDown={enterAdvancesFields} onSubmit={e=>void submitAction(e)}>
        {action==="salary"?<>
         <p className="cy-notice cy-hr-salary-current" role="note">{actionSalaryBefore?"目前："+salaryText(actionSalaryBefore):"尚無已生效薪資設定"}。本視窗為薪資設定異動，非當月實發。</p>
         <EntryTable label="調薪資料">
@@ -628,11 +638,6 @@ export function HrOperationalPage() {
         <div>{redundant.map(item=><p key={item.id}>已有「{date(item.effectiveDate)} {item.fieldLabel}：{item.previousLabel} → {item.nextLabel}」，存檔後那筆會變成沒有變化。</p>)}</div>
         <CheckField label={redundant.length>1?"一併刪除這些筆":"一併刪除該筆"} checked={deleteRedundant} onChange={e=>setDeleteRedundant(e.target.checked)}/>
        </div>:null}
-       <div className="cy-op-form-footer">
-        {action==="status"?<span className="cy-hr-change-summary">{statusSummary()}</span>:null}
-        <button type="button" className="cy-op-button" disabled={busy} onClick={()=>{actionRequest.invalidate();setAction(null);setActionEmployeeId(null)}}>取消</button>
-        <button className="cy-op-button primary" disabled={busy||!actionReady} aria-busy={busy||undefined}>{action==="status"?"儲存":"新增"}</button>
-       </div>
       </form>}
     </Dialog>:null}
 </>;

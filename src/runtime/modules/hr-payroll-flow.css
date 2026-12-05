@@ -58,7 +58,7 @@
 .cy-hr-salary-no{color:var(--cy-text-muted);font-weight:400}
 .cy-hr-salary-sub{color:var(--cy-text-muted);font-size:var(--cy-fs-xs);font-weight:400}
 .cy-hr-salary-actions{white-space:nowrap;text-align:right}
-.cy-hr-salary-actions>*+*{margin-left:6px}
+.cy-hr-salary-table .cy-hr-salary-expand{padding-inline:6px;text-align:center}
 .cy-hr-salary-expansion{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px}
 .cy-hr-salary-expansion h4{margin:0 0 8px;font-size:var(--cy-fs-md)}
 .cy-hr-salary-facts{margin:0;display:grid;gap:6px}
@@ -75,7 +75,7 @@
 }
 .cy-hr-salary .cy-hr-salary-history{min-width:0;width:100%}
 .cy-hr-salary-expansion>div{min-width:0}
-.cy-hr-salary-actions .cy-expand-toggle{vertical-align:middle}
+.cy-hr-salary-expand .cy-expand-toggle{width:22px;vertical-align:middle}
 
 @media(max-width:1100px){
  .cy-pay-body{grid-template-columns:minmax(0,1fr)}
@@ -132,4 +132,9 @@
 @media(max-width:820px){
  .cy-hr-profile-form .cy-entry-table td[data-entry-label]{grid-template-columns:minmax(0,1fr)}
  .cy-hr-profile-form .cy-entry-table td[data-entry-label]::before{padding:6px 8px 2px;background:none}
+}
+@media(max-width:820px){
+ .cy-rt.cy-rt-list.cy-hr-salary-table tbody>tr:not(.cy-table-expansion){grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"x t e" "x m a"}
+ .cy-hr-salary-table .cy-hr-salary-expand{grid-area:x;align-self:center;padding:0}
+ .cy-hr-salary-table .cy-hr-salary-actions .cy-row-actions{justify-content:flex-end}
 }

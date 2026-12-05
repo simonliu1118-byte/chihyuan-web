@@ -19,7 +19,7 @@
 .cy-identity-access-table .cy-access-person { position: sticky; left: 0; z-index: 1; min-width: 150px; background: var(--cy-surface); text-align: left; border-right: 1px solid var(--cy-border); }
 .cy-identity-access-table thead .cy-access-person { z-index: 3; background: var(--cy-surface-muted); }
 .cy-identity-access-table .cy-access-group { text-align: center; color: var(--cy-text-muted); font-size: var(--cy-fs-xs); border-left: 1px solid var(--cy-border); }
-.cy-identity-access-table .cy-access-col { padding: 4px; text-align: center; }
+.cy-identity-access-table .cy-access-col { padding: 4px 6px; text-align: center; }
 .cy-access-col-hint { display: block; font-weight: 400; font-size: var(--cy-fs-xs); color: var(--cy-text-muted); white-space: normal; }
 .cy-identity-access-table .cy-access-cell { text-align: center; min-width: 76px; }
 .cy-identity-access-table tbody tr:hover > * { background: var(--cy-surface-muted); }
@@ -50,7 +50,8 @@
 .cy-access-muted { color: var(--cy-text-muted); font-size: var(--cy-fs-sm); }
 .cy-access-person-text { display: grid; gap: 2px; }
 .cy-access-person-text span { max-width: 220px; overflow: hidden; color: var(--cy-text-muted); font-size: var(--cy-fs-sm); font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
-.cy-identity-row-actions { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.cy-identity-access-table .cy-identity-actions-head,
+.cy-system-registry-table :is(.cy-identity-actions-head,.cy-system-registry-status) { text-align: center; }
 .cy-identity-group-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; color: var(--cy-text-muted); font-size: var(--cy-fs-sm); font-weight: 500; }
 @media (max-width: 820px) {
   .cy-identity-group-table .cy-access-group, .cy-identity-group-table .cy-access-col, .cy-identity-group-table .cy-access-cell { display: table-cell; }
@@ -223,12 +224,11 @@
 /* 系統與安全 (user 2026-11-23): cards stacked full width; the security summary is a flat 2x2 grid. */
 .cy-system-security { max-width: 1080px; }
 .cy-system-security-pair { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
-.cy-system-registry-table .cy-system-return-url { white-space: nowrap; }
+.cy-system-registry-table .cy-system-return-url { overflow-wrap: anywhere; }
 .cy-identity-policy-summary { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr); gap: 8px 24px; margin: 4px 0 0; }
 .cy-identity-policy-summary dt { color: var(--cy-text-muted); }
 .cy-identity-policy-summary dd { margin: 0; }
 .cy-usage-panel .cy-op-table-wrap { max-width: 720px; }
 @media (max-width: 760px) {
   .cy-identity-policy-summary { grid-template-columns: max-content minmax(0, 1fr); }
-  .cy-system-registry-table .cy-system-return-url { white-space: normal; overflow-wrap: anywhere; }
 }

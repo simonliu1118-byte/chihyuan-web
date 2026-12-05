@@ -1,3 +1,4 @@
+import {RowActions,RowActionSlot,rowActionsWidth} from "../../ui/actions/RowActions";
 import {useMemo,useState,useRef,type KeyboardEvent} from "react";
 import {IconButton} from "../../ui/actions/IconButton";
 import {Icons} from "../../ui/actions/icons";
@@ -122,14 +123,13 @@ export function StocktakeGroupedDetail({detail,search,filter,drafts,saving,confl
    {showUnit?<small>{r.line.unit||"—"}</small>:null}
   </div>;
  };
- const actions=(r:Row,iconOnly=false)=><div className="cy-stocktake-cell-actions">
-  {iconOnly?<IconButton variant="table" icon={Icons.history} label="修改紀錄" onClick={()=>onHistory(r.line,r.cell)}/>
-   :<button className="cy-op-button compact" type="button" onClick={()=>onHistory(r.line,r.cell)}>修改紀錄</button>}
-  {conflictKey===String(r.cell.id)?<div className="cy-notice cy-notice-warning" role="alert">
+ const conflictActions=(r:Row)=>conflictKey===String(r.cell.id)?<div className="cy-notice cy-notice-warning" role="alert">
     此儲位數量已被其他人修改。
     <button className="cy-op-button compact" type="button" onClick={()=>onConflictUseLatest(r.cell)}>採用最新結果</button>
     <button className="cy-op-button compact" type="button" onClick={()=>onSave(r.cell,true)}>覆蓋為我的數量</button>
-   </div>:null}
+   </div>:null;
+ const actions=(r:Row)=><div className="cy-stocktake-cell-actions">
+  <IconButton variant="table" icon={Icons.history} label="修改紀錄" onClick={()=>onHistory(r.line,r.cell)}/>{conflictActions(r)}
  </div>;
  const deleteBatchButton=(r:Row)=>r.line.isAdded&&editable&&!r.line.locked?
   <IconButton variant="table" tone="danger" icon={Icons.remove}
@@ -137,10 +137,10 @@ export function StocktakeGroupedDetail({detail,search,filter,drafts,saving,confl
  if(!groups.length)return <p className="cy-op-empty">目前沒有符合篩選的盤點列。</p>;
  if(!compact)return <div className="cy-stocktake-lines cy-stocktake-desktop-list">
   <div className="cy-ordering-grid-scroll"><table className={"cy-ordering-grid cy-stocktake-grouped-table cy-stocktake-list-table"+(showBookQty?" cy-stocktake-show-book":"")}>
-   <colgroup>{(showBookQty?[8,16,14,9,16,11,9,9,3,5]:[8,18,16,9,18,12,9,4,6]).map((width,i)=><col key={i} style={{width:width+"%"}}/>)}</colgroup>
+   <colgroup><col style={{width:"8%"}}/><col/>{(showBookQty?[12,9,16,11,9,9,4]:[14,9,18,12,9,4]).map((width,i)=><col key={i} style={{width:width+"%"}}/>)}<col style={{width:rowActionsWidth(2)}}/></colgroup>
    <thead><tr><th scope="col">品號</th><th scope="col">品名</th><th scope="col">規格</th><th scope="col">庫別</th><th scope="col">儲位</th>
     <th scope="col">批號</th>{showBookQty?<th scope="col" title="ERP 帳面數量為原始批號合計，不是單一儲位數量">ERP 帳面數量</th>:null}
-    <th scope="col">{phase==="firstQty"?"初盤數量":"複盤數量"}</th><th scope="col">單位</th><th scope="col">操作</th></tr></thead>
+    <th scope="col">{phase==="firstQty"?"初盤數量":"複盤數量"}</th><th scope="col">單位</th><th scope="col" className="is-center">操作</th></tr></thead>
    {groups.map(group=>{
     const itemRows=group.locations.reduce((n,loc)=>n+loc.rows.length,0);
     return <tbody key={group.code}>{group.locations.flatMap((loc,li)=>loc.rows.map((r,i)=><tr key={r.cell.id}>
@@ -155,9 +155,9 @@ export function StocktakeGroupedDetail({detail,search,filter,drafts,saving,confl
         onClick={()=>onAddBatch(group.code,loc.warehouse,loc.location)}>新增批號</button>:null}
       </div>
      </td></>:null}
-     <td><div className="cy-stocktake-batch-inline"><span>{r.line.batch||"無"}</span>{deleteBatchButton(r)}</div></td>
+     <td>{r.line.batch||"無"}</td>
      {showBookQty?<td className="cy-stocktake-list-book-qty" title="ERP 原始批號帳面合計，非單一儲位數量">{bookQty(r)}</td>:null}
-     <td>{editor(r,false)}</td><td className="cy-stocktake-list-unit">{r.line.unit||"—"}</td><td>{actions(r,true)}</td>
+     <td>{editor(r,false)}{conflictActions(r)}</td><td className="cy-stocktake-list-unit">{r.line.unit||"—"}</td><td><RowActions><IconButton variant="table" icon={Icons.history} label="修改紀錄" onClick={()=>onHistory(r.line,r.cell)}/>{deleteBatchButton(r)??<RowActionSlot/>}</RowActions></td>
     </tr>))}</tbody>;
    })}
   </table></div>

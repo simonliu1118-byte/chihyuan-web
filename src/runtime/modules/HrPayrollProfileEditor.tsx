@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState,type FormEvent,type ReactElement} from 'react';
+import {useEffect,useId,useRef,useState,type FormEvent,type ReactElement} from 'react';
 import {apiRequest} from '../../api/client';
 import {EntryFields,type EntryFieldRow} from '../../ui/forms/EntryFields';
 import {DateInput} from '../../ui/forms/DateInput';
@@ -27,6 +27,7 @@ const fields:[keyof PayrollProfile,string,'flag'|'date'|'number'|'choice'|'text'
  ['taxResidence','稅務居住身分','choice'],['taxDependents','已申報配偶及扶養人數','number'],
 ];
 export function ProfileEditor({employeeId,month,onClose,onSaved}:{employeeId:number;month:string;onClose:()=>void;onSaved:()=>void}){
+ const formId=useId();
  const [history,setHistory]=useState<Profile[]>([]),[draft,setDraft]=useState<Record<string,string>>({}),[at,setAt]=useState(month+'-01'),[reason,setReason]=useState('');
  const [loading,setLoading]=useState(true),[error,setError]=useState(''),[busy,setBusy]=useState(false),[dirty,setDirty]=useState(false);const writing=useRef(false);
  const [ready,setReady]=useState(false),[readVersion,setReadVersion]=useState(0);
@@ -51,14 +52,18 @@ export function ProfileEditor({employeeId,month,onClose,onSaved}:{employeeId:num
   const optional=['insuredTo','healthTo','pensionTo','attendanceEnabled','bonusOpeningYear','bonusOpeningThrough','bonusOpeningAmount','bonusOpeningReference'].includes(key)||key==='nhiExemptionReference'&&draft.nhiSupplementCategory!=='exempt'||key==='insuredFrom'&&draft.laborEnabled!=='true'||key==='healthFrom'&&draft.healthEnabled!=='true'||key==='pensionFrom'&&draft.pensionEnabled!=='true';
   return {label,required:!optional,content};
  });
- return <Dialog open title="薪資計算／投保設定" size="large" dismissible={!busy&&!loading} onClose={()=>void navigation.canLeave().then(ok=>{if(ok)onClose();})}>
+ const close=()=>{if(!busy&&!loading)void navigation.canLeave().then(ok=>{if(ok)onClose();});};
+ return <Dialog open title="薪資計算／投保設定" size="large" dismissible={false} showCloseButton={false} onClose={close}
+  footer={<div className="cy-dialog-action-row">
+   <button type="button" className="cy-op-button" disabled={busy||loading} onClick={close}>取消</button>
+   <button type="submit" form={formId} className="cy-op-button primary" disabled={busy||loading||!ready}>新增生效設定</button>
+  </div>}>
   {error?<p className="cy-op-notice danger" role="alert">{error}</p>:null}
   {!ready&&!loading?<button type="button" className="cy-op-button" onClick={()=>setReadVersion(n=>n+1)}>重新讀取設定</button>:null}
   
-  <form className="cy-op-form cy-hr-profile-form" onKeyDown={enterAdvancesFields} onSubmit={e=>void submit(e)}>
+  <form id={formId} className="cy-op-form cy-hr-profile-form" onKeyDown={enterAdvancesFields} onSubmit={e=>void submit(e)}>
    <EntryFields label="生效設定" columns={2} rows={[{label:'生效日',required:true,content:<DateInput className="cy-sheet-input" disabled={busy||loading} value={at} onChange={v=>{setAt(v);setDirty(true);}}/>},{label:'設定原因',required:true,content:<input className="cy-sheet-input" disabled={busy||loading} value={reason} onChange={e=>{setReason(e.target.value);setDirty(true);}}/>}]}/>
    <EntryFields label="計薪與投保資料" columns={3} rows={controls}/>
-   <button className="cy-op-button primary" disabled={busy||loading||!ready}>新增生效設定</button>
   </form>
   <div className="cy-op-table-wrap"><table className="cy-op-table cy-rt"><thead><tr><th>生效日</th><th>原因</th></tr></thead><tbody>{history.map(r=><tr key={r.id}><td data-label="生效日">{r.effective_date}</td><td data-label="原因">{r.reason}</td></tr>)}</tbody></table></div>
  </Dialog>;

@@ -1,3 +1,6 @@
+import {IconButton} from "../../ui/actions/IconButton";
+import {Icons} from "../../ui/actions/icons";
+import {RowActions,RowActionSlot,rowActionsWidth} from "../../ui/actions/RowActions";
 import {useEffect,useRef,useState} from "react";
 import {apiRequest} from "../../api/client";
 import {formatDate,formatDateTime} from "../../ui/foundation/format";
@@ -20,8 +23,9 @@ export function HrLegalWatchSettings(){
   catch(e){setError(e instanceof Error?e.message:"儲存失敗")}finally{writing.current=false;setBusy(false)}
  }
  return <SettingsPane title="人事法規" hint={HR_OFFICIAL_UPDATE_SCHEDULE+"（臺灣時間）；比對官方修正日期，待人工核對，不自動修改計算規則。"} actionLabel="立即更新" onAction={()=>void update()} actionDisabled={!loaded||busy} error={error} notice={notice}>
-  <SettingsTable label="人事法規更新狀態" head={<><th>法規</th><th>官方修正日期</th><th>最近成功</th><th>狀態</th></>}>
-   {HR_LAW_SOURCES.map(source=>{const s=states.find(x=>x.key==="law:"+source.key);return <tr key={source.key}><td className="cy-hrs-law"><a href={source.url} target="_blank" rel="noreferrer">{source.name}</a></td><td>{s?.revision?formatDate(s.revision):"—"}</td><td className="cy-hrs-time">{s?.success_at?formatDateTime(s.success_at):"尚未成功"}</td><td>{s?.error||(s?.review_required?<span className="hr-legal-review">待人工核對<button type="button" className="cy-op-button compact" disabled={busy} onClick={()=>void acknowledge(s.key)}>已核對</button></span>:s?.success_at?"修正日期未變":"尚未更新")}</td></tr>})}
+  <SettingsTable stacked label="人事法規更新狀態" columns={<><col/><col/><col/><col/><col style={{width:rowActionsWidth(1)}}/></>} head={<><th>法規</th><th>官方修正日期</th><th>最近成功</th><th>狀態</th><th className="is-center">操作</th></>}>
+   {HR_LAW_SOURCES.map(source=>{const s=states.find(x=>x.key==="law:"+source.key);return <tr key={source.key}><td className="cy-hrs-law" data-label="法規" data-priority="title"><a href={source.url} target="_blank" rel="noreferrer">{source.name}</a></td><td data-label="官方修正日期" className="cy-nowrap">{s?.revision?formatDate(s.revision):"—"}</td><td className="cy-hrs-time" data-label="最近成功">{s?.success_at?formatDateTime(s.success_at):"尚未成功"}</td><td data-label="狀態">{s?.error||(s?.review_required?"待人工核對":s?.success_at?"修正日期未變":"尚未更新")}</td>
+    <td data-label="操作"><RowActions>{s?.review_required&&!s.error?<IconButton variant="table" icon={Icons.check} label="已核對" disabled={busy} onClick={()=>void acknowledge(s.key)}/>:<RowActionSlot/>}</RowActions></td></tr>})}
   </SettingsTable>
  </SettingsPane>
 }

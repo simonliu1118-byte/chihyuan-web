@@ -59,7 +59,7 @@ export function useFormPrompt() {
     finish(trimmed);
   }
 
-  const promptDialog = request ? <Dialog open showCloseButton={false} title={request.title} description={request.description} size={request.size ?? "small"}
+  const promptDialog = request ? <Dialog open className="cy-stack-top" showCloseButton={false} title={request.title} description={request.description} size={request.size ?? "small"}
     onClose={() => finish(null)}
     footer={<div className="cy-dialog-action-row">
       <button type="button" className="cy-op-button" onClick={() => finish(null)}>{request.cancelLabel ?? "取消"}</button>

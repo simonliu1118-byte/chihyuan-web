@@ -1,8 +1,7 @@
-import type { FormEvent, ReactNode } from "react";
+import { useId, type FormEvent, type ReactNode } from "react";
 import { FormSection } from "../../ui/forms/Field";
 import { enterAdvancesFields } from "../../ui/foundation/enter-advance";
 import { Dialog, type DialogSize } from "../../ui/overlays/Dialog";
-import { StatusChip } from "../../ui/primitives/StatusChip";
 import "./hr-settings.css";
 
 /** One category of 人事設定: a header (title, hint, 「＋ 新增…」) above a single table. */
@@ -21,11 +20,8 @@ export function SettingsPane({ title, hint, actionLabel, onAction, actionDisable
   </section>;
 }
 
-export const ActiveChip = ({ active }: { active: boolean }) => <StatusChip tone={active ? "success" : "neutral"}>{active ? "啟用" : "停用"}</StatusChip>;
-
-/** Table shell: plain scrolling wrapper so wide settings tables never widen the dialog. */
-export function SettingsTable({ label, head, columns, empty, children }: { label: string; head: ReactNode; columns?: ReactNode; empty?: string; children: ReactNode }) {
-  return <div className="cy-op-table-wrap cy-hrs-table-wrap"><table className="cy-op-table cy-hrs-table" aria-label={label}>
+export function SettingsTable({ label, head, columns, empty, stacked = false, children }: { label: string; head: ReactNode; columns?: ReactNode; empty?: string; stacked?: boolean; children: ReactNode }) {
+  return <div className="cy-op-table-wrap cy-hrs-table-wrap"><table className={`cy-op-table cy-hrs-table${stacked ? " cy-rt" : ""}`} aria-label={label}>
     {columns?<colgroup>{columns}</colgroup>:null}<thead><tr>{head}</tr></thead><tbody>{children}</tbody></table>
     {empty ? <p className="cy-op-empty">{empty}</p> : null}</div>;
 }
@@ -35,15 +31,17 @@ export function SettingsEditor({ title, size = "medium", busy, error, submitLabe
   title: string; note?: ReactNode; size?: DialogSize; busy: boolean; error?: string | null; submitLabel?: string;
   onClose: () => void; onSubmit: (event: FormEvent) => void; children: ReactNode;
 }) {
-  return <Dialog open title={title} size={size} dismissible={!busy} onClose={onClose}>
-    <form className="cy-op-form" onKeyDown={enterAdvancesFields} onSubmit={onSubmit}>
+  const formId = useId();
+  return <Dialog open title={title} size={size} dismissible={!busy} showCloseButton={false} onClose={onClose} footer={
+    <div className="cy-dialog-action-row">
+      <button type="button" className="cy-op-button" disabled={busy} onClick={onClose}>取消</button>
+      <button type="submit" form={formId} className="cy-op-button primary" disabled={busy} aria-busy={busy || undefined}>{submitLabel}</button>
+    </div>
+  }>
+    <form id={formId} className="cy-op-form" onKeyDown={enterAdvancesFields} onSubmit={onSubmit}>
       {error ? <p role="alert" className="cy-notice cy-notice-danger">{error}</p> : null}
       <FormSection>{children}</FormSection>
       {note}
-      <div className="cy-op-form-footer">
-        <button key="cancel" type="button" className="cy-op-button" disabled={busy} onClick={onClose}>取消</button>
-        <button key="save" type="submit" className="cy-op-button primary" disabled={busy} aria-busy={busy || undefined}>{submitLabel}</button>
-      </div>
     </form>
   </Dialog>;
 }

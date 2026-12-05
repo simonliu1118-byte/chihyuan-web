@@ -12,7 +12,11 @@ import {Field} from "../../ui/forms/Field";
 import {useCallback,useEffect,useRef,useState,type FormEvent} from "react";
 import {apiRequest} from "../../api/client";
 import {taipeiToday} from "../../../shared/erp-query-history";
-import {ActiveChip,SettingsEditor,SettingsPane,SettingsTable} from "./HrSettingsPane";
+import {SettingsEditor,SettingsPane,SettingsTable} from "./HrSettingsPane";
+import {StatusToggle} from "../../ui/forms/StatusToggle";
+import {IconButton} from "../../ui/actions/IconButton";
+import {Icons} from "../../ui/actions/icons";
+import {RowActions,rowActionsWidth} from "../../ui/actions/RowActions";
 export type LookupKind="stores"|"job-titles"|"shift-types";
 type Item={id:number;name:string;code?:string;is_active:number;sort_order:number;cycle_anchor_date?:string;rules_template?:string;
  start_time?:string;end_time?:string;break_start?:string|null;break_end?:string|null;normal_minutes?:number};
@@ -37,9 +41,9 @@ export function HrLookupSettings({kind}:{kind:LookupKind}){
  },[kind,request]);
  useEffect(()=>{setRows([]);setLoaded(false);setError("");setEditing(null);void refresh()},[refresh]);
  const change=(key:string,val:string)=>setValue(x=>({...x,[key]:val}));
- function edit(row?:Item){
+ function edit(row?:Item,active=row?.is_active===1){
   setEditorError("");setEditing({id:row?.id??null});
-  setValue(row?{name:row.name,code:row.code??"",sortOrder:String(row.sort_order),isActive:String(row.is_active===1),
+  setValue(row?{name:row.name,code:row.code??"",sortOrder:String(row.sort_order),isActive:String(active),
    cycleAnchorDate:row.cycle_anchor_date??"",rulesTemplate:row.rules_template??"",startTime:row.start_time??"",
    endTime:row.end_time??"",breakStart:row.break_start??"",breakEnd:row.break_end??""}
    :{name:"",code:"",sortOrder:String(Math.max(0,...rows.map(x=>x.sort_order))+1),isActive:"true",cycleAnchorDate:"2026-09-28",rulesTemplate:"",
@@ -70,14 +74,14 @@ export function HrLookupSettings({kind}:{kind:LookupKind}){
   finally{writing.current=false;setBusy(false)}
  }
  const label=kindLabels[kind];
- const heads=["","項次","名稱",...(kind==="shift-types"?["代號","上班","下班","休息","正常工時"]:[]),...(kind==="stores"?["雙週起算週一"]:[]),"狀態","操作"];
- const cells=(row:Item)=>[<td key="n"><strong>{row.name}</strong></td>,
-  ...(kind==="shift-types"?[<td key="c">{row.code}</td>,<td key="s">{row.start_time}</td>,<td key="e">{row.end_time}</td>,<td key="b">{row.break_start&&row.break_end?row.break_start+"–"+row.break_end:"—"}</td>,<td key="m" className="cy-hrs-num">{row.normal_minutes} 分</td>]:[]),
-  ...(kind==="stores"?[<td key="a">{row.cycle_anchor_date?.replaceAll("-","/")}</td>]:[]),
-  <td key="t"><ActiveChip active={row.is_active===1}/></td>];
+ const heads=["","項次","名稱",...(kind==="shift-types"?["代號","上班","下班","休息","正常工時"]:[]),...(kind==="stores"?["起算週一"]:[]),"狀態","操作"];
+ const cells=(row:Item)=>[<td key="n" data-priority="title"><strong>{row.name}</strong></td>,
+  ...(kind==="shift-types"?[<td key="c" data-label="代號">{row.code}</td>,<td key="s" data-label="上班" className="cy-hrs-time">{row.start_time}</td>,<td key="e" data-label="下班" className="cy-hrs-time">{row.end_time}</td>,<td key="b" data-label="休息" className="cy-hrs-time">{row.break_start&&row.break_end?row.break_start+"–"+row.break_end:"—"}</td>,<td key="m" data-label="正常工時" className="cy-hrs-num">{row.normal_minutes} 分</td>]:[]),
+  ...(kind==="stores"?[<td key="a" className="cy-hrs-time">{row.cycle_anchor_date?.replaceAll("-","/")}</td>]:[]),
+  <td key="t" className="cy-hrs-state" data-label="狀態"><StatusToggle checked={row.is_active===1} label={row.name+"啟用狀態"} disabled={busy||!!editing} onChange={active=>edit(row,active)}/></td>];
  const elapsed=Math.max(0,minutes(value.endTime??"")-minutes(value.startTime??"")-(value.breakStart&&value.breakEnd?minutes(value.breakEnd)-minutes(value.breakStart):0));
  return <SettingsPane title={label} actionLabel={"＋ 新增"+label} onAction={()=>edit()} actionDisabled={!loaded||busy||!!editing} error={error}>
-  <SettingsTable label={label+"設定"} columns={<><col className="cy-hrs-grip"/><col className="cy-hrs-seq"/><col/>{kind==="shift-types"?<><col className="cy-hrs-code-col"/><col className="cy-hrs-time-col"/><col className="cy-hrs-time-col"/><col className="cy-hrs-break-col"/><col className="cy-hrs-minutes-col"/></>:null}{kind==="stores"?<col className="cy-hrs-anchor-col"/>:null}<col className="cy-hrs-status-col"/><col className="cy-hrs-operation-col"/></>} head={heads.map((h,i)=><th key={i} className={i===0?"cy-hrs-grip":i===1?"cy-hrs-seq":h==="操作"?"cy-hrs-actions":undefined} aria-label={i===0?"拖拉排序":undefined}>{h}</th>)} empty={loaded&&!rows.length?"尚無"+label+"設定。":undefined}>
+  <SettingsTable label={label+"設定"} stacked={kind==="shift-types"} columns={<><col className="cy-hrs-grip"/><col className="cy-hrs-seq"/><col/>{kind==="shift-types"?<><col className="cy-hrs-code-col"/><col className="cy-hrs-time-col"/><col className="cy-hrs-time-col"/><col className="cy-hrs-break-col"/><col className="cy-hrs-minutes-col"/></>:null}{kind==="stores"?<col className="cy-hrs-anchor-col"/>:null}<col className="cy-hrs-status-col"/><col style={{width:rowActionsWidth(1)}}/></>} head={heads.map((h,i)=><th key={i} title={h==="起算週一"?"雙週起算週一":undefined} className={i===0?"cy-hrs-grip":i===1?"cy-hrs-seq":h==="操作"?"cy-hrs-actions":h==="狀態"?"cy-status-head":undefined} aria-label={i===0?"拖拉排序":undefined}>{h}</th>)} empty={loaded&&!rows.length?"尚無"+label+"設定。":undefined}>
    {rows.map((row,i)=><tr key={row.id} data-hr-setting-id={row.id}
     onDragOver={e=>{if(!busy&&!editing&&dragging.current!==null){e.preventDefault();e.dataTransfer.dropEffect="move"}}}
     onDrop={e=>{e.preventDefault();const id=dragging.current;dragging.current=null;if(id!==null)void move(id,row.id)}}>
@@ -85,7 +89,7 @@ export function HrLookupSettings({kind}:{kind:LookupKind}){
      onDragStart={e=>{dragging.current=row.id;e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("text/plain",String(row.id))}} onDragEnd={()=>{dragging.current=null}}
      onPointerDown={e=>{if(e.pointerType!=="mouse"&&!busy&&!editing)e.currentTarget.setPointerCapture(e.pointerId)}}
      onPointerUp={e=>{if(e.pointerType==="mouse"||busy||editing)return;const target=document.elementFromPoint(e.clientX,e.clientY)?.closest("[data-hr-setting-id]");if(target)void move(row.id,Number(target.getAttribute("data-hr-setting-id")))}}
-     onKeyDown={e=>{if(e.key!=="ArrowUp"&&e.key!=="ArrowDown")return;e.preventDefault();const target=rows[i+(e.key==="ArrowUp"?-1:1)];if(target)void move(row.id,target.id)}}/></td><td className="cy-hrs-seq">{i+1}</td>{cells(row)}<td className="cy-hrs-actions"><button key="edit" type="button" className="cy-op-button compact" disabled={busy} onClick={()=>edit(row)}>修改</button></td></tr>)}
+     onKeyDown={e=>{if(e.key!=="ArrowUp"&&e.key!=="ArrowDown")return;e.preventDefault();const target=rows[i+(e.key==="ArrowUp"?-1:1)];if(target)void move(row.id,target.id)}}/></td><td className="cy-hrs-seq" data-label="項次">{i+1}</td>{cells(row)}<td className="cy-hrs-actions" data-label="操作"><RowActions><IconButton variant="table" icon={Icons.edit} label={"修改"+row.name} disabled={busy} onClick={()=>edit(row)}/></RowActions></td></tr>)}
   </SettingsTable>
   {editing?<SettingsEditor title={(editing.id?"修改":"新增")+label} size={kind==="job-titles"?"small":"medium"} note={kind==="shift-types"?<p className="cy-hrs-form-note">正常工時：{elapsed} 分鐘</p>:undefined} busy={busy} error={editorError} onClose={close} onSubmit={e=>void save(e)}>
    <>
@@ -141,8 +145,8 @@ export function HrHolidaySettings({initialYear}:{initialYear?:number}={}){
   </SettingsTable>
   <div className="cy-hrs-pane-head"><a href={HOLIDAY_DATASET} target="_blank" rel="noreferrer">行政院人事行政總處官方資料</a><button type="button" className="cy-op-button" disabled={busy||!loaded||adding} onClick={()=>open()}>＋ 新增國定假日</button></div>
   <MonthPicker precision="year" label="年份" value={String(year)} min={String(Math.min(thisYear-1,year))} max={String(Math.max(thisYear+1,year))} disabled={busy} onChange={v=>setYear(Number(v))}/>
-  <SettingsTable label="國定假日設定" columns={<><col className="cy-hrs-seq"/><col/><col className="cy-hrs-anchor-col"/><col/><col className="cy-hrs-holiday-operation-col"/></>} head={<><th className="cy-hrs-seq">項次</th><th>名稱</th><th className="cy-hrs-date">日期</th><th>備註</th><th className="cy-hrs-actions">操作</th></>} empty={loaded&&!holidays.length?year+" 年尚無國定假日。":undefined}>
-   {holidays.map((h,i)=><tr key={h.date}><td className="cy-hrs-seq">{i+1}</td><td>{h.name}</td><td className="cy-hrs-date">{formatDate(h.date)}</td><td>{h.note}</td><td className="cy-hrs-actions"><button key="edit" type="button" className="cy-op-button compact" disabled={busy||adding} onClick={()=>open(h)}>修改</button>{" "}<button key="del" type="button" className="cy-op-button compact" disabled={busy} onClick={()=>void remove(h.date)}>刪除</button></td></tr>)}
+  <SettingsTable label="國定假日設定" columns={<><col className="cy-hrs-seq"/><col/><col className="cy-hrs-anchor-col"/><col/><col style={{width:rowActionsWidth(2)}}/></>} head={<><th className="cy-hrs-seq">項次</th><th>名稱</th><th className="cy-hrs-date">日期</th><th>備註</th><th className="cy-hrs-actions">操作</th></>} empty={loaded&&!holidays.length?year+" 年尚無國定假日。":undefined}>
+   {holidays.map((h,i)=><tr key={h.date}><td className="cy-hrs-seq">{i+1}</td><td>{h.name}</td><td className="cy-hrs-date">{formatDate(h.date)}</td><td>{h.note}</td><td className="cy-hrs-actions"><RowActions><IconButton variant="table" icon={Icons.edit} label={"修改"+h.name} disabled={busy||adding} onClick={()=>open(h)}/><IconButton variant="table" icon={Icons.remove} tone="danger" label={"刪除"+h.name} disabled={busy} onClick={()=>void remove(h.date)}/></RowActions></td></tr>)}
   </SettingsTable>
   {adding?<SettingsEditor title={editingDate?"修改國定假日":"新增國定假日"} size="small" busy={busy} error={editorError} onClose={()=>setAdding(false)} onSubmit={e=>void save(e)}>
    <>

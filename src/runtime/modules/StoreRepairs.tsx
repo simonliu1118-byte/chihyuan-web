@@ -22,6 +22,7 @@ import {StoreMilestoneButton,StoreMilestoneDateFields} from "./store-workflow/St
 import {storeWorkflowActions} from "./store-workflow/StoreWorkflowActions";
 import {STORE_EDIT_REASONS,displayCustomerName,type Honorific} from "../../../shared/store";
 import {STORE_REPAIR_STATUSES,STORE_REPAIR_STATUS_LABELS,STORE_REPAIR_STEPS,STORE_REPAIR_STEP_LABELS,STORE_REPAIR_PRODUCTS,STORE_REPAIR_CANCEL_REASONS,repairOverdue,nextRepairStep,repairStepLocked,repairStepApplicable,canUndoRepairClosure,type StoreRepair,type StoreRepairStep,type StoreRepairCarrier,type StoreRepairProductKind,type StoreRepairPrintSettings} from "../../../shared/store-repairs";
+import {rowActionsWidth} from "../../ui/actions/RowActions";
 import {IconButton} from "../../ui/actions/IconButton";
 import {printHtml,repairCardHtml,repairSlipHtml} from "./store-repair-print";
 import {StoreRepairPrintSettingsDialog} from "./StoreRepairPrintSettings";
@@ -102,14 +103,15 @@ export function StoreRepairs(){
   {loading?<Loading inline/>:null}
   <div className="cy-ordering-grid-scroll"><table className="cy-ordering-grid cy-rt cy-store-workflow-table cy-repair-list">
    {/* Designed widths (user 2026-11-04): fixed for short values, 故障狀況 takes the rest; 檢測狀況 follows 檢測; 照片 and the two print buttons (維修單, 維修資訊卡) sit before 操作. */}
-   <colgroup><col style={{width:"3.4em"}}/><col style={{width:"6.6em"}}/><col style={{width:"6.8em"}}/><col style={{width:"13em"}}/><col style={{width:"9.4em"}}/>
-    <col style={{width:"4.6em"}}/><col style={{width:"13.5em"}}/><col style={{width:"7.6em"}}/><col/>
-    {STORE_REPAIR_STEPS.map(s=><col key={s} style={{width:"4.6em"}}/>)}<col style={{width:"4.6em"}}/><col style={{width:"10.4em"}}/></colgroup>
+   <colgroup>
+    {[44,76,86,162,110,60,146,99].map((width,index)=><col key={LIST_HEADINGS[index]} style={{width}}/>)}<col/>
+    {STORE_REPAIR_STEPS.map(s=><col key={s} style={{width:49}}/>)}<col style={{width:54}}/><col style={{width:rowActionsWidth(4,1)}}/>
+   </colgroup>
    <thead><tr>{LIST_HEADINGS.map((h,i)=><th key={h} className={[i===2||i===9||i===LIST_HEADINGS.length-2?"cy-grid-divider-before":"",CENTERED_HEADINGS.has(h)?"cy-repair-center":""].join(" ").trim()||undefined}>{h}</th>)}</tr></thead>
    {visible.map(r=>{const state=status(r),next=nextRepairStep(r),closed=r.status==="RETURNED",undoClose=canUndoRepairClosure(r),overdue=!!repairOverdue(r);return <tbody key={r.id}><tr data-overdue={overdue||undefined}>
     <td data-label="項次" className="cy-store-sequence">{r.sequence}</td>
     <td data-label="處理狀態" data-priority="title" className="cy-store-status-cell"><StatusChip tone={state.tone} className={state.code==="OVERDUE"?"cy-store-overdue-pill":undefined}>{state.label}</StatusChip></td>
-    <td data-label="送修日期" className="cy-grid-divider-before">{r.receivedDate.replaceAll("-","/")}</td>
+    <td data-label="送修日期" className="cy-grid-divider-before cy-nowrap">{r.receivedDate.replaceAll("-","/")}</td>
     <td data-label="客戶編號/姓名" data-priority="title">{r.customerCode?<span className="cy-repair-customer-code">{r.customerCode}</span>:null}{displayCustomerName(r.customerName,r.honorific)}</td>
     <td data-label="連絡電話／LINE" className="cy-store-contact-cell">{r.mobile?<PhoneText value={r.mobile} kind="auto"/>:null}{r.phone?<PhoneText value={r.phone} kind="auto"/>:null}{r.lineName?<span>{r.lineName}</span>:null}</td>
     <td data-label="類別">{STORE_REPAIR_PRODUCTS[r.productKind]}</td><td data-label="產品">{r.productText}</td><td data-label="產品機號">{r.serialNo}</td><td data-label="故障狀況" className="cy-repair-fault" title={r.fault}>{r.fault}</td>
@@ -128,20 +130,20 @@ export function StoreRepairs(){
      </td>;
      return cell})}
     <td data-label="照片" className="cy-grid-divider-before"><button type="button" className="cy-repair-photo-entry" aria-label={"維修單照片 "+r.sequence} onClick={()=>setPhotosFor(r.id)}><span className="cy-repair-camera-icon">{Icons.camera}</span>{photoCounts[r.id]??r.photoCount??0}</button></td>
-    <td data-label="操作" data-priority="wide" className="cy-repair-ops"><div className="cy-repair-ops-row">{storeWorkflowActions({edit:{label:"修改維修",disabled:busy||closed,onClick:()=>setForm(draft(r))},cancel:{label:"取消維修",disabled:busy||closed||r.cancelled,onClick:()=>setAction({repair:r,kind:"cancel",reasonKind:"",reason:"",requestKey:crypto.randomUUID()})},back:{label:closed?"撤回結案":r.cancelled&&r.status!=="NOTIFIED"?"撤回取消":"退回上一步",disabled:busy||(closed?!undoClose:r.cancelled&&r.status==="NOTIFIED"||r.status==="RECEIVED"&&!r.cancelled),onClick:()=>setAction({repair:r,kind:closed?"undoClose":r.cancelled&&r.status!=="NOTIFIED"?"undoCancel":"rollback",reasonKind:"",reason:"",requestKey:crypto.randomUUID()})},history:{label:"維修操作紀錄",controls:"repair-history-"+r.id,expanded:history===r.id,onClick:()=>setHistory(h=>h===r.id?null:r.id)},beforeHistory:<IconButton variant="table" icon={Icons.print} label="列印" disabled={busy} expanded={printMenu===r.id} onClick={()=>setPrintMenu(m=>m===r.id?null:r.id)}/>})}</div>
+    <td data-label="操作" data-priority="wide" className="cy-repair-ops">{storeWorkflowActions({edit:{label:"修改維修",disabled:busy||closed,onClick:()=>setForm(draft(r))},cancel:{label:"取消維修",disabled:busy||closed||r.cancelled,onClick:()=>setAction({repair:r,kind:"cancel",reasonKind:"",reason:"",requestKey:crypto.randomUUID()})},back:{label:closed?"撤回結案":r.cancelled&&r.status!=="NOTIFIED"?"撤回取消":"退回上一步",disabled:busy||(closed?!undoClose:r.cancelled&&r.status==="NOTIFIED"||r.status==="RECEIVED"&&!r.cancelled),onClick:()=>setAction({repair:r,kind:closed?"undoClose":r.cancelled&&r.status!=="NOTIFIED"?"undoCancel":"rollback",reasonKind:"",reason:"",requestKey:crypto.randomUUID()})},history:{label:"維修操作紀錄",controls:"repair-history-"+r.id,expanded:history===r.id,onClick:()=>setHistory(h=>h===r.id?null:r.id)},beforeHistory:<IconButton variant="table" icon={Icons.print} label="列印" disabled={busy} expanded={printMenu===r.id} onClick={()=>setPrintMenu(m=>m===r.id?null:r.id)}/>})}
      {printMenu===r.id?<div className="cy-store-date-popover cy-repair-print-menu" role="menu" aria-label="列印">
       <button type="button" role="menuitem" className="cy-op-button compact" onClick={()=>{setPrintMenu(null);void print(r,"slip")}}>維修單</button>
       <button type="button" role="menuitem" className="cy-op-button compact" onClick={()=>{setPrintMenu(null);void print(r,"card")}}>資訊卡</button></div>:null}</td>
    </tr>{history===r.id?<tr id={"repair-history-"+r.id}><td colSpan={LIST_HEADINGS.length}><StoreOperationHistory key={revision} path={"/repairs/"+r.id+"/history"} layout="chain" onError={reportError}/></td></tr>:null}</tbody>})}
    </table>{!visible.length?<p className="cy-op-empty">沒有符合條件的維修單。</p>:null}</div>
   {photosFor!==null?<StoreRepairPhotos repairId={photosFor} onClose={()=>setPhotosFor(null)} onCountChanged={count=>setPhotoCounts(old=>({...old,[photosFor]:count}))}/>:null}
-  {form?<Dialog open dismissible={false} title={form.original?"修改維修單":"新增維修單"} className="cy-repair-form-dialog" onClose={()=>!busy&&setForm(null)} size="large"><form onKeyDown={enterAdvancesFields} onSubmit={e=>void saveForm(e)}>
+  {form?<Dialog open dismissible={false} title={form.original?"修改維修單":"新增維修單"} onClose={()=>!busy&&setForm(null)} size="large" footer={<div className="cy-dialog-action-row"><button type="button" className="cy-op-button" disabled={busy} onClick={()=>setForm(null)}>取消</button>{form.original?null:<button type="submit" form="cy-repair-form" className="cy-op-button" disabled={busy} onClick={()=>{printAfter.current=true}}>{Icons.print} 儲存並列印</button>}<button type="submit" form="cy-repair-form" className="cy-op-button primary" disabled={busy} onClick={()=>{printAfter.current=false}}>儲存</button></div>}><form id="cy-repair-form" onKeyDown={enterAdvancesFields} onSubmit={e=>void saveForm(e)}>
    {/* One entry table (user 2026-11-04): customer and contact on row 1, product, purchase date and accessories on row 2, fault and 備註 below. */}
    <EntryTable label="維修單資料" className="cy-repair-entry-table">
     {/* Nine grid columns (user 2026-11-04) so each row sizes to its content: row 2 gives 配件備註 the most
         room, 購買日期 just a date and 無日期, 產品機號 a full serial, 產品型號 a model name. */}
-    <colgroup><col style={{width:"9.6em"}}/><col style={{width:"7em"}}/><col style={{width:"7.4em"}}/><col style={{width:"5.6em"}}/><col style={{width:"5.5em"}}/>
-     <col style={{width:"10em"}}/><col style={{width:"5.6em"}}/><col style={{width:"4.4em"}}/><col/></colgroup>
+    <colgroup><col style={{width:"15%"}}/><col style={{width:"11%"}}/><col style={{width:"9%"}}/><col style={{width:"8%"}}/><col style={{width:"10%"}}/>
+     <col style={{width:"14%"}}/><col style={{width:"8%"}}/><col style={{width:"6%"}}/><col/></colgroup>
     <tbody>
      <tr><th scope="col"><EntryHeading required>送修日期</EntryHeading></th><th scope="col"><EntryHeading>客戶編號</EntryHeading></th><th scope="col" colSpan={2}><EntryHeading required>客戶姓名</EntryHeading></th><th scope="col"><EntryHeading>稱謂</EntryHeading></th><th scope="col"><EntryHeading>連絡電話1</EntryHeading></th><th scope="col" colSpan={2}><EntryHeading>連絡電話2</EntryHeading></th><th scope="col"><EntryHeading>LINE 名稱</EntryHeading></th></tr>
      <tr><td><Field label="送修日期" required presentation="cell"><DateInput className="cy-ordering-cell" min="0001-01-01" max={today()} value={form.receivedDate} onChange={value=>setForm(f=>f?{...f,receivedDate:value}:f)}/></Field></td>
@@ -163,13 +165,11 @@ export function StoreRepairs(){
     </tbody>
    </EntryTable>
    {form.original&&form.original.status!=="RECEIVED"?<Reason inline kind={form.reasonKind} detail={form.reason} options={STORE_EDIT_REASONS} onChange={(reasonKind,reason)=>setForm(f=>f?{...f,reasonKind,reason}:f)}/>:null}
-   <div className="cy-op-form-footer"><button type="button" className="cy-op-button" disabled={busy} onClick={()=>setForm(null)}>取消</button>{form.original?null:<button type="submit" className="cy-op-button" disabled={busy} onClick={()=>{printAfter.current=true}}>{Icons.print} 儲存並列印</button>}<button type="submit" className="cy-op-button primary" disabled={busy} onClick={()=>{printAfter.current=false}}>儲存</button></div>
   </form></Dialog>:null}
   {printSettings?<StoreRepairPrintSettingsDialog value={printSettings} busy={busy} onClose={()=>setPrintSettings(null)} onSave={next=>run(async()=>{
    await request<StoreRepairPrintSettings>("/print-settings","PUT",next);setPrintSettings(null);setMessage("列印設定已儲存")})}/>:null}
-  {action?<Dialog open dismissible={false} size="small" title={{cancel:"取消維修",undoCancel:"撤回取消維修",undoClose:"撤回結案",rollback:"退回上一步"}[action.kind]} onClose={()=>!busy&&setAction(null)}><form onKeyDown={enterAdvancesThenSubmits} onSubmit={e=>void saveAction(e)}>
+  {action?<Dialog open dismissible={false} size="small" title={{cancel:"取消維修",undoCancel:"撤回取消維修",undoClose:"撤回結案",rollback:"退回上一步"}[action.kind]} onClose={()=>!busy&&setAction(null)} footer={<div className="cy-dialog-action-row"><button type="button" className="cy-op-button" disabled={busy} onClick={()=>setAction(null)}>取消</button><button type="submit" form="cy-repair-action-form" className="cy-op-button primary" disabled={busy}>確認</button></div>}><form id="cy-repair-action-form" onKeyDown={enterAdvancesThenSubmits} onSubmit={e=>void saveAction(e)}>
    {action.kind==="cancel"?<><p>取消維修後仍必須通知顧客，並完成機器歸還才會結案。</p><Reason kind={action.reasonKind} detail={action.reason} options={STORE_REPAIR_CANCEL_REASONS} onChange={(reasonKind,reason)=>setAction(a=>a?{...a,reasonKind,reason}:a)}/></>:action.kind==="rollback"?<Field label="退回理由" required size="l"><input className="cy-op-input" maxLength={300} value={action.reason} onChange={e=>setAction(a=>a?{...a,reason:e.target.value}:a)}/></Field>:<p>確定撤回此操作嗎？</p>}
-   <div className="cy-op-form-footer"><button type="button" className="cy-op-button" disabled={busy} onClick={()=>setAction(null)}>取消</button><button type="submit" className="cy-op-button primary" disabled={busy}>確認</button></div>
   </form></Dialog>:null}
  </div>;
 }

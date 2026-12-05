@@ -3,7 +3,7 @@ import { DateInput } from "../../ui/forms/DateInput";
 import {CheckField} from "../../ui/forms/Field";
 import {EntryFields} from "../../ui/forms/EntryFields";
 import {TimeInput} from "../../ui/forms/TimeInput";
-import {useEffect,useRef,useState,type FormEvent} from "react";
+import {useEffect,useId,useRef,useState,type FormEvent} from "react";
 import {useConfirmation} from "../../ui/overlays/useConfirmation";
 import {apiRequest} from "../../api/client";
 import {enterAdvancesFields} from "../../ui/foundation/enter-advance";
@@ -16,6 +16,7 @@ export interface LeavePerson{id:number;name:string;employee_no:string;employment
 export interface CompletedLeaveInfo{batchId:string;date:string;code:string;minutes:number}
 /** The one leave form, opened from the leave tab, the roster and the people page. With `people` the employee can be chosen. */
 export function HrLeaveDialog({person:given,people,types,initialDate,initialTypeId,completed,onClose,onSaved}:{person:LeavePerson|null;people?:LeavePerson[];types:LeaveTypeOption[];initialDate?:string;initialTypeId?:number;completed?:CompletedLeaveInfo|null;onClose:()=>void;onSaved:()=>void}){
+ const formId=useId();
  const [person,setPerson]=useState<LeavePerson|null>(given);
  useEffect(()=>setPerson(given),[given]);
  const [typeId,setTypeId]=useState(0),[from,setFrom]=useState(taipeiToday()),[to,setTo]=useState(taipeiToday());
@@ -94,23 +95,23 @@ export function HrLeaveDialog({person:given,people,types,initialDate,initialType
    onSaved();onClose();
   }catch(e){setError(e instanceof Error?e.message:"假單儲存失敗")}finally{writing.current=false;setBusy(false)}
  }
+ function close(){if(!busy){if(createdBatchId)onSaved();onClose();}}
  return <Dialog open={given!==null} title={completed?"假單／銷假":"請假單"}
-  dismissible={!busy} onClose={()=>{if(!busy){if(createdBatchId)onSaved();onClose()}}} size={completed?"small":"large"} showCloseButton={!!completed||!!createdBatchId}>
+  dismissible={!busy} onClose={close} size={completed?"small":"medium"} showCloseButton={false} footer={person?<div className="cy-dialog-action-row">
+   <button type="button" className="cy-op-button" disabled={busy} onClick={completed?onClose:close}>{completed?"返回":createdBatchId?"略過附件並完成":"取消"}</button>
+   <button type="submit" form={formId} className="cy-op-button primary" disabled={busy||!!completed&&!cancelReason.trim()}>{completed?"銷假":createdBatchId?"重試上傳剩餘附件":"送出假單"}</button>
+  </div>:null}>
   {confirmationDialog}
-  {person&&completed?<form onKeyDown={enterAdvancesFields} className="cy-op-form" onSubmit={e=>void cancelCompleted(e)}>
-    <EntryFields columns={3} label="銷假" rows={[
+  {person&&completed?<form id={formId} onKeyDown={enterAdvancesFields} className="cy-op-form" onSubmit={e=>void cancelCompleted(e)}>
+    <EntryFields columns={2} label="銷假" rows={[
      {label:"員工",content:<span>{person.employee_no}　{person.name}</span>},
      {label:"日期／假別",content:<span>{completed.date.replaceAll("-","/")}　{completed.code}　{(completed.minutes/60).toFixed(1)} 小時</span>},
      {label:"銷假原因",required:true,content:<textarea disabled={busy||!!createdBatchId} className="cy-sheet-input" value={cancelReason} onChange={e=>setCancelReason(e.target.value)}/>}
     ]}/>
     <p>此日已有正式假單，不能直接從排班格更改；須先銷假留下原因。</p>
     {error?<p role="alert" className="cy-notice cy-notice-danger">{error}</p>:null}
-    <div className="cy-op-form-footer">
-     <button type="button" className="cy-op-button" disabled={busy} onClick={onClose}>返回</button>
-     <button className="cy-op-button primary" disabled={busy||!cancelReason.trim()}>銷假</button>
-    </div>
-  </form>:person?<form onKeyDown={enterAdvancesFields} className="cy-op-form" onSubmit={e=>void submit(e)}>
-   <EntryFields columns={3} label="請假單" rows={[
+  </form>:person?<form id={formId} onKeyDown={enterAdvancesFields} className="cy-op-form" onSubmit={e=>void submit(e)}>
+   <EntryFields columns={2} label="請假單" rows={[
     {label:"員工",content:people?<select disabled={busy||!!createdBatchId} className="cy-sheet-input" value={person.id}
        onChange={e=>{const next=people.find(x=>x.id===Number(e.target.value));if(next){setPerson(next);setWholeDay(next.employment_type==="full")}}}>
        {people.map(x=><option key={x.id} value={x.id}>{x.employee_no} {x.name}</option>)}
@@ -140,7 +141,7 @@ export function HrLeaveDialog({person:given,people,types,initialDate,initialType
       {type.event_quota_options.split(",").map(x=><option key={x}>{x}</option>)}
      </select>}]:[]),
     ...(type?.accepts_proof?[
-      {label:"證明照片（最多 3 張）",content:<input disabled={busy||uploadedCount>0} type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={e=>setFiles(Array.from(e.target.files??[]).slice(0,3))}/>},
+      {label:"證明照片（最多 3 張）",content:<input className="cy-sheet-input" disabled={busy||uploadedCount>0} type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={e=>setFiles(Array.from(e.target.files??[]).slice(0,3))}/>},
       {label:"黑白縮圖",content:<CheckField disabled={busy} label="轉為黑白" checked={gray} onChange={e=>setGray(e.target.checked)}/>}
     ]:[])
    ]}/>
@@ -156,10 +157,6 @@ export function HrLeaveDialog({person:given,people,types,initialDate,initialType
      if(accepted)void submit(undefined,approvalItems);
     }}>核准並送出假單</button></div>:null}
    {error?<p role="alert" className="cy-notice cy-notice-danger">{error}</p>:null}
-   <div className="cy-op-form-footer">
-    <button type="button" className="cy-op-button" disabled={busy} onClick={()=>{if(createdBatchId)onSaved();onClose()}}>{createdBatchId?"略過附件並完成":"取消"}</button>
-    <button className="cy-op-button primary" disabled={busy}>{createdBatchId?"重試上傳剩餘附件":"送出假單"}</button>
-   </div>
   </form>:null}
  </Dialog>;
 }

@@ -5,7 +5,8 @@ import {apiRequest} from '../../api/client';
 import {useLatestRequest} from '../../ui/foundation/useLatestRequest';
 import {Field} from '../../ui/forms/Field';
 import {useUnsavedChangesGuard} from '../../ui/foundation/useUnsavedChangesGuard';
-import {ActiveChip,SettingsEditor,SettingsPane,SettingsTable} from './HrSettingsPane';
+import {SettingsEditor,SettingsPane,SettingsTable} from './HrSettingsPane';
+import {StatusToggle} from '../../ui/forms/StatusToggle';
 interface Version {id:number;kind:string;effective_date:string;valid_until:string;source_url:string;source_hash:string}
 interface State {kind:string;checked_at:string;success_at:string|null;error:string}
 interface Grant {id:number;member_id:number;store_id:number;is_active:number;revision:number;employee_no:string;display_name:string;store_name:string}
@@ -23,11 +24,11 @@ export function HrLegalBracketSettings(){
   try{const result=await apiRequest<{kind:string;ok:boolean;message:string}[]>(ROOT+'/settings/payroll-rules',{method:'POST'});setNotice(result.map(r=>(labels[r.kind]??r.kind)+'：'+r.message).join('；'));await load();}
   catch(e){setError(message(e,'設定更新失敗'))}finally{writing.current=false;setBusy(false)}}
  return <SettingsPane title="法定級距" hint={HR_OFFICIAL_UPDATE_SCHEDULE+'（臺灣時間）；薪資依生效日取用版本。'} actionLabel="立即更新" onAction={()=>void sync()} actionDisabled={busy||!loaded} error={error} notice={notice}>
-  <SettingsTable label="法定級距更新狀態" head={<><th>項目</th><th>最近檢查</th><th>最近成功</th><th>狀態</th></>} empty={loaded&&!states.length?'尚未檢查過官方表，請按「立即更新」。':undefined}>
-   {states.map(s=><tr key={s.kind}><td>{labels[s.kind]}</td><td>{formatDateTime(s.checked_at)}</td><td>{s.success_at?formatDateTime(s.success_at):'尚未成功'}</td><td>{s.error||'正常'}</td></tr>)}
+  <SettingsTable stacked label="法定級距更新狀態" head={<><th>項目</th><th>最近檢查</th><th>最近成功</th><th>狀態</th></>} empty={loaded&&!states.length?'尚未檢查過官方表，請按「立即更新」。':undefined}>
+   {states.map(s=><tr key={s.kind}><td data-label="項目" data-priority="title">{labels[s.kind]}</td><td data-label="最近檢查">{formatDateTime(s.checked_at)}</td><td data-label="最近成功">{s.success_at?formatDateTime(s.success_at):'尚未成功'}</td><td data-label="狀態">{s.error||'正常'}</td></tr>)}
   </SettingsTable>
-  <SettingsTable label="法定級距版本" head={<><th>項目</th><th>版本</th><th>生效日</th><th>適用迄日</th><th>官方來源</th></>} empty={loaded&&!versions.length?'尚無法定級距版本，請先按「立即更新」。':undefined}>
-   {versions.map(v=><tr key={v.kind+v.id}><td>{labels[v.kind]}</td><td>{v.id}</td><td>{formatDate(v.effective_date)}</td><td>{v.valid_until==='9999-12-31'?'至下次變更':formatDate(v.valid_until)}</td><td><a href={v.source_url} target="_blank" rel="noreferrer">查看官方表</a></td></tr>)}
+  <SettingsTable stacked label="法定級距版本" head={<><th>項目</th><th>版本</th><th>生效日</th><th>適用迄日</th><th>官方來源</th></>} empty={loaded&&!versions.length?'尚無法定級距版本，請先按「立即更新」。':undefined}>
+   {versions.map(v=><tr key={v.kind+v.id}><td data-label="項目" data-priority="title">{labels[v.kind]}</td><td data-label="版本">{v.id}</td><td data-label="生效日">{formatDate(v.effective_date)}</td><td data-label="適用迄日">{v.valid_until==='9999-12-31'?'至下次變更':formatDate(v.valid_until)}</td><td data-label="官方來源"><a href={v.source_url} target="_blank" rel="noreferrer">查看官方表</a></td></tr>)}
   </SettingsTable>
  </SettingsPane>;
 }
@@ -50,9 +51,8 @@ export function HrCorrectionGrantSettings(){
    setDialog(null);setReason('');await load();
   }catch(e){setEditorError(message(e,'設定更新失敗'))}finally{writing.current=false;setBusy(false)}}
  return <SettingsPane title="出勤更正授權" hint="指定管理員可更正哪些門市的出勤；帳號仍須具有管理員角色。" actionLabel="＋ 新增授權" onAction={()=>open({kind:'add'})} actionDisabled={busy||!ready} error={error} notice={notice}>
-  <SettingsTable label="出勤更正授權" head={<><th>帳號</th><th>門市</th><th>狀態</th><th/></>} empty={ready&&!grants.length?'尚無指定授權。':undefined}>
-   {grants.map(g=><tr key={g.id}><td>{g.employee_no} {g.display_name}</td><td>{g.store_name}</td><td><ActiveChip active={g.is_active===1}/></td>
-    <td className="cy-hrs-actions"><button key="toggle" type="button" className="cy-op-button compact" disabled={busy||!ready} onClick={()=>open({kind:'toggle',grant:g})}>{g.is_active?'停用':'啟用'}</button></td></tr>)}
+  <SettingsTable label="出勤更正授權" columns={<><col/><col/><col className="cy-hrs-status-col"/></>} head={<><th>帳號</th><th>門市</th><th className="cy-status-head">狀態</th></>} empty={ready&&!grants.length?'尚無指定授權。':undefined}>
+   {grants.map(g=><tr key={g.id}><td>{g.employee_no} {g.display_name}</td><td>{g.store_name}</td><td><StatusToggle checked={g.is_active===1} label={g.display_name+" "+g.store_name+"授權狀態"} disabled={busy||!ready} onChange={()=>open({kind:'toggle',grant:g})}/></td></tr>)}
   </SettingsTable>
   {dialog?<SettingsEditor title={dialog.kind==='add'?'新增出勤更正授權':(dialog.grant.is_active?'停用授權':'啟用授權')} size="small" busy={busy} error={editorError} onClose={()=>setDialog(null)} onSubmit={e=>void submit(e)} submitLabel={dialog.kind==='add'?'保存指定授權':'確定'}>
    <>

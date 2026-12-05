@@ -9,7 +9,7 @@ import {join} from 'node:path';
 const directory=mkdtempSync(fileURLToPath(new URL('../node_modules/.restock-layout-',import.meta.url)));
 const outfile=join(directory,'page.mjs');
 const stubs={
- 'react':['useState','useMemo','useEffect'].map(n=>`export const ${n}=(...args)=>globalThis.restockHost.${n}(...args);`).join('\n'),
+ 'react':['useState','useMemo','useEffect','useId'].map(n=>`export const ${n}=(...args)=>globalThis.restockHost.${n}(...args);`).join('\n'),
  '../../api/client':'export const apiRequest=(...args)=>globalThis.restockTransport(...args);',
  '../../ui/feedback/FeedbackProvider':`import{useState}from'react';export const FeedbackBanner=()=>null;export function useFeedbackMessage(v){const[a,b]=useState(v);return[a,b,b,'success']}`,
  '../../ui/overlays/useConfirmation':'export const useConfirmation=()=>({confirm:async()=>true,confirmationDialog:null});',
@@ -37,6 +37,7 @@ let active;
 function mount(component,props){
  let cursor=0,dirty=true,tree,effects=[];const slots=[];
  const host={
+  useId(){return 'restock-form-'+cursor++},
   useState(value){const i=cursor++;slots[i]??={value:typeof value==='function'?value():value};return[slots[i].value,v=>{slots[i].value=typeof v==='function'?v(slots[i].value):v;dirty=true}]},
   useMemo(fn,deps){const i=cursor++;if(!slots[i]||deps.some((v,n)=>v!==slots[i].deps[n]))slots[i]={deps,value:fn()};return slots[i].value},
   useEffect(fn,deps){const i=cursor++;if(!slots[i]||deps.some((v,n)=>v!==slots[i].deps[n])){slots[i]?.cleanup?.();slots[i]={deps};effects.push(()=>{slots[i].cleanup=fn()})}},
@@ -52,7 +53,7 @@ test('totals are the default; daily columns appear only after switching; add use
  const props={from:result.dateFrom,to:result.dateTo,items:[item],canQueryItem:true,canOrdering:true,daily:false,onDailyChange:v=>props.daily=v,onAdded(){}};
  const view=mount(RestockTable,props);
  const headers=()=>view.nodes.filter(n=>n.type==='thead').flatMap(n=>nodes(n).filter(x=>x.type==='th')).map(text);
- assert.deepEqual(headers(),['品號／品名','銷貨','銷退','淨銷','庫存','叫貨']);
+ assert.deepEqual(headers(),['品號／品名','銷貨','銷退','淨銷','庫存','操作']);
  const add=view.nodes.find(n=>n.type?.name==='IconButton');assert.equal(add.props.label,'加入叫貨單');assert.equal(add.props.variant,'table');
  view.nodes.find(n=>n.props?.label==='顯示每日明細').props.onChange({target:{checked:true}});view.render();
  assert.ok(headers().some(s=>s.startsWith('10/01')));assert.equal(headers().length,12);
@@ -78,7 +79,7 @@ test('add dialog still preselects the last source and only looks up holdings for
  view.dispose();
 });
 
-test('duplicate-item chooser can cancel without writing, and keeps both add routes',async()=>{
+test('duplicate-item chooser cancels without writing or adds to the existing row',async()=>{
  const today=new Date(Date.now()+8*3600000).toISOString().slice(0,10);
  const draft={id:5,sourceId:2,plannedSendDate:today,createdAt:today,status:'DRAFT'};
  const sources=[{id:2,name:'合成廠商',kind:'VENDOR',isActive:true,sortOrder:0}];
@@ -98,11 +99,14 @@ test('duplicate-item chooser can cancel without writing, and keeps both add rout
  assert.ok(form);
  await form.props.onSubmit({preventDefault(){}});
  await view.tick();
- const options=()=>view.nodes.filter(n=>n.type==='button').map(n=>({label:text(n),onClick:n.props.onClick}));
+ const footerButtons=(title)=>nodes(view.nodes.find(n=>n.type?.name==='Dialog'&&n.props.title===title)?.props.footer).filter(n=>n.type==='button');
+ const outer=footerButtons('加入叫貨單：合成品名');
+ assert.equal(outer.find(n=>n.props.type==='submit').props.form,form.props.id);
+ const options=()=>footerButtons('已有同品號品項').map(n=>({label:text(n),onClick:n.props.onClick}));
  assert.ok(!options().some(x=>x.label==='新增一列'));
  assert.ok(options().some(x=>x.label==='加到既有列'));
- assert.equal(options().filter(x=>x.label==='取消').length,2);
- options().at(-2).onClick(); // duplicate chooser cancel; the outer form cancel is earlier
+ assert.equal(options().filter(x=>x.label==='取消').length,1);
+ options().find(x=>x.label==='取消').onClick();
  await view.tick();
  assert.equal(calls.filter(x=>x.path.endsWith('/lines')).length,0);
  assert.equal(added,0);

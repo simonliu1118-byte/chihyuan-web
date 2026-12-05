@@ -27,21 +27,19 @@
 .cy-monthly-completed-check{font-size:17px;font-weight:700;line-height:18px;height:18px}
 .cy-monthly-completed-date{display:block;font-size:9px;font-weight:500;line-height:10px;height:10px}
 .cy-monthly-cell .cy-store-check{color:var(--cy-success,#198754)}
-.cy-monthly-actions{display:inline-flex;align-items:center;justify-content:center;gap:3px}
 .cy-store-monthly svg{display:block;width:18px;height:18px;min-width:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .cy-monthly-scroll:has(.cy-store-date-popover){padding-bottom:180px}
 .cy-store-monthly .cy-store-date-popover{max-width:none;width:max-content;box-sizing:border-box}
 .cy-monthly-undo{margin-right:auto!important}
-/* The item table now has a 週期 column; the dialog fits it without horizontal scrolling. */
-/* 刻意寬於 large(860)：設定項目表有項次、名稱、適用門市核取清單、週期、備註、操作六欄，860 會讓「適用門市」欄擠壓；維持 1080px，窄螢幕在表格區內捲動。 */
 .cy-monthly-settings-toolbar{display:flex;justify-content:flex-end;margin-bottom:8px}
 .cy-monthly-settings-table th{padding:6px 8px}
 .cy-monthly-settings-table td{padding:0 6px;vertical-align:middle}
+.cy-monthly-settings-table .cy-status-toggle{width:auto;justify-self:center}
 .cy-monthly-settings-table td:first-child{text-align:left;color:var(--cy-text)}
 .cy-monthly-settings-table th:last-child{white-space:nowrap}
 .cy-monthly-settings-table .cy-f-check{min-height:28px;font-size:var(--cy-fs-sm)}
 .cy-monthly-store-options{display:flex;flex-wrap:wrap;gap:4px 12px;padding:4px 8px}
-.cy-monthly-schedule-options{padding:4px 8px;min-width:245px}
+.cy-monthly-schedule-options{padding:4px 0;min-width:0}
 .cy-monthly-schedule-options .cy-segmented{display:flex;flex-wrap:nowrap}
 .cy-monthly-schedule-options .cy-segmented button{font-size:var(--cy-fs-xs);padding:4px 6px}
 .cy-monthly-schedule-months{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px 4px;margin-top:6px}
@@ -59,6 +57,8 @@
 .cy-monthly-col-month{width:100px}.cy-monthly-col-store{width:144px}.cy-monthly-col-item{width:96px}.cy-monthly-col-ops{width:52px}
 @media(max-width:820px){
  /* Phones: three items per group fit the screen; month and store columns narrow. */
+ .cy-monthly-schedule-options .cy-segmented{flex-wrap:wrap}
+ .cy-monthly-schedule-months{grid-template-columns:repeat(3,minmax(0,1fr))}
  .cy-monthly-table{min-width:0;font-size:var(--cy-fs-sm)}
  .cy-monthly-col-month{width:56px}.cy-monthly-col-store{width:64px}.cy-monthly-col-item{width:auto}.cy-monthly-col-ops{width:40px}
  .cy-monthly-drag-handle{width:28px;height:36px}

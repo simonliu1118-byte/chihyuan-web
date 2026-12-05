@@ -12,7 +12,8 @@ import {HrHolidaySettings,HrLookupSettings} from "./HrPhase2aSettings";
 import {HrLeaveTypeSettings} from "./HrLeaveTypeSettings";
 import {HrLegalWatchSettings} from "./HrLegalWatchSettings";
 import {HrCorrectionGrantSettings,HrLegalBracketSettings} from './HrPayrollSettings';
-import {ActiveChip,SettingsEditor,SettingsPane,SettingsTable} from "./HrSettingsPane";
+import {SettingsEditor,SettingsPane,SettingsTable} from "./HrSettingsPane";
+import {StatusToggle} from "../../ui/forms/StatusToggle";
 type Item={id:number;name:string;is_active:number};
 type Wage={id:number;effective_date:string;monthly_amount:number;hourly_amount:number};
 const ROOT="/api/business/hr/settings";
@@ -28,8 +29,8 @@ function SalaryItemSettings(){
  async function toggle(x:Item){if(writing.current)return;writing.current=true;setBusy(true);setError("");try{await apiRequest(ROOT+'/salary-item-types',{method:'PATCH',json:{id:x.id,name:x.name,isActive:x.is_active!==1}});await refresh()}catch(e){setError(message(e,"儲存失敗"))}finally{writing.current=false;setBusy(false)}}
  async function add(e:FormEvent){e.preventDefault();if(writing.current)return;writing.current=true;setBusy(true);setEditorError("");try{await apiRequest(ROOT+"/salary-item-types",{method:"POST",json:{name}});setAdding(false);await refresh()}catch(err){setEditorError(message(err,"儲存失敗"))}finally{writing.current=false;setBusy(false)}}
  return <SettingsPane title="津貼項目" actionLabel="＋ 新增項目" onAction={()=>{setName("");setEditorError("");setAdding(true)}} actionDisabled={busy||!loaded} error={error}>
-  <SettingsTable label="津貼項目" head={<><th>名稱</th><th>狀態</th><th/></>} empty={loaded&&!items.length?"尚無津貼項目。":undefined}>
-   {items.map(x=><tr key={x.id}><td>{x.name}</td><td><ActiveChip active={x.is_active===1}/></td><td className="cy-hrs-actions"><button key="toggle" type="button" className="cy-op-button compact" disabled={busy} onClick={()=>void toggle(x)}>{x.is_active===1?'停用':'啟用'}</button></td></tr>)}
+  <SettingsTable label="津貼項目" columns={<><col/><col className="cy-hrs-status-col"/></>} head={<><th>名稱</th><th className="cy-status-head">狀態</th></>} empty={loaded&&!items.length?"尚無津貼項目。":undefined}>
+   {items.map(x=><tr key={x.id}><td>{x.name}</td><td><StatusToggle checked={x.is_active===1} label={x.name+"啟用狀態"} disabled={busy} onChange={()=>void toggle(x)}/></td></tr>)}
   </SettingsTable>
   {adding?<SettingsEditor title="新增津貼項目" size="small" busy={busy} error={editorError} onClose={()=>setAdding(false)} onSubmit={e=>void add(e)} submitLabel="新增項目">
    <><Field label="津貼項目名稱" required size="l"><input disabled={busy} className="cy-op-input" value={name} onChange={e=>setName(e.target.value)}/></Field></>

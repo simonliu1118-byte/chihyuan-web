@@ -1,6 +1,7 @@
 import type { Key, ReactElement, ReactNode } from "react";
 import { Field } from "./Field";
 import { IconButton } from "../actions/IconButton";
+import { RowActions, rowActionsWidth } from "../actions/RowActions";
 import { Icons } from "../actions/icons";
 import "./record-sheet.css";
 
@@ -53,8 +54,7 @@ export interface RowColumn<T> {
 }
 
 /**
- * Repeating rows under a sheet: 項次 first; while editing, ＋ inserts a row below and the bin removes
- * one. At `max` rows ＋ is no longer offered. While viewing, a section with no rows still shows its
+ * Repeating rows under a sheet: 項次 first; while editing, the toolbar appends rows and each row can be removed. While viewing, a section with no rows still shows its
  * header and one row of dashes (user 2026-11-03), unless `hideWhenEmpty`.
  */
 export function RecordRows<T>({ title, editing, columns, rows, rowKey, max, busy = false, hideWhenEmpty = false, grid, onInsert, onRemove, className = "" }: {
@@ -74,13 +74,14 @@ export function RecordRows<T>({ title, editing, columns, rows, rowKey, max, busy
 }) {
   if (!editing && rows.length === 0 && hideWhenEmpty) return null;
   const full = max != null && rows.length >= max;
-  const add = (after: number) => <IconButton variant="table" icon={Icons.add} label={`在下方新增${title}`}
-    disabled={busy || full} onClick={() => onInsert(after)} />;
   return <section className={"cy-sheet-rows " + className} aria-label={title}>
-    <h3 className="cy-sheet-rows-title">{title}</h3>
+    <div className="cy-sheet-rows-heading">
+      <h3 className="cy-sheet-rows-title">{title}</h3>
+      {editing ? <button type="button" className="cy-op-button compact" disabled={busy || full} onClick={() => onInsert(rows.length - 1)}>＋ 新增{title}</button> : null}
+    </div>
     <div className="cy-sheet-rows-scroll"><table className={"cy-sheet-table" + (editing ? " editing" : "")}>
       <colgroup><col className="cy-sheet-seq" />{grid ? grid.map((width, i) => <col key={i} style={{ width }} />) : columns.map(column => <col key={column.label} style={column.width ? { width: column.width } : undefined} />)}
-        {editing ? <col className="cy-sheet-ops" /> : null}</colgroup>
+        {editing ? <col style={{ width: rowActionsWidth(1) }} /> : null}</colgroup>
       <thead><tr><th scope="col" className="cy-sheet-seq">項次</th>
         {columns.map(column => <th scope="col" key={column.label} colSpan={grid ? column.span : undefined}>{column.label}
           {editing && column.required ? <span className="cy-field-required" aria-hidden="true">＊</span> : null}</th>)}
@@ -92,12 +93,9 @@ export function RecordRows<T>({ title, editing, columns, rows, rowKey, max, busy
             {editing ? <Field label={column.label} required={column.required} presentation="cell">{column.edit(row, index)}</Field>
               : <span className="cy-sheet-value">{isEmpty(column.view(row)) ? "—" : column.view(row)}</span>}
           </td>)}
-          {editing ? <td className="cy-sheet-ops">{full ? <span className="cy-sheet-ops-gap" /> : add(index)}
-            <IconButton variant="table" tone="danger" icon={Icons.remove} label={`刪除第 ${index + 1} 列${title}`}
-              disabled={busy} onClick={() => onRemove(index)} /></td> : null}
+          {editing ? <td className="cy-sheet-ops"><RowActions><IconButton variant="table" tone="danger" icon={Icons.remove} label={`刪除第 ${index + 1} 列${title}`}
+              disabled={busy} onClick={() => onRemove(index)} /></RowActions></td> : null}
         </tr>)}
-        {editing && rows.length === 0 ? <tr className="cy-sheet-empty"><td className="cy-sheet-seq" />
-          {columns.map(column => <td key={column.label} colSpan={grid ? column.span : undefined} />)}<td className="cy-sheet-ops">{add(-1)}</td></tr> : null}
         {!editing && rows.length === 0 ? <tr className="cy-sheet-empty"><td className="cy-sheet-seq" />
           {columns.map(column => <td key={column.label} data-label={column.label} colSpan={grid ? column.span : undefined}><span className="cy-sheet-value">—</span></td>)}</tr> : null}
       </tbody>

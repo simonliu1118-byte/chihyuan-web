@@ -52,13 +52,15 @@
 - 共用元件：`actions/RowActions.tsx`（`RowActions`、`RowActionSlot`、`rowActionsWidth(n)`、`EXPAND_COLUMN_WIDTH`）。不要再自己寫 `cy-xxx-row-actions` 容器。
 - **展開箭頭不放操作欄**：放在表格最左邊的獨立欄（欄寬 `EXPAND_COLUMN_WIDTH`，表頭留空並加 `aria-label`），在項次左邊。
 - 操作欄是最後一欄，只放 `IconButton variant="table"`，**不放文字按鈕**（「查看維護」「停用」這類也改成圖示或移到別欄）。
+  - **例外（V0.31.0，使用者 2026-12-05）**：「取消訂購」「取消維修」「取消發料」「取消交貨」「指定結案」「銷假」這類重大業務動作用 `RowTextButton`（`cy-op-button danger cy-row-text-button`，24px 高、`--cy-fs-xs`、不折行），永遠放最右，沒有時用 `<RowActionSlot text/>` 佔位；欄寬用 `rowActionsWidth(圖示數, 文字按鈕數)`。黑名單「移出／加回」依使用者指定保留圓叉／返回圖示，是唯一的例外。
 - **每個圖示按鈕都要有說明提示，滑鼠滑過立刻顯示**（不用瀏覽器 `title`，它要停 1～2 秒）：用 `IconButton`／`ExpandToggle`／`ReorderHandle`／`OverflowMenu` 會自動帶 `data-tooltip`；自己寫的圖示按鈕要加 `data-tooltip="說明"`（`ui/feedback/instant-tooltip.ts` 全站已安裝）。說明只寫動作（例「修改」「取消登記」），淺色小卡片；常用圖示由 `IconButton` 自動帶（修改、刪除、撤回、操作紀錄…），特殊動作用 `tooltip` 傳兩到六字；完整對象描述放 `label`（給螢幕閱讀器）。
-- 圖示意義固定：`remove`（垃圾桶）只用於刪除；撤回、取消登記用 `undo`（返回箭頭）；`cancel`（圈叉）只用於取消編輯。看不出意思的動作寧可放文字按鈕在「操作」欄，不要硬套相近圖示。
+- 圖示意義固定：`remove`（垃圾桶）只用於刪除；撤回、取消登記用 `undo`（返回箭頭）；`cancel`（圈叉）只用於取消編輯。**刪除一律垃圾桶（`Icons.remove`＋`tone="danger"`），不用圈叉。**看不出意思的動作寧可放文字按鈕在「操作」欄，不要硬套相近圖示。
 - 圖示順序固定：① 前往／查看關聯（例：查看維護、照片）→ ② 修改 → ③ 其他資料動作（例：補填財產編號、列印）→ ④ 操作紀錄（history）→ ⑤ 刪除（`tone="danger"`，永遠最後）。
 - 某列沒有某個動作時用 `RowActionSlot` 佔位，**整欄每列的圖示要上下對齊**；只有權限決定整欄都沒有的動作才省略。
-- 欄寬一律 `rowActionsWidth(圖示數)`；表格要留一欄（通常是名稱）不給寬度，讓它吃掉多餘空間，操作欄不會被撐寬。
+- 欄寬一律 `rowActionsWidth(圖示數)`（V0.31.0 起最小 56px，只有一顆圖示時表頭「操作」也不會被截成「操…」）；表格要留一欄（通常是名稱）不給寬度，讓它吃掉多餘空間，操作欄不會被撐寬。
 - **任何欄位內容都不可貼著格線**：靠左或靠右也要留至少 6px 內距（文字、勾選框、分段按鈕、狀態按鈕都一樣）；只有整格輸入框（`cy-f-cell`）可以撐滿，因為輸入框本身有內距。只放狀態按鈕或圖示的欄位置中，表頭也置中。
 - 啟用／停用不是操作：用 `forms/StatusToggle.tsx` 放在獨立的「狀態」欄。
+- **日期、時間、金額、電話一律不折行**：儲存格加共用 `cy-nowrap`（`ui/forms.css`；人事設定表用 `cy-hrs-time`），欄寬要夠放下整串；表頭太長就縮短並用 `title` 補全稱（例：「起算週一」`title="雙週起算週一"`）。
 - 視窗裡的表格同樣適用；新增按鈕放在表格上方右側（`＋ 新增xx`），不塞在操作欄表頭；儲存／取消用 `Dialog` 的 `footer`，不要放在會捲動的內容裡。
 
 ### 清單與資料
@@ -70,7 +72,9 @@
 
 ### 彈窗、抽屜、回饋
 - `overlays/Dialog.tsx`：`Dialog`（精簡框、右上 X 圖示）、`Drawer`（右側抽屜，客戶頁為 380px）、`BottomSheet`。不要巢狀面板。`closeOnBackdrop`：點外面關閉，只給純導覽面板用，表單視窗不開。手機模組選單（V0.30.18，使用者 2026-12-05，取代 V0.27.0 的「人事 ▾」底部圖示格）：頂端列左側無外框三條線 ≡，按下由左側滑出選單（約 0.2 秒，收回也有滑動），內容與桌機左側欄相同，頂端是 CY 標誌（回首頁）與 ✕，第一列是「首頁」；點遮罩、✕、Esc 或選了模組就收回。標題只顯示模組名，不加 ▾。選單在 `AppShell` 內自行實作，不用 `Drawer`／`BottomSheet`。
-  - **寬度一定要指定 `size`**（2026-11-09 盤點後定）：V0.27.0 起寬度規則（使用者 2026-11-24）：`small` **400px**＝確認、理由、單一欄位；`medium` **560px**（未指定時的預設）＝一般表單，約 6 個欄位以內，表單不要被撐得比內容寬；`large` **860px**＝只給多欄表格或明細（清單、審核表、列印預覽）。一般表單不要用 `large`；欄位多於 6 個才考慮 `large`，且表單格優先用 2 欄（`EntryFields columns={2}`）。V0.29.3 盤點後，仍保留專屬寬度的只有維修單 1080、月度待辦設定 1080、出機單 1160、過去盤點紀錄 1700、登記到貨 1120（對齊網格或寬表，並在 CSS 註解寫明理由）；small 表單欄位達 4 個以上改 medium。V0.18.2 起 `size` 是必填（TypeScript 會擋），`Drawer`／`BottomSheet` 例外。只有內容真的需要時，才在該視窗 class 加專屬寬度，而且**一定要寫成 `.該視窗class > .cy-dialog-surface`**（子層選擇器）；寫成空白（後代選擇器）會把在它裡面開的確認框、理由框一起撐寬（2026-11-10 BOT 退回理由變 1040px 的原因）。
+  - **寬度一定要指定 `size`**（2026-11-09 盤點後定）：V0.27.0 起寬度規則（使用者 2026-11-24）：`small` **400px**＝確認、理由、單一欄位；`medium` **560px**（未指定時的預設）＝一般表單，約 6 個欄位以內，表單不要被撐得比內容寬；`large` **860px**＝只給多欄表格或明細（清單、審核表、列印預覽）。一般表單不要用 `large`；欄位多於 6 個才考慮 `large`，且表單格優先用 2 欄（`EntryFields columns={2}`）。V0.31.0 起，維修單、月度待辦設定、出機單、過去盤點紀錄及登記到貨都使用標準 large；small 表單欄位達 4 個以上改 medium。V0.18.2 起 `size` 是必填（TypeScript 會擋），`Drawer`／`BottomSheet` 例外。只有內容真的需要時，才在該視窗 class 加專屬寬度，而且**一定要寫成 `.該視窗class > .cy-dialog-surface`**（子層選擇器）；寫成空白（後代選擇器）會把在它裡面開的確認框、理由框一起撐寬（2026-11-10 BOT 退回理由變 1040px 的原因）。
+  - **footer 按鈕一律靠右；次要在主要左邊、危險最右；只有說明文字可靠左。**（V0.31.0；`.cy-dialog-footer` 預設 `justify-content:flex-end`，按鈕包在 `cy-dialog-action-row`。）
+  - **疊層彈窗**：第二層彈窗開啟時，第一層不可露在底下。確認框（`ConfirmDialog`／`useConfirmation`）與理由框（`useFormPrompt`）帶 `cy-stack-top`，開啟時 CSS 自動隱藏其他彈窗；自己開的第二層彈窗，第一層改成 `open={!second}` 或 `條件&&!second`（狀態留在父層，回來時輸入不會消失）。
 - `overlays/ConfirmDialog`、`useConfirmation`、`useFormPrompt`（要理由的確認）。
 - 有未儲存變更的畫面：`foundation/useUnsavedChangesGuard`；設定視窗關閉前自己確認（見 `ModuleSettingsPanel`）。
 - `feedback/FeedbackProvider`：`useFeedbackMessage`＋`FeedbackBanner`（頁面訊息）；`Loading`；`ToastRegion`。

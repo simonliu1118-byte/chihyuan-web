@@ -3,7 +3,7 @@
 .cy-store-after-sales>.cy-segmented{justify-self:start}
 .cy-equipment-list{min-width:1280px;table-layout:fixed}
 .cy-equipment-list td{overflow-wrap:anywhere}
-.cy-equipment-list td.cy-equipment-expand{padding:0;text-align:center}
+.cy-equipment-list td.cy-equipment-expand{padding:0 6px;text-align:center}
 .cy-equipment-detail-compact{width:min(100%,520px);max-width:520px}
 .cy-equipment-detail-compact .cy-entry-table{width:100%;min-width:0;table-layout:fixed}
 .cy-equipment-detail-compact td{overflow-wrap:anywhere}
@@ -19,19 +19,20 @@
 .cy-equipment-detail>td{padding:8px!important}
 .cy-equipment-detail .cy-entry-table td{background:var(--cy-surface)!important;text-align:left}
 .cy-equipment-detail .cy-entry-table td:first-child{text-align:center}
-/* 刻意寬於 large(860)：出機單是 18 欄對齊網格（保固、機身序號、定期維護同列），表格最小寬 1060px；窄螢幕在視窗內捲動。 */
-.cy-equipment-form-dialog > .cy-dialog-surface{width:min(1160px,calc(100vw - 24px))}
-.cy-equipment-entry{min-width:1060px;table-layout:fixed}
+.cy-ordering-grid.cy-equipment-entry{width:100%;min-width:0;table-layout:fixed}
+.cy-equipment-entry th{white-space:normal}
+.cy-equipment-entry .cy-equipment-category-cell{flex-wrap:wrap;padding:0 6px}
+.cy-equipment-entry .cy-equipment-category-other{flex:1 1 8em;min-width:0!important}
 .cy-equipment-entry td{padding:2px}
-.cy-equipment-entry .cy-entry-table{table-layout:fixed}
+.cy-equipment-entry .cy-entry-table{min-width:0;table-layout:fixed}
 .cy-equipment-number{text-align:right}
-.cy-equipment-maintenance-switch{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:4px;margin:0;border:0;min-width:0}
+.cy-equipment-maintenance-switch{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:4px 6px;margin:0;border:0;min-width:0}
 .cy-equipment-maintenance-switch .cy-f-check{white-space:nowrap}
 .cy-equipment-warranty-period{display:flex;align-items:center;gap:5px;min-width:0}
 .cy-equipment-warranty-period>.cy-f-cell{flex:1;min-width:0}
 .cy-equipment-warranty-period .cy-date-input{width:100%;max-width:none}
 .cy-equipment-entry .cy-date-input[data-precision=month-or-day]{width:100%;max-width:210px}
-.cy-equipment-months th,.cy-equipment-months td{text-align:center}
+.cy-equipment-months th,.cy-equipment-months td{text-align:center;padding:3px 6px}
 .cy-equipment-months th{color:var(--cy-text)}
 .cy-equipment-months .cy-f-check{display:inline-flex;justify-content:center;padding:3px}
 .cy-equipment-months input{margin:0}
@@ -45,18 +46,22 @@
 .cy-store-maintenance .cy-matrix-popover .cy-entry-table{min-width:270px}
 .cy-store-maintenance .cy-matrix-popover .cy-entry-table th,.cy-store-maintenance .cy-matrix-popover .cy-entry-table td{padding:3px 5px;text-align:left!important}
 .cy-ordering-grid.cy-maintenance-matrix{table-layout:fixed;min-width:1606px;font-size:var(--cy-fs-sm)}
-.cy-maintenance-matrix th,.cy-maintenance-matrix td{text-align:center!important;padding:2px;vertical-align:middle}
+.cy-maintenance-matrix th,.cy-maintenance-matrix td{text-align:center!important;padding:2px 6px;vertical-align:middle}
 .cy-maintenance-matrix th{white-space:nowrap}
 .cy-maintenance-matrix>tbody:nth-of-type(even){background:var(--cy-surface-muted)}
 .cy-maintenance-matrix>tbody>tr:last-child>td{border-bottom:1px solid var(--cy-border)}
 .cy-maintenance-matrix>tbody:last-child>tr:last-child>td{border-bottom:0}
 .cy-maintenance-matrix>tbody>tr:focus-within{background:transparent}
-.cy-maintenance-matrix .cy-matrix-sequence,.cy-maintenance-matrix .cy-matrix-customer,.cy-maintenance-matrix .cy-matrix-operations{position:sticky;z-index:2;background:var(--cy-surface)}
-.cy-maintenance-matrix>tbody:nth-of-type(even)>tr>.cy-matrix-sequence,.cy-maintenance-matrix>tbody:nth-of-type(even)>tr>.cy-matrix-customer,.cy-maintenance-matrix>tbody:nth-of-type(even)>tr>.cy-matrix-operations{background:var(--cy-surface-muted)}
-.cy-maintenance-matrix .cy-matrix-sequence{left:0}
-.cy-maintenance-matrix .cy-matrix-customer{left:32px;text-align:left!important}
+.cy-maintenance-matrix .cy-matrix-expand,.cy-maintenance-matrix .cy-matrix-sequence,.cy-maintenance-matrix .cy-matrix-customer,.cy-maintenance-matrix .cy-matrix-operations{position:sticky;z-index:2;background:var(--cy-surface)}
+.cy-maintenance-matrix>tbody:nth-of-type(even)>tr>.cy-matrix-expand,.cy-maintenance-matrix>tbody:nth-of-type(even)>tr>.cy-matrix-sequence,.cy-maintenance-matrix>tbody:nth-of-type(even)>tr>.cy-matrix-customer,.cy-maintenance-matrix>tbody:nth-of-type(even)>tr>.cy-matrix-operations{background:var(--cy-surface-muted)}
+.cy-maintenance-matrix .cy-matrix-expand{left:0;padding-inline:6px}
+.cy-maintenance-matrix .cy-matrix-expand .cy-expand-toggle{width:22px}
+.cy-maintenance-matrix .cy-matrix-sequence{left:34px}
+.cy-maintenance-matrix .cy-matrix-customer{left:66px;text-align:left!important;padding-inline:6px}
+.cy-maintenance-matrix .cy-matrix-customer-col{width:180px}
 .cy-maintenance-matrix .cy-matrix-operations{right:0}
-.cy-maintenance-matrix thead .cy-matrix-sequence,.cy-maintenance-matrix thead .cy-matrix-customer,.cy-maintenance-matrix thead .cy-matrix-operations{z-index:3;background:var(--cy-surface-muted)}
+.cy-maintenance-matrix thead .cy-matrix-expand,.cy-maintenance-matrix thead .cy-matrix-sequence,.cy-maintenance-matrix thead .cy-matrix-customer,.cy-maintenance-matrix thead .cy-matrix-operations{z-index:3;background:var(--cy-surface-muted)}
+.cy-maintenance-matrix td.cy-matrix-month{padding-inline:3px}
 .cy-maintenance-matrix .cy-matrix-current{background:var(--cy-accent-soft);color:var(--cy-accent)}
 .cy-matrix-customer-content{display:flex;align-items:center;justify-content:space-between;gap:4px;min-height:28px}
 .cy-matrix-customer-content>span{overflow-wrap:anywhere}
@@ -90,6 +95,7 @@
 .cy-matrix-machine-popover .cy-maintenance-machines{min-width:600px;width:100%;table-layout:auto}
 .cy-matrix-machine-popover .cy-maintenance-machines td{vertical-align:middle}
 .cy-matrix-machine-popover .cy-matrix-visit-heading{font-weight:600;margin-bottom:8px}
+.cy-matrix-machine-popover .cy-store-date-actions{position:sticky;bottom:0;background:var(--cy-surface);padding-block:6px;z-index:1}
 .cy-matrix-machine-fields{display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin-top:8px}
 .cy-matrix-machine-fields .cy-f-cell{min-width:190px;flex:1}
 .cy-matrix-partial{font:inherit;font-weight:700;border:1px solid var(--cy-warning);
@@ -98,12 +104,24 @@
 .cy-matrix-partial:hover{filter:brightness(.97)}
 @media(max-width:820px){
  .cy-store-maintenance .cy-matrix-month>.cy-matrix-machine-popover{width:calc(100vw - 28px);max-width:calc(100vw - 28px)}
- .cy-matrix-machine-popover .cy-maintenance-machines{min-width:600px}
+ .cy-maintenance-matrix .cy-matrix-customer-col{width:108px}
+ .cy-matrix-machine-popover .cy-maintenance-machines{min-width:0}
  .cy-matrix-machine-fields{display:block}
 }
 
 .cy-equipment-other-completed{margin:6px 0;color:var(--cy-text-muted);font-size:var(--cy-fs-xs)}
 .cy-equipment-list td.cy-equipment-nowrap{white-space:nowrap;overflow-wrap:normal}
 .cy-equipment-month-done{color:var(--cy-text-muted);text-decoration-thickness:1.5px}
-.cy-store-equipment .cy-data-search{flex-basis:420px;max-width:440px}
-.cy-store-maintenance .cy-matrix-popover .cy-entry-table th.cy-maintenance-ops{width:68px;text-align:center!important}
+@media(min-width:821px){.cy-store-equipment .cy-data-search{flex-basis:420px;max-width:440px}}
+.cy-store-maintenance .cy-matrix-popover .cy-entry-table th.cy-maintenance-ops{text-align:center!important}
+
+@media(max-width:820px){
+ .cy-equipment-list td.cy-equipment-nowrap{grid-column:1/-1;white-space:normal;overflow-wrap:anywhere}
+ .cy-equipment-warranty-period{flex-direction:column;align-items:stretch;padding:0 6px}
+ .cy-equipment-warranty-period>span{display:none}
+ .cy-equipment-entry .cy-equipment-months tr:has(>th[scope=row]){grid-template-columns:repeat(6,minmax(0,1fr))}
+ .cy-equipment-months th[scope=row]{grid-column:1/-1;text-align:left}
+ .cy-equipment-entry .cy-equipment-months td:not([data-entry-label]){display:flex;flex-direction:column;align-items:center;justify-content:start;min-height:50px;padding:3px 6px;font-size:var(--cy-fs-xs)}
+ .cy-equipment-months tr>th[scope=row],.cy-equipment-months td{border-right:1px solid var(--cy-border)}
+ .cy-equipment-months td::before{content:attr(data-label)}
+}

@@ -1,3 +1,4 @@
+import {EXPAND_COLUMN_WIDTH} from '../../../ui/actions/RowActions';
 import {useState} from 'react';
 import type {OnlinePlatformMargin,OnlineTierMargin,CouponMarginEndpoint,PlatformFee,ContributionValue} from '../../../../shared/item-online-margin';
 import {StatusChip} from '../../../ui/primitives/StatusChip';
@@ -18,10 +19,10 @@ function Endpoint({point}:{point:CouponMarginEndpoint|null}){
 function Tier({basic,activity}:{basic:OnlineTierMargin;activity:OnlineTierMargin}){
  const [open,setOpen]=useState(false);const label=activity.quantity===1?'優惠券（無滿件折扣）':`滿${activity.quantity}件 ${activity.discount}折＋優惠券`;
  return <>
-  <tr><td data-label="條件" data-priority="title">{label} <ExpandToggle expanded={open} onToggle={()=>setOpen(v=>!v)} label={label+'明細'} variant="text"/></td>
+  <tr><td data-label="展開" className="cy-margin-expand"><ExpandToggle expanded={open} onToggle={()=>setOpen(v=>!v)} label={label+'明細'}/></td><td data-label="條件" data-priority="title">{label}</td>
    <td data-label="基本費率"><Range minimum={basic.minimum} maximum={basic.maximum}/></td>
    <td data-label="基本＋活動費率"><Range minimum={activity.minimum} maximum={activity.maximum}/></td></tr>
-  {open?<tr><td colSpan={3} data-label="逐券明細"><table className="cy-op-table cy-rt"><thead><tr><th>活動／優惠券</th><th>比較門檻</th><th>基本費率－最低毛利</th><th>基本費率－最高毛利</th><th>基本＋活動－最低毛利</th><th>基本＋活動－最高毛利</th></tr></thead>
+  {open?<tr className="cy-table-expansion"><td colSpan={4} data-label="逐券明細"><table className="cy-op-table cy-rt"><thead><tr><th>活動／優惠券</th><th>比較門檻</th><th>基本費率－最低毛利</th><th>基本費率－最高毛利</th><th>基本＋活動－最低毛利</th><th>基本＋活動－最高毛利</th></tr></thead>
    <tbody>{activity.coupons.map((row,i)=><tr key={i}>
     <td data-label="優惠券" data-priority="title">{row.name}</td>
     <td data-label="比較門檻">{row.minimum.orderAmount}～{row.maximum.orderAmount??'無上限'}元</td>
@@ -48,8 +49,8 @@ export function OnlineMarginTables({platforms}:{platforms:OnlinePlatformMargin[]
     <tr><td data-label="項目">滿件折扣</td><td data-label="折扣">{p.rules.tiers.map(t=>`滿${t.quantity}件${t.discount}折`).join('、')||'無'}</td></tr>
     <tr><td data-label="項目">優惠券</td><td data-label="優惠券">{p.rules.coupons.map((c,i)=><div key={i}>{c.name}：{Number(c.threshold)===0?'無門檻':'滿'+c.threshold}，{c.method==='percent'?c.value+'折':'折'+c.value}{c.cap!=null?'，上限'+c.cap:''}</div>)}{!p.rules.coupons.length?'無':null}</td></tr>
    </tbody></table>
-   <table className="cy-op-table cy-rt" aria-label={p.name+'毛利比較'}><thead><tr><th>條件</th><th>基本費率</th><th>基本＋活動費率</th></tr></thead>
-    <tbody><tr><td data-label="條件">無折扣</td><td data-label="基本費率"><Profit value={p.basicShipping??p.basic}/></td><td data-label="基本＋活動費率"><Profit value={p.shipping??p.activity}/></td></tr>
+   <table className="cy-op-table cy-rt" aria-label={p.name+'毛利比較'}><colgroup><col style={{width:EXPAND_COLUMN_WIDTH}}/><col/><col/><col/></colgroup><thead><tr><th aria-label="展開"/><th>條件</th><th>基本費率</th><th>基本＋活動費率</th></tr></thead>
+    <tbody><tr><td data-priority="hide"/><td data-label="條件">無折扣</td><td data-label="基本費率"><Profit value={p.basicShipping??p.basic}/></td><td data-label="基本＋活動費率"><Profit value={p.shipping??p.activity}/></td></tr>
      {p.tiers.map((t,i)=><Tier key={t.quantity} basic={p.basicTiers[i]} activity={t}/>)}</tbody></table>
    <p>兩欄皆計入勾選運費。優惠券互斥、各自與滿件折扣並用；預設顯示全部券的整體區間，展開逐券分別查看最低／最高毛利。</p>
   </>:p.status==='請先選擇品類'?<p>請在商品詳情選擇此平台品類；其他通路毛利不受影響。</p>:<p>請由超級管理員至商品設定的「平台費用與優惠」填寫；未設定不視為零費用。</p>}

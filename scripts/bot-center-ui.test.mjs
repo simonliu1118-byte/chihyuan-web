@@ -40,7 +40,7 @@ test("push settings use shared table cells only and keep enabled flag unchanged"
  assert.match(page,/saveBotPush\(code,\{enabled:!setting\.enabled\}\)/);
  assert.match(page,/if\(setting\.enabled&&!await confirm/);
  assert.match(page,/!state\.canManageCredentials\)return/);
- assert.match(page,/disabled=\{busy\|\|!state\.pushReady\|\|!state\.pushSettings\.find/);
+ assert.match(page,/<StatusToggle checked=\{state\.pushReady&&!!push\?\.enabled\}[\s\S]*?disabled=\{busy\|\|!state\.canManageCredentials\|\|!state\.pushReady\|\|!push\?\.configured\}/);
 });
 test("settings expose existing credentials without a dynamic BOT creation form",()=>{assert.doesNotMatch(page,/新增 BOT|createBot|addOpen/);assert.doesNotMatch(page,/BOT 當日摘要/);assert.match(page,/togglePush/)});
 
@@ -57,13 +57,13 @@ test("targeted dialogs have narrower widths and the Threads card shows one row p
  assert.doesNotMatch(page,/state\.workSummary\.patrols\.latest\?\.detail/);
  assert.match(cards,/count=\{summary\.patrols\.sentToday\} unit="則・今日送出留言"/);
  assert.match(cards,/sessions\.map\(session=><button key=\{`\$\{session\.id\}\$\{session\.late/);
- assert.match(dialog,/className="cy-bot-push-dialog"/);
+ assert.doesNotMatch(dialog,/className="cy-bot-push-dialog"/);
  assert.match(page,/className="cy-bot-settings-dialog"/);
- assert.match(dialog,/size="small" className="cy-bot-push-dialog"/);
+ assert.match(dialog,/<Dialog open[^>]*size="small"/);
  assert.doesNotMatch(css,/cy-bot-push-dialog > \.cy-dialog-surface\{width/);
- assert.match(page,/size="large" className="cy-bot-settings-dialog"/);
- assert.doesNotMatch(css,/cy-bot-settings-dialog > \.cy-dialog-surface\{width|cy-bot-review-dialog > \.cy-dialog-surface\{width:min/);
- assert.match(css,/\.cy-bot-credential-table\{min-width:680px\}/);
+ assert.match(page,/size="medium" className="cy-bot-settings-dialog"/);
+ assert.doesNotMatch(css,/cy-bot-(?:settings|review)-dialog > \.cy-dialog-surface\{[^}]*\bwidth:/);
+ assert.match(css,/\.cy-bot-credential-table\{width:100%;min-width:0;table-layout:fixed\}/);
 });
 test("the four summary cards share one structure and order; the timeline sits below them",()=>{
  const order=[...cards.matchAll(/<WorkCard label="([^"]+)"/g)].map(m=>m[1]);

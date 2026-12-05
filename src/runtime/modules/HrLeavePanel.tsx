@@ -5,7 +5,10 @@ import {useLatestRequest} from '../../ui/foundation/useLatestRequest';
 import {useUnsavedChangesGuard} from '../../ui/foundation/useUnsavedChangesGuard';
 import { DateInput } from "../../ui/forms/DateInput";
 import {EntryFields} from "../../ui/forms/EntryFields";
-import {useCallback,useEffect,useRef,useState} from "react";
+import {useCallback,useEffect,useId,useRef,useState} from "react";
+import {IconButton} from "../../ui/actions/IconButton";
+import {Icons} from "../../ui/actions/icons";
+import {RowActions,RowActionSlot,RowTextButton,rowActionsWidth} from "../../ui/actions/RowActions";
 import {apiRequest} from "../../api/client";
 import {taipeiToday} from "../../../shared/erp-query-history";
 import {HrLeaveDialog,type LeaveTypeOption,type LeavePerson,type CompletedLeaveInfo} from "./HrLeaveDialog";
@@ -32,6 +35,7 @@ const quota=(minutes:number,code:string,types:LeaveTypeOption[])=>{
  return hrs(minutes)+(limit!=null?" / "+(limit*8)+(period?" "+period:""):"");
 };
 export function HrLeavePanel({initialEmployeeId}:{initialEmployeeId?:number|null}={}){
+ const grantFormId=useId(),adjustFormId=useId(),protectionFormId=useId();
  const [year,setYear]=useState(Number(taipeiToday().slice(0,4))),[store,setStore]=useState(""),[stores,setStores]=useState<{id:number;name:string}[]>([]);
  const [summary,setSummary]=useState<Summary|null>(null),[person,setPerson]=useState<LeavePerson|null>(null),[detail,setDetail]=useState<Detail|null>(null);
  const [request,setRequest]=useState<{person:LeavePerson|null;choose?:boolean;date?:string;typeId?:number;completed?:CompletedLeaveInfo|null}|null>(null);
@@ -112,15 +116,17 @@ export function HrLeavePanel({initialEmployeeId}:{initialEmployeeId?:number|null
      <DataViewToolbar searchValue={recordQuery} onSearchChange={setRecordQuery} searchLabel="搜尋假單" searchPlaceholder="日期、假別、事由"
       filters={<select aria-label="假單狀態" className="cy-op-input" value={recordStatus} onChange={e=>setRecordStatus(e.target.value)}><option value="active">有效假單</option><option value="cancelled">已銷假</option><option value="all">全部假單</option></select>}
       activeFilterCount={Number(recordStatus!=='active')} resultSummary={`${shownRecords.length} 筆`}/>
-     <div className="cy-op-table-wrap"><table className="cy-op-table cy-rt"><thead><tr><th>日期</th><th>時段</th><th>假別</th><th>時數</th><th>事由／預支</th><th>狀態</th><th>操作</th></tr></thead><tbody>
+     <div className="cy-op-table-wrap"><table className="cy-op-table cy-rt" aria-label="假單"><colgroup><col span={6}/><col style={{width:rowActionsWidth(2,1)}}/></colgroup><thead><tr><th>日期</th><th>時段</th><th>假別</th><th>時數</th><th>事由／預支</th><th>狀態</th><th className="cy-status-head">操作</th></tr></thead><tbody>
      {shownRecords.map(x=><tr key={x.id}>
-      <td data-label="日期" data-priority="title">{ymd(x.work_date)}</td><td data-label="時段">{x.whole_day?'整天':x.start_time&&x.end_time?x.start_time+'–'+x.end_time:'依分鐘請假'}</td>
+      <td data-label="日期" data-priority="title" className="cy-nowrap">{ymd(x.work_date)}</td><td data-label="時段">{x.whole_day?'整天':x.start_time&&x.end_time?x.start_time+'–'+x.end_time:'依分鐘請假'}</td>
       <td data-label="假別">{detail?.types.find(t=>t.id===x.leave_type_id)?.name}</td><td data-label="時數">{hrs(x.minutes)} 小時</td>
       <td data-label="事由／預支">{x.reason||'—'}{x.payroll_protection?<small>法定全勤保護</small>:null}{x.advance_holiday_name?<div>預支 {x.advance_holiday_name}</div>:null}</td>
       <td data-label="狀態"><StatusChip tone={x.cancelled_at?'neutral':'success'}>{x.cancelled_at?'已銷假':'有效'}</StatusChip>{x.cancelled_at?<small>{x.cancel_reason}</small>:null}</td>
-      <td data-label="操作">{x.attachmentCount?<button type="button" className="cy-op-button compact soft" onClick={()=>setViewAttachmentIds(x.attachmentIds)}>證明 {x.attachmentCount} 張</button>:null}
-       {!x.cancelled_at&&['事','病','院'].includes(detail?.types.find(t=>t.id===x.leave_type_id)?.code??'')?<button type="button" disabled={mutationBusy} className="cy-op-button compact" onClick={()=>{setMutationError('');setProtectionEntry(x);setProtection(x.payroll_protection??'');setProtectionReason('');}}>全勤保護</button>:null}
-       {!x.cancelled_at?<button type="button" disabled={mutationBusy} className="cy-op-button compact" onClick={()=>setRequest({person,completed:{batchId:x.batch_id,date:x.work_date,code:detail?.types.find(t=>t.id===x.leave_type_id)?.code??'',minutes:x.minutes}})}>銷假</button>:null}</td>
+      <td data-label="操作" data-priority="wide"><RowActions>
+       {x.attachmentCount?<IconButton variant="table" icon={Icons.eye} label={`查看請假證明 ${x.attachmentCount} 張`} onClick={()=>setViewAttachmentIds(x.attachmentIds)}/>:<RowActionSlot/>}
+       {!x.cancelled_at&&['事','病','院'].includes(detail?.types.find(t=>t.id===x.leave_type_id)?.code??'')?<IconButton variant="table" icon={Icons.verify} label="全勤保護" disabled={mutationBusy} onClick={()=>{setMutationError('');setProtectionEntry(x);setProtection(x.payroll_protection??'');setProtectionReason('');}}/>:<RowActionSlot/>}
+       {!x.cancelled_at?<RowTextButton text="銷假" disabled={mutationBusy} onClick={()=>setRequest({person,completed:{batchId:x.batch_id,date:x.work_date,code:detail?.types.find(t=>t.id===x.leave_type_id)?.code??'',minutes:x.minutes}})}/>:<RowActionSlot text/>}
+      </RowActions></td>
      </tr>)}</tbody></table></div>
      {detail&&!shownRecords.length?<p className="cy-op-empty">沒有符合條件的假單。</p>:null}
      <h4>特休年度</h4>
@@ -129,24 +135,30 @@ export function HrLeavePanel({initialEmployeeId}:{initialEmployeeId?:number|null
        <td data-label="應給">{amount(x.entitledMinutes,partTime)}{x.partTime?<button type="button" className="cy-op-button compact soft" title={basisText(x)} onClick={()=>{setMutationError('');setAdjust(x);setAdjustHours(x.overridden?hrs(x.entitledMinutes):"")}}>{x.overridden?"已調整":"依工時比例"}</button>:null}</td>
        <td data-label="遞延進來">{amount(x.carriedInDays*480,partTime)}</td><td data-label="剩餘">{amount(x.remainingMinutes,partTime)}</td><td data-label="到期未休">{x.expiredUnpaidMinutes?amount(x.expiredUnpaidMinutes,partTime):"—"}</td>
        <td data-label="書面通知"><button type="button" className="cy-op-button compact" onClick={()=>setPrintYear(x)}>列印通知</button> <small>{x.notifiedOn?ymd(x.notifiedOn):"未通知"}</small></td></tr>)}</tbody></table></div>
-     <h4>補休帳戶</h4>
+     <div className="cy-hr-leave-comp-head">
+      <h4>補休帳戶</h4>
+      <button type="button" className="cy-op-button" onClick={()=>{setGrantKind("holiday");setHolidayDate(owed[0]?.holidayDate??"");setGrantHours(partTime?"4":"8");setMutationError('');setGrantOpen(true)}}>＋ 給予補休</button>
+     </div>
      <p>餘額 <strong>{hrs(detail?.comp.balanceMinutes??0)} 小時</strong></p>
-     {owed.length?<div className="cy-op-table-wrap"><table className="cy-op-table cy-rt"><thead><tr><th>預支國定假日</th><th>日期</th><th>待抵銷時數</th></tr></thead><tbody>{owed.map(a=><tr key={a.holidayDate}><td data-label="預支來源" data-priority="title">{a.holidayName}</td><td data-label="日期">{ymd(a.holidayDate)}</td><td data-label="待抵銷">{hrs(a.outstandingMinutes)} 小時</td></tr>)}</tbody></table></div>:null}
-     <div className="cy-op-table-wrap"><table className="cy-op-table cy-rt"><thead><tr><th>來源</th><th>給予日期</th><th>到期日期</th><th>原始時數</th><th>剩餘時數</th><th>狀態</th><th>操作</th></tr></thead><tbody>
+     {owed.length?<div className="cy-op-table-wrap"><table className="cy-op-table cy-rt"><thead><tr><th>預支國定假日</th><th>日期</th><th>待抵銷時數</th></tr></thead><tbody>{owed.map(a=><tr key={a.holidayDate}><td data-label="預支來源" data-priority="title">{a.holidayName}</td><td data-label="日期" className="cy-nowrap">{ymd(a.holidayDate)}</td><td data-label="待抵銷">{hrs(a.outstandingMinutes)} 小時</td></tr>)}</tbody></table></div>:null}
+     <div className="cy-op-table-wrap"><table className="cy-op-table cy-rt" aria-label="補休帳戶"><colgroup><col span={6}/><col style={{width:rowActionsWidth(2)}}/></colgroup><thead><tr><th>來源</th><th>給予日期</th><th>到期日期</th><th>原始時數</th><th>剩餘時數</th><th>狀態</th><th className="cy-status-head">操作</th></tr></thead><tbody>
      {detail?.comp.credits.filter(x=>x.remainingMinutes>0||!x.expired).map(x=><tr key={x.kind+x.id}>
-      <td data-label="來源" data-priority="title">{source(x)}</td><td data-label="給予日期">{ymd(x.issuedOn)}</td><td data-label="到期日期">{ymd(x.expiresOn)}</td>
+      <td data-label="來源" data-priority="title">{source(x)}</td><td data-label="給予日期" className="cy-nowrap">{ymd(x.issuedOn)}</td><td data-label="到期日期" className="cy-nowrap">{ymd(x.expiresOn)}</td>
       <td data-label="原始時數">{hrs(x.minutes)}</td><td data-label="剩餘時數">{hrs(x.remainingMinutes)}</td>
       <td data-label="狀態"><StatusChip tone={x.expired?'danger':x.expiringSoon?'warning':'neutral'}>{x.expired?'已到期':x.expiringSoon?'快到期':'可使用'}</StatusChip></td>
-      <td data-label="操作">{x.remainingMinutes>0?<button type="button" disabled={mutationBusy} className="cy-op-button compact" onClick={()=>void act(()=>apiRequest('/api/business/hr/comp-time/'+(x.kind==='overtime'?'overtime/'+x.id:'grant/'+(x.id-100000000))+'/extend',{method:'POST'}),'延期失敗')}>再延一個月</button>:null}
-       {x.kind==='overtime'&&x.expired&&x.remainingMinutes>0?<button type="button" disabled={mutationBusy} className="cy-op-button compact" onClick={()=>void act(()=>apiRequest('/api/business/hr/comp-time/overtime/'+x.id+'/settle',{method:'POST'}),'結清失敗')}>轉加班費</button>:null}</td>
+      <td data-label="操作"><RowActions>
+       {x.remainingMinutes>0?<IconButton variant="table" icon={Icons.calendar} label="再延一個月" disabled={mutationBusy} onClick={()=>void act(()=>apiRequest('/api/business/hr/comp-time/'+(x.kind==='overtime'?'overtime/'+x.id:'grant/'+(x.id-100000000))+'/extend',{method:'POST'}),'延期失敗')}/>:<RowActionSlot/>}
+       {x.kind==='overtime'&&x.expired&&x.remainingMinutes>0?<IconButton variant="table" icon={Icons.money} label="轉加班費" disabled={mutationBusy} onClick={()=>void act(()=>apiRequest('/api/business/hr/comp-time/overtime/'+x.id+'/settle',{method:'POST'}),'結清失敗')}/>:<RowActionSlot/>}
+      </RowActions></td>
      </tr>)}</tbody></table></div>
      {detail&&!detail.comp.credits.some(x=>x.remainingMinutes>0||!x.expired)?<p className="cy-op-empty">目前沒有補休時數。</p>:null}
-     <button type="button" className="cy-op-button cy-hr-leave-grant" onClick={()=>{setGrantKind("holiday");setHolidayDate(owed[0]?.holidayDate??"");setGrantHours(partTime?"4":"8");setMutationError('');setGrantOpen(true)}}>＋ 給予補休</button>
    </div>:null}
   </div>
-  <Dialog showCloseButton={false} dismissible={!mutationBusy} open={grantOpen} title="給予補休" onClose={()=>setGrantOpen(false)} size="small">
-   <form onKeyDown={enterAdvancesFields} className="cy-op-form" onSubmit={e=>{e.preventDefault();void submitGrant()}}>
-    <EntryFields columns={3} label="給予補休" rows={[
+  <Dialog showCloseButton={false} dismissible={!mutationBusy} open={grantOpen} title="給予補休" onClose={()=>setGrantOpen(false)} size="small"
+   footer={<div className="cy-dialog-action-row"><button disabled={mutationBusy} type="button" className="cy-op-button" onClick={()=>setGrantOpen(false)}>取消</button>
+    <button type="submit" form={grantFormId} disabled={mutationBusy} className="cy-op-button primary">給予</button></div>}>
+   <form id={grantFormId} onKeyDown={enterAdvancesFields} className="cy-op-form" onSubmit={e=>{e.preventDefault();void submitGrant()}}>
+    <EntryFields columns={2} label="給予補休" rows={[
       {label:"來源",content:<select disabled={mutationBusy} className="cy-sheet-input" value={grantKind} onChange={e=>setGrantKind(e.target.value as "holiday"|"grant")}>
         <option value="holiday">國定假日</option><option value="grant">管理員給予</option></select>},
       ...(grantKind==="holiday"?[{label:"國定假日",required:true,content:<select disabled={mutationBusy} className="cy-sheet-input" value={holidayDate} onChange={e=>setHolidayDate(e.target.value)}>
@@ -156,21 +168,25 @@ export function HrLeavePanel({initialEmployeeId}:{initialEmployeeId?:number|null
     ]}/>
     <p>補休在{grantKind==="holiday"?"國定假日當月":"給予當月"}的下個月底到期。</p>
     {mutationError?<p role="alert" className="cy-notice cy-notice-danger">{mutationError}</p>:null}
-    <div className="cy-op-form-footer"><button disabled={mutationBusy} type="button" className="cy-op-button" onClick={()=>setGrantOpen(false)}>取消</button>
-      <button disabled={mutationBusy} className="cy-op-button primary">給予</button></div>
    </form>
   </Dialog>
-  <Dialog showCloseButton={false} dismissible={!mutationBusy} open={adjust!==null} title="調整特休應給時數" onClose={()=>setAdjust(null)} size="small">
-   <form onKeyDown={enterAdvancesFields} className="cy-op-form" onSubmit={e=>{e.preventDefault();void submitAdjust()}}>
-    <EntryFields columns={3} label="特休應給時數" rows={[
+  <Dialog showCloseButton={false} dismissible={!mutationBusy} open={adjust!==null} title="調整特休應給時數" onClose={()=>setAdjust(null)} size="small"
+   footer={<div className="cy-dialog-action-row"><button disabled={mutationBusy} type="button" className="cy-op-button" onClick={()=>setAdjust(null)}>取消</button>
+    <button type="submit" form={adjustFormId} disabled={mutationBusy} className="cy-op-button primary">儲存</button></div>}>
+   <form id={adjustFormId} onKeyDown={enterAdvancesFields} className="cy-op-form" onSubmit={e=>{e.preventDefault();void submitAdjust()}}>
+    <EntryFields columns={2} label="特休應給時數" rows={[
       {label:"特休年度",content:<span>{adjust?ymd(adjust.periodStart)+"～"+ymd(adjust.periodEnd)+"。"+basisText(adjust):""}</span>},
       {label:"應給時數",content:<input disabled={mutationBusy} className="cy-sheet-input" type="number" min="0" step=".5" value={adjustHours} onChange={e=>setAdjustHours(e.target.value)} placeholder="空白＝依出勤工時比例計算"/>}
     ]}/>
     {mutationError?<p role="alert" className="cy-notice cy-notice-danger">{mutationError}</p>:null}
-    <div className="cy-op-form-footer"><button disabled={mutationBusy} type="button" className="cy-op-button" onClick={()=>setAdjust(null)}>取消</button><button disabled={mutationBusy} className="cy-op-button primary">儲存</button></div>
    </form>
   </Dialog>
-  <Dialog open={printYear!==null} title="特休書面通知" onClose={()=>setPrintYear(null)} size="large">
+  <Dialog open={printYear!==null} title="特休書面通知" onClose={()=>setPrintYear(null)} size="large" showCloseButton={false}
+   footer={<div className="cy-dialog-action-row no-print">
+    <button type="button" className="cy-op-button" onClick={()=>setPrintYear(null)}>關閉</button>
+    <button type="button" className="cy-op-button" onClick={printNotice}>列印</button>
+    <button type="button" className="cy-op-button primary" onClick={()=>{const id=printYear?.id;setPrintYear(null);void act(()=>apiRequest("/api/business/hr/annual-leave-years/"+id+"/notice",{method:"PATCH",json:{notifiedOn:noteDate}}),"記錄失敗")}}>記錄已通知</button>
+   </div>}>
    {printYear&&person?<div className="hr-leave-notice"><h1>特別休假書面通知</h1>
      <p>員工：{person.employee_no}　{person.name}</p>
      <p>特休年度：{ymd(printYear.periodStart)} 至 {ymd(printYear.periodEnd)}</p>
@@ -180,23 +196,21 @@ export function HrLeavePanel({initialEmployeeId}:{initialEmployeeId?:number|null
      <p>通知日期：{ymd(noteDate)}</p><p className="hr-leave-signature">雇主（蓋章）：___________________</p><p>員工簽收：___________________　日期：___________________</p>
     </div>:null}
    <div className="no-print">
-    <EntryFields columns={3} label="書面通知日期" rows={[{label:"通知日期",required:true,content:<DateInput max="9999-12-31" className="cy-sheet-input" value={noteDate} onChange={setNoteDate}/>}]}/>
-    <div className="cy-op-form-footer">
-     <button type="button" className="cy-op-button" onClick={printNotice}>列印</button>
-     <button type="button" className="cy-op-button primary" onClick={()=>{const id=printYear?.id;setPrintYear(null);void act(()=>apiRequest("/api/business/hr/annual-leave-years/"+id+"/notice",{method:"PATCH",json:{notifiedOn:noteDate}}),"記錄失敗")}}>記錄已通知</button>
-    </div>
+    <EntryFields columns={1} label="書面通知日期" rows={[{label:"通知日期",required:true,content:<DateInput max="9999-12-31" className="cy-sheet-input" value={noteDate} onChange={setNoteDate}/>}]}/>
    </div>
   </Dialog>
   <Dialog open={viewAttachmentIds!==null} title="請假證明" size="large" onClose={()=>setViewAttachmentIds(null)}>
    <div className="hr-leave-attachments">{viewAttachmentIds?.map((id,index)=><img src={"/api/business/hr/leave-attachments/"+id} alt={"請假證明 "+(index+1)} key={id} loading="lazy"/>)}</div>
   </Dialog>
-  {protectionEntry?<Dialog open size="small" title="假單法定全勤保護" dismissible={!mutationBusy} onClose={()=>setProtectionEntry(null)}>
+  {protectionEntry?<Dialog open size="small" title="假單法定全勤保護" dismissible={!mutationBusy} showCloseButton={false} onClose={()=>setProtectionEntry(null)}
+   footer={<div className="cy-dialog-action-row"><button type="button" className="cy-op-button" disabled={mutationBusy} onClick={()=>setProtectionEntry(null)}>取消</button>
+    <button type="submit" form={protectionFormId} className="cy-op-button primary" disabled={mutationBusy||!protectionReason.trim()}>保存全勤保護</button></div>}>
    {mutationError?<p role="alert" className="cy-op-notice danger">{mutationError}</p>:null}
    <p>僅依已核對的法定事由設定，不變更請假時數。儲存後請重新計算尚未確認的薪資。</p>
-   <form className="cy-op-form" onKeyDown={enterAdvancesFields} onSubmit={e=>{e.preventDefault();void saveProtection();}}><EntryFields columns={2} label="全勤保護設定" rows={[
+   <form id={protectionFormId} className="cy-op-form" onKeyDown={enterAdvancesFields} onSubmit={e=>{e.preventDefault();void saveProtection();}}><EntryFields columns={2} label="全勤保護設定" rows={[
     {label:'法定事由',content:<select className="cy-sheet-input" disabled={mutationBusy} value={protection} onChange={e=>setProtection(e.target.value)}><option value="">一般假別規則</option>{detail?.types.find(t=>t.id===protectionEntry.leave_type_id)?.code==='事'?<option value="family_care">依法親自照顧家庭成員</option>:<><option value="pregnancy_loss">妊娠未滿三個月流產未請產假</option><option value="pregnancy_rest">安胎休養</option></>}</select>},
     {label:'核對原因',required:true,content:<input className="cy-sheet-input" disabled={mutationBusy} value={protectionReason} onChange={e=>setProtectionReason(e.target.value)}/>},
-   ]}/><button className="cy-op-button primary" disabled={mutationBusy||!protectionReason.trim()}>保存全勤保護</button></form>
+   ]}/></form>
   </Dialog>:null}
   <HrLeaveDialog person={request?.person??null} people={request?.choose?people:undefined} types={summary?.types??[]} initialDate={request?.date} initialTypeId={request?.typeId} completed={request?.completed}
    onClose={()=>setRequest(null)} onSaved={()=>{void refresh();void detailRefresh()}}/>

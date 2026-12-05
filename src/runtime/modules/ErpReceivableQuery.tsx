@@ -1,3 +1,4 @@
+import { EXPAND_COLUMN_WIDTH } from "../../ui/actions/RowActions";
 import { formatDate } from "../../ui/foundation/format";
 import { SegmentedControl } from "../../ui/primitives/SegmentedControl";
 import { FormEvent, Fragment, useEffect, useRef, useState } from "react";
@@ -88,8 +89,8 @@ export function ErpReceivableQuery({ job, canSearchCustomers }: { job: ErpJob; c
         {mine.truncated && <p className="cy-notice cy-notice-warning">共 {mine.total} 張，只顯示 {mine.bills.length} 張。</p>}
         <div className="cy-op-table-wrap cy-erp-receivable-wrap">
           <table className="cy-op-table cy-rt cy-erp-receivable-table" aria-label="未收款客戶清單">
-            <colgroup><col style={{width:40}}/><col style={{width:160}}/><col/><col style={{width:100}}/><col style={{width:160}}/></colgroup>
-            <thead><tr><th scope="col"><span className="cy-visually-hidden">展開</span></th>
+            <colgroup><col style={{width:EXPAND_COLUMN_WIDTH}}/><col style={{width:160}}/><col/><col style={{width:100}}/><col style={{width:160}}/></colgroup>
+            <thead><tr><th scope="col" aria-label="展開"/>
               <th scope="col">客戶編號</th><th scope="col">客戶名稱</th><th scope="col" className="cy-erp-receivable-count">結帳單</th><th scope="col" className="num">未收款小計</th></tr></thead>
             <tbody>{groups.map(group=>{
               const opened=isOpen(group.customerCode);
@@ -97,7 +98,7 @@ export function ErpReceivableQuery({ job, canSearchCustomers }: { job: ErpJob; c
                 <tr className="cy-erp-receivable-customer" data-open={opened||undefined}
                   tabIndex={0} onClick={()=>toggle(group.customerCode)}
                   onKeyDown={event=>{if(event.target===event.currentTarget&&(event.key==="Enter"||event.key===" ")){event.preventDefault();toggle(group.customerCode)}}}>
-                  <td data-label="展開"><ExpandToggle expanded={opened} onToggle={()=>toggle(group.customerCode)} label={group.customerCode+" "+group.customerName+" 結帳單"}/></td>
+                  <td data-label="展開" className="cy-erp-expand-cell"><ExpandToggle expanded={opened} onToggle={()=>toggle(group.customerCode)} label={group.customerCode+" "+group.customerName+" 結帳單"}/></td>
                   <td data-label="客戶編號" className="cy-erp-receivable-code" title={group.customerCode}><strong>{group.customerCode}</strong></td>
                   <td data-label="客戶名稱" data-priority="title" className="cy-erp-receivable-name" title={group.customerName}>{group.customerName}</td>
                   <td data-label="結帳單" className="cy-erp-receivable-count">{group.bills.length} 張</td>
