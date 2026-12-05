@@ -76,7 +76,13 @@ async function permission(db:Db,principal:IdentityPrincipal,kind:NoticeKind):Pro
  const code=kind==="company"?"ANNOUNCEMENT_PUBLISH":"PERSONAL_NOTICE_SEND";
  return (await checkModuleAccess(db,principal,code)).allowed;
 }
-async function counts(db:Db,memberId:number,day:string,cutoff:string):Promise<HubReminderCounts>{
+/** BOT 待審稿件（user 2026-12-05：通知有 BOT 管理中心權限的人，並列入首頁待辦）。新版取代的舊稿與外部已完成的不算。 */
+async function botPending(db:Db,day:string,allowed:boolean):Promise<{bot:number;botOverdue:number}>{
+ if(!allowed)return {bot:0,botOverdue:0};
+ const row=await one<{bot:number;overdue:number}>(db,"SELECT COUNT(*) AS bot,COALESCE(SUM(CASE WHEN date(d.created_at,'+8 hours')<? THEN 1 ELSE 0 END),0) AS overdue FROM bot_drafts d WHERE d.review_status='pending' AND d.externally_completed_at IS NULL AND NOT EXISTS(SELECT 1 FROM bot_drafts newer WHERE newer.previous_draft_id=d.id)",day);
+ return {bot:row?.bot??0,botOverdue:row?.overdue??0};
+}
+async function counts(db:Db,memberId:number,day:string,cutoff:string,botAllowed=false):Promise<HubReminderCounts>{
  const result=await one<{overdue:number;today:number;personal:number;company:number}>(db,
  "SELECT"+
  " (SELECT COUNT(*) FROM personal_todos t WHERE t.member_id=? AND t.completed_at IS NULL AND t.due_date < ?) AS overdue,"+
@@ -85,7 +91,8 @@ async function counts(db:Db,memberId:number,day:string,cutoff:string):Promise<Hu
  " (SELECT COUNT(*) FROM hub_notices n WHERE n.kind='company' AND n.revoked_at IS NULL AND n.created_at>=? AND NOT EXISTS(SELECT 1 FROM hub_notice_reads rd WHERE rd.notice_id=n.id AND rd.member_id=?)) AS company",
  memberId,day,memberId,day,memberId,memberId,cutoff,memberId);
  const c={overdue:result?.overdue??0,today:result?.today??0,personal:result?.personal??0,company:result?.company??0};
- return {...c,total:c.overdue+c.today+c.personal+c.company};
+ const b=await botPending(db,day,botAllowed);
+ return {...c,...b,total:c.overdue+c.today+c.personal+c.company+b.bot};
 }
 function remindersCursor(raw:string|null):[number,string,string]|null{
  if(!raw)return null;
@@ -93,7 +100,7 @@ function remindersCursor(raw:string|null):[number,string,string]|null{
  if(!match)throw new Problem("HUB_INVALID","提醒清單位置不正確");
  return [Number(match[1]),match[2],match[3]];
 }
-async function reminderPage(db:Db,memberId:number,day:string,raw:string|null,n:number,cutoff:string){
+async function reminderPage(db:Db,memberId:number,day:string,raw:string|null,n:number,cutoff:string,botAllowed=false){
  const cursor=remindersCursor(raw),tier=cursor?.[0]??-1,at=cursor?.[1]??"",id=cursor?.[2]??"";
  // One bounded UNION query, indexed by each source. No history downloads or whole-table JS merge.
  const sql="SELECT tier,kind,item_id,title,sort_at,subtitle FROM ("+
@@ -106,7 +113,10 @@ async function reminderPage(db:Db,memberId:number,day:string,raw:string|null,n:n
    memberId,day,memberId,memberId,cutoff,memberId,memberId,day,tier,tier,tier,at,at,id,n+1);
  const more=rows.length>n,visible=rows.slice(0,n),last=visible.at(-1);
  const items:HubReminder[]=visible.map(r=>({tier:r.tier,kind:r.kind,id:r.item_id,title:r.title,sortAt:r.sort_at,subtitle:r.subtitle}));
- return {items,more,nextCursor:more&&last?last.tier+"|"+last.sort_at+"|"+last.item_id:null,counts:await counts(db,memberId,day,cutoff)};
+ const c=await counts(db,memberId,day,cutoff,botAllowed);
+ // One summary line on the first page for BOT 待審稿件; it links to the BOT 管理中心.
+ if(!raw&&c.bot)items.unshift({tier:-1,kind:"bot",id:"pending",title:"BOT 待審稿件 "+c.bot+" 件",sortAt:"",subtitle:c.botOverdue?"含 "+c.botOverdue+" 件逾期":"今日送來"});
+ return {items,more,nextCursor:more&&last?last.tier+"|"+last.sort_at+"|"+last.item_id:null,counts:c};
 }
 async function todoPage(db:Db,memberId:number,status:string,before:number,n=30):Promise<HubPage<PersonalTodo>>{
  if(status!=="open"&&status!=="done")throw new Problem("HUB_INVALID","待辦篩選不正確");
@@ -136,13 +146,14 @@ async function joinedAt(db:Db,member:AppMemberRecord):Promise<string>{
 }
 async function handleAuthorized(request:Request,db:Db,member:AppMemberRecord,principal:IdentityPrincipal,url:URL,requestId:string):Promise<Response>{
  const path=url.pathname,method=request.method,memberId=member.id,day=taipeiDay(),cutoff=await joinedAt(db,member);
- if(method==="GET"&&path==="/api/hub/reminders")return success(await reminderPage(db,memberId,day,url.searchParams.get("before"),limit(url.searchParams.get("limit"),5,20),cutoff),requestId);
+ const botAllowed=path==="/api/hub/reminders"||path==="/api/hub/summary"?(await checkModuleAccess(db,principal,"BOT_CENTER")).allowed:false;
+ if(method==="GET"&&path==="/api/hub/reminders")return success(await reminderPage(db,memberId,day,url.searchParams.get("before"),limit(url.searchParams.get("limit"),5,20),cutoff,botAllowed),requestId);
  if(method==="GET"&&path==="/api/hub/summary"){
   const [todoData,company,personal,c]=await Promise.all([
    many<TodoRow>(db,TODO_SELECT+" WHERE member_id=? AND completed_at IS NULL ORDER BY (due_date IS NULL),due_date,id DESC LIMIT 5",memberId),
    noticePage(db,memberId,"company","inbox",null,cutoff,2),
    noticePage(db,memberId,"personal","inbox",null,cutoff,2),
-   counts(db,memberId,day,cutoff),
+   counts(db,memberId,day,cutoff,botAllowed),
   ]);
   const summary:HubSummary={counts:c,todos:todoData.map(todo),company:company.items,personal:personal.items};
   return success(summary,requestId);
