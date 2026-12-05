@@ -13,6 +13,7 @@
 .cy-home-todo-list button strong{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cy-home-todo-list button span{white-space:nowrap;font-size:var(--cy-fs-xs);color:var(--cy-text-muted)}
 .cy-home-todo-list .is-overdue{color:var(--cy-danger)}
+.cy-todos-bot-pending{margin:0 0 8px;border-bottom:1px solid var(--cy-border)}
 .cy-home-shortcuts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:12px}
 .cy-home-shortcut{border:1px solid var(--cy-border);border-radius:var(--cy-radius-sm);padding:14px 8px;text-align:center;cursor:pointer;background:var(--cy-surface);color:var(--cy-text)}
 .cy-home-notices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
