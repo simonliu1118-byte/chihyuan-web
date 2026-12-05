@@ -46,7 +46,6 @@ export interface AccessOverviewProps {
   columns: readonly AccessColumn[];
   /** Show the 權限群組 column (identity admins only). */
   showGroup: boolean;
-  currentEmployeeId: string;
   allowed: (employee: IdentityEmployeeRow, column: AccessColumn) => boolean;
   roleLabel: (employee: IdentityEmployeeRow) => string;
   groupLabel: (employee: IdentityEmployeeRow) => ReactNode;
@@ -56,69 +55,106 @@ export interface AccessOverviewProps {
   onOpen: (employee: IdentityEmployeeRow) => void;
 }
 
-/** 使用者總表: read-only grid of who holds which system / module; the person modal does the editing. */
-export function AccessOverviewTable({ rows, columns, showGroup, currentEmployeeId, allowed, roleLabel, groupLabel, state, canOpen, onOpen }: AccessOverviewProps) {
-  const groups = useMemo(() => {
-    const result: { group: AccessColumn["group"]; span: number }[] = [];
-    for (const column of columns) {
+/** Full header text: sub-permissions read 「└ 成本及毛利分析」 (the part after 「－」), everything else its full name. */
+export function columnHeaderLabel(column: AccessColumn): string {
+  // Apps drop the CY prefix / Web suffix (CYAccountingWeb → Accounting) so a 64px column never breaks a Latin name into three lines; the title keeps the full name.
+  if (column.kind === "app") return columnShortLabel(column);
+  if (column.role !== "dependent") return column.label;
+  return "└ " + (column.label.includes("－") ? column.label.split("－").slice(1).join("－") : column.label);
+}
+
+/** Split the columns into two bands of about equal width; a sub-permission never starts the second band. */
+export function splitAccessBands<T extends { role?: string }>(columns: readonly T[]): [T[], T[]] {
+  const n = columns.length;
+  let cut = Math.ceil(n / 2);
+  for (let d = 0; d < n; d++) {
+    const a = cut + d, b = cut - d;
+    if (a < n && columns[a].role !== "dependent") { cut = a; break; }
+    if (b > 0 && columns[b].role !== "dependent") { cut = b; break; }
+  }
+  return [columns.slice(0, cut), columns.slice(cut)];
+}
+
+/** 使用者總表: read-only grid of who holds which system / module, in two stacked bands per user; the person modal does the editing. */
+export function AccessOverviewTable({ rows, columns, showGroup, allowed, roleLabel, groupLabel, state, canOpen, onOpen }: AccessOverviewProps) {
+  const [bandA, bandB] = useMemo(() => splitAccessBands(columns), [columns]);
+  const width = Math.max(bandA.length, bandB.length);
+  const groupHeads = (band: AccessColumn[], continued: boolean) => {
+    const result: { label: string; span: number }[] = [];
+    band.forEach((column, index) => {
       const last = result[result.length - 1];
-      if (last?.group === column.group) last.span++; else result.push({ group: column.group, span: 1 });
-    }
+      if (index > 0 && band[index - 1].group === column.group) last.span++;
+      else result.push({ label: index === 0 && continued && column.group === bandA[bandA.length - 1]?.group ? `${column.group}（續）` : column.group, span: 1 });
+    });
+    if (band.length < width) result.push({ label: "", span: width - band.length });
     return result;
-  }, [columns]);
-  const starts = useMemo(() => new Set(columns.filter((column, index) => index === 0 || columns[index - 1].group !== column.group).map((column) => column.key)), [columns]);
-  const rowSpan = columns.length ? 2 : 1;
+  };
+  const isStart = (band: AccessColumn[], index: number) => index === 0 || band[index - 1].group !== band[index].group;
+  const headRows = columns.length ? 4 : 1;
+  const renderBandHead = (band: AccessColumn[], continued: boolean, first: boolean) => <>
+    <tr className={first ? undefined : "cy-matrix-band-2"}>
+      {first ? <>
+        <th rowSpan={headRows} className="cy-matrix-person">使用者</th>
+        <th rowSpan={headRows} className="cy-matrix-state">狀態</th>
+        <th rowSpan={headRows} className="cy-matrix-role">權限</th>
+        {showGroup ? <th rowSpan={headRows} className="cy-matrix-group">群組</th> : null}
+      </> : null}
+      {groupHeads(band, continued).map((item, index) => <th key={index} colSpan={item.span} className={"cy-matrix-group-head" + (item.label ? " is-group-start" : " is-filler")}>{item.label}</th>)}
+      {first ? <th rowSpan={headRows} className="cy-matrix-edit">調整</th> : null}
+    </tr>
+    <tr>{band.map((column, index) => <th key={column.key} title={column.hint ? `${column.label}（${column.hint}）` : column.label}
+      className={"cy-matrix-col" + (column.kind === "app" ? " is-app" : "") + (column.role === "dependent" ? " is-sub" : "") + (isStart(band, index) ? " is-group-start" : "")}>{columnHeaderLabel(column)}</th>)}
+      {band.length < width ? <th colSpan={width - band.length} className="cy-matrix-col is-filler" /> : null}
+    </tr>
+  </>;
   return <div className="cy-identity-matrix-scroll">
     <table className="cy-op-table cy-identity-matrix">
       <colgroup>
-        <col />
+        <col className="cy-col-person" />
         <col className="cy-col-state" />
         <col className="cy-col-role" />
         {showGroup ? <col className="cy-col-group" /> : null}
-        {columns.map((column) => <col key={column.key} className={column.kind === "app" ? "cy-col-app" : "cy-col-mod"} />)}
+        {Array.from({ length: columns.length ? width : 0 }, (_, index) => <col key={index} className="cy-col-mod" />)}
         <col className="cy-col-edit" />
       </colgroup>
       <thead>
-        <tr>
-          <th rowSpan={rowSpan} className="cy-matrix-person">使用者</th>
-          <th rowSpan={rowSpan} className="cy-matrix-state">狀態</th>
-          <th rowSpan={rowSpan} className="cy-matrix-role">權限</th>
-          {showGroup ? <th rowSpan={rowSpan} className="cy-matrix-group">群組</th> : null}
-          {groups.map((item) => <th key={item.group} colSpan={item.span} className="cy-matrix-group-head is-group-start">{item.group}</th>)}
-          <th rowSpan={rowSpan} className="cy-matrix-edit">調整</th>
-        </tr>
-        {columns.length ? <tr>{columns.map((column) => {
-          const sub = column.role === "dependent";
-          const short = columnShortLabel(column);
-          return <th key={column.key} className={"cy-matrix-col" + (column.kind === "app" ? " is-app" : "") + (sub ? " is-sub" : "") + (starts.has(column.key) ? " is-group-start" : "")}
-            title={column.label}>{sub ? `└${short}` : short}</th>;
-        })}</tr> : null}
+        {columns.length ? <>{renderBandHead(bandA, false, true)}{renderBandHead(bandB, true, false)}</> : <tr>
+          <th className="cy-matrix-person">使用者</th><th className="cy-matrix-state">狀態</th><th className="cy-matrix-role">權限</th>
+          {showGroup ? <th className="cy-matrix-group">群組</th> : null}<th className="cy-matrix-edit">調整</th>
+        </tr>}
       </thead>
-      <tbody>{rows.map((employee) => {
+      {rows.map((employee) => {
         const status = state(employee);
-        const own = employee.employee_id === currentEmployeeId;
         const openable = canOpen(employee);
         const superAdmin = employee.workspace_role === "SUPER_ADMIN";
-        return <tr key={employee.employee_id} className={openable ? "is-openable" : undefined} onClick={openable ? () => onOpen(employee) : undefined}>
-          <th scope="row" className="cy-matrix-person">
-            <div className="cy-matrix-person-line">
-              <strong>{employee.name}{own ? "（你）" : ""}</strong>
-              <span className="cy-matrix-no cy-nowrap">{employee.employee_no}</span>
-            </div>
-          </th>
-          <td className="cy-matrix-state"><StatusChip tone={status.tone}><span title={status.label}>{status.shortLabel}</span></StatusChip></td>
-          <td className="cy-matrix-role cy-nowrap">{roleLabel(employee)}</td>
-          {showGroup ? <td className="cy-matrix-group cy-nowrap">{groupLabel(employee)}</td> : null}
-          {columns.length && superAdmin
-            ? <td colSpan={columns.length} className="cy-matrix-all is-group-start"><span className="cy-matrix-all-pill">超級管理員擁有全部權限</span></td>
-            : columns.map((column) => <td key={column.key} className={"cy-matrix-cell" + (column.role === "dependent" ? " is-sub" : "") + (starts.has(column.key) ? " is-group-start" : "")}>
-              <GrantMark granted={allowed(employee, column)} label={`${employee.name}「${column.label}」`} />
-            </td>)}
-          <td className="cy-matrix-edit">{openable
-            ? <IconButton variant="table" icon={Icons.edit} label={`調整 ${employee.name} 的權限`} tooltip="調整權限" onClick={() => onOpen(employee)} />
-            : null}</td>
-        </tr>;
-      })}</tbody>
+        const span = columns.length ? 2 : 1;
+        const cells = (band: AccessColumn[]) => <>
+          {band.map((column, index) => <td key={column.key} className={"cy-matrix-cell" + (column.role === "dependent" ? " is-sub" : "") + (isStart(band, index) ? " is-group-start" : "")}>
+            <GrantMark granted={allowed(employee, column)} label={`${employee.name}「${column.label}」`} />
+          </td>)}
+          {band.length < width ? <td colSpan={width - band.length} className="cy-matrix-cell is-filler" /> : null}
+        </>;
+        return <tbody key={employee.employee_id} className={"cy-matrix-user" + (openable ? " is-openable" : "")} onClick={openable ? () => onOpen(employee) : undefined}>
+          <tr className="cy-matrix-r1">
+            <th scope="row" rowSpan={span} className="cy-matrix-person">
+              <div className="cy-matrix-person-line">
+                <span className="cy-matrix-no cy-nowrap">{employee.employee_no}</span>
+                <strong>{employee.name}</strong>
+              </div>
+            </th>
+            <td rowSpan={span} className="cy-matrix-state"><StatusChip tone={status.tone}><span title={status.label}>{status.shortLabel}</span></StatusChip></td>
+            <td rowSpan={span} className="cy-matrix-role cy-nowrap">{roleLabel(employee)}</td>
+            {showGroup ? <td rowSpan={span} className="cy-matrix-group cy-nowrap">{groupLabel(employee)}</td> : null}
+            {columns.length && superAdmin
+              ? <td colSpan={width} rowSpan={2} className="cy-matrix-all is-group-start"><span className="cy-matrix-all-pill">超級管理員擁有全部權限</span></td>
+              : columns.length ? cells(bandA) : null}
+            <td rowSpan={span} className="cy-matrix-edit">{openable
+              ? <IconButton variant="table" icon={Icons.edit} label={`調整 ${employee.name} 的權限`} tooltip="調整權限" onClick={() => onOpen(employee)} />
+              : null}</td>
+          </tr>
+          {columns.length ? <tr className="cy-matrix-r2">{superAdmin ? null : cells(bandB)}</tr> : null}
+        </tbody>;
+      })}
     </table>
     {rows.length === 0 ? <div className="cy-op-empty">沒有符合條件的使用者。</div> : null}
   </div>;

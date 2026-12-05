@@ -55,6 +55,8 @@ try{
   console.log("width",width,"scroll/client",overflow);
   await page.screenshot({path:`${out}/overview-${width}.png`,fullPage:true});
   if(width>600){
+   await page.locator("tbody.cy-matrix-user").nth(2).hover();await delay(200);
+   await page.screenshot({path:`${out}/hover-${width}.png`,fullPage:true});await page.mouse.move(0,0);
    await page.selectOption("select[aria-label='模組篩選']","module:ITEMS_COST_MARGIN");await delay(300);
    await page.screenshot({path:`${out}/filter-${width}.png`,fullPage:true});
    await page.selectOption("select[aria-label='模組篩選']","");await delay(200);
