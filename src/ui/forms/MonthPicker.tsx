@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { taipeiToday } from "../../../shared/erp-query-history";
 import {shiftDate} from "../../../shared/date-input";
 import "./month-picker.css";
@@ -21,6 +21,9 @@ export interface MonthPickerProps {
   label?: string;
   /** Month precision only: use the date itself as a compact heading trigger. */
   variant?: "title";
+  /** Title variant only: content shown between the ‹ arrow and the month (e.g. a store name) / between the month and the › arrow (e.g. 班表). */
+  before?: ReactNode;
+  after?: ReactNode;
 }
 
 const MONTH = /^(\d{4})-(0[1-9]|1[0-2])$/;
@@ -97,7 +100,7 @@ function YearPicker({ value, onChange, min, max, disabled = false, label = "年�
   </span>;
 }
 
-function MonthPickerBody({ value, onChange, min, max, disabled = false, label = "月份", variant }: MonthPickerProps) {
+function MonthPickerBody({ value, onChange, min, max, disabled = false, label = "月份", variant, before, after }: MonthPickerProps) {
   const parsed = MONTH.exec(value);
   const year = parsed ? Number(parsed[1]) : Number(taipeiToday().slice(0, 4));
   const month = parsed ? Number(parsed[2]) : 1;
@@ -113,9 +116,19 @@ function MonthPickerBody({ value, onChange, min, max, disabled = false, label = 
   const minYear = min ? Number(min.slice(0, 4)) : -Infinity, maxYear = max ? Number(max.slice(0, 4)) : Infinity;
 
   useEffect(() => { if (disabled) setOpen(false); }, [disabled]);
+  const popover = useRef<HTMLDivElement>(null);
+  // Title variant: the popover is centred under the month text; shift it back inside the viewport when needed.
+  useLayoutEffect(() => {
+    const node = popover.current;
+    if (!open || !node || variant !== "title") return;
+    node.style.setProperty("--cy-pop-shift", "0px");
+    const box = node.getBoundingClientRect(), vw = document.documentElement.clientWidth;
+    const shift = box.left < 8 ? 8 - box.left : box.right > vw - 8 ? vw - 8 - box.right : 0;
+    node.style.setProperty("--cy-pop-shift", `${shift}px`);
+  }, [open, variant]);
   useEffect(() => {
     if (!open) return;
-    const outside = (event: PointerEvent) => { if (!root.current?.contains(event.target as Node)) setOpen(false); };
+    const outside = (event: PointerEvent) => { const zone = variant === "title" ? root.current?.querySelector(".cy-month-anchor") : root.current; if (!zone?.contains(event.target as Node)) setOpen(false); };
     const escape = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       // Esc closes only the popover; an enclosing dialog must stay open.
@@ -125,20 +138,17 @@ function MonthPickerBody({ value, onChange, min, max, disabled = false, label = 
     document.addEventListener("pointerdown", outside);
     document.addEventListener("keydown", escape, true);
     return () => { document.removeEventListener("pointerdown", outside); document.removeEventListener("keydown", escape, true); };
-  }, [open]);
+  }, [open, variant]);
 
   function toggle() { if (disabled) return; setViewYear(year); setOpen(v => !v); }
   function step(target: string) { if (blocked(target)) return; setOpen(false); if (target !== value) onChange(target); }
   function choose(target: string) { if (blocked(target)) return; setOpen(false); if (variant === "title") root.current?.querySelector<HTMLElement>(".cy-month-label")?.focus(); if (target !== value) onChange(target); }
 
-  return <span className="cy-month-picker" ref={root} role="group" aria-label={label}>
-    <button type="button" className="cy-month-arrow" aria-label="上個月" disabled={disabled || blocked(previous)} onClick={() => step(previous)}><Chevron dir="left" /></button>
-    <button type="button" className="cy-month-label" aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? popoverId : undefined} disabled={disabled} onClick={toggle}>
+  const labelButton = <button type="button" className="cy-month-label" aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? popoverId : undefined} disabled={disabled} onClick={toggle}>
       <span>{variant === "title" ? `${year}年${month}月` : `${year} 年 ${month} 月`}</span>
       <svg className="cy-month-caret" viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true"><path d="M5 9h14l-7 8z" /></svg>
-    </button>
-    <button type="button" className="cy-month-arrow" aria-label="下個月" disabled={disabled || blocked(next)} onClick={() => step(next)}><Chevron dir="right" /></button>
-    {open ? <div className="cy-month-popover" id={popoverId} role="dialog" aria-label={`${label}選擇`}>
+    </button>;
+  const popoverNode = open ? <div className="cy-month-popover" ref={popover} id={popoverId} role="dialog" aria-label={`${label}選擇`}>
       <div className="cy-month-year">
         <button type="button" className="cy-month-arrow" aria-label="上一年" disabled={viewYear <= minYear} onClick={() => setViewYear(y => y - 1)}><Chevron dir="left" /></button>
         <strong>{viewYear} 年</strong>
@@ -149,6 +159,11 @@ function MonthPickerBody({ value, onChange, min, max, disabled = false, label = 
         return <button type="button" key={target} className="cy-month-cell" disabled={blocked(target)}
           aria-pressed={target === value} data-current={target === currentMonth || undefined} onClick={() => choose(target)}>{i + 1} 月</button>;
       })}</div>
-    </div> : null}
+    </div> : null;
+  return <span className="cy-month-picker" ref={root} role="group" aria-label={label}>
+    <button type="button" className="cy-month-arrow" aria-label="上個月" disabled={disabled || blocked(previous)} onClick={() => step(previous)}><Chevron dir="left" /></button>
+    {variant === "title" ? <>{before}<span className="cy-month-anchor">{labelButton}{popoverNode}</span>{after}</> : <>{labelButton}</>}
+    <button type="button" className="cy-month-arrow" aria-label="下個月" disabled={disabled || blocked(next)} onClick={() => step(next)}><Chevron dir="right" /></button>
+    {variant === "title" ? null : popoverNode}
   </span>;
 }
