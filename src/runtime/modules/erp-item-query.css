@@ -260,7 +260,7 @@
 .cy-ordering-grid[data-readonly] .cy-ordering-col-vendorItemCode { width: 112px; }
 .cy-ordering-grid[data-readonly] .cy-ordering-col-quantityText, .cy-ordering-grid[data-readonly] .cy-ordering-col-received { width: 68px; }
 .cy-ordering-grid[data-readonly] .cy-ordering-col-unit { width: 48px; }
-.cy-ordering-grid[data-readonly] .cy-ordering-col-note { width: 200px; }
+.cy-ordering-grid[data-readonly] .cy-ordering-col-note { width: 150px; } /* leaves room for the 指定結案 text column (no horizontal scroll at 1440) */
 .cy-ordering-grid[data-readonly] .cy-ordering-col-status { width: 96px; }
 .cy-ordering-grid[data-readonly] :is(th, td) { overflow-wrap: anywhere; }
 .cy-ordering-grid[data-readonly] .cy-ordering-closed-note { padding-right: 6px; }
@@ -570,3 +570,5 @@
  .cy-receipt-head.cy-entry-table td[data-entry-label] { grid-template-columns: 9.5em minmax(0, 1fr); }
  .cy-receipt-sub-label { padding-left: 0; }
 }
+/* 登記到貨: nine columns incl. two name columns; 860px cut every 品名 short, so this one dialog keeps 1080px (user 2026-12-05). */
+.cy-dialog.cy-dialog-large.cy-ordering-receipt-dialog > .cy-dialog-surface { width: min(1080px, calc(100vw - 32px)); }
