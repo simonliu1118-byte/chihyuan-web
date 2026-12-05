@@ -724,11 +724,11 @@ function UserAccessDialog({ employee, snapshot, session, refresh, columns, allow
   const shownGroup = groupDraft === undefined ? group?.id ?? null : groupDraft;
   const switchFor = (column: AccessColumn, indent: boolean) => {
     const reason = lockOf(column);
-    // Only a missing prerequisite is worth saying out loud; the other locks are explained by the page text.
+    // A missing prerequisite shows only as the tooltip; no grey helper line under the switch (user 2026-12-05).
     const needs = !lockBase(employee, column) && !groupChanged && column.kind === "module" ? moduleLockReason(heldNow, column.code as ModuleCode) : null;
     return <Switch key={column.key} checked={effective(column)} disabled={!!reason || busy} indent={indent}
-      label={indent ? subLabel(column) : column.label} hint={needs ?? undefined}
-      title={reason ?? undefined} onChange={(next) => toggle(column, next)} />;
+      label={indent ? subLabel(column) : column.label}
+      title={reason ?? needs ?? undefined} onChange={(next) => toggle(column, next)} />;
   };
   const hasFooterActions = roleEditable || groupEditable || canEditAccess;
 
