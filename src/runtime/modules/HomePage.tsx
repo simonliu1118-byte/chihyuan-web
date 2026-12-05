@@ -36,7 +36,7 @@ export function HomePage({displayName,shortcuts,onNavigate}:{displayName:string;
   <div className="cy-home-welcome"><h2>您好，{displayName}</h2><p>{today} · 從這裡開始今天的工作</p></div>
   {error?<p role="alert" className="cy-hub-error">{error}</p>:null}
   <div className="cy-home-stat-grid">
-   <button className="cy-op-panel cy-home-stat" type="button" onClick={()=>onNavigate("my-todos")}>
+   <button className="cy-op-panel cy-home-stat" type="button" onClick={()=>onNavigate(data&&data.counts.overdue+data.counts.today===0&&(data.counts.bot??0)>0?"bot-center":"my-todos")}>
     <strong className={data&&data.counts.overdue+(data.counts.botOverdue??0)>0?"is-overdue":undefined}>{data?data.counts.overdue+data.counts.today+(data.counts.bot??0):"—"}</strong><span>待辦事項</span>
    </button>
    <button className="cy-op-panel cy-home-stat" type="button" onClick={()=>onNavigate("announcements",{tab:"personal"})}>

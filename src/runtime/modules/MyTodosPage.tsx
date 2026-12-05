@@ -9,7 +9,7 @@ import {EntryTable,EntryHeading} from "../../ui/forms/EntryTable";
 import {enterAdvancesFields} from "../../ui/foundation/enter-advance";
 import {SegmentedControl} from "../../ui/primitives/SegmentedControl";
 import {formatDateTime} from "../../ui/foundation/format";
-import {deleteTodo,getTodo,getTodos,saveTodo,setTodoCompleted,signalHubUpdated} from "../api/home-hub-client";
+import {deleteTodo,getHomeSummary,getTodo,getTodos,saveTodo,setTodoCompleted,signalHubUpdated} from "../api/home-hub-client";
 import "./home-hub.css";
 
 type Status="open"|"done";
@@ -19,7 +19,10 @@ export function MyTodosPage(){
  const [next,setNext]=useState<string|null>(null),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false);
  const [error,setError]=useState(""),[editor,setEditor]=useState(false),[editId,setEditId]=useState<number|null>(null);
  const [draft,setDraft]=useState(empty),[dirty,setDirty]=useState(false);
+ const [bot,setBot]=useState<{count:number;overdue:number}|null>(null);
  const {confirm,confirmationDialog}=useConfirmation();
+ // BOT 待審 counts toward 首頁「待辦事項」, so it is listed here too and links to BOT 管理中心 (user 2026-12-05).
+ useEffect(()=>{let active=true;void getHomeSummary().then(s=>{if(active)setBot({count:s.counts.bot??0,overdue:s.counts.botOverdue??0})}).catch(()=>{});return()=>{active=false}},[]);
  useUnsavedChangesGuard({active:editor&&dirty,blocked:busy});
  const refresh=useCallback(async(kind:Status)=>{
   setLoading(true);
@@ -103,6 +106,8 @@ export function MyTodosPage(){
     </form>
    </section>:null}
   <section className="cy-op-panel"><div className="cy-op-panel-header"><h2>{status==="open"?"尚未完成":"已完成"}的待辦</h2></div>
+   {status==="open"&&bot&&bot.count>0?<ul className="cy-home-todo-list cy-todos-bot-pending"><li><button type="button" onClick={()=>{window.location.hash="#bot-center"}}>
+    <strong>BOT 待審稿件 {bot.count} 件</strong><span className={bot.overdue?"is-overdue":""}>{bot.overdue?"含 "+bot.overdue+" 件逾期":"今日送來"} · 前往 BOT 管理中心 ›</span></button></li></ul>:null}
    {loading?<p className="cy-hub-empty">正在讀取…</p>:items.length?<ul className="cy-hub-list">{items.map(item=><li key={item.id}>
     <div className="cy-hub-list-row">
      <button type="button" className="cy-op-button compact" disabled={busy} style={{flex:"none"}} onClick={()=>void complete(item)}>{item.completedAt?"恢復":"完成"}</button>
