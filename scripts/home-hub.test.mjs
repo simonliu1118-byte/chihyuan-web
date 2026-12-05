@@ -58,3 +58,11 @@ test("same-route bell links also focus the requested record without losing draft
  assert.match(todos,/window\.addEventListener\("hashchange",sync\)/);
  assert.match(announcements,/window\.addEventListener\("hashchange",sync\)/);
 });
+test("BOT 待審 shown on 我的待辦 too; card goes straight to BOT center when only BOT items are pending (user 2026-12-05)",()=>{
+ const todos=read("src/runtime/modules/MyTodosPage.tsx","utf8");
+ assert.match(todos,/getHomeSummary\(\)\.then/);
+ assert.match(todos,/status==="open"&&bot&&bot\.count>0\?<ul className="cy-home-todo-list cy-todos-bot-pending">/);
+ assert.match(todos,/window\.location\.hash="#bot-center"/);
+ const home=read("src/runtime/modules/HomePage.tsx","utf8");
+ assert.match(home,/data\.counts\.overdue\+data\.counts\.today===0&&\(data\.counts\.bot\?\?0\)>0\?"bot-center":"my-todos"/);
+});
