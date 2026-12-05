@@ -1,7 +1,8 @@
 import { DateInput } from "../../ui/forms/DateInput";
 import {OpenOnlyToggle} from "../../ui/data/OpenOnlyToggle";
-import {Field,CheckField,FormSection,RequiredRows} from "../../ui/forms/Field";
-import {OrderingBatchReceipt,type BatchReceiptOrder,type BatchReceiptPayload} from "./OrderingBatchReceipt";
+import {Field,FormSection} from "../../ui/forms/Field";
+import {OrderingReceiptDialog,type ReceiptSubmission} from "./OrderingReceiptDialog";
+import {batchFormRows,type ReceiptFormRow} from "../../../shared/ordering-receipt-form";
 import {useContext,useEffect,useMemo,useRef,useState,type FormEvent} from "react";
 import {useCompactLayout} from "../../ui/foundation/useCompactLayout";
 import {apiRequest,ApiClientError} from "../../api/client";
@@ -95,6 +96,19 @@ function pendingBySource(lines: readonly OrderingPendingLine[]): PendingSource[]
  return groups.sort((x,y)=>y.latest.localeCompare(x.latest)||x.sourceName.localeCompare(y.sourceName));
 }
 
+/** The rows of one order's 登記到貨 (or, with a receipt id, 修改到貨): lines still waiting plus the ones this receipt holds. */
+function receiptRows(order:DisplayOrder,receiptId?:number):ReceiptFormRow[]{
+ const own=receiptId?order.receipts.find(r=>r.id===receiptId):undefined;
+ return order.lines.flatMap((l):ReceiptFormRow[]=>{
+  if(l.quantity===null)return [];
+  const mine=own?.lines.find(x=>x.lineId===l.id)?.quantity??0;
+  if(receiptId?!(mine>0||(!l.closedAs&&l.received<l.quantity)):(l.closedAs||l.received>=l.quantity))return [];
+  const remaining=receiptId?(l.closedAs?mine:l.quantity-l.received+mine):l.quantity-l.received;
+  return [{key:"L"+l.id,itemCode:l.itemCode,itemName:l.itemName,vendorItemCode:l.vendorItemCode,vendorItemName:l.vendorItemName,unit:l.unit,
+   lines:[{lineId:l.id,orderId:order.id,label:"",ordered:l.quantity,received:l.received,remaining,initial:receiptId&&mine>0?mine:undefined}]}];
+ });
+}
+
 export const ORDERING_OPEN_RESTOCK_EVENT="cy-ordering-open-restock";
 function OrderingRestockDrawer({open,onClose,canQueryItem}:{open:boolean;onClose:()=>void;canQueryItem:boolean}){
  const pageVisible=useContext(ErpPageVisibleContext);
@@ -142,7 +156,7 @@ export function OrderingPage({canRestock=false,canQueryItem=false,canCnPurchase=
   window.addEventListener(ORDERING_OPEN_RESTOCK_EVENT,open);
   return()=>window.removeEventListener(ORDERING_OPEN_RESTOCK_EVENT,open);
  },[canRestock]);
- const [receipt,setReceipt]=useState<{id:number;receiptId?:number;no:string;date:string;quantities:Record<number,string>;selectedLineIds:number[]}|null>(null);
+ const [receipt,setReceipt]=useState<{id:number;receiptId?:number;no:string;date:string;note:string}|null>(null);
  const [receiptSaving,setReceiptSaving]=useState(false),receiptSavingRef=useRef(false);
  type ReceiptForm=NonNullable<typeof receipt>;
  // 未到貨明細 grouped by 叫貨單; the cards a member folded stay folded while on the page.
@@ -283,9 +297,10 @@ export function OrderingPage({canRestock=false,canQueryItem=false,canCnPurchase=
   setFocusOrder(id);
   requestAnimationFrame(()=>document.getElementById("cy-ordering-pending-"+id)?.scrollIntoView({block:"center",behavior:"smooth"}));
  }
- async function saveBatch(payload:BatchReceiptPayload){
+ async function saveBatch(source:PendingSource,value:ReceiptSubmission){
   if(batchBusy)return;setBatchBusy(true);
-  try{await call("/receipts/batch","POST",payload);setBatch(null);setNotice("已登記到貨 341A-"+payload.erpPurchaseNo+"（"+payload.orders.length+" 張叫貨單）");await refreshLists()}
+  const orders=source.orders.filter(o=>value.lines.some(l=>l.orderId===o.orderId)).map(o=>({orderId:o.orderId,expectedVersion:o.version,lines:value.lines.filter(l=>l.orderId===o.orderId).map(l=>({lineId:l.lineId,quantity:l.quantity}))}));
+  try{await call("/receipts/batch","POST",{erpPurchaseNo:value.no,receivedDate:value.date,note:value.note,orders});setBatch(null);setNotice("已登記到貨 341A-"+value.no+"（"+orders.length+" 張叫貨單）");await refreshLists()}
   catch(e){setError(errorOf(e))}finally{setBatchBusy(false)}
  }
  // Phone entry starts at 未到貨; desktop keeps its existing master/detail entry.
@@ -354,37 +369,25 @@ export function OrderingPage({canRestock=false,canQueryItem=false,canCnPurchase=
    setSourceForm(null);await refresh();void refreshLists().catch(e=>setError(errorOf(e)));
   }catch(err){setError(errorOf(err))}finally{setBusy(false)}}
  function editReceipt(target:OrderingReceipt,order:DisplayOrder){
-  setReceipt({id:order.id,receiptId:target.id,no:target.erpPurchaseNo.replace(/^341A-/,""),date:target.receivedDate,
-   quantities:Object.fromEntries(target.lines.map(l=>[l.lineId,String(l.quantity)])),selectedLineIds:target.lines.map(l=>l.lineId)});
+  setReceipt({id:order.id,receiptId:target.id,no:target.erpPurchaseNo.replace(/^341A-/,""),date:target.receivedDate,note:target.note??""});
  }
  async function deleteReceipt(target:OrderingReceipt,order:DisplayOrder){
   if(!await confirm({title:"刪除到貨紀錄",description:"確定刪除「"+target.erpPurchaseNo+"」？刪除後這些品項的已到數量會扣回。",confirmLabel:"刪除到貨",confirmTone:"danger"}))return;
   try{await write("/orders/"+order.id+"/receipts/"+target.id,"DELETE",{})}catch{/* write reports error */}
  }
- async function receive(e:FormEvent<HTMLFormElement>){e.preventDefault();if(!receipt||!selected)return;
+ async function receive(value:ReceiptSubmission){if(!receipt||!selected)return;
   // A second click would queue a second receipt against the refreshed version and double-count it.
   if(receiptSavingRef.current)return;receiptSavingRef.current=true;setReceiptSaving(true);
-  try{await saveReceipt(receipt,selected)}finally{receiptSavingRef.current=false;setReceiptSaving(false)}
+  try{await saveReceipt(receipt,selected,value)}finally{receiptSavingRef.current=false;setReceiptSaving(false)}
  }
- async function saveReceipt(receipt:ReceiptForm,selected:DisplayOrder){
-  const existing=receipt.receiptId?selected.receipts.find(r=>r.id===receipt.receiptId):null;
-  const old=new Map(existing?.lines.map(x=>[x.lineId,x.quantity])??[]);
-  const lines=receipt.selectedLineIds.map(lineId=>{
-   const line=selected.lines.find(l=>l.id===lineId),previous=old.get(lineId)??0;
-   return {lineId,quantity:Number(receipt.quantities[lineId]??(receipt.receiptId?previous:(line?.quantity??0)-(line?.received??0)))};
-  });
-  if(!lines.length){setError("請至少勾選一列並填到貨數量");return}
-  if(!lines.some(l=>l.quantity>0)){setError(receipt.receiptId?"本筆到貨不可全部為 0，請使用刪除":"本次到貨數量須大於 0，且不可超過剩餘數量");return}
-  if(lines.some(item=>{const line=selected.lines.find(l=>l.id===item.lineId),was=old.get(item.lineId)??0;
-   const cap=receipt.receiptId?line?.closedAs?was:(line?.quantity??0)-(line?.received??0)+was:(line?.quantity??0)-(line?.received??0);
-   return !line||!Number.isFinite(item.quantity)||item.quantity<0||(!receipt.receiptId&&item.quantity<=0)||item.quantity>cap;
-  })){setError("本次到貨數量超過可用數量或明細不正確");return}
-  const fullNo="341A-"+receipt.no;
+ async function saveReceipt(receipt:ReceiptForm,selected:DisplayOrder,value:ReceiptSubmission){
+  const lines=value.lines.map(l=>({lineId:l.lineId,quantity:l.quantity}));
+  const fullNo="341A-"+value.no;
   if(selected.receipts.some(x=>x.id!==receipt.receiptId&&x.erpPurchaseNo===fullNo)&&
    !await confirm({title:"進貨單號重複",description:"本張叫貨單已有「"+fullNo+"」的到貨紀錄。可以繼續登記，但請先確認沒有重複計算。",confirmLabel:"繼續登記"}))return;
   try{const path="/orders/"+receipt.id+"/receipts"+(receipt.receiptId?"/"+receipt.receiptId:"");
-   const value=await write(path,receipt.receiptId?"PUT":"POST",{erpPurchaseNo:receipt.no,receivedDate:receipt.date,lines});
-   if(value)setReceipt(null);
+   const result=await write(path,receipt.receiptId?"PUT":"POST",{erpPurchaseNo:value.no,receivedDate:value.date,note:value.note,lines});
+   if(result)setReceipt(null);
   }catch{/* write() reports error, keep form for review. */}
  }
  async function closeRemaining(e:FormEvent<HTMLFormElement>){e.preventDefault();if(!selected||!closing)return;
@@ -601,7 +604,7 @@ export function OrderingPage({canRestock=false,canQueryItem=false,canCnPurchase=
   const entry=[...editors.current].find(([key])=>key.startsWith(prefix));
   entry?.[1].openNew?.();
  };
- const startReceipt=()=>{if(current)setReceipt({id:current.id,no:"",date:nowDate(),quantities:Object.fromEntries(openLines.map(l=>[l.id,String((l.quantity??0)-l.received)])),selectedLineIds:[]})};
+ const startReceipt=()=>{if(current)setReceipt({id:current.id,no:"",date:nowDate(),note:""})};
  // 自訂中國貨 照片 (user 2026-11-11): one per line, kept until the order is 結案 or 作廢.
  const markPhoto=(orderId:number,lineId:number,has:boolean)=>{
   const patch=(o:DisplayOrder)=>({...o,lines:o.lines.map(l=>l.id===lineId?{...l,photo:has}:l)});
@@ -682,13 +685,14 @@ export function OrderingPage({canRestock=false,canQueryItem=false,canCnPurchase=
       {current.receipts.length?<section className="cy-ordering-lines" aria-label="到貨紀錄"><h3>到貨紀錄<small>{current.receipts.length} 筆</small></h3>
        {/* Same bordered grid as 叫貨明細 below (user 2026-11-09); one receipt per line. */}
        <div className="cy-ordering-grid-scroll"><table className="cy-ordering-grid cy-rt cy-ordering-receipts" data-readonly>
-        <colgroup><col className="cy-ordering-receipt-col-date"/><col className="cy-ordering-receipt-col-no"/><col/><col className="cy-ordering-receipt-col-by"/><col style={{width:rowActionsWidth(2)}}/></colgroup>
-        <thead><tr><th>到貨日期</th><th>ERP 進貨單號</th><th>本次到貨品項</th><th>登記人／時間</th><th className="is-center">操作</th></tr></thead><tbody>
+        <colgroup><col className="cy-ordering-receipt-col-date"/><col className="cy-ordering-receipt-col-no"/><col/><col className="cy-ordering-receipt-col-by"/><col className="cy-ordering-receipt-col-note"/><col style={{width:rowActionsWidth(2)}}/></colgroup>
+        <thead><tr><th>到貨日期</th><th>ERP 進貨單號</th><th>本次到貨品項</th><th>登記人／時間</th><th>備註</th><th className="is-center">操作</th></tr></thead><tbody>
         {current.receipts.map(x=><tr key={x.id}>
          <td data-label="到貨日期" className="cy-nowrap"><span className="cy-ordering-cell-text">{displayDate(x.receivedDate)}</span></td>
          <td data-label="ERP 進貨單號"><span className="cy-ordering-cell-text cy-mono">{x.erpPurchaseNo}</span></td>
          <td data-label="本次到貨品項" data-priority="title"><span className="cy-ordering-cell-text cy-ordering-wrap">{receiptItemSummary(x.lines.map(l=>{const item=current.lines.find(i=>i.id===l.lineId);return {itemName:item?.itemName||item?.vendorItemName||item?.itemCode||"品項",quantity:l.quantity,unit:item?.unit??""}}))}</span></td>
          <td data-label="登記人／時間" data-priority="wide"><span className="cy-ordering-cell-text">{x.createdBy||"—"}<small className="cy-ordering-receipt-time">{displayTime(x.createdAt)}</small></span></td>
+         <td data-label="備註" data-priority="wide"><span className="cy-ordering-cell-text cy-ordering-receipt-note" title={x.note||undefined}>{x.note||"—"}</span></td>
          <td data-label="操作" data-priority="wide"><RowActions>
           <IconButton icon={Icons.edit} label="修改到貨" variant="table" disabled={busy||current.storedStatus!=="SENT"} onClick={()=>editReceipt(x,current)}/>
           <IconButton icon={Icons.remove} label="刪除到貨" variant="table" tone="danger" disabled={busy||current.storedStatus!=="SENT"} onClick={()=>void deleteReceipt(x,current)}/>
@@ -888,29 +892,11 @@ export function OrderingPage({canRestock=false,canQueryItem=false,canCnPurchase=
      <Field label={<span className="cy-ordering-source-note-label">註記<span className="cy-ordering-source-note-count">{[...sourceForm.note].length}/300</span></span>} reportAs="註記" size="l"><textarea aria-label="註記" className="cy-op-input" rows={4} maxLength={300} value={sourceForm.note} onChange={e=>setSourceForm(s=>s?{...s,note:e.target.value}:s)}/></Field>
     </FormSection>
    </form></Dialog>:null}
-  {receipt&&selected?<Dialog showCloseButton={false} open title={receipt.receiptId?"修改到貨":"登記到貨"} onClose={()=>setReceipt(null)} size="large" footer={<div className="cy-dialog-action-row"><button type="button" className="cy-op-button" onClick={()=>setReceipt(null)}>取消</button><button type="submit" form="cy-ordering-receipt-form" className="cy-op-button primary" disabled={receiptSaving} aria-busy={receiptSaving||undefined}>{receipt.receiptId?"儲存修改":"儲存到貨"}</button></div>}><form id="cy-ordering-receipt-form" onKeyDown={enterAdvancesFields} onSubmit={e=>void receive(e)}>
-    <FormSection>
-   <Field label="ERP 進貨單號 341A-" size="m" required><input className="cy-op-input" inputMode="numeric" pattern="[0-9]{11}" maxLength={11} value={receipt.no} onChange={e=>setReceipt(v=>v?{...v,no:e.target.value}:v)}/></Field>
-   <Field label="到貨日期" size="s" required><DateInput density="regular" className="cy-op-input" max="9999-12-31" value={receipt.date} onChange={e=>setReceipt(v=>v?{...v,date:e}:v)}/></Field>
-    </FormSection>
-   <RequiredRows label="至少選擇一項到貨品項" satisfied={receipt.selectedLineIds.length>0}/>
-   <div className="cy-op-table-wrap" role="region" aria-label="登記到貨品項" tabIndex={0}><table className="cy-op-table cy-rt cy-ordering-grid cy-ordering-receipt-table">
-    <colgroup><col className="cy-ordering-receipt-col-select"/><col className="cy-ordering-receipt-col-code"/><col/><col className="cy-ordering-receipt-col-vendor-code"/><col/><col className="cy-ordering-receipt-col-quantity"/><col className="cy-ordering-receipt-col-quantity"/><col className="cy-ordering-receipt-col-quantity"/><col className="cy-ordering-receipt-col-input"/></colgroup>
-    <thead><tr><th scope="col">選取</th><th scope="col">品號</th><th scope="col">品名</th><th scope="col">廠商品號</th><th scope="col">廠商品名</th><th scope="col">叫貨數量</th><th scope="col">已到數量</th><th scope="col">{receipt.receiptId?"可填上限":"剩餘數量"}</th><th scope="col">本次到貨</th></tr></thead><tbody>
-    {selected.lines.filter(l=>{if(l.quantity===null)return false;
-    if(!receipt.receiptId)return l.received<l.quantity&&!l.closedAs;
-    const own=selected.receipts.find(r=>r.id===receipt.receiptId)?.lines.find(x=>x.lineId===l.id)?.quantity??0;
-    return own>0||(!l.closedAs&&l.received<l.quantity);
-   }).map((l,i)=>{const own=receipt.receiptId?selected.receipts.find(r=>r.id===receipt.receiptId)?.lines.find(x=>x.lineId===l.id)?.quantity??0:0;
-    const remaining=receipt.receiptId?l.closedAs?own:(l.quantity??0)-l.received+own:(l.quantity??0)-l.received;
-    const checked=receipt.selectedLineIds.includes(l.id);return <tr key={l.id}>
-     <td data-label="選取"><CheckField label={<span className="cy-ordering-visually-hidden">選取第 {i+1} 項 {l.itemName||l.vendorItemName}</span>} checked={checked} onChange={e=>setReceipt(v=>v?{...v,selectedLineIds:e.target.checked?[...v.selectedLineIds,l.id]:v.selectedLineIds.filter(id=>id!==l.id)}:v)}/></td>
-     <td data-label="品號" className="cy-mono">{l.itemCode}</td><td data-label="品名" data-priority="title">{l.itemName}</td><td data-label="廠商品號" className="cy-mono">{l.vendorItemCode}</td><td data-label="廠商品名">{l.vendorItemName}</td><td data-label="叫貨數量">{l.quantity}{l.unit}</td><td data-label="已到數量">{l.received}</td><td data-label="可到貨數量">{remaining}</td>
-     <td data-label="本次到貨" data-priority="wide"><Field label={"本次到貨數量 第"+(i+1)+"列"} size="s" required={checked}><input className="cy-op-input" type="number" min="0" max={remaining} step="any" disabled={!checked} value={receipt.quantities[l.id]??String(receipt.receiptId?own:remaining)} onChange={e=>setReceipt(v=>v?{...v,quantities:{...v.quantities,[l.id]:e.target.value}}:v)}/></Field></td>
-    </tr>})}</tbody></table></div>
-  </form></Dialog>:null}
-  {batch?<OrderingBatchReceipt sourceName={batch.sourceName} today={nowDate()} busy={batchBusy} onClose={()=>!batchBusy&&setBatch(null)} onSubmit={saveBatch}
-   orders={batch.orders.map((o):BatchReceiptOrder=>({orderId:o.orderId,version:o.version,sentAt:o.sentAt,lines:o.lines}))}/>:null}
+  {receipt&&selected?<OrderingReceiptDialog title={receipt.receiptId?"修改到貨":"登記到貨"} rows={receiptRows(selected,receipt.receiptId)} remainingLabel={receipt.receiptId?"可填上限":"剩餘數量"}
+   submitLabel={receipt.receiptId?"儲存修改":"儲存到貨"} busy={receiptSaving} onClose={()=>setReceipt(null)} onSubmit={receive}
+   initial={{no:receipt.no,date:receipt.date,note:receipt.note,selected:receipt.receiptId?selected.receipts.find(r=>r.id===receipt.receiptId)?.lines.filter(l=>l.quantity>0).map(l=>"L"+l.lineId):[]}}/>:null}
+  {batch?<OrderingReceiptDialog title={"登記到貨 — "+batch.sourceName} rows={batchFormRows(batch.orders.map(o=>({orderId:o.orderId,version:o.version,sentAt:o.sentAt,lines:o.lines})))} submitLabel="儲存到貨" busy={batchBusy}
+   initial={{no:"",date:nowDate(),note:""}} onClose={()=>!batchBusy&&setBatch(null)} onSubmit={value=>saveBatch(batch,value)}/>:null}
   {closing?<Dialog size="small" showCloseButton={false} open title="指定結案剩餘量" onClose={()=>setClosing(null)} footer={<div className="cy-dialog-action-row"><button type="button" className="cy-op-button" onClick={()=>setClosing(null)}>取消</button><button type="submit" form="cy-ordering-close-form" className="cy-op-button primary">確認</button></div>}><form id="cy-ordering-close-form" onKeyDown={enterAdvancesFields} onSubmit={e=>void closeRemaining(e)}>
     <FormSection><Field label="原因" size="m"><select className="cy-op-input" value={closing.kind} onChange={e=>setClosing(v=>v?{...v,kind:e.target.value as typeof v.kind}:v)}><option value="SHORTAGE">缺貨</option><option value="CANCELLED">取消</option><option value="OTHER">其他</option></select></Field>
    <Field label="備註" size="l" required={closing.kind==="OTHER"}><input className="cy-op-input" value={closing.reason} onChange={e=>setClosing(v=>v?{...v,reason:e.target.value}:v)}/></Field>

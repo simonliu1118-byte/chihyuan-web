@@ -802,6 +802,7 @@ export const BACKUP_COLUMNS: Record<string, string[]> = {
     "created_by",
     "erp_purchase_no",
     "id",
+    "note",
     "order_id",
     "received_date"
   ],

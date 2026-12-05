@@ -738,3 +738,5 @@ Build2：`hr_payroll_legal_cases`按員工／事件追加產假、公傷核對�
 V0.30.6：migration `0086_hr_holiday_note.sql` 增加 `hr_holidays.note TEXT NOT NULL DEFAULT ''`（選填備註，API 上限 500 字），同步 portable backup 欄位及 migration level；不更動既有日期與名稱。門市、職稱、班別排序沿用 sort_order。
 
 V0.30.7：migration `0088_hr_official_updates.sql`：hr_holidays.source manual/official（舊資料預設 manual）；hr_holiday_exclusions 記錄人工刪除；hr_official_update_state 保存每年／法源檢查時間、成功時間、錯誤、修正日期、待核對、lease、半年 claim。三表皆納入 portable backup。
+
+V0.31.1：migration `0089_ordering_receipt_note.sql` 增加 `ordering_receipts.note TEXT NOT NULL DEFAULT ''`（到貨備註，選填，API 上限 200 字；單張登記、修改到貨、跨單批次登記皆可帶 `note`，批次時每張到貨紀錄存同一備註；修改備註寫入修改紀錄）。同步 portable backup 欄位及 `CURRENT_MIGRATION`。
