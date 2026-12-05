@@ -15,7 +15,7 @@ test("home is login default and CY brand always navigates to guarded home",()=>{
  assert.match(app,/window\.location\.hash = "#home"/);
  assert.match(app,/onHome=\{\(\)=>navigate\("home"\)\}/);
  assert.match(shell,/cy-shell-brand-home/);
- assert.match(shell,/cy-shell-mark/); // phone top bar: the CY mark returns home (user 2026-11-24)
+ assert.match(shell,/function goHome\(\) \{ setMenuOpen\(false\); onHome\?\.\(\); \}/); // phone: CY brand and 首頁 sit in the left drawer (user 2026-12-05)
  assert.match(app,/pendingRecordHash\.current=href/);
  assert.match(app,/guardedNavigation\.request\(target,"link"\)/);
 });

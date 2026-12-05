@@ -81,14 +81,17 @@ test("one OrderingGrid owner renders phone ListRow editor sheet and desktop tabl
  assert.match(ordering,/<table className="cy-ordering-grid cy-rt cy-ordering-receipts" data-readonly>/);
 });
 
-test("phone top bar: CY mark, title as module-sheet button, no hamburger or edge swipe; BOT keeps a dedicated icon",()=>{
+test("phone top bar: ≡ opens a left drawer that slides in and out (user 2026-12-05); BOT keeps a dedicated icon",()=>{
  const shell=read("src/ui/shell/AppShell.tsx","utf8");
- assert.match(shell,/className="cy-shell-mark" aria-label="返回首頁"/);
- assert.match(shell,/className="cy-shell-title-button"/);
- assert.match(shell,/className="cy-shell-module-sheet"/);
- assert.doesNotMatch(shell,/cy-shell-menu-toggle|touchstart|開啟模組選單|<Drawer/);
+ assert.match(shell,/className="cy-shell-menu-toggle" aria-label="開啟模組選單"/);
+ assert.match(shell,/className=\{\["cy-shell-drawer", menuOpen \? "is-open" : ""\]/);
+ assert.match(shell,/inert=\{!menuOpen\}/);
+ assert.match(shell,/<h1 className="cy-shell-topbar-title">\{pageTitle\}<\/h1>/);
+ assert.doesNotMatch(shell,/BottomSheet|cy-shell-title-caret|cy-shell-mark/);
+ assert.match(shell,/<NavIcon name="home" \/><span>首頁<\/span>/);
  assert.match(shell,/"bot-center": \[/);
- assert.match(shellCss,/\.cy-shell-sheet-grid \{ display: grid; grid-template-columns: repeat\(4,/);
+ assert.match(shellCss,/\.cy-shell-drawer-panel \{[^}]*transform: translateX\(-102%\); transition: transform/);
+ assert.doesNotMatch(shellCss,/\.cy-shell-menu-toggle \{[^}]*border: 1px/);
 });
 test("ordering toolbar routes history filtering through DataViewToolbar and keeps the same filter state",()=>{
  assert.match(ordering,/searchValue=\{search\} onSearchChange=\{setSearch\}/);
