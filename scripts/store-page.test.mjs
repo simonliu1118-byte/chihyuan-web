@@ -82,13 +82,13 @@ test('multi-item orders split only item/price/quantity and keep four stable acti
  for(const name of ['訂購品項','單價','數量'])assert.equal(v.nodes.filter(n=>n.type==='td'&&n.props['data-label']===name).length,2);
  for(const name of ['客戶姓名','金額','訂金','操作']){const cells=v.nodes.filter(n=>n.type==='td'&&n.props['data-label']===name);assert.equal(cells.length,1);assert.equal(cells[0].props.rowSpan,2)}
  assert.equal(text(v.nodes.find(n=>n.type==='td'&&n.props['data-label']==='客戶姓名')),"合成顧客'r");
- const actions=walk(v.nodes.find(n=>n.type?.name==='RowActions')).filter(n=>n.type?.name==='IconButton');assert.deepEqual(actions.map(n=>n.props.label),['修改訂購','取消訂購','退回上一步','展開操作紀錄']);assert.deepEqual(actions.map(n=>!!n.props.disabled),[true,true,true,false]);
+ const actions=walk(v.nodes.find(n=>n.type?.name==='RowActions')).filter(n=>n.type?.name==='IconButton');assert.deepEqual(actions.map(n=>n.props.label),['修改訂購','退回上一步','展開操作紀錄','取消訂購']);assert.deepEqual(actions.map(n=>!!n.props.disabled),[true,true,false,true]);
 });
 test('supply failure stays a gray reason pill after notification and never offers pickup',async()=>{
  const o=sample();o.status='NOTIFIED';o.callResult='OUT_OF_STOCK';o.notifiedAt='2000-01-01T00:00:00Z';const v=mount({order:o});await v.tick(true);
  const pill=v.nodes.find(n=>n.type?.name==='StatusChip');assert.equal(pill.props.tone,'neutral');assert.equal(pill.props.children,'缺貨');assert(v.nodes.some(n=>n.props?.className==='cy-store-supply-x'&&text(n)==='×'));
  assert.equal(v.nodes.filter(n=>n.type==='button'&&n.props['aria-label']?.startsWith('登記取貨')).length,0);
- const actions=walk(v.nodes.find(n=>n.type?.name==='RowActions')).filter(n=>n.type?.name==='IconButton');assert.deepEqual(actions.map(n=>!!n.props.disabled),[true,true,true,false]);
+ const actions=walk(v.nodes.find(n=>n.type?.name==='RowActions')).filter(n=>n.type?.name==='IconButton');assert.deepEqual(actions.map(n=>!!n.props.disabled),[true,true,false,true]);
  const status=v.nodes.find(n=>n.type?.name==='StatusFilter');assert.equal(status.props.counts.OUT_OF_STOCK,1);assert(status.props.options.some(o=>o.code==='OVERDUE'));
 });
 
