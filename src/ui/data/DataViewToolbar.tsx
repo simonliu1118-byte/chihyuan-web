@@ -53,9 +53,9 @@ export function DataViewToolbar({
         {resultSummary ? <div className="cy-data-result-summary">{resultSummary}</div> : null}
         {actions ? <div className="cy-data-actions">{actions}</div> : null}
       </div>
-      {sheetFilters ? <BottomSheet open={filtersOpen} title="篩選" onClose={() => setFiltersOpen(false)}>
+      {sheetFilters ? <BottomSheet open={filtersOpen} title="篩選" showCloseButton={false} onClose={() => setFiltersOpen(false)}
+        footer={<div className="cy-dialog-action-row"><button type="button" className="cy-op-button primary" onClick={() => setFiltersOpen(false)}>完成</button></div>}>
         <div className="cy-data-filters cy-data-filters-sheet">{filters}</div>
-        <div className="cy-op-form-footer"><button type="button" className="cy-op-button primary" onClick={() => setFiltersOpen(false)}>完成</button></div>
       </BottomSheet> : null}
     </div>
   );

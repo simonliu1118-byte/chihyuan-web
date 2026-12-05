@@ -1,3 +1,4 @@
+import {EXPAND_COLUMN_WIDTH} from "../../ui/actions/RowActions";
 import { DateInput } from "../../ui/forms/DateInput";
 import { Loading } from "../../ui/feedback/Loading";
 import { SegmentedControl } from "../../ui/primitives/SegmentedControl";
@@ -154,7 +155,7 @@ export function ChangeLogList({role,customerId}:{
     <section className={customerId?"cy-change-log-list":"cy-op-panel cy-change-log-list"} aria-label="異動清單">
       {loading?<Loading/>:<>
         {rows.length?<div className="cy-change-log-wrap"><table className="cy-sheet-table cy-rt cy-change-log-table" aria-label="異動紀錄">
-          <thead><tr><th scope="col"><span className="cy-visually-hidden">展開</span></th><th scope="col" className="cy-sheet-seq">項次</th>
+          <thead><tr><th scope="col" aria-label="展開" style={{width:EXPAND_COLUMN_WIDTH}}/><th scope="col" className="cy-sheet-seq">項次</th>
             <th scope="col">時間（台灣）</th><th scope="col">人員</th><th scope="col">動作</th><th scope="col">對象</th><th scope="col">變更內容</th></tr></thead>
           <tbody>{rows.map((item,index)=>{
             const changes=item.entityType==="erp_item_query"?[]:auditChanges(item,lookups);

@@ -6,7 +6,12 @@ const {ProfileEditor}=await compiled('src/runtime/modules/HrPayrollPanel.tsx',[g
 const {HrAttendanceCorrections}=await compiled('src/runtime/modules/HrAttendanceCorrections.tsx',[guard,plugin]);
 const fields=tree=>walk(tree).flatMap(n=>n.props?.rows??[]);
 const field=(tree,label)=>{const f=fields(tree).find(r=>r.label===label);assert.ok(f,label);return f.content;};
-const button=(tree,label)=>{const b=walk(tree).find(n=>n.type==='button'&&text(n)===label);assert.ok(b,label);return b;};
+const button=(tree,label)=>{
+ const body=walk(tree),footer=body.flatMap(node=>walk(node.props?.footer));
+ const match=[...body,...footer].find(node=>(node.type==='button'&&text(node)===label)||(node.props?.variant==='table'&&node.props.label===label));
+ assert.ok(match,label);
+ return match;
+};
 const event={preventDefault(){}};
 function cleanup(host){host.close();delete globalThis.hrHost;delete globalThis.hrTransport;delete globalThis.payrollGuard;}
 test('profile failed initial read cannot create a blank effective setting and offers a retry',async()=>{

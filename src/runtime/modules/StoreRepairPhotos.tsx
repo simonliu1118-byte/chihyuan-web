@@ -62,15 +62,19 @@ export function StoreRepairPhotos({repairId,onClose,onCountChanged}:{repairId:nu
    setSelected(v=>v===photoId?null:v);
   }catch(e){setError(e instanceof Error?e.message:"照片刪除失敗")}finally{setBusy(false)}
  }
- return <Dialog open title="維修單照片" size="large" onClose={onClose}>
+ return <Dialog open title="維修單照片" size="large" dismissible={false} showCloseButton={false} onClose={onClose}
+  footer={<div className="cy-dialog-action-row">
+   {selected!==null?<button type="button" className="cy-op-button" onClick={()=>setSelected(null)}>返回縮圖</button>:null}
+   <button type="button" className="cy-op-button" onClick={onClose}>關閉</button>
+   <label className="cy-op-button cy-repair-photo-upload">上傳照片<input type="file" accept="image/*" capture="environment" disabled={busy||loading||photos.length>=STORE_REPAIR_PHOTO_LIMIT} onChange={e=>void upload(e)}/></label>
+  </div>}>
   {error?<p role="alert" className="cy-notice cy-notice-danger">{error}</p>:null}
   {loading?<Loading/>:<div className="cy-repair-photo-grid">{photos.map(p=><div key={p.id} className="cy-repair-photo-item">
    {urls[p.id]?<button type="button" className="cy-repair-photo-thumb" onClick={()=>setSelected(p.id)} aria-label={"放大照片 "+p.id}><img src={urls[p.id]} alt={"維修單照片 "+p.id}/></button>:<Loading inline/>}
-   <IconButton variant="table" icon={Icons.remove} label={"刪除照片 "+p.id} disabled={busy} onClick={()=>void remove(p.id)}/>
+   <IconButton variant="table" icon={Icons.remove} tone="danger" label={"刪除照片 "+p.id} disabled={busy} onClick={()=>void remove(p.id)}/>
   </div>)}</div>}
   <p>{photos.length}／{STORE_REPAIR_PHOTO_LIMIT} 張</p>
-  <label className="cy-op-button cy-repair-photo-upload">上傳照片<input type="file" accept="image/*" capture="environment" disabled={busy||loading||photos.length>=STORE_REPAIR_PHOTO_LIMIT} onChange={e=>void upload(e)}/></label>
-  {selected!==null&&urls[selected]?<div className="cy-repair-photo-large"><button type="button" className="cy-op-button" onClick={()=>setSelected(null)}>返回縮圖</button><img src={urls[selected]} alt="放大的維修單照片"/></div>:null}
+  {selected!==null&&urls[selected]?<div className="cy-repair-photo-large"><img src={urls[selected]} alt="放大的維修單照片"/></div>:null}
  {confirmationDialog}
  </Dialog>;
 }

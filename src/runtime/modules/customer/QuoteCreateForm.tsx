@@ -1,7 +1,10 @@
+import {Dialog} from "../../../ui/overlays/Dialog";
+import {IconButton} from "../../../ui/actions/IconButton";
+import {Icons} from "../../../ui/actions/icons";
 import { DateInput } from "../../../ui/forms/DateInput";
 import {Field,FormSection,RequiredRows} from "../../../ui/forms/Field";
 import { enterAdvancesFields } from "../../../ui/foundation/enter-advance";
-import { FormEvent, useState } from "react";
+import { FormEvent, type ReactNode, useId, useState } from "react";
 import type { CustomerItemOption } from "../../../../shared/business-lookups";
 import { taipeiToday } from "../../../../shared/erp-query-history";
 import { formatItem } from "../../../ui/foundation/format";
@@ -19,6 +22,7 @@ export interface QuoteCreateLine {
 export interface QuoteCreateFormProps {
   customerId: number | null;
   initialLines?: readonly { item: CustomerItemOption; unit?: string }[];
+  dialog?: { beforeForm: ReactNode };
   onSaved: () => void;
   onCancel: () => void;
 }
@@ -28,7 +32,8 @@ const itemLabel = (item: CustomerItemOption) => formatItem(item.itemNo, item.nam
 const emptyLine = (): QuoteCreateLine => ({ item: null, quantity: "1", unit: "個", unitPrice: "0" });
 
 /** Shared between Customer + Item modules: one API, one validation and one form. */
-export function QuoteCreateForm({ customerId, initialLines, onSaved, onCancel }: QuoteCreateFormProps) {
+export function QuoteCreateForm({ customerId, initialLines, dialog, onSaved, onCancel }: QuoteCreateFormProps) {
+  const formId = useId();
   const [quoteDate, setQuoteDate] = useState(taipeiToday);
   const [note, setNote] = useState("");
   const [lines, setLines] = useState<QuoteCreateLine[]>(() => initialLines?.length
@@ -66,7 +71,11 @@ export function QuoteCreateForm({ customerId, initialLines, onSaved, onCancel }:
       setBusy(false);
     }
   }
-  return <form onKeyDown={enterAdvancesFields} className="cy-customer-quote-form" onSubmit={event => void save(event)}>
+  const actions = <>
+      <button type="button" className="cy-op-button" disabled={busy} onClick={onCancel}>取消</button>
+      <button type="submit" form={formId} className="cy-op-button primary" disabled={busy || !customerId || lines.length === 0}>儲存報價</button>
+    </>;
+  const form = <form id={formId} onKeyDown={enterAdvancesFields} className="cy-customer-quote-form" onSubmit={event => void save(event)}>
     <FormSection>
     <div className="cy-customer-quote-header-fields">
       <Field label="日期" size="s" required><DateInput density="regular" max="9999-12-31" className="cy-op-input" value={quoteDate} disabled={busy}
@@ -87,17 +96,18 @@ export function QuoteCreateForm({ customerId, initialLines, onSaved, onCancel }:
           onChange={event => patchLine(index, { unit: event.target.value })} /></Field>
         <Field label="單價" size="s" required><input className="cy-op-input" inputMode="decimal" disabled={busy} value={line.unitPrice}
           onChange={event => patchLine(index, { unitPrice: event.target.value })} /></Field>
-        <button type="button" className="cy-op-button compact" disabled={busy} title="移除品項"
-          onClick={() => setLines(current => current.filter((_, n) => n !== index))}>移除</button>
+        <IconButton variant="table" icon={Icons.remove} tone="danger" label={"移除第 "+(index+1)+" 個品項"} disabled={busy}
+          onClick={() => setLines(current => current.filter((_, n) => n !== index))} />
       </div>)}
     </div>
     <button type="button" className="cy-op-button compact" disabled={busy || lines.length >= 100}
       onClick={() => setLines(current => [...current, emptyLine()])}>＋ 加一列</button>
     {error ? <p role="alert" className="cy-notice cy-notice-error">{error}</p> : null}
-    <div className="cy-customer-related-form-actions">
-      <button type="button" className="cy-op-button" disabled={busy} onClick={onCancel}>取消</button>
-      <button className="cy-op-button primary" disabled={busy || !customerId || lines.length === 0}>儲存報價</button>
-    </div>
+    {!dialog ? <div className="cy-customer-related-form-actions">{actions}</div> : null}
       </FormSection>
   </form>;
+  return dialog ? <Dialog open size="large" title="新增商品報價" dismissible={false} showCloseButton={false}
+    onClose={onCancel} footer={<div className="cy-dialog-action-row">{actions}</div>}>
+    <div className="cy-item-related-dialog">{dialog.beforeForm}{form}</div>
+  </Dialog> : form;
 }

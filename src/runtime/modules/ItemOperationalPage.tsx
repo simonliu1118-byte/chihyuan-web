@@ -581,14 +581,13 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
   return <div className="cy-item-op">
     {confirmationDialog}
     {promptDialog}
-    {selected && relatedDialog?.startsWith("defect") && canViewDefects ? <Dialog open size={relatedDialog === "defectCreate" ? "medium" : "large"}
-      showCloseButton={relatedDialog !== "defectCreate"}
-      title={relatedDialog === "defectCreate" ? "新增瑕疵紀錄" : "瑕疵紀錄 — " + formatItem(selected.itemNo, selected.name)}
+    {selected && relatedDialog === "defectCreate" && canViewDefects ? <DefectForm key={selected.id} mode="create"
+      fixedItem={{ id: selected.id, itemNo: selected.itemNo, name: selected.name }}
+      onCancel={() => setRelatedDialog(null)}
+      onSaved={() => { setRelatedDialog(null); setRelatedEpoch(v => v + 1); setMessage("瑕疵紀錄已新增。"); }} /> : null}
+    {selected && relatedDialog === "defectBrowse" && canViewDefects ? <Dialog open size="medium"
+      title={"瑕疵紀錄 — " + formatItem(selected.itemNo, selected.name)}
       onClose={() => setRelatedDialog(null)}>
-      {relatedDialog === "defectCreate" ? <DefectForm key={selected.id} mode="create"
-        fixedItem={{ id: selected.id, itemNo: selected.itemNo, name: selected.name }}
-        onCancel={() => setRelatedDialog(null)}
-        onSaved={() => { setRelatedDialog(null); setRelatedEpoch(v => v + 1); setMessage("瑕疵紀錄已新增。"); }} /> :
         <div className="cy-item-related-dialog">
           <div className="cy-related-toolbar">
             <button className="cy-op-button primary compact" type="button" onClick={() => setRelatedDialog("defectCreate")}>＋ 新增</button>
@@ -608,23 +607,21 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
           {defectLoading ? <Loading inline /> : null}
           {defectCursor ? <button className="cy-op-button compact" type="button" disabled={defectLoading}
             onClick={() => void moreDefects()}>載入更多</button> : null}
-        </div>}
+        </div>
     </Dialog> : null}
-    {selected && relatedDialog?.startsWith("quote") && canViewCustomers ? <Dialog open size="large"
-      showCloseButton={relatedDialog !== "quoteCreate"}
-      title={relatedDialog === "quoteCreate" ? "新增商品報價" : "報價紀錄 — " + formatItem(selected.itemNo, selected.name)}
-      onClose={() => setRelatedDialog(null)}>
-      {relatedDialog === "quoteCreate" ? <div className="cy-item-related-dialog">
-        <EntityPicker<CustomerSummary> label="客戶" required value={quoteCustomer} onSelect={setQuoteCustomer}
+    {selected && relatedDialog === "quoteCreate" && canViewCustomers ? <QuoteCreateForm key={selected.id} customerId={quoteCustomer?.id ?? null}
+      dialog={{ beforeForm: <EntityPicker<CustomerSummary> label="客戶" required value={quoteCustomer} onSelect={setQuoteCustomer}
           search={async q => (await searchCustomers({ q, limit: 20 })).items}
           getKey={row => row.id} getLabel={row => [row.customerNo, row.shortName].filter(Boolean).join(" ")}
-          placeholder="輸入客戶編號或名稱" />
-        <QuoteCreateForm key={selected.id} customerId={quoteCustomer?.id ?? null}
-          initialLines={[{ item: { id: selected.id, itemNo: selected.itemNo, name: selected.name,
-            spec: selected.spec, baseUnit: selected.baseUnit } as CustomerItemOption, unit: selected.baseUnit }]}
-          onCancel={() => setRelatedDialog(null)}
-          onSaved={() => { setRelatedDialog(null); setRelatedEpoch(v => v + 1); setMessage("報價紀錄已新增。"); }} />
-      </div> : <div className="cy-item-related-dialog">
+          placeholder="輸入客戶編號或名稱" /> }}
+      initialLines={[{ item: { id: selected.id, itemNo: selected.itemNo, name: selected.name,
+        spec: selected.spec, baseUnit: selected.baseUnit } as CustomerItemOption, unit: selected.baseUnit }]}
+      onCancel={() => setRelatedDialog(null)}
+      onSaved={() => { setRelatedDialog(null); setRelatedEpoch(v => v + 1); setMessage("報價紀錄已新增。"); }} /> : null}
+    {selected && relatedDialog === "quoteBrowse" && canViewCustomers ? <Dialog open size="medium"
+      title={"報價紀錄 — " + formatItem(selected.itemNo, selected.name)}
+      onClose={() => setRelatedDialog(null)}>
+      <div className="cy-item-related-dialog">
         <div className="cy-related-toolbar">
           <button className="cy-op-button primary compact" type="button" onClick={() => {
             setQuoteCustomer(null); setRelatedDialog("quoteCreate");
@@ -643,10 +640,10 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
                 {[customer.customerNo, customer.shortName].filter(Boolean).join(" ")}　{formatDate(customer.quoteDate)}
               </button>)}
           </details>)}
-      </div>}
+      </div>
     </Dialog> : null}
     
-    {selected&&historyOpen?<Dialog open title={"商品修改紀錄 — "+selected.itemNo} size="large" onClose={()=>setHistoryOpen(false)}>
+    {selected&&historyOpen?<Dialog open title={"商品修改紀錄 — "+selected.itemNo} size="medium" onClose={()=>setHistoryOpen(false)}>
       <div className="cy-item-history-panel">
        <h3>歷史品號</h3>
        {numberHistory.filter(row=>row.validTo).length?<ul>

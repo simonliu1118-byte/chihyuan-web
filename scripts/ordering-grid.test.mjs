@@ -12,7 +12,7 @@ const outfile = join(directory, "grid.mjs");
 let OrderingGrid;
 try {
   await build({ entryPoints: [fileURLToPath(new URL("../src/ui/OrderingGrid.tsx", import.meta.url))], outfile, bundle: true,
-    platform: "node", format: "esm", jsx: "automatic", packages: "external",
+    platform: "node", format: "esm", jsx: "automatic", packages: "external", loader: { ".css": "empty" },
     plugins: [{ name: "hook-host", setup(build) {
       build.onResolve({ filter: /^\.\/overlays\/Dialog$/ }, () => ({ path: "dialog", namespace: "dialog-boundary" }));
       build.onResolve({ filter: /^\.\/foundation\/useCompactLayout$/ }, () => ({ path: "layout", namespace: "dialog-boundary" }));
@@ -458,12 +458,12 @@ test("sent order view offers 結掉 on lines still waiting, never on received or
   const closed=[];
   const rows=[{...base,id:1,received:10},{...base,id:2,received:4},{...base,id:3,received:0},{...base,id:4,received:0,closedAs:"SHORTAGE"}];
   const grid=mount("GENERAL",rows,{readOnly:true,onCloseLine:row=>closed.push(row.id)});
-  const buttons=grid.nodes.filter(n=>n.type==="button"&&n.props.children==="指定結案");
+  const buttons=grid.nodes.filter(n=>n.props?.variant==="table"&&n.props.label==="指定結案");
   assert.equal(buttons.length,2);
   for(const b of buttons)b.props.onClick();
   assert.deepEqual(closed,[2,3]);
   const plain=mount("GENERAL",rows,{readOnly:true});
-  assert.equal(plain.nodes.some(n=>n.type==="button"&&n.props.children==="指定結案"),false,"no handler, no button");
+  assert.equal(plain.nodes.some(n=>n.props?.variant==="table"&&n.props.label==="指定結案"),false,"no handler, no button");
 });
 
 test("typing that lands while a new row's save completes goes to the saved row and is saved (user 2026-11-09)", async () => {

@@ -655,7 +655,8 @@ a.cy-op-button, a.cy-button { text-decoration: none; }
 .cy-change-log-table th,.cy-change-log-table td{white-space:nowrap}
 .cy-change-log-table td:last-child{white-space:normal;width:100%}
 .cy-change-log-table .cy-sheet-value{padding:4px 8px}
-.cy-change-log-table td.cy-change-log-toggle{width:32px;text-align:center}
+.cy-change-log-table td.cy-change-log-toggle{padding-inline:6px;text-align:center}
+.cy-change-log-toggle .cy-expand-toggle{width:22px}
 .cy-change-log-row{cursor:pointer}
 .cy-change-log-row:hover>td{background:var(--cy-surface-muted)}
 .cy-change-log-row.open>td{background:var(--cy-accent-soft)}

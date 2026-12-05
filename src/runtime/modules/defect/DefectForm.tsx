@@ -1,6 +1,7 @@
+import {Dialog} from "../../../ui/overlays/Dialog";
 import { DateInput } from "../../../ui/forms/DateInput";
 import {Field,CheckField,FormSection} from "../../../ui/forms/Field";
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useId, useState } from "react";
 import type { DefectCustomerOption, DefectItemOption, DefectModuleLookups } from "../../../../shared/business-lookups";
 import type { DefectDetail } from "../../../../shared/defect";
 import { taipeiToday } from "../../../../shared/erp-query-history";
@@ -21,6 +22,7 @@ export interface DefectFormProps {
 
 /** One form and one server-side mutation path for the Defect page and Item dialog. */
 export function DefectForm({ mode, initial, fixedItem, onSaved, onCancel }: DefectFormProps) {
+  const formId = useId();
   const [lookups, setLookups] = useState<DefectModuleLookups | null>(null);
   const [reportedDate, setReportedDate] = useState(initial?.reportedDate ?? taipeiToday);
   const [customer, setCustomer] = useState<DefectCustomerOption | null>(initial ? {
@@ -71,13 +73,13 @@ export function DefectForm({ mode, initial, fixedItem, onSaved, onCancel }: Defe
   }
   const actions = <>
     <button className="cy-op-button" type="button" disabled={busy} onClick={onCancel}>取消</button>
-    <button className="cy-op-button primary" disabled={busy || !lookups} aria-busy={busy || undefined}>
+    <button type="submit" form={formId} className="cy-op-button primary" disabled={busy || !lookups} aria-busy={busy || undefined}>
       {mode === "create" ? "建立瑕疵" : "儲存修改"}</button>
   </>;
   // With a fixed item the form sits in the item page's dialog, whose title already names it;
   // there the actions sit at the bottom like the other dialog forms.
   const inDialog = Boolean(fixedItem);
-  return <form onKeyDown={enterAdvancesFields} className="cy-op-form" onSubmit={event => void submit(event)}>
+  const form = <form id={formId} onKeyDown={enterAdvancesFields} className="cy-op-form" onSubmit={event => void submit(event)}>
     <FormSection>
     {inDialog ? null : <div className="cy-record-header cy-edit-header">
       <div><h2>{mode === "create" ? "新增瑕疵" : `修改瑕疵 #${initial?.id ?? ""}`}</h2>
@@ -110,8 +112,9 @@ export function DefectForm({ mode, initial, fixedItem, onSaved, onCancel }: Defe
           onChange={event => setHandling(event.target.value)} /></Field> : null}
     </div></div>
     {error ? <p className="cy-notice cy-notice-error" role="alert">{error}</p> : null}
-    {inDialog ? <div className="cy-customer-related-form-actions">{actions}</div> : null}
   
     </FormSection>
   </form>;
+  return inDialog ? <Dialog open size="medium" title="新增瑕疵紀錄" dismissible={false} showCloseButton={false}
+    onClose={onCancel} footer={<div className="cy-dialog-action-row">{actions}</div>}>{form}</Dialog> : form;
 }

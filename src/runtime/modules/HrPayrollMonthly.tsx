@@ -157,7 +157,7 @@ export function HrPayrollMonthly({initialMonth,initialEmployeeId=null,refreshTok
    </div>
    {detail??<div className="cy-pay-detail cy-pay-empty"><p className="cy-op-empty">點選左側員工，在這裡處理待補事項、確認薪資。</p></div>}
   </div>
-  <Dialog open={payDateDialog!==null} title="變更預定給付日" description={monthLabel(month)+' 薪資的給付日；重新計算後才會套用到各員工。'} size="small" onClose={()=>setPayDateDialog(null)}
+  <Dialog open={payDateDialog!==null} title="變更預定給付日" description={monthLabel(month)+' 薪資的給付日；重新計算後才會套用到各員工。'} size="small" dismissible={false} showCloseButton={false} onClose={()=>setPayDateDialog(null)}
    footer={<div className="cy-dialog-action-row"><button type="button" className="cy-op-button" onClick={()=>setPayDateDialog(null)}>取消</button>
     <button type="button" className="cy-op-button primary" disabled={!payDateDialog} onClick={()=>{if(payDateDialog){setPayDate(payDateDialog);setPayDateEdited(payDateDialog!==proposedPayday(month));}setPayDateDialog(null);}}>確定</button></div>}>
    <DateInput className="cy-op-input" value={payDateDialog??''} onChange={setPayDateDialog}/>

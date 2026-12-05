@@ -8,7 +8,8 @@ import {apiRequest,ApiClientError} from "../../api/client";
 import {DateInput} from "../../ui/forms/DateInput";
 import {StatusChip} from "../../ui/primitives/StatusChip";
 import {SegmentedControl} from "../../ui/primitives/SegmentedControl";
-import {OverflowMenu,type OverflowItem} from "../../ui/mobile/OverflowMenu";
+import type {OverflowItem} from "../../ui/mobile/OverflowMenu";
+import {RowActions,RowActionSlot,rowActionsWidth} from "../../ui/actions/RowActions";
 import {IconButton} from "../../ui/actions/IconButton";
 import {Icons} from "../../ui/actions/icons";
 import {useUnsavedChangesGuard} from "../../ui/foundation/useUnsavedChangesGuard";
@@ -57,6 +58,20 @@ function NoteCell({info:refText,own,edit}:{info:string;own:string;edit?:ReactNod
  </td>;
 }
 const errorText=(e:unknown)=>e instanceof ApiClientError&&e.code==="ORDERING_VERSION_CONFLICT"?"已被其他人修改，請重新載入":e instanceof Error?e.message:"採購操作失敗";
+const purchaseActionSlots=[
+ {matches:(label:string)=>label==="拆分",icon:Icons.split},
+ {matches:(label:string)=>label==="恢復採購",icon:Icons.undo},
+ {matches:(label:string)=>label==="取消訂購"||label.includes("刷卡"),icon:Icons.cancel},
+ {matches:(label:string)=>label==="刪除這段",icon:Icons.remove},
+ {matches:(label:string)=>label==="刪除這個新增項目",icon:Icons.remove},
+];
+function PurchaseRowActions({items}:{items:readonly OverflowItem[]}){
+ return <RowActions>{purchaseActionSlots.map(({matches,icon},index)=>{
+  const item=items.find(item=>matches(item.label));
+  return item?<IconButton key={index} variant="table" icon={icon} label={item.label} tooltip={item.label}
+   tone={item.danger?"danger":"default"} disabled={item.disabled} onClick={item.onClick}/>:<RowActionSlot key={index}/>;
+ })}</RowActions>;
+}
 const VIRTUAL=2e15,DRAFT_PIECE=1e15,NEW_LINE=-1e14,NEW_CARD=-2e14;
 
 export function CnPurchasePanel({order,onSaved,onError,onNotice,confirm,dirtyRef,canReceive,onReceive,photoOf}:{
@@ -364,7 +379,7 @@ export function CnPurchasePanel({order,onSaved,onError,onNotice,confirm,dirtyRef
    <td className="is-n"><b>{unit(r?.landedUnit??null,1)}</b></td>
    <td className="is-n cy-cn-mut">{unit(r?.totalRate??null,2)}</td>
    <NoteCell info={derived} own={row.piece.note??""} edit={editing&&dp?<input className="cy-ordering-cell" maxLength={200} aria-label={i.name+" 採購備註"} value={dp.note} onChange={e=>patchPiece(dp.key,{note:e.target.value})}/>:undefined}/>
-   <td className="is-c cy-cn-act">{menu.length?<OverflowMenu label={"更多操作："+i.name} items={menu}/>:null}</td>
+   <td className="is-c cy-cn-act"><PurchaseRowActions items={menu}/></td>
   </tr>;
  });
 
@@ -376,7 +391,7 @@ export function CnPurchasePanel({order,onSaved,onError,onNotice,confirm,dirtyRef
    <td className="is-n"><input className="cy-ordering-cell is-n" inputMode="numeric" aria-label={"運費 "+(k+1)+" 金額"} value={s.amount} onChange={e=>setDrafts(p=>({...p,shipping:p.shipping!.map((x,j)=>j===k?{...x,amount:e.target.value}:x)}))}/></td>
    <td className="is-n"><input className="cy-ordering-cell is-n" inputMode="numeric" aria-label={"運費 "+(k+1)+" 手續費"} value={s.fee} onChange={e=>setDrafts(p=>({...p,shipping:p.shipping!.map((x,j)=>j===k?{...x,fee:e.target.value}:x)}))}/></td>
    <td colSpan={7} className="is-n">{ntdText((num(parseNtd(s.amount))??0)+(num(parseNtd(s.fee))??0))}</td>
-   <td className="is-c cy-cn-act"><IconButton icon={Icons.remove} label={"刪除運費 "+(k+1)} variant="table" tone="danger" onClick={()=>setDrafts(p=>({...p,shipping:p.shipping!.filter((_,j)=>j!==k)}))}/></td></tr>)
+   <td className="is-c cy-cn-act"><RowActions><RowActionSlot/><RowActionSlot/><RowActionSlot/><RowActionSlot/><IconButton icon={Icons.remove} label={"刪除運費 "+(k+1)} variant="table" tone="danger" onClick={()=>setDrafts(p=>({...p,shipping:p.shipping!.filter((_,j)=>j!==k)}))}/></RowActions></td></tr>)
   :view.charges.filter(c=>c.kind==="SHIPPING").map((c,k)=><tr key={"s"+c.id} className="cy-cn-sub">{lead}
    <td colSpan={6} className="cy-cn-lab is-r">{k===0?"回台灣運費":""}</td><td/><td>{mdShort(c.chargedOn)}</td>
    <td className="is-n">{ntdText(c.amount)}</td><td className="is-n">{c.fee===null?"":ntdText(c.fee)}</td><td colSpan={8} className="is-n">{ntdText((c.amount??0)+(c.fee??0))}</td></tr>);
@@ -393,7 +408,7 @@ export function CnPurchasePanel({order,onSaved,onError,onNotice,confirm,dirtyRef
     <td><input className="cy-ordering-cell is-n" inputMode="numeric" aria-label={"退貨 "+(k+1)+" 台幣刷退"} value={r.ntd} onChange={e=>set({ntd:e.target.value})}/></td>
     <td><input className="cy-ordering-cell is-n" inputMode="numeric" aria-label={"退貨 "+(k+1)+" 刷退手續費"} value={r.fee} onChange={e=>set({fee:e.target.value})}/></td>
     <td colSpan={6}><input className="cy-ordering-cell" maxLength={200} aria-label={"退貨 "+(k+1)+" 原因"} value={r.reason} onChange={e=>set({reason:e.target.value})}/></td>
-    <td className="is-c cy-cn-act"><IconButton icon={Icons.remove} label={"刪除退貨 "+(k+1)} variant="table" tone="danger" onClick={()=>setDrafts(p=>({...p,returns:p.returns!.filter((_,j)=>j!==k)}))}/></td></tr>})]
+    <td className="is-c cy-cn-act"><RowActions><RowActionSlot/><RowActionSlot/><RowActionSlot/><RowActionSlot/><IconButton icon={Icons.remove} label={"刪除退貨 "+(k+1)} variant="table" tone="danger" onClick={()=>setDrafts(p=>({...p,returns:p.returns!.filter((_,j)=>j!==k)}))}/></RowActions></td></tr>})]
   :view.returns.map((r,k)=>{const name=info.get(r.lineId)?.name??"";return <tr key={"r"+r.lineId} className="cy-cn-sub">{lead}
    <td colSpan={6} className="cy-cn-lab is-r">{k===0?"退貨刷退":""}</td>
    <td colSpan={5} className="cy-cn-mut">{name} {qtyText(r.quantity)} {info.get(r.lineId)?.unit||"個"}{r.rmbAmount!==null?"，"+rmbText(r.rmbAmount):""}{r.reason?"（"+r.reason+"）":""}</td>
@@ -444,7 +459,7 @@ export function CnPurchasePanel({order,onSaved,onError,onNotice,confirm,dirtyRef
    <td className="is-n"><b>{unit(x.landedUnit,1)}</b></td>
    <td className="is-n cy-cn-mut">{unit(x.totalRate,2)}</td>
    <NoteCell info={refNote} own={i.discontinued?"":pieceNotes}/>
-   <td className="is-c cy-cn-act">{menu.length?<OverflowMenu label={"更多操作："+i.name} items={menu}/>:null}</td>
+   <td className="is-c cy-cn-act"><PurchaseRowActions items={menu}/></td>
   </tr>}):null;
  const shippingTotal=view.charges.filter(c=>c.kind==="SHIPPING").reduce((n,c)=>n+(c.amount??0)+(c.fee??0),0);
  // Every amount sits in the 台幣小計 column so the column adds up; 含稅含運小計 adds up to the same 總計.
@@ -491,7 +506,7 @@ export function CnPurchasePanel({order,onSaved,onError,onNotice,confirm,dirtyRef
    <h2 className="cy-cn-print-title">{order.sourceName} · 採購 · {CN_STAGE_LABELS[stage]}</h2>
    {byItem?<table className="cy-ordering-grid cy-cn-table is-items">
     <colgroup><col className="w-seq"/><col/><col className="w-qty"/><col className="w-qty2"/><col className="w-rmb"/><col className="w-rmb2"/><col className="w-ntd2"/>
-     <col className="w-unit"/><col className="w-rate"/><col className="w-ret"/><col className="w-ntd2"/><col className="w-land"/><col className="w-rate2"/><col className="w-note"/><col className="w-act"/></colgroup>
+     <col className="w-unit"/><col className="w-rate"/><col className="w-ret"/><col className="w-ntd2"/><col className="w-land"/><col className="w-rate2"/><col className="w-note"/><col style={{width:rowActionsWidth(purchaseActionSlots.length)}}/></colgroup>
     <thead><tr><th className="is-c">項次</th><th>品名／規格（出版社／作者）</th><th className="is-n">原定</th><th className="is-n">採購數量</th><th className="is-n">人民幣單價</th><th className="is-n">人民幣小計</th>
      <th className="is-n">台幣小計</th><th className="is-n">台幣單價</th><th className="is-n">匯率</th><th className="is-n">退貨<br/><small>數量・刷退</small></th><th className="is-n">含稅含運<br/>小計</th><th className="is-n">含稅含運<br/>單價</th>
      <th className="is-n">總匯率</th><th>備註</th><th className="is-c"><span className="cy-visually-hidden">操作</span></th></tr></thead>
@@ -499,7 +514,7 @@ export function CnPurchasePanel({order,onSaved,onError,onNotice,confirm,dirtyRef
     {itemFooter}
    </table>:<table className={"cy-ordering-grid cy-cn-table"+(mode?" is-editing":"")}>
     <colgroup>{mode==="order"?<col className="w-lead"/>:null}<col className="w-seq"/><col/><col className="w-qty"/><col className="w-qty2"/><col className="w-rmb"/><col className="w-rmb2"/><col className="w-no"/><col className="w-date"/>
-     <col className="w-ntd"/><col className="w-fee"/><col className="w-fee"/><col className="w-unit"/><col className="w-rate"/><col className="w-ret"/><col className="w-land"/><col className="w-rate2"/><col className="w-note"/><col className="w-act"/></colgroup>
+     <col className="w-ntd"/><col className="w-fee"/><col className="w-fee"/><col className="w-unit"/><col className="w-rate"/><col className="w-ret"/><col className="w-land"/><col className="w-rate2"/><col className="w-note"/><col style={{width:rowActionsWidth(purchaseActionSlots.length)}}/></colgroup>
     <thead><tr>{mode==="order"?<th className="cy-cn-lead" aria-label="拖曳與勾選"/>:null}<th className="is-c">項次</th><th>品名／規格（出版社／作者）</th><th className="is-n">原定</th><th className="is-n">採購數量</th><th className="is-n">人民幣單價</th><th className="is-n">人民幣小計</th>
      <th className="is-c">刷卡</th><th>刷卡日期</th><th className="is-n">台幣</th><th className="is-n">手續費</th><th className="is-n" title="這筆刷卡專屬的運費">運費</th><th className="is-n">台幣單價</th><th className="is-n">匯率</th>
      <th className="is-n">退貨<br/><small>數量・刷退</small></th><th className="is-n">含稅含運<br/>單價</th><th className="is-n">總匯率</th><th>備註</th><th className="is-c"><span className="cy-visually-hidden">操作</span></th></tr></thead>
@@ -509,7 +524,7 @@ export function CnPurchasePanel({order,onSaved,onError,onNotice,confirm,dirtyRef
   </div>
   <p className="cy-cn-foot">{[t.unchargedPieces?"未刷卡 "+t.unchargedPieces+" 項":"",t.missingFee?"手續費待補 "+t.missingFee+" 筆":"",
    "算法：每筆刷卡的金額＋手續費、以及該筆刷卡的運費，依人民幣小計分給這筆刷卡的品項；回台灣運費與營業稅再依各品項成本（刷卡分攤＋刷卡運費－刷退＋刷退手續費）分給全部品項，只由留下的貨負擔。全部以整數台幣分配，各列加總剛好等於實際金額；單價＝小計 ÷ 數量。"].filter(Boolean).join(" · ")}</p>
- {cancelAsk?<Dialog size="mini" open dismissible={false} title="取消訂購" onClose={()=>!saving&&setCancelAsk(null)}
+ {cancelAsk?<Dialog size="mini" open dismissible={false} showCloseButton={false} title="取消訂購" onClose={()=>!saving&&setCancelAsk(null)}
   footer={<div className="cy-dialog-action-row"><button type="button" className="cy-op-button" disabled={saving} onClick={()=>setCancelAsk(null)}>返回</button><button type="submit" form="cy-cn-cancel-form" className="cy-op-button danger" disabled={saving}>取消訂購</button></div>}>
   <form id="cy-cn-cancel-form" onKeyDown={enterAdvancesFields} onSubmit={e=>{e.preventDefault();void submitCancel()}}>
    <FormSection>

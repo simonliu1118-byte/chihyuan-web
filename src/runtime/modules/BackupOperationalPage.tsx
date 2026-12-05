@@ -1,3 +1,4 @@
+import {RowActions,RowActionSlot,rowActionsWidth} from "../../ui/actions/RowActions";
 import { formatDateTime } from "../../ui/foundation/format";
 import { Loading } from "../../ui/feedback/Loading";
 import { useFeedbackMessage } from "../../ui/feedback/FeedbackProvider";
@@ -40,11 +41,11 @@ function completion(row: BackupHistoryEntry | undefined): string {
 export function BackupHistoryView({ history, busy, retry, rehearse }: { history: BackupHistory; busy: boolean; retry: (id: string) => void;
   rehearse?: (row: BackupHistoryEntry) => void }) {
   // Compact icon buttons side by side, so the one-line table still fits (user 2026-11-04); the name shows on hover.
-  const action = (row: BackupHistoryEntry) => <div className="cy-backup-actions">
-    {row.canRetry ? <IconButton variant="table" icon={Icons.retry} label="重試 GCS" disabled={busy} onClick={() => retry(row.backupId)} /> : null}
+  const action = (row: BackupHistoryEntry) => <RowActions>
+    {row.canRetry ? <IconButton variant="table" icon={Icons.retry} label="重試 GCS" disabled={busy} onClick={() => retry(row.backupId)} /> : <RowActionSlot />}
     {history.recoveryReady && rehearse && row.copies.some(copy => copy.status === "verified")
-      ? <IconButton variant="table" icon={Icons.verify} label="驗證隔離還原" disabled={busy} onClick={() => rehearse(row)} /> : null}
-  </div>;
+      ? <IconButton variant="table" icon={Icons.verify} label="驗證隔離還原" disabled={busy} onClick={() => rehearse(row)} /> : <RowActionSlot />}
+  </RowActions>;
   // One line per backup (user 2026-11-04); 備份編號 and 資料摘要 open under the row on click, like 修改紀錄.
   const kind = (row: BackupHistoryEntry) => row.triggerKind === "scheduled" ? "排程備份" : row.triggerKind === "pre_restore" ? "還原前安全備份" : "手動備份";
   const hasAction = (row: BackupHistoryEntry) => row.canRetry || !!(history.recoveryReady && rehearse && row.copies.some(copy => copy.status === "verified"));
@@ -54,7 +55,7 @@ export function BackupHistoryView({ history, busy, retry, rehearse }: { history:
 /** How many backups show before 顯示較早的備份 (user 2026-11-04: 50 at once is too many). */
 const BACKUP_ROWS_SHOWN = 10;
 
-interface LineColumn<T> { header: string; width?: string; numeric?: boolean; code?: boolean; render: (row: T) => ReactNode; full?: (row: T) => string }
+interface LineColumn<T> { header: string; width?: string | number; numeric?: boolean; code?: boolean; render: (row: T) => ReactNode; full?: (row: T) => string }
 /**
  * One line per record, identifiers included (user 2026-11-04). Long codes take the room left over and
  * end in … when it runs out; the whole value stays selectable and shows on hover.
@@ -84,7 +85,7 @@ function BackupRows({ history, action, kind, hasAction }: { history: BackupHisto
         { header: "備份編號", code: true, render: row => row.backupId, full: row => row.backupId },
         { header: "資料摘要", code: true, render: digest, full: digest },
         // 操作 only when some backup has something to do (重試 GCS, 驗證隔離還原) (user 2026-11-04).
-        ...(rows.some(hasAction) ? [{ header: "操作", render: action }] : [])]} />
+        ...(rows.some(hasAction) ? [{ header: "操作", width: rowActionsWidth(2), render: action }] : [])]} />
     {history.sets.length > BACKUP_ROWS_SHOWN ? <button type="button" className="cy-op-button soft cy-backup-more" onClick={() => setAll(value => !value)}>
       {all ? "只顯示最新 " + BACKUP_ROWS_SHOWN + " 筆" : "顯示較早的備份（共 " + history.sets.length + " 筆）"}</button> : null}
   </>;

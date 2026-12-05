@@ -111,7 +111,8 @@ export function HrAttendancePanel({initialEmployeeId,initialMonth,initialDate}:{
    </tr>})}</tbody></table></div>
   {!shownDays.length?<p className="cy-op-empty">{employees.length?"沒有符合的日期。":"沒有員工，無出勤資料。"}</p>:null}
   {data?<div className="cy-op-panel hr-attendance-totals"><strong>當月合計</strong><span>工時 {formatWorkedMinutes(data.totals.workedMinutes)}</span><span>遲到 {data.totals.lateCount} 次／{data.totals.lateMinutes} 分鐘</span><span>缺卡 {data.totals.missingCard}</span><span>曠職 {data.totals.absent}</span><span>延長工時 {hrs(data.totals.overtimeMinutes)}h</span>{data.overtimeWarnings.map(x=><span key={x} className="cy-notice cy-notice-warning">{x}（僅警示）</span>)}</div>:null}
-  <Dialog open={exceptions!==null} title="出勤異常清單" onClose={()=>setExceptions(null)} size="large">
+  <Dialog open={exceptions!==null} title="出勤異常清單" onClose={()=>setExceptions(null)} size="medium" dismissible={false} showCloseButton={false}
+   footer={<button type="button" className="cy-op-button" onClick={()=>setExceptions(null)}>關閉</button>}>
    <EntryFields columns={2} label="異常清單篩選" rows={[{label:'員工',content:<select className="cy-sheet-input" value={filter} onChange={e=>setFilter(e.target.value)}><option value="">全部</option>{employees.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select>}]}/>
    <div className="cy-op-table-wrap"><table className="cy-op-table cy-rt"><thead><tr><th>日期</th><th>員工編號</th><th>姓名</th><th>異常</th></tr></thead><tbody>
    {exceptions?.filter(x=>!filter||String(x.employeeId)===filter).map((x,i)=><tr key={i}><td data-label="日期">{x.date.replaceAll('-','/')}</td><td data-label="員工編號">{x.employeeNo}</td><td data-label="姓名" data-priority="title">{x.name}</td><td data-label="異常">{x.anomalies.join('、')}</td></tr>)}

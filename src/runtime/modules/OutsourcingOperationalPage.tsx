@@ -1,4 +1,4 @@
-import {useEffect,useState,type FormEvent} from "react";
+import {useEffect,useId,useState,type FormEvent} from "react";
 import {ApiClientError} from "../../api/client";
 import {RecordSheet,RecordRows,type RowColumn} from "../../ui/forms/RecordSheet";
 import {EntryTable,EntryHeading} from "../../ui/forms/EntryTable";
@@ -16,6 +16,9 @@ import {OverflowMenu} from "../../ui/mobile/OverflowMenu";
 import {EntityPicker} from "../../ui/pickers/EntityPicker";
 import {StockGauge,ProductionGauge} from "../../ui/data/StockGauge";
 import {ExpandToggle} from "../../ui/data/ExpandToggle";
+import {IconButton} from "../../ui/actions/IconButton";
+import {Icons} from "../../ui/actions/icons";
+import {RowActions,RowActionSlot,rowActionsWidth} from "../../ui/actions/RowActions";
 import {enterAdvancesFields} from "../../ui/foundation/enter-advance";
 import {formatDate} from "../../ui/foundation/format";
 import {StatusChip} from "../../ui/primitives/StatusChip";
@@ -62,7 +65,6 @@ const newMaterial=():MaterialDraft=>({key:++nextKey,item:null,quantity:"",unit:"
 /** Record header actions: same compact buttons as 叫貨／門市. */
 const button=(text:string,fn:()=>void,busy:boolean,primary=false)=><button type="button" className={"cy-op-button compact"+(primary?" primary":"")} disabled={busy} onClick={fn}>{text}</button>;
 /** Row-level actions inside tables: small soft buttons. */
-const rowButton=(text:string,fn:()=>void,busy:boolean)=><button type="button" className="cy-op-button mini soft" disabled={busy} onClick={fn}>{text}</button>;
 function Grid({label,headers,children}:{label:string;headers:readonly string[];children:React.ReactNode}){
  return <EntryTable label={label}><thead><tr>{headers.map(h=><th key={h} scope="col"><EntryHeading>{h}</EntryHeading></th>)}</tr></thead><tbody><tr>{children}</tr></tbody></EntryTable>;
 }
@@ -79,6 +81,7 @@ function unitSelect(item:OutsourcingItemOption|null,unit:string,change:(s:string
 }
 
 export function OutsourcingOperationalPage(){
+ const actionFormId=useId();
  const [tab,setTab]=useState<Tab>("orders");
  const compact=useCompactLayout();
  const orderPane=useMasterDetailPane();
@@ -361,25 +364,27 @@ export function OutsourcingOperationalPage(){
        ]}/>
        <RecordRows title="成品" editing={false} columns={productsColumns} rows={active} rowKey={p=>p.id} onInsert={()=>{}} onRemove={()=>{}}/>
        <div className="cy-op-subsection"><h3>發料紀錄</h3>
-        {order.issues.length?<div className="cy-op-table-wrap"><table className="cy-op-table cy-rt cy-out-table">
+        {order.issues.length?<div className="cy-op-table-wrap"><table className="cy-op-table cy-rt cy-out-table" aria-label="發料紀錄">
+         <colgroup><col span={5}/><col style={{width:rowActionsWidth(1)}}/></colgroup>
          <thead><tr><th>日期</th><th>品號</th><th>料件</th><th className="is-number">數量</th><th>備註</th><th className="is-center">操作</th></tr></thead>
          <tbody>{order.issues.flatMap(r=>r.items.map((it,k)=><tr key={r.id+"-"+it.id} className={r.cancelled_at?"cy-row-struck":undefined}>
           {k===0||compact?<td rowSpan={compact?undefined:r.items.length} data-label="日期">{formatDate(r.issued_date)}</td>:null}
           <td data-label="品號" className="cy-mono">{it.item_no}</td><td data-label="料件" data-priority="title">{it.name}</td>
           <td data-label="數量" className="is-number">{number(it.quantity)} {it.unit}</td>
           {k===0||compact?<><td rowSpan={compact?undefined:r.items.length} data-label="備註">{r.cancelled_at?"已取消":r.note??""}</td>
-           <td rowSpan={compact?undefined:r.items.length} data-label="操作" className="is-center">{r.cancelled_at||order.closed_at?null:rowButton("取消發料",()=>void confirmRun("取消發料","會把這次發料從廠商庫存扣回，並留下紀錄。","取消發料",()=>flowApi.cancelIssue(order.id,r.id,order.revision)),busy)}</td></>:null}
+           <td rowSpan={compact?undefined:r.items.length} data-label="操作" className="is-center"><RowActions>{r.cancelled_at||order.closed_at?<RowActionSlot/>:<IconButton variant="table" icon={Icons.cancel} tone="danger" label="取消發料" tooltip="取消發料" disabled={busy} onClick={()=>void confirmRun("取消發料","會把這次發料從廠商庫存扣回，並留下紀錄。","取消發料",()=>flowApi.cancelIssue(order.id,r.id,order.revision))}/>}</RowActions></td></>:null}
          </tr>))}</tbody></table></div>:<p className="cy-op-empty">尚未發料。</p>}
        </div>
        <div className="cy-op-subsection"><h3>交貨入庫</h3>
-        {order.receipts.length?<div className="cy-op-table-wrap"><table className="cy-op-table cy-rt cy-out-table">
+        {order.receipts.length?<div className="cy-op-table-wrap"><table className="cy-op-table cy-rt cy-out-table" aria-label="交貨入庫紀錄">
+         <colgroup><col span={5}/><col style={{width:rowActionsWidth(1)}}/></colgroup>
          <thead><tr><th>日期</th><th>ERP 單號</th><th>成品</th><th className="is-number">數量</th><th className="is-center">對帳</th><th className="is-center">操作</th></tr></thead>
          <tbody>{order.receipts.flatMap(r=>{const state=r.cancelled_at?"cancelled":r.items.some(i=>i.statement_status==="paid")?"paid":r.items.some(i=>i.statement_status==="confirmed")?"confirmed":r.items.some(i=>i.statement_status==="draft")?"draft":"unbilled";
           return r.items.map((it,k)=><tr key={r.id+"-"+it.id} className={r.cancelled_at?"cy-row-struck":undefined}>
           {k===0||compact?<><td rowSpan={compact?undefined:r.items.length} data-label="日期">{formatDate(r.received_date)}</td><td rowSpan={compact?undefined:r.items.length} data-label="ERP 單號" className="cy-mono">{r.erp_no||"—"}</td></>:null}
           <td data-label="成品" data-priority="title">{it.item_no} {it.name}</td><td data-label="數量" className="is-number">{number(it.quantity)} {it.unit}</td>
           {k===0||compact?<><td rowSpan={compact?undefined:r.items.length} data-label="對帳" className="is-center">{state==="cancelled"?"已取消":state==="unbilled"?<StatusChip tone="warning">待對帳</StatusChip>:state==="draft"?<StatusChip tone="info">對帳中</StatusChip>:chip(state)}</td>
-           <td rowSpan={compact?undefined:r.items.length} data-label="操作" className="is-center">{r.cancelled_at||state==="confirmed"||state==="paid"||order.closed_at?null:rowButton("取消交貨",()=>void confirmRun("取消交貨","會把這批交貨依 BOM 扣的料加回廠商庫存，並留下紀錄。","取消交貨",()=>flowApi.cancelReceipt(order.id,r.id,order.revision)),busy)}</td></>:null}
+           <td rowSpan={compact?undefined:r.items.length} data-label="操作" className="is-center"><RowActions>{r.cancelled_at||state==="confirmed"||state==="paid"||order.closed_at?<RowActionSlot/>:<IconButton variant="table" icon={Icons.cancel} tone="danger" label="取消交貨" tooltip="取消交貨" disabled={busy} onClick={()=>void confirmRun("取消交貨","會把這批交貨依 BOM 扣的料加回廠商庫存，並留下紀錄。","取消交貨",()=>flowApi.cancelReceipt(order.id,r.id,order.revision))}/>}</RowActions></td></>:null}
          </tr>);})}</tbody></table></div>:<p className="cy-op-empty">尚未交貨。</p>}
        </div>
       </div>:<MasterDetailEmpty title="尚未選擇代工單" hint="從左邊選一張代工單，或按「＋ 新增代工單」。"/>}
@@ -400,11 +405,14 @@ export function OutsourcingOperationalPage(){
       <span className="cy-out-spacer"/><ExpandToggle variant="text" expanded={open} label={v.contractorName} onToggle={()=>setCollapsed(c=>({...c,[v.contractorId]:open}))}/></div>
      {open?v.groups.map(g=><div key={g.title+g.bomName} className="cy-out-stock-group">
       <h3>{g.title}{g.bomName?<span>{g.bomName}</span>:null}{g.capacity!==null?<em className={g.shortage?"is-short":undefined}>{g.shortage?"料件不足，需補料":"現有料件還能做約 "+g.capacity+" "+(g.outputUnit??"")}</em>:null}</h3>
-      <div className="cy-op-table-wrap"><table className="cy-op-table cy-rt cy-out-table"><thead><tr><th>品號</th><th>料件</th><th>剩餘（相對上次補料後）</th><th className="is-number">現有</th><th className="is-number">補料後</th><th className="is-center">操作</th></tr></thead><tbody>
+      <div className="cy-op-table-wrap"><table className="cy-op-table cy-rt cy-out-table" aria-label="委外料件庫存"><colgroup><col span={5}/><col style={{width:rowActionsWidth(2)}}/></colgroup><thead><tr><th>品號</th><th>料件</th><th>剩餘（相對上次補料後）</th><th className="is-number">現有</th><th className="is-number">補料後</th><th className="is-center">操作</th></tr></thead><tbody>
        {g.items.filter(r=>matchStock(v.contractorName,r)).map(r=><tr key={r.itemId}><td data-label="品號" className="cy-mono">{r.itemNo}</td><td data-label="料件" data-priority="title">{r.itemName}</td>
         <td data-label="剩餘"><StockGauge quantity={r.quantity} baseline={r.baseline} percentage={r.percentage} tone={r.tone}/></td>
         <td data-label="現有" className={"is-number"+(Number(r.quantity)<0?" cy-op-negative":"")}>{r.quantity} {r.unit}</td><td data-label="補料後" className="is-number">{r.baseline} {r.unit}</td>
-        <td data-label="操作" className="is-center">{rowButton("退料",()=>void beginStock("return",v.contractorId,r.itemId),busy)} {rowButton("盤點調整",()=>void beginStock("adjust",v.contractorId,r.itemId),busy)}</td></tr>)}
+        <td data-label="操作" className="is-center"><RowActions>
+         <IconButton variant="table" icon={Icons.edit} label="盤點調整" tooltip="盤點調整" disabled={busy} onClick={()=>void beginStock("adjust",v.contractorId,r.itemId)}/>
+         <IconButton variant="table" icon={Icons.back} label="退料" disabled={busy} onClick={()=>void beginStock("return",v.contractorId,r.itemId)}/>
+        </RowActions></td></tr>)}
       </tbody></table></div>
      </div>):null}
     </section>;})}
@@ -454,9 +462,9 @@ export function OutsourcingOperationalPage(){
         <tr className="cy-out-total"><td colSpan={6}>合計（元以下四捨五入）</td><td className="is-number">NT$ {money(statement.total_amount)}</td></tr>
        </tbody></table></div></div>
       <div className="cy-op-subsection"><h3>付款紀錄 <span className="cy-out-paid">已付 NT$ {money(statement.paid_amount)}／應付 NT$ {money(statement.total_amount)}</span></h3>
-       {statement.payments.length?<div className="cy-op-table-wrap"><table className="cy-op-table cy-rt cy-out-table"><thead><tr><th>付款日</th><th>方式</th><th className="is-number">金額</th><th>備註</th><th className="is-center">操作</th></tr></thead><tbody>
+       {statement.payments.length?<div className="cy-op-table-wrap"><table className="cy-op-table cy-rt cy-out-table" aria-label="付款紀錄"><colgroup><col span={4}/><col style={{width:rowActionsWidth(1)}}/></colgroup><thead><tr><th>付款日</th><th>方式</th><th className="is-number">金額</th><th>備註</th><th className="is-center">操作</th></tr></thead><tbody>
        {statement.payments.map(p=><tr key={p.id}><td data-label="付款日">{formatDate(p.payment_date)}</td><td data-label="方式">{({cash:"現金",transfer:"匯款",cheque:"支票",other:"其他"} as Record<string,string>)[p.method]}</td>
-        <td data-label="金額" className="is-number">{money(p.amount)}</td><td data-label="備註">{p.note}</td><td data-label="操作" className="is-center">{rowButton("刪除",()=>void confirmRun("刪除付款紀錄","確定刪除這筆付款？","刪除",()=>flowApi.deletePayment(statement.id,p.id,statement.revision)),busy)}</td></tr>)}
+        <td data-label="金額" className="is-number">{money(p.amount)}</td><td data-label="備註">{p.note}</td><td data-label="操作" className="is-center"><RowActions><IconButton variant="table" icon={Icons.remove} tone="danger" label="刪除付款紀錄" disabled={busy} onClick={()=>void confirmRun("刪除付款紀錄","確定刪除這筆付款？","刪除",()=>flowApi.deletePayment(statement.id,p.id,statement.revision))}/></RowActions></td></tr>)}
        </tbody></table></div>:<p className="cy-op-empty">{statement.status_code==="draft"?"確認對帳後才能登記付款。":"尚無付款。"}</p>}</div>
     </div>:<MasterDetailEmpty title="尚未選擇對帳單" hint="從左邊選一張對帳單，或按「＋ 建立對帳單」。"/>}</section>
    </div>:null}
@@ -467,8 +475,12 @@ export function OutsourcingOperationalPage(){
   <Dialog open={action!==null} title={{
     issue:"新增發料",receipt:"新增交貨入庫",return:"退料",adjust:"盤點調整","statement-create":"建立對帳單",
     "statement-edit":"修改對帳單",payment:"登記付款",close:"結案","stock-history":"庫存異動紀錄"
-  }[action??"issue"]??"異動紀錄"} size={action==="close"?"small":action==="payment"?"medium":"large"} onClose={()=>setAction(null)}>
-   <form onKeyDown={enterAdvancesFields} onSubmit={e=>void submitAction(e)}>
+  }[action??"issue"]??"異動紀錄"} size={action==="close"?"small":action==="payment"||action==="statement-edit"?"medium":"large"} showCloseButton={false} dismissible={!busy} onClose={()=>setAction(null)}
+   footer={<div className="cy-dialog-action-row">
+    <button type="button" className="cy-op-button" disabled={busy} onClick={()=>setAction(null)}>{action==="stock-history"?"關閉":"取消"}</button>
+    {action!=="stock-history"?<button type="submit" form={actionFormId} className="cy-op-button primary" disabled={busy} aria-busy={busy||undefined}>{({issue:"確認發料",receipt:"確認入庫",return:"確認退料",adjust:"確認調整","statement-create":"建立對帳單","statement-edit":"儲存",payment:"登記付款",close:"結案"} as Record<string,string>)[action??""]??"確認"}</button>:null}
+   </div>}>
+   <form id={actionFormId} onKeyDown={enterAdvancesFields} onSubmit={e=>void submitAction(e)}>
     {action==="issue"||action==="receipt"||action==="return"||action==="adjust"||action==="payment"||action==="statement-create"?<Grid label="日期資料" headers={action==="receipt"?["日期","ERP 單號"]:["日期","備註"]}>
       <Cell label="日期"><DateInput value={entryDate} onChange={setEntryDate}/></Cell>
       <Cell label={action==="receipt"?"ERP 單號":"備註"}><input className="cy-sheet-input" value={action==="receipt"?erpNo:entryNote} onChange={e=>action==="receipt"?setErpNo(e.target.value):setEntryNote(e.target.value)}/></Cell>
@@ -508,13 +520,13 @@ export function OutsourcingOperationalPage(){
         <th>日期</th><th>廠商</th><th>料件</th><th>類型</th><th>增減量</th><th>異動後庫存</th><th>原因／來源單號</th><th>操作人</th>
       </tr></thead><tbody>
         {stockHistory.map((m,i)=><tr key={Number(m.id??i)}>
-          <td>{String(m.occurred_at??"")}</td><td>{String(m.contractor_name??"")}</td>
-          <td>{String(m.item_no??"")} {String(m.item_name??"")}</td>
-          <td>{({issue:"發料",consumption:"BOM 扣料",return:"退料",adjust:"盤點調整",reversal:"沖銷"} as Record<string,string>)[String(m.movement_type)]??String(m.movement_type)}</td>
-          <td>{number(Number(m.quantity_delta??0))}</td>
-          <td className={Number(m.balance_after)<0?"cy-op-negative":undefined}>{number(Number(m.balance_after??0))}</td>
-          <td>{[m.reason,m.source_order_ref].filter(Boolean).map(String).join(" · ")||"—"}</td>
-          <td>{String(m.operator_name??m.operator_employee_id??"")}</td>
+          <td data-label="日期">{String(m.occurred_at??"")}</td><td data-label="廠商">{String(m.contractor_name??"")}</td>
+          <td data-priority="title">{String(m.item_no??"")} {String(m.item_name??"")}</td>
+          <td data-label="類型">{({issue:"發料",consumption:"BOM 扣料",return:"退料",adjust:"盤點調整",reversal:"沖銷"} as Record<string,string>)[String(m.movement_type)]??String(m.movement_type)}</td>
+          <td data-label="增減量">{number(Number(m.quantity_delta??0))}</td>
+          <td data-label="異動後庫存" className={Number(m.balance_after)<0?"cy-op-negative":undefined}>{number(Number(m.balance_after??0))}</td>
+          <td data-label="原因／來源單號" data-priority="wide">{[m.reason,m.source_order_ref].filter(Boolean).map(String).join(" · ")||"—"}</td>
+          <td data-label="操作人">{String(m.operator_name??m.operator_employee_id??"")}</td>
         </tr>)}
       </tbody></table></div>
       {stockHistory.length===0?<p>目前沒有異動紀錄。</p>:null}
@@ -525,11 +537,13 @@ export function OutsourcingOperationalPage(){
        <option value="">請選擇</option>{contractors.map(c=><option key={c.id} value={c.id}>{c.displayName}</option>)}</select></Cell>
       <Cell label="選取方式"><select className="cy-sheet-input" value={statementMode} onChange={e=>setStatementMode(e.target.value as "month"|"selection")}><option value="month">依月份</option><option value="selection">勾選交貨批次</option></select></Cell>
      </Grid>{statementMode==="month"?<Grid label="結算月份" headers={["月份"]}><Cell label="月份"><DateInput precision="month" value={statementMonth} onChange={setStatementMonth}/></Cell></Grid>:null}<h3>未對帳交貨明細</h3>
-     <table className="cy-op-table"><thead><tr><th>選取</th><th>交貨日期</th><th>代工單</th><th>成品</th><th>數量</th></tr></thead><tbody>
-      {unbilled.map(r=><tr key={r.receipt_item_id}><td><input type="checkbox" checked={selectedUnbilled.includes(r.receipt_item_id)} onChange={e=>setSelectedUnbilled(ids=>e.target.checked?[...ids,r.receipt_item_id]:ids.filter(id=>id!==r.receipt_item_id))}/></td>
-       <td>{r.received_date}</td><td>{r.outsourcing_ref}</td><td>{r.item_name}</td><td>{number(r.quantity)} {r.unit}</td></tr>)}
+     <table className="cy-op-table cy-rt"><thead><tr><th>選取</th><th>交貨日期</th><th>代工單</th><th>成品</th><th>數量</th></tr></thead><tbody>
+      {unbilled.map(r=><tr key={r.receipt_item_id}><td data-label="選取"><input type="checkbox" aria-label={`選取 ${r.outsourcing_ref} ${r.item_name}`} checked={selectedUnbilled.includes(r.receipt_item_id)} onChange={e=>setSelectedUnbilled(ids=>e.target.checked?[...ids,r.receipt_item_id]:ids.filter(id=>id!==r.receipt_item_id))}/></td>
+       <td data-label="交貨日期">{r.received_date}</td><td data-label="代工單">{r.outsourcing_ref}</td><td data-priority="title">{r.item_name}</td><td data-label="數量">{number(r.quantity)} {r.unit}</td></tr>)}
      </tbody></table></>:null}
-    {action==="statement-edit"&&statement?<><h3>修改單價</h3><table className="cy-op-table cy-sheet-table editing"><thead><tr><th>成品</th><th>單價</th></tr></thead><tbody>{statement.lines.map(l=><tr key={l.id}><td>{l.item_name}</td><td><Field label="單價" presentation="cell"><input className="cy-sheet-input" inputMode="decimal" value={priceRows.find(r=>r.id===l.id)?.unitPrice??""} onChange={e=>setPriceRows(rows=>rows.map(r=>r.id===l.id?{...r,unitPrice:e.target.value}:r))}/></Field></td></tr>)}</tbody></table>
+    {action==="statement-edit"&&statement?<><h3>修改單價</h3><EntryTable label="對帳單價"><thead><tr><th scope="col">成品</th><th scope="col">單價</th></tr></thead><tbody>
+     {statement.lines.map(l=><tr key={l.id}><td>{l.item_name}</td><Cell label={l.item_name+" 單價"}><input className="cy-sheet-input" inputMode="decimal" value={priceRows.find(r=>r.id===l.id)?.unitPrice??""} onChange={e=>setPriceRows(rows=>rows.map(r=>r.id===l.id?{...r,unitPrice:e.target.value}:r))}/></Cell></tr>)}
+    </tbody></EntryTable>
      <h3>其他費用／折讓</h3>{adjustments.map((a,i)=><Grid key={a.key} label="費用或折讓" headers={["說明","金額（可負數）"]}>
       <Cell label="說明"><input className="cy-sheet-input" value={a.description} onChange={e=>setAdjustments(rows=>rows.map((r,j)=>i===j?{...r,description:e.target.value}:r))}/></Cell>
       <Cell label="金額"><input className="cy-sheet-input" inputMode="decimal" value={a.amount} onChange={e=>setAdjustments(rows=>rows.map((r,j)=>i===j?{...r,amount:e.target.value}:r))}/></Cell>
@@ -541,7 +555,6 @@ export function OutsourcingOperationalPage(){
      <Cell label="金額"><input className="cy-sheet-input" inputMode="decimal" value={paymentAmount} onChange={e=>setPaymentAmount(e.target.value)}/></Cell>
     </Grid>:null}
     {action==="close"?<Grid label="結案原因" headers={["原因"]}><Cell label="原因"><input className="cy-sheet-input" required value={entryNote} onChange={e=>setEntryNote(e.target.value)}/></Cell></Grid>:null}
-    <div className="cy-op-form-footer"><button type="button" className="cy-op-button" disabled={busy} onClick={()=>setAction(null)}>{action==="stock-history"?"關閉":"取消"}</button>{action!=="stock-history"?<button type="submit" className="cy-op-button primary" disabled={busy} aria-busy={busy||undefined}>{({issue:"確認發料",receipt:"確認入庫",return:"確認退料",adjust:"確認調整","statement-create":"建立對帳單","statement-edit":"儲存",payment:"登記付款",close:"結案"} as Record<string,string>)[action??""]??"確認"}</button>:null}</div>
    </form>
   </Dialog>
  </div>;

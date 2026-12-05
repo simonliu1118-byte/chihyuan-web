@@ -2,6 +2,8 @@ import {useEffect,useRef,useState,type KeyboardEvent,type ChangeEvent,type Focus
 import type {OrderingSourceKind,OrderingSection} from "../../shared/ordering";
 import {parseQuantity,lineState,LINE_STATE_LABELS,CLOSED_AS_LABELS,type OrderingClosedAs} from "../../shared/ordering";
 import {IconButton} from "./actions/IconButton";
+import {Icons} from "./actions/icons";
+import {RowActions,RowActionSlot,rowActionsWidth} from "./actions/RowActions";
 import {useCompactLayout} from "./foundation/useCompactLayout";
 import {ListRow} from "./mobile/ListRow";
 import {BottomSheet} from "./overlays/Dialog";
@@ -341,22 +343,22 @@ export function OrderingGrid({kind,section,lines,busy,readOnly=false,onCommit,on
    label={"編輯第"+(i+1)+"項 "+(row.itemName||row.itemCode||"未命名品項")}
    selected={mobileKey(row)===mobileRowId} onClick={()=>setMobileRowId(mobileKey(row))}/>)}
   {!readOnly&&!visible.some(row=>row.id>0||hasInput(row))?<p className="cy-op-empty">尚無品項，請按「新增品項」。</p>:null}
-  {mobileRow?<BottomSheet open title={(readOnly?"查看":"編輯")+"品項："+(mobileRow.itemName||mobileRow.itemCode||"新項目")} onClose={closeMobileSheet}>
+  {mobileRow?<BottomSheet open title={(readOnly?"查看":"編輯")+"品項："+(mobileRow.itemName||mobileRow.itemCode||"新項目")} onClose={closeMobileSheet} showCloseButton={false}
+   footer={<div className="cy-dialog-action-row">
+    {mobileRow.id>0&&!readOnly&&!lockedFields(mobileRow)?<button type="button" className="cy-op-button danger" disabled={busy} onClick={()=>{runAction(()=>onDelete(mobileRow));setMobileRowId(null)}}>刪除品項</button>:null}
+    {closable(mobileRow)?<button type="button" className="cy-op-button" disabled={busy} onClick={()=>{setMobileRowId(null);onCloseLine!(mobileRow)}}>指定結案</button>:null}
+    <button type="button" className="cy-op-button primary" disabled={busy} onClick={closeMobileSheet}>{readOnly?"關閉":"儲存並關閉"}</button>
+   </div>}>
    <FormSection>{fields.map(([field,title],col)=><Field key={field} label={title} size="l" required={!readOnly&&(field==="quantityText"||(field==="itemName"&&kind!=="GENERAL"&&kind!=="VENDOR"))}>
     {readOnly||lockedFields(mobileRow)?.has(field)?<span className={readOnly&&field==="quantityText"&&closedWithReceipt(mobileRow)?"cy-ordering-original-quantity":undefined}>{String(mobileRow[field]??"")}</span>:renderEditor(mobileRow,field,title,col,visible.findIndex(x=>mobileKey(x)===mobileRowId))}
    </Field>)}
     {readOnly?<Field label="已到數量" size="l"><span className={closedWithReceipt(mobileRow)?"cy-ordering-received":undefined}>{mobileRow.received??0}</span></Field>:null}
     {photoCell&&mobileRow.id>0?<Field label="照片" size="l"><span>{photoCell(mobileRow)}</span></Field>:null}</FormSection>
    {readOnly?<p>狀態：{receiptLabel(mobileRow)}{mobileRow.closedAs?<><br/>{closedSummary(mobileRow)}</>:null}</p>:lockedFields(mobileRow)?<p>{lockedTitle(mobileRow)}</p>:null}
-   <div className="cy-op-form-footer">
-    {mobileRow.id>0&&!readOnly&&!lockedFields(mobileRow)?<button type="button" className="cy-op-button danger" disabled={busy} onClick={()=>{runAction(()=>onDelete(mobileRow));setMobileRowId(null)}}>刪除品項</button>:null}
-    {closable(mobileRow)?<button type="button" className="cy-op-button" disabled={busy} onClick={()=>{setMobileRowId(null);onCloseLine!(mobileRow)}}>指定結案</button>:null}
-    <button type="button" className="cy-op-button primary" disabled={busy} onClick={closeMobileSheet}>{readOnly?"關閉":"儲存並關閉"}</button>
-   </div>
   </BottomSheet>:null}
  </div>:<table className="cy-ordering-grid" data-kind={kind} data-readonly={readOnly||undefined} data-photo={photoCell?true:undefined}>
-   <colgroup><col className="cy-ordering-col-index"/>{fields.flatMap(([field])=>[<col key={field} className={"cy-ordering-col-"+field}/>,...(readOnly&&field==="quantityText"?[<col key="received" className="cy-ordering-col-received"/>]:[])])}{photoCell?<col className="cy-ordering-col-photo"/>:null}{readOnly?<col className="cy-ordering-col-status"/>:<col className="cy-ordering-col-actions"/>}{readOnly&&onCloseLine?<col className="cy-ordering-col-close"/>:null}</colgroup>
-   <thead><tr><th scope="col">項次</th>{fields.flatMap(([field,label])=>[<th scope="col" key={field} className={field==="quantityText"?"is-number":undefined} aria-sort={shownSort?.field===field?(shownSort.dir===1?"ascending":"descending"):undefined}>{SORTABLE.has(field)?<button type="button" className="cy-ordering-sort" data-active={shownSort?.field===field||undefined} title={persistSort?"依"+label+"重新排列並儲存順序（再按一次反向）":"依"+label+"排序（再按一次反向，第三次取消）"} onClick={()=>toggleSort(field)}>{label}<svg viewBox="0 0 10 14" width="8" height="12" aria-hidden="true"><path d="M5 1 8.5 5h-7z" data-on={shownSort?.field===field&&shownSort.dir===1||undefined}/><path d="M5 13 1.5 9h7z" data-on={shownSort?.field===field&&shownSort.dir===-1||undefined}/></svg></button>:label}</th>,...(readOnly&&field==="quantityText"?[<th scope="col" key="received" className="is-number">已到數量</th>]:[])])}{photoCell?<th scope="col" className="is-center">照片</th>:null}{readOnly?<th scope="col" className="is-center">狀態</th>:<th scope="col">操作</th>}{readOnly&&onCloseLine?<th scope="col" className="is-center">操作</th>:null}</tr></thead>
+   <colgroup><col className="cy-ordering-col-index"/>{fields.flatMap(([field])=>[<col key={field} className={"cy-ordering-col-"+field}/>,...(readOnly&&field==="quantityText"?[<col key="received" className="cy-ordering-col-received"/>]:[])])}{photoCell?<col className="cy-ordering-col-photo"/>:null}{readOnly?<col className="cy-ordering-col-status"/>:<col style={{width:rowActionsWidth(1)}}/>}{readOnly&&onCloseLine?<col style={{width:rowActionsWidth(1)}}/>:null}</colgroup>
+   <thead><tr><th scope="col">項次</th>{fields.flatMap(([field,label])=>[<th scope="col" key={field} className={field==="quantityText"?"is-number":undefined} aria-sort={shownSort?.field===field?(shownSort.dir===1?"ascending":"descending"):undefined}>{SORTABLE.has(field)?<button type="button" className="cy-ordering-sort" data-active={shownSort?.field===field||undefined} title={persistSort?"依"+label+"重新排列並儲存順序（再按一次反向）":"依"+label+"排序（再按一次反向，第三次取消）"} onClick={()=>toggleSort(field)}>{label}<svg viewBox="0 0 10 14" width="8" height="12" aria-hidden="true"><path d="M5 1 8.5 5h-7z" data-on={shownSort?.field===field&&shownSort.dir===1||undefined}/><path d="M5 13 1.5 9h7z" data-on={shownSort?.field===field&&shownSort.dir===-1||undefined}/></svg></button>:label}</th>,...(readOnly&&field==="quantityText"?[<th scope="col" key="received" className="is-number">已到數量</th>]:[])])}{photoCell?<th scope="col" className="is-center">照片</th>:null}{readOnly?<th scope="col" className="is-center">狀態</th>:<th scope="col" className="is-center">操作</th>}{readOnly&&onCloseLine?<th scope="col" className="is-center">操作</th>:null}</tr></thead>
    <tbody>{visible.map((row,i)=>{const warning=warnRow?.(row);return <tr key={savedRowKeys.current.get(row.id)??row.id} className={readOnly&&row.closedAs&&!closedWithReceipt(row)?"cy-row-struck":undefined} data-saving={inFlight.current.has(row.id)||undefined} data-warning={warning?true:undefined} title={warning} data-drop-target={dropTarget===row.id||undefined}
     onDragOver={e=>{if(dragging.current!==null&&row.id>0){e.preventDefault();if(dropTarget!==row.id)setDropTarget(row.id)}}} onDrop={e=>{e.preventDefault();drop(row.id)}}>
     <td data-label="項次" data-col="index" draggable={canDrag&&row.id>0||undefined} className={canDrag&&row.id>0?"cy-ordering-drag":undefined} title={canDrag&&row.id>0?"拖曳調整順序":undefined}
@@ -369,8 +371,8 @@ export function OrderingGrid({kind,section,lines,busy,readOnly=false,onCommit,on
     })}
     {photoCell?<td className="cy-ordering-photo-cell" data-label="照片" data-col="photo">{row.id>0?photoCell(row):null}</td>:null}
     {readOnly?<td className="cy-ordering-status-cell" data-label="狀態" data-col="status"><span className={"cy-ordering-status-chip state-"+receiptState(row).toLowerCase()} title={closedSummary(row)}>{receiptLabel(row)}</span></td>:null}
-    {readOnly&&onCloseLine?<td className="cy-ordering-close-cell" data-label="操作" data-col="close">{closable(row)?<button type="button" className="cy-op-button compact soft cy-ordering-close-line" disabled={busy} onClick={()=>onCloseLine(row)}>指定結案</button>:null}</td>:null}
-    {!readOnly?<td className="cy-ordering-grid-actions" data-label="操作" data-col="actions">{row.id>0&&!lockedFields(row)?<IconButton label={"刪除第"+(i+1)+"列"} disabled={busy||actionSaves.current.size>0} onClick={()=>runAction(()=>onDelete(row))} icon={<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 10v8m4-8v8"/></svg>}/>:null}</td>:null}</tr>})}</tbody>
+    {readOnly&&onCloseLine?<td className="cy-ordering-close-cell" data-label="操作" data-col="close"><RowActions>{closable(row)?<IconButton variant="table" icon={Icons.cancel} tone="danger" label="指定結案" tooltip="指定結案" disabled={busy} onClick={()=>onCloseLine(row)}/>:<RowActionSlot/>}</RowActions></td>:null}
+    {!readOnly?<td className="cy-ordering-grid-actions" data-label="操作" data-col="actions"><RowActions>{row.id>0&&!lockedFields(row)?<IconButton variant="table" icon={Icons.remove} tone="danger" label={"刪除第"+(i+1)+"列"} disabled={busy||actionSaves.current.size>0} onClick={()=>runAction(()=>onDelete(row))}/>:<RowActionSlot/>}</RowActions></td>:null}</tr>})}</tbody>
   </table>}
   {visible.filter(x=>x.quantityText&&parseQuantity(x.quantityText).quantity===null).map(x=><p key={x.id} className="cy-notice cy-notice-warning">「{x.itemName||x.vendorItemName||x.itemCode}」數量無法拆解，保留文字、不計到貨量。</p>)}
  </div>;

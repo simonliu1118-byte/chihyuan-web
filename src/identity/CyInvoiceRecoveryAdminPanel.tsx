@@ -1,6 +1,6 @@
 import {Field,CheckField,FormSection} from "../ui/forms/Field";
 import { enterAdvancesThenSubmits } from "../ui/foundation/enter-advance";
-import { FormEvent, useRef, useState } from "react";
+import { FormEvent, useId, useRef, useState } from "react";
 import { ApiClientError } from "../api/client";
 import type { AuthSession } from "../auth/auth-client";
 import { useUnsavedChangesGuard } from "../ui/foundation/useUnsavedChangesGuard";
@@ -37,6 +37,7 @@ function initialCheckpoint(key: string): { checkpoint: RecoveryCheckpoint; stora
 
 /** One renderer and action owner for all devices; server authority is independent. */
 export function CyInvoiceRecoveryAdminPanel({ session }: { session: AuthSession }) {
+  const formId = useId();
   const key = recoveryCheckpointKey(session.user.workspaceId, session.user.employeeId);
   const [initial] = useState(() => initialCheckpoint(key));
   const [checkpoint, setCheckpoint] = useState(initial.checkpoint);
@@ -135,12 +136,19 @@ export function CyInvoiceRecoveryAdminPanel({ session }: { session: AuthSession 
       aria-busy={busy || undefined} onClick={() => setOpen(true)}>
       {outstanding ? "繼續處理復原操作" : "CYInvoice 災難復原"}</button>
     {confirmationDialog}
-    <Dialog open={open} title="CYInvoice 裝置災難復原" size="medium" dismissible={!busy} onClose={close}>
+    <Dialog open={open} title="CYInvoice 裝置災難復原" size="medium" dismissible={false} showCloseButton={false} onClose={close}
+      footer={<div className="cy-dialog-action-row">
+        <button className="cy-op-button" type="button" disabled={busy} onClick={close}>關閉</button>
+        <button className="cy-op-button" type="submit" form={formId} disabled={busy || !valid || !acknowledged || checkpoint.attempted || importedOperation || storageError}>簽發並寄送邀請</button>
+        <button className="cy-op-button" type="button" disabled={busy || !valid} onClick={() => void act("status")}>查詢狀態</button>
+        <button className="cy-op-button" type="button" disabled={busy || !valid} onClick={() => void act("revoke")}>撤銷邀請</button>
+        <button className="cy-op-button" type="button" disabled={busy || storageError || outstanding} onClick={newOperation}>新的操作 ID</button>
+      </div>}>
     <div className="cy-notice cy-notice-warning">
       <div className="cy-notice-title">公司級接管提醒</div>
       <div className="cy-notice-body">寄信、查詢與撤銷邀請不會撤銷裝置。只有新電腦成功復原後，原公司的全部舊裝置才會失效。</div>
     </div>
-    <form onKeyDown={enterAdvancesThenSubmits} className="cy-op-form" onSubmit={e => void act("issue", e)}>
+    <form id={formId} onKeyDown={enterAdvancesThenSubmits} className="cy-op-form" onSubmit={e => void act("issue", e)}>
     <FormSection>
       <TextInput label="復原操作 ID" value={operationId} maxLength={36}
         onChange={e => {
@@ -153,12 +161,7 @@ export function CyInvoiceRecoveryAdminPanel({ session }: { session: AuthSession 
         value={password} onChange={e => setPassword(e.target.value)} maxLength={32} disabled={busy} />
       <CheckField  label="我了解只有新裝置復原成功後，所有舊裝置才會一併撤銷；寄信不代表已完成復原。" size="s"  checked={acknowledged} disabled={busy || checkpoint.attempted || importedOperation || storageError}
           onChange={e => setAcknowledged(e.target.checked)} />
-      <div className="cy-identity-actions">
-        <button className="cy-op-button" type="submit" disabled={busy || !valid || !acknowledged || checkpoint.attempted || importedOperation || storageError}>簽發並寄送邀請</button>
-        <button className="cy-op-button" type="button" disabled={busy || !valid} onClick={() => void act("status")}>查詢狀態</button>
-        <button className="cy-op-button" type="button" disabled={busy || !valid} onClick={() => void act("revoke")}>撤銷邀請</button>
-        <button className="cy-op-button" type="button" disabled={busy || storageError || outstanding} onClick={newOperation}>新的操作 ID</button>
-      </div>
+
     
     </FormSection>
   </form>
