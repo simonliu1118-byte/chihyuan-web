@@ -167,7 +167,7 @@ test('settings, attendance, leave and phone fixes are in place',()=>{
  assert.match(read('src/runtime/modules/HrAttendancePanel.tsx'),/<option value="">無員工<\/option>/);
  const roster=read('src/runtime/modules/HrRosterPanel.tsx');
  assert.match(roster,/\.name\?\?"無門市"/);
- assert.match(roster,/beforeSearch=\{<div className="hr-roster-heading">[\s\S]*?<OverflowMenu[\s\S]*?triggerText=\{storeName\}[\s\S]*?<MonthPicker variant="title"/);
+assert.match(roster,/beforeSearch=\{<div className="hr-roster-heading">[\s\S]*?<MonthPicker variant="title"[\s\S]*?before=\{[\s\S]*?<OverflowMenu[\s\S]*?triggerText=\{storeName\}[\s\S]*?after=\{<span className="hr-roster-heading-text">班表<\/span>\}/);
  assert.match(roster,/<th rowSpan=\{2\}>人員姓名<\/th>/);
  const leave=read('src/runtime/modules/HrLeavePanel.tsx');assert.doesNotMatch(leave,/"／"\+period/);assert.match(leave,/" "\+period/);
  const op=read('src/runtime/modules/HrOperationalPage.tsx');assert.equal((op.match(/data-label="異動日期" className="nowrap" data-priority="wide"/g)||[]).length,2,'日期 cell spans the card so no blank block appears beside it');
@@ -236,7 +236,7 @@ test("roster text settings, monthly notes and every leave diagonal",()=>{
  assert.match(ui,/"國":"國定假日"/);
  assert.ok(ui.indexOf(">不用來</button>")<ui.indexOf('<section aria-label="休假／請假">'));
  assert.match(ui,/noteItems.length<MAX_ROSTER_NOTES/);
- assert.match(ui,/item.prefix===null\?<span className="no-print"><IconButton variant="table" tone="danger" icon=\{Icons.remove\}/);
+ assert.match(ui,/item.prefix===null\?<span className="no-print hr-roster-note-del"><IconButton variant="table" tone="danger" icon=\{Icons.remove\}/);
  assert.match(ui,/className="hr-roster-rules">\{rules\}/);
  assert.match(ui,/staff.name\+"本月備註"/);
  assert.match(css,/\.hr-roster-note-item\{display:grid/);

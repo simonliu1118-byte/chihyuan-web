@@ -25,3 +25,7 @@
 @media (max-width: 820px) { .cy-month-popover { width: min(280px, calc(100vw - 32px)); } }
 
 .cy-month-day-label{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600}
+
+/* Title variant: ‹ [before] 2026年12月▾ [after] › — the popover is centred under the month text (JS nudges it into the viewport). */
+.cy-month-anchor { position: relative; display: inline-flex; }
+.cy-month-anchor .cy-month-popover { left: 50%; transform: translateX(calc(-50% + var(--cy-pop-shift, 0px))); }
