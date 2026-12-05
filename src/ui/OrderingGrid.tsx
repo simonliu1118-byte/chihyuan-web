@@ -3,7 +3,7 @@ import type {OrderingSourceKind,OrderingSection} from "../../shared/ordering";
 import {parseQuantity,lineState,LINE_STATE_LABELS,CLOSED_AS_LABELS,type OrderingClosedAs} from "../../shared/ordering";
 import {IconButton} from "./actions/IconButton";
 import {Icons} from "./actions/icons";
-import {RowActions,RowActionSlot,rowActionsWidth} from "./actions/RowActions";
+import {RowActions,RowActionSlot,RowTextButton,rowActionsWidth} from "./actions/RowActions";
 import {useCompactLayout} from "./foundation/useCompactLayout";
 import {ListRow} from "./mobile/ListRow";
 import {BottomSheet} from "./overlays/Dialog";
@@ -357,7 +357,7 @@ export function OrderingGrid({kind,section,lines,busy,readOnly=false,onCommit,on
    {readOnly?<p>狀態：{receiptLabel(mobileRow)}{mobileRow.closedAs?<><br/>{closedSummary(mobileRow)}</>:null}</p>:lockedFields(mobileRow)?<p>{lockedTitle(mobileRow)}</p>:null}
   </BottomSheet>:null}
  </div>:<table className="cy-ordering-grid" data-kind={kind} data-readonly={readOnly||undefined} data-photo={photoCell?true:undefined}>
-   <colgroup><col className="cy-ordering-col-index"/>{fields.flatMap(([field])=>[<col key={field} className={"cy-ordering-col-"+field}/>,...(readOnly&&field==="quantityText"?[<col key="received" className="cy-ordering-col-received"/>]:[])])}{photoCell?<col className="cy-ordering-col-photo"/>:null}{readOnly?<col className="cy-ordering-col-status"/>:<col style={{width:rowActionsWidth(1)}}/>}{readOnly&&onCloseLine?<col style={{width:rowActionsWidth(1)}}/>:null}</colgroup>
+   <colgroup><col className="cy-ordering-col-index"/>{fields.flatMap(([field])=>[<col key={field} className={"cy-ordering-col-"+field}/>,...(readOnly&&field==="quantityText"?[<col key="received" className="cy-ordering-col-received"/>]:[])])}{photoCell?<col className="cy-ordering-col-photo"/>:null}{readOnly?<col className="cy-ordering-col-status"/>:<col style={{width:rowActionsWidth(1)}}/>}{readOnly&&onCloseLine?<col style={{width:rowActionsWidth(0,1)}}/>:null}</colgroup>
    <thead><tr><th scope="col">項次</th>{fields.flatMap(([field,label])=>[<th scope="col" key={field} className={field==="quantityText"?"is-number":undefined} aria-sort={shownSort?.field===field?(shownSort.dir===1?"ascending":"descending"):undefined}>{SORTABLE.has(field)?<button type="button" className="cy-ordering-sort" data-active={shownSort?.field===field||undefined} title={persistSort?"依"+label+"重新排列並儲存順序（再按一次反向）":"依"+label+"排序（再按一次反向，第三次取消）"} onClick={()=>toggleSort(field)}>{label}<svg viewBox="0 0 10 14" width="8" height="12" aria-hidden="true"><path d="M5 1 8.5 5h-7z" data-on={shownSort?.field===field&&shownSort.dir===1||undefined}/><path d="M5 13 1.5 9h7z" data-on={shownSort?.field===field&&shownSort.dir===-1||undefined}/></svg></button>:label}</th>,...(readOnly&&field==="quantityText"?[<th scope="col" key="received" className="is-number">已到數量</th>]:[])])}{photoCell?<th scope="col" className="is-center">照片</th>:null}{readOnly?<th scope="col" className="is-center">狀態</th>:<th scope="col" className="is-center">操作</th>}{readOnly&&onCloseLine?<th scope="col" className="is-center">操作</th>:null}</tr></thead>
    <tbody>{visible.map((row,i)=>{const warning=warnRow?.(row);return <tr key={savedRowKeys.current.get(row.id)??row.id} className={readOnly&&row.closedAs&&!closedWithReceipt(row)?"cy-row-struck":undefined} data-saving={inFlight.current.has(row.id)||undefined} data-warning={warning?true:undefined} title={warning} data-drop-target={dropTarget===row.id||undefined}
     onDragOver={e=>{if(dragging.current!==null&&row.id>0){e.preventDefault();if(dropTarget!==row.id)setDropTarget(row.id)}}} onDrop={e=>{e.preventDefault();drop(row.id)}}>
@@ -371,7 +371,7 @@ export function OrderingGrid({kind,section,lines,busy,readOnly=false,onCommit,on
     })}
     {photoCell?<td className="cy-ordering-photo-cell" data-label="照片" data-col="photo">{row.id>0?photoCell(row):null}</td>:null}
     {readOnly?<td className="cy-ordering-status-cell" data-label="狀態" data-col="status"><span className={"cy-ordering-status-chip state-"+receiptState(row).toLowerCase()} title={closedSummary(row)}>{receiptLabel(row)}</span></td>:null}
-    {readOnly&&onCloseLine?<td className="cy-ordering-close-cell" data-label="操作" data-col="close"><RowActions>{closable(row)?<IconButton variant="table" icon={Icons.cancel} tone="danger" label="指定結案" tooltip="指定結案" disabled={busy} onClick={()=>onCloseLine(row)}/>:<RowActionSlot/>}</RowActions></td>:null}
+    {readOnly&&onCloseLine?<td className="cy-ordering-close-cell" data-label="操作" data-col="close"><RowActions>{closable(row)?<RowTextButton text="指定結案" disabled={busy} onClick={()=>onCloseLine(row)}/>:<RowActionSlot text/>}</RowActions></td>:null}
     {!readOnly?<td className="cy-ordering-grid-actions" data-label="操作" data-col="actions"><RowActions>{row.id>0&&!lockedFields(row)?<IconButton variant="table" icon={Icons.remove} tone="danger" label={"刪除第"+(i+1)+"列"} disabled={busy||actionSaves.current.size>0} onClick={()=>runAction(()=>onDelete(row))}/>:<RowActionSlot/>}</RowActions></td>:null}</tr>})}</tbody>
   </table>}
   {visible.filter(x=>x.quantityText&&parseQuantity(x.quantityText).quantity===null).map(x=><p key={x.id} className="cy-notice cy-notice-warning">「{x.itemName||x.vendorItemName||x.itemCode}」數量無法拆解，保留文字、不計到貨量。</p>)}

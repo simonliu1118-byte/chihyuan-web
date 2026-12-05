@@ -42,6 +42,19 @@ try{
  await page.route("**/api/business/**",r=>r.fulfill({status:200,contentType:"application/json",body:JSON.stringify({ok:true,requestId:"v",data:respond(r.request().url())})}));
  await page.clock.setFixedTime(new Date("2026-12-05T10:00:00+08:00"));
  page.on("console",m=>console.log("C",m.text().slice(0,200)));page.on("pageerror",e=>console.log("E",e.message.slice(0,300)));await page.goto(base);await page.waitForSelector(".hr-roster-table",{timeout:15000}).catch(async()=>{await page.screenshot({path:out+"/fail.png"});throw Error("nosel")});await delay(500);
+ if(process.env.AUDIT_DIR){
+  const A=process.env.AUDIT_DIR;
+  for(const width of [1440,390]){
+   await page.setViewportSize({width,height:width>600?1000:844});await delay(500);
+   await page.locator("#hr-roster-3-2026-12-09").click();await delay(500);
+   await page.screenshot({path:A+"/final-roster-cell-"+width+".jpg",type:"jpeg",quality:85});
+   await page.keyboard.press("Escape");await delay(400);
+   await page.getByRole("button",{name:"人員設定"}).click();await delay(500);
+   await page.screenshot({path:A+"/final-roster-staff-"+width+".jpg",type:"jpeg",quality:85});
+   await page.getByRole("dialog").getByRole("button",{name:"取消"}).click();await delay(400);
+  }
+  await browser.close();vite.kill();process.exit(0);
+ }
  await page.screenshot({path:out+"/desktop.png",fullPage:true});
  if(process.env.DIALOGS){
   await page.locator("#hr-roster-3-2026-12-09").click();await delay(400);await page.getByRole("dialog").screenshot({path:out+"/cell.png"});

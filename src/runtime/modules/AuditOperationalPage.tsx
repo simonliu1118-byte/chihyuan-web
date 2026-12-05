@@ -168,7 +168,7 @@ export function ChangeLogList({role,customerId}:{
                 onClick={()=>{if(expandable)toggle(item.id);}}>
                 <td data-label="展開" className="cy-change-log-toggle">{expandable?<ExpandToggle expanded={expanded} onToggle={()=>toggle(item.id)} label={auditSentence(item, lookups)}/>:null}</td>
                 <td data-label="項次" className="cy-sheet-seq">{index+1}</td>
-                <td data-label="時間"><span className="cy-sheet-value cy-change-log-time">{formatDateTime(item.occurredAt)}</span></td>
+                <td data-label="時間" className="cy-nowrap"><span className="cy-sheet-value cy-change-log-time">{formatDateTime(item.occurredAt)}</span></td>
                 <td data-label="人員"><span className="cy-sheet-value">{who(item)}</span></td>
                 <td data-label="動作" data-priority="title"><span className="cy-sheet-value">{item.entityType==="erp_item_query"?"ERP 查詢":actionLabel(item.action,item.entityType)}</span></td>
                 <td data-label="對象"><span className="cy-sheet-value">{target}</span></td>

@@ -12,16 +12,20 @@ const page={settings:{version:3,firstMonth:"2026-01",generatedThrough:"2026-12",
 const vite=spawn("npx",["vite","--config","scripts/visual/vite.config.ts","--port",String(port)],{stdio:"ignore"});
 try{
  for(let i=0;i<60;i++){try{await fetch(base);break}catch{await delay(500)}}
- const browser=await chromium.launch(),page_=await browser.newPage({viewport:{width:1400,height:900},deviceScaleFactor:1});
+ const browser=await chromium.launch(),AUDIT=process.env.AUDIT_DIR;
+ for(const width of AUDIT?[1440,390]:[1400]){
+ const page_=await browser.newPage({viewport:{width,height:width>600?900:844},deviceScaleFactor:1});
  page_.on("pageerror",e=>console.log("E",e.message.slice(0,200)));
  await page_.route("**/api/business/**",r=>r.fulfill({status:200,contentType:"application/json",body:JSON.stringify({ok:true,requestId:"v",data:page})}));
  await page_.clock.setFixedTime(new Date("2026-12-05T10:00:00+08:00"));
  await page_.goto(base);await delay(1200);
- for(const [btn,file] of [["設定門市","stores"],["設定項目","items"]]){
+ for(const [btn,file] of AUDIT?[["設定項目","items"]]:[["設定門市","stores"],["設定項目","items"]]){
   await page_.getByRole("button",{name:btn,exact:true}).first().click();await delay(500);
   if(file==="items")await page_.getByRole("switch").nth(1).click();
-  await page_.screenshot({path:out+"/"+file+".png"});
+  await page_.screenshot({path:AUDIT?AUDIT+"/final-monthly-items-"+width+".jpg":out+"/"+file+".png",...(AUDIT?{type:"jpeg",quality:85}:{})});
   await page_.getByRole("dialog").getByRole("button",{name:"取消"}).click();await delay(300);
+ }
+ await page_.close();
  }
  await browser.close();
 }finally{vite.kill()}

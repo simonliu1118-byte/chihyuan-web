@@ -101,3 +101,6 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--cy-accent); wi
   :is(.cy-f-grid, .cy-f-section :is(div, section):not([class])) > .cy-f-m { grid-column: 1 / -1; }
 }
 @container (max-width: 300px) { :is(.cy-f-grid, .cy-f-section :is(div, section):not([class])) > .cy-f-s { grid-column: 1 / -1; } }
+
+/* Dates, times, amounts and phone numbers never wrap (V0.31.0). Beats table-level overflow-wrap:anywhere. */
+.cy-nowrap, td.cy-nowrap, th.cy-nowrap, tbody > tr > td.cy-nowrap.cy-nowrap { white-space: nowrap !important; overflow-wrap: normal !important; word-break: keep-all; }

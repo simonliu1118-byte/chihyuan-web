@@ -36,7 +36,7 @@ export function StocktakeRecordsDialog({onClose}:{onClose:()=>void}){
    <thead><tr><th scope="col" aria-label="展開紀錄"/><th>盤點日期</th><th>單號</th><th>初盤人員</th><th>複盤人員</th><th>盤點內容</th></tr></thead>
    {data.records.length?data.records.map(r=><tbody key={r.id}><tr className="cy-stocktake-record">
     <td className="cy-stocktake-record-expand"><ExpandToggle expanded={expanded===r.id} label={r.sheetNo+" 操作紀錄"} onToggle={()=>setExpanded(expanded===r.id?null:r.id)}/></td>
-    <td data-label="盤點日期">{r.sheetDate?formatDate(r.sheetDate):"—"}</td>
+    <td data-label="盤點日期" className="cy-nowrap">{r.sheetDate?formatDate(r.sheetDate):"—"}</td>
     <td data-label="單號">{r.sheetNo}</td>
     <td data-label="初盤人員">{r.participants.filter(p=>p.firstCountAt).map(p=>p.name).join("、")||"—"}</td>
     <td data-label="複盤人員">{r.participants.filter(p=>p.recountAt).map(p=>p.name).join("、")||"—"}</td>

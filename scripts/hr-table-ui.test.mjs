@@ -42,8 +42,7 @@ test('leave tables filter cancelled records while keeping the effective cancel t
  assert.equal(proof.props.variant,'table');
  proof.props.onClick();tree=host.render(HrLeavePanel);
  assert.ok(walk(tree).some(n=>n.type==='img'&&n.props.src==='/api/business/hr/leave-attachments/9'));
- const cancel=walk(tree).find(n=>n.type?.name==='IconButton'&&n.props.label==='銷假');
- assert.equal(cancel.props.variant,'table');
+ const cancel=walk(tree).find(n=>n.type?.name==='RowTextButton'&&n.props.text==='銷假');
  cancel.props.onClick();tree=host.render(HrLeavePanel);assert.equal(walk(tree).find(n=>n.type?.name==='HrLeaveDialog').props.completed.batchId,'active-batch');
  const toolbar=walk(tree).find(n=>n.props.searchLabel==='搜尋假單');toolbar.props.filters.props.onChange({target:{value:'cancelled'}});tree=host.render(HrLeavePanel);assert.ok(text(tree).includes('已取消記錄'));assert.ok(!text(tree).includes('有效記錄'));
  }finally{host.close();delete globalThis.hrHost;delete globalThis.hrTransport;delete globalThis.window}

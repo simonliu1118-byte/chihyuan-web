@@ -54,7 +54,7 @@ export function CloudflareUsagePanel({report,error,loading,onRefresh}:Cloudflare
      <h4>最近 {report.days.length} 天（UTC）</h4>
      <div className="cy-op-table-wrap"><table className="cy-op-table cy-rt">
        <thead><tr><th>日期（UTC）</th><th>讀取列數</th><th>寫入列數</th></tr></thead>
-       <tbody>{[...report.days].sort((a,b)=>b.date.localeCompare(a.date)).map(day=><tr key={day.date}><td data-label="日期（UTC）" data-priority="title">{day.date.replaceAll("-","/")}</td>
+       <tbody>{[...report.days].sort((a,b)=>b.date.localeCompare(a.date)).map(day=><tr key={day.date}><td data-label="日期（UTC）" data-priority="title" className="cy-nowrap">{day.date.replaceAll("-","/")}</td>
          <td data-label="讀取列數">{number(day.rowsRead)}</td><td data-label="寫入列數">{number(day.rowsWritten)}</td></tr>)}</tbody>
      </table></div>
    </>:null}

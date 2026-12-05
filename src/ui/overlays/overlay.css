@@ -67,8 +67,12 @@
 
 .cy-dialog-footer {
   align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
   border-top: 1px solid var(--cy-border);
 }
+/* Footer buttons all sit on the right (V0.31.0, user 2026-11-30); only leading explanatory text stays left. */
+.cy-dialog-footer > :first-child:not(button):not(.cy-dialog-action-row):not(.hr-cell-actions):not(.cy-bot-review-footer) { margin-right: auto; }
 
 .cy-dialog-heading {
   min-width: 0;
@@ -215,3 +219,7 @@
 .cy-side-panel-body{min-height:0;min-width:0;flex:1;overflow:auto;padding:10px 12px}
 .cy-side-panel-body>.cy-erp-queue{padding:0}
 @media(max-width:680px){.cy-side-panel{top:64px;right:0;left:0;bottom:0;width:100%!important;max-width:none;border-radius:0}}
+
+/* Stacked dialogs (V0.31.0): while a confirmation or prompt is open, every other dialog under it is hidden (it stays mounted, so typed values are kept). */
+body:has(dialog.cy-stack-top[open]) dialog.cy-dialog:not(.cy-stack-top) { visibility: hidden; }
+body:has(dialog.cy-stack-top[open]) dialog.cy-stack-top { visibility: visible; }

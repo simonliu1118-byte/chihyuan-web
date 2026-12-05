@@ -9,7 +9,7 @@ import {DateInput} from "../../ui/forms/DateInput";
 import {StatusChip} from "../../ui/primitives/StatusChip";
 import {SegmentedControl} from "../../ui/primitives/SegmentedControl";
 import type {OverflowItem} from "../../ui/mobile/OverflowMenu";
-import {RowActions,RowActionSlot,rowActionsWidth} from "../../ui/actions/RowActions";
+import {RowActions,RowActionSlot,RowTextButton,rowActionsWidth} from "../../ui/actions/RowActions";
 import {IconButton} from "../../ui/actions/IconButton";
 import {Icons} from "../../ui/actions/icons";
 import {useUnsavedChangesGuard} from "../../ui/foundation/useUnsavedChangesGuard";
@@ -58,19 +58,21 @@ function NoteCell({info:refText,own,edit}:{info:string;own:string;edit?:ReactNod
  </td>;
 }
 const errorText=(e:unknown)=>e instanceof ApiClientError&&e.code==="ORDERING_VERSION_CONFLICT"?"已被其他人修改，請重新載入":e instanceof Error?e.message:"採購操作失敗";
+/** Icon slots (V0.31.0): 拆分、恢復採購、刪除；「取消訂購」是重大業務動作，用文字按鈕放最右。 */
 const purchaseActionSlots=[
  {matches:(label:string)=>label==="拆分",icon:Icons.split},
  {matches:(label:string)=>label==="恢復採購",icon:Icons.undo},
- {matches:(label:string)=>label==="取消訂購"||label.includes("刷卡"),icon:Icons.cancel},
  {matches:(label:string)=>label==="刪除這段",icon:Icons.remove},
  {matches:(label:string)=>label==="刪除這個新增項目",icon:Icons.remove},
 ];
+const isCancelOrder=(label:string)=>label==="取消訂購"||label.includes("刷卡");
 function PurchaseRowActions({items}:{items:readonly OverflowItem[]}){
+ const cancel=items.find(item=>isCancelOrder(item.label));
  return <RowActions>{purchaseActionSlots.map(({matches,icon},index)=>{
   const item=items.find(item=>matches(item.label));
   return item?<IconButton key={index} variant="table" icon={icon} label={item.label} tooltip={item.label}
    tone={item.danger?"danger":"default"} disabled={item.disabled} onClick={item.onClick}/>:<RowActionSlot key={index}/>;
- })}</RowActions>;
+ })}{cancel?<RowTextButton text="取消訂購" label={cancel.label} tone="danger" disabled={cancel.disabled} onClick={cancel.onClick}/>:<RowActionSlot text/>}</RowActions>;
 }
 const VIRTUAL=2e15,DRAFT_PIECE=1e15,NEW_LINE=-1e14,NEW_CARD=-2e14;
 
@@ -506,7 +508,7 @@ export function CnPurchasePanel({order,onSaved,onError,onNotice,confirm,dirtyRef
    <h2 className="cy-cn-print-title">{order.sourceName} · 採購 · {CN_STAGE_LABELS[stage]}</h2>
    {byItem?<table className="cy-ordering-grid cy-cn-table is-items">
     <colgroup><col className="w-seq"/><col/><col className="w-qty"/><col className="w-qty2"/><col className="w-rmb"/><col className="w-rmb2"/><col className="w-ntd2"/>
-     <col className="w-unit"/><col className="w-rate"/><col className="w-ret"/><col className="w-ntd2"/><col className="w-land"/><col className="w-rate2"/><col className="w-note"/><col style={{width:rowActionsWidth(purchaseActionSlots.length)}}/></colgroup>
+     <col className="w-unit"/><col className="w-rate"/><col className="w-ret"/><col className="w-ntd2"/><col className="w-land"/><col className="w-rate2"/><col className="w-note"/><col style={{width:rowActionsWidth(purchaseActionSlots.length,1)}}/></colgroup>
     <thead><tr><th className="is-c">項次</th><th>品名／規格（出版社／作者）</th><th className="is-n">原定</th><th className="is-n">採購數量</th><th className="is-n">人民幣單價</th><th className="is-n">人民幣小計</th>
      <th className="is-n">台幣小計</th><th className="is-n">台幣單價</th><th className="is-n">匯率</th><th className="is-n">退貨<br/><small>數量・刷退</small></th><th className="is-n">含稅含運<br/>小計</th><th className="is-n">含稅含運<br/>單價</th>
      <th className="is-n">總匯率</th><th>備註</th><th className="is-c"><span className="cy-visually-hidden">操作</span></th></tr></thead>
@@ -514,7 +516,7 @@ export function CnPurchasePanel({order,onSaved,onError,onNotice,confirm,dirtyRef
     {itemFooter}
    </table>:<table className={"cy-ordering-grid cy-cn-table"+(mode?" is-editing":"")}>
     <colgroup>{mode==="order"?<col className="w-lead"/>:null}<col className="w-seq"/><col/><col className="w-qty"/><col className="w-qty2"/><col className="w-rmb"/><col className="w-rmb2"/><col className="w-no"/><col className="w-date"/>
-     <col className="w-ntd"/><col className="w-fee"/><col className="w-fee"/><col className="w-unit"/><col className="w-rate"/><col className="w-ret"/><col className="w-land"/><col className="w-rate2"/><col className="w-note"/><col style={{width:rowActionsWidth(purchaseActionSlots.length)}}/></colgroup>
+     <col className="w-ntd"/><col className="w-fee"/><col className="w-fee"/><col className="w-unit"/><col className="w-rate"/><col className="w-ret"/><col className="w-land"/><col className="w-rate2"/><col className="w-note"/><col style={{width:rowActionsWidth(purchaseActionSlots.length,1)}}/></colgroup>
     <thead><tr>{mode==="order"?<th className="cy-cn-lead" aria-label="拖曳與勾選"/>:null}<th className="is-c">項次</th><th>品名／規格（出版社／作者）</th><th className="is-n">原定</th><th className="is-n">採購數量</th><th className="is-n">人民幣單價</th><th className="is-n">人民幣小計</th>
      <th className="is-c">刷卡</th><th>刷卡日期</th><th className="is-n">台幣</th><th className="is-n">手續費</th><th className="is-n" title="這筆刷卡專屬的運費">運費</th><th className="is-n">台幣單價</th><th className="is-n">匯率</th>
      <th className="is-n">退貨<br/><small>數量・刷退</small></th><th className="is-n">含稅含運<br/>單價</th><th className="is-n">總匯率</th><th>備註</th><th className="is-c"><span className="cy-visually-hidden">操作</span></th></tr></thead>

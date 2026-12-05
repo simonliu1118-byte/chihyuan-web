@@ -8,7 +8,7 @@ import {EntryFields} from "../../ui/forms/EntryFields";
 import {useCallback,useEffect,useId,useRef,useState} from "react";
 import {IconButton} from "../../ui/actions/IconButton";
 import {Icons} from "../../ui/actions/icons";
-import {RowActions,RowActionSlot,rowActionsWidth} from "../../ui/actions/RowActions";
+import {RowActions,RowActionSlot,RowTextButton,rowActionsWidth} from "../../ui/actions/RowActions";
 import {apiRequest} from "../../api/client";
 import {taipeiToday} from "../../../shared/erp-query-history";
 import {HrLeaveDialog,type LeaveTypeOption,type LeavePerson,type CompletedLeaveInfo} from "./HrLeaveDialog";
@@ -116,16 +116,16 @@ export function HrLeavePanel({initialEmployeeId}:{initialEmployeeId?:number|null
      <DataViewToolbar searchValue={recordQuery} onSearchChange={setRecordQuery} searchLabel="搜尋假單" searchPlaceholder="日期、假別、事由"
       filters={<select aria-label="假單狀態" className="cy-op-input" value={recordStatus} onChange={e=>setRecordStatus(e.target.value)}><option value="active">有效假單</option><option value="cancelled">已銷假</option><option value="all">全部假單</option></select>}
       activeFilterCount={Number(recordStatus!=='active')} resultSummary={`${shownRecords.length} 筆`}/>
-     <div className="cy-op-table-wrap"><table className="cy-op-table cy-rt" aria-label="假單"><colgroup><col span={6}/><col style={{width:rowActionsWidth(3)}}/></colgroup><thead><tr><th>日期</th><th>時段</th><th>假別</th><th>時數</th><th>事由／預支</th><th>狀態</th><th className="cy-status-head">操作</th></tr></thead><tbody>
+     <div className="cy-op-table-wrap"><table className="cy-op-table cy-rt" aria-label="假單"><colgroup><col span={6}/><col style={{width:rowActionsWidth(2,1)}}/></colgroup><thead><tr><th>日期</th><th>時段</th><th>假別</th><th>時數</th><th>事由／預支</th><th>狀態</th><th className="cy-status-head">操作</th></tr></thead><tbody>
      {shownRecords.map(x=><tr key={x.id}>
-      <td data-label="日期" data-priority="title">{ymd(x.work_date)}</td><td data-label="時段">{x.whole_day?'整天':x.start_time&&x.end_time?x.start_time+'–'+x.end_time:'依分鐘請假'}</td>
+      <td data-label="日期" data-priority="title" className="cy-nowrap">{ymd(x.work_date)}</td><td data-label="時段">{x.whole_day?'整天':x.start_time&&x.end_time?x.start_time+'–'+x.end_time:'依分鐘請假'}</td>
       <td data-label="假別">{detail?.types.find(t=>t.id===x.leave_type_id)?.name}</td><td data-label="時數">{hrs(x.minutes)} 小時</td>
       <td data-label="事由／預支">{x.reason||'—'}{x.payroll_protection?<small>法定全勤保護</small>:null}{x.advance_holiday_name?<div>預支 {x.advance_holiday_name}</div>:null}</td>
       <td data-label="狀態"><StatusChip tone={x.cancelled_at?'neutral':'success'}>{x.cancelled_at?'已銷假':'有效'}</StatusChip>{x.cancelled_at?<small>{x.cancel_reason}</small>:null}</td>
       <td data-label="操作" data-priority="wide"><RowActions>
        {x.attachmentCount?<IconButton variant="table" icon={Icons.eye} label={`查看請假證明 ${x.attachmentCount} 張`} onClick={()=>setViewAttachmentIds(x.attachmentIds)}/>:<RowActionSlot/>}
        {!x.cancelled_at&&['事','病','院'].includes(detail?.types.find(t=>t.id===x.leave_type_id)?.code??'')?<IconButton variant="table" icon={Icons.verify} label="全勤保護" disabled={mutationBusy} onClick={()=>{setMutationError('');setProtectionEntry(x);setProtection(x.payroll_protection??'');setProtectionReason('');}}/>:<RowActionSlot/>}
-       {!x.cancelled_at?<IconButton variant="table" icon={Icons.cancel} tone="danger" label="銷假" tooltip="銷假" disabled={mutationBusy} onClick={()=>setRequest({person,completed:{batchId:x.batch_id,date:x.work_date,code:detail?.types.find(t=>t.id===x.leave_type_id)?.code??'',minutes:x.minutes}})}/>:<RowActionSlot/>}
+       {!x.cancelled_at?<RowTextButton text="銷假" disabled={mutationBusy} onClick={()=>setRequest({person,completed:{batchId:x.batch_id,date:x.work_date,code:detail?.types.find(t=>t.id===x.leave_type_id)?.code??'',minutes:x.minutes}})}/>:<RowActionSlot text/>}
       </RowActions></td>
      </tr>)}</tbody></table></div>
      {detail&&!shownRecords.length?<p className="cy-op-empty">沒有符合條件的假單。</p>:null}
@@ -140,10 +140,10 @@ export function HrLeavePanel({initialEmployeeId}:{initialEmployeeId?:number|null
       <button type="button" className="cy-op-button" onClick={()=>{setGrantKind("holiday");setHolidayDate(owed[0]?.holidayDate??"");setGrantHours(partTime?"4":"8");setMutationError('');setGrantOpen(true)}}>＋ 給予補休</button>
      </div>
      <p>餘額 <strong>{hrs(detail?.comp.balanceMinutes??0)} 小時</strong></p>
-     {owed.length?<div className="cy-op-table-wrap"><table className="cy-op-table cy-rt"><thead><tr><th>預支國定假日</th><th>日期</th><th>待抵銷時數</th></tr></thead><tbody>{owed.map(a=><tr key={a.holidayDate}><td data-label="預支來源" data-priority="title">{a.holidayName}</td><td data-label="日期">{ymd(a.holidayDate)}</td><td data-label="待抵銷">{hrs(a.outstandingMinutes)} 小時</td></tr>)}</tbody></table></div>:null}
+     {owed.length?<div className="cy-op-table-wrap"><table className="cy-op-table cy-rt"><thead><tr><th>預支國定假日</th><th>日期</th><th>待抵銷時數</th></tr></thead><tbody>{owed.map(a=><tr key={a.holidayDate}><td data-label="預支來源" data-priority="title">{a.holidayName}</td><td data-label="日期" className="cy-nowrap">{ymd(a.holidayDate)}</td><td data-label="待抵銷">{hrs(a.outstandingMinutes)} 小時</td></tr>)}</tbody></table></div>:null}
      <div className="cy-op-table-wrap"><table className="cy-op-table cy-rt" aria-label="補休帳戶"><colgroup><col span={6}/><col style={{width:rowActionsWidth(2)}}/></colgroup><thead><tr><th>來源</th><th>給予日期</th><th>到期日期</th><th>原始時數</th><th>剩餘時數</th><th>狀態</th><th className="cy-status-head">操作</th></tr></thead><tbody>
      {detail?.comp.credits.filter(x=>x.remainingMinutes>0||!x.expired).map(x=><tr key={x.kind+x.id}>
-      <td data-label="來源" data-priority="title">{source(x)}</td><td data-label="給予日期">{ymd(x.issuedOn)}</td><td data-label="到期日期">{ymd(x.expiresOn)}</td>
+      <td data-label="來源" data-priority="title">{source(x)}</td><td data-label="給予日期" className="cy-nowrap">{ymd(x.issuedOn)}</td><td data-label="到期日期" className="cy-nowrap">{ymd(x.expiresOn)}</td>
       <td data-label="原始時數">{hrs(x.minutes)}</td><td data-label="剩餘時數">{hrs(x.remainingMinutes)}</td>
       <td data-label="狀態"><StatusChip tone={x.expired?'danger':x.expiringSoon?'warning':'neutral'}>{x.expired?'已到期':x.expiringSoon?'快到期':'可使用'}</StatusChip></td>
       <td data-label="操作"><RowActions>

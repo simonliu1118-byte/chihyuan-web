@@ -89,7 +89,7 @@ function BonusRecords({employee}:{employee?:Person}){
  const table=<><div className="cy-op-table-wrap"><table className="cy-op-table cy-rt" aria-label="獎金發放紀錄">
   <colgroup><col span={employee?6:7}/><col style={{width:rowActionsWidth(2)}}/></colgroup>
   <thead><tr>{['發放日期',...(!employee?['員工']:[]),'獎金項目','金額','實領','備註','狀態'].map(h=><th key={h}>{h}</th>)}<th className="cy-status-head">操作</th></tr></thead>
-  <tbody>{filtered.map(p=><tr key={p.id}><td data-label="發放日期">{date(p.pay_date)}</td>{!employee?<td data-label="員工">{p.employee_no} {p.name}</td>:null}<td data-label="獎金項目">{p.category}{p.attribution_year?'（'+p.attribution_year+'）':''}</td><td data-label="金額">{money(p.amount)}</td><td data-label="實領">{p.result.issues.length?'待確認':money(p.result.net)}</td><td data-label="備註">{p.note||'—'}</td><td data-label="狀態">{status[p.status]}</td>
+  <tbody>{filtered.map(p=><tr key={p.id}><td data-label="發放日期" className="cy-nowrap">{date(p.pay_date)}</td>{!employee?<td data-label="員工">{p.employee_no} {p.name}</td>:null}<td data-label="獎金項目">{p.category}{p.attribution_year?'（'+p.attribution_year+'）':''}</td><td data-label="金額" className="cy-nowrap">{money(p.amount)}</td><td data-label="實領">{p.result.issues.length?'待確認':money(p.result.net)}</td><td data-label="備註">{p.note||'—'}</td><td data-label="狀態">{status[p.status]}</td>
    <td data-label="操作"><RowActions>
     {p.status==='draft'?<RowActionSlot/>:<IconButton variant="table" icon={Icons.eye} label="查看獎金" disabled={busy} onClick={()=>void open(p.batch_id)}/>}
     {p.status==='draft'?<IconButton variant="table" icon={Icons.edit} label="修改獎金" disabled={busy} onClick={()=>void open(p.batch_id)}/>:<RowActionSlot/>}

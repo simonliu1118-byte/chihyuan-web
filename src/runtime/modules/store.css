@@ -331,7 +331,7 @@
 .cy-store-orders>.cy-ordering-grid-scroll:has(.cy-store-date-popover){padding-bottom:190px}
 
 /* Explicit desktop column budget; all remaining width belongs to items. */
-.cy-store-col-sequence{width:36px}.cy-store-col-status{width:86px}.cy-store-col-date{width:86px}.cy-store-col-name{width:calc(7em + 2ch + 14px)}
+.cy-store-col-sequence{width:36px}.cy-store-col-status{width:86px}.cy-store-col-date{width:92px}.cy-store-col-name{width:calc(7em + 2ch + 14px)}
 .cy-store-col-contact{width:108px}.cy-store-col-line{width:calc(6em + 14px)}.cy-store-col-money{width:66px}
 .cy-store-col-note{width:calc(15em + 14px)}.cy-store-col-quantity{width:44px}.cy-store-col-milestone{width:56px}
 .cy-store-workflow-table .cy-store-contact-cell>span{display:block;line-height:1.15;white-space:nowrap}

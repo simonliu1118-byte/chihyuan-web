@@ -265,7 +265,7 @@ function AddToOrdering({row,onClose,onAdded}:{row:Row;onClose:()=>void;onAdded:(
   catch(err){setError(err instanceof Error?err.message:"加入失敗")}
   finally{setBusy(false)}
  }
- return <><Dialog open size="medium" className="cy-restock-add-dialog" title={"加入叫貨單："+row.itemName} dismissible={false} onClose={onClose}
+ return <><Dialog open={!duplicate} size="medium" className="cy-restock-add-dialog" title={"加入叫貨單："+row.itemName} dismissible={false} onClose={onClose}
  footer={<div className="cy-dialog-action-row"><button type="button" className="cy-op-button" onClick={onClose}>取消</button><button type="submit" form={formId} className="cy-op-button primary" disabled={busy}>加入</button></div>}>
  {error?<p role="alert">{error}</p>:null}
  <form id={formId} onKeyDown={enterAdvancesFields} onSubmit={e=>void submit(e)}>

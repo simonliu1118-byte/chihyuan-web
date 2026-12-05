@@ -652,7 +652,7 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
        <h3>批發價與網路價異動</h3>
        {priceHistory.length?<table className="cy-op-table cy-rt"><thead><tr><th>時間</th><th>修改前</th><th>修改後</th></tr></thead>
         <tbody>{priceHistory.map(row=><tr key={row.id}>
-         <td data-label="時間">{formatDateTime(row.occurredAt)}</td>
+         <td data-label="時間" className="cy-nowrap">{formatDateTime(row.occurredAt)}</td>
          <td data-label="修改前">{Object.entries(row.before).map(([k,v])=>k+"："+(v??"未設定")).join("、")||"—"}</td>
          <td data-label="修改後">{Object.entries(row.after).map(([k,v])=>k+"："+(v??"已刪除")).join("、")||"—"}</td>
         </tr>)}</tbody></table>:<p>沒有價格異動紀錄</p>}

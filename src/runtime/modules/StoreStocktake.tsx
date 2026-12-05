@@ -376,7 +376,7 @@ export function StoreStocktake({role}:{role:string}){
       <thead><tr><th scope="col">底稿編號</th><th scope="col">加入時間</th><th scope="col">操作</th></tr></thead>
       <tbody>{ignored.map(sh=><tr key={sh.sheetNo}>
        <td data-label="底稿編號" data-priority="title"><strong>{sh.sheetNo}</strong></td>
-       <td data-label="加入時間">{date(sh.createdAt)}</td>
+       <td data-label="加入時間" className="cy-nowrap">{date(sh.createdAt)}</td>
        <td data-label="操作"><RowActions><IconButton variant="table" icon={Icons.remove} tone="danger" label={"移除 "+sh.sheetNo} disabled={busy}
         onClick={()=>void removeIgnored(sh)}/></RowActions></td>
       </tr>)}</tbody>

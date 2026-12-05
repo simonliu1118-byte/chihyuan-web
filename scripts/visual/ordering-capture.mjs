@@ -17,15 +17,21 @@ function respond(url){const p=new URL(url).pathname.replace("/api/business/order
 const vite=spawn("npx",["vite","--config","scripts/visual/vite.config.ts","--port",String(port)],{stdio:"ignore"});
 try{
  for(let i=0;i<60;i++){try{await fetch(base);break}catch{await delay(500)}}
- const browser=await chromium.launch(),page=await browser.newPage({viewport:{width:1440,height:900},deviceScaleFactor:1});
+ const browser=await chromium.launch(),AUDIT=process.env.AUDIT_DIR;
+ for(const width of AUDIT?[1440,390]:[1440]){
+ const page=await browser.newPage({viewport:{width,height:width>600?900:844},deviceScaleFactor:1});
  page.on("pageerror",e=>console.log("E",e.message.slice(0,200)));
  await page.route("**/api/business/**",r=>r.fulfill({status:200,contentType:"application/json",body:JSON.stringify({ok:true,requestId:"v",data:respond(r.request().url())})}));
  await page.clock.setFixedTime(new Date("2026-11-30T10:00:00+08:00"));
  await page.goto(base);await delay(1500);
+ if(!AUDIT){
  await page.screenshot({path:out+"/board.png"});
  await page.locator(".cy-ordering-history-row").nth(1).click();await delay(800);
  await page.screenshot({path:out+"/focus.png"});
+ }
  await page.getByRole("button",{name:"登記到貨"}).nth(1).click().catch(()=>page.getByRole("button",{name:"登記到貨"}).first().click());await delay(500);
- await page.screenshot({path:out+"/batch.png"});
+ await page.screenshot({path:AUDIT?AUDIT+"/ordering-cross-receipt-"+width+".jpg":out+"/batch.png",...(AUDIT?{type:"jpeg",quality:85}:{})});
+ await page.close();
+ }
  await browser.close();
 }finally{vite.kill()}

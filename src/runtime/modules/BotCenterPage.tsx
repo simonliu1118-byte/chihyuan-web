@@ -245,9 +245,9 @@ export function BotCenterPage(){
       const status=statusOf(draft),open=draft.status==="pending"&&!(draft.decision?.expired);
       const choice=draft.decision?.chosenOption!=null?draft.decision.options?.[draft.decision.chosenOption]:undefined;
       const reviewInfo=[choice?"選擇："+choice:"",draft.reason?(draft.decision?"備註：":"理由：")+draft.reason:"",draft.reviewer?(draft.reviewer.displayName||draft.reviewer.employeeNo||"使用者")+" "+formatDateTime(draft.reviewedAt):""].filter(Boolean).join("；");
-      return <tr key={draft.id}><td data-label="項次" className="is-center">{index+1}</td><td data-label="版本">{versionText(draft)}</td><td data-label="送審時間"><time dateTime={draft.createdAt}>{formatDateTime(draft.createdAt)}</time></td><td data-label="BOT" title={draft.botLabel}>{draft.botLabel}</td>
+      return <tr key={draft.id}><td data-label="項次" className="is-center">{index+1}</td><td data-label="版本">{versionText(draft)}</td><td data-label="送審時間" className="cy-nowrap"><time dateTime={draft.createdAt}>{formatDateTime(draft.createdAt)}</time></td><td data-label="BOT" title={draft.botLabel}>{draft.botLabel}</td>
        <td data-label="事項" data-priority="title" title={draft.title}>{draft.title}</td><td data-label="內容" data-priority="wide"><span className="cy-bot-review-preview">{draft.decision?<><StatusChip tone="info">拍板</StatusChip><span className="cy-bot-decision-category">［{draft.decision.category}］</span></>:draft.itemCounts?<StatusChip tone="info">{BOT_DRAFT_KIND_LABELS[draft.kind]} {draft.itemCounts.total} 則</StatusChip>:null}{firstLine(draft.body)}</span></td>
-       <td data-label="期限">{draft.decision?.deadline?<span className={draft.status==="pending"&&deadlineUrgent(draft.decision.deadline,nowMs)?"cy-bot-deadline-text":undefined}>{deadlineText(draft.decision.deadline,nowMs)}</span>:null}</td>
+       <td data-label="期限" className="cy-nowrap">{draft.decision?.deadline?<span className={draft.status==="pending"&&deadlineUrgent(draft.decision.deadline,nowMs)?"cy-bot-deadline-text":undefined}>{deadlineText(draft.decision.deadline,nowMs)}</span>:null}</td>
        <td data-label="狀態" className="is-center"><StatusChip tone={status.tone}>{status.label}</StatusChip></td>
        {draftStatus!=="pending"?<><td data-label="審核資訊" data-priority="wide" title={reviewInfo}>{reviewInfo}</td><td data-label="推播" className="is-center">{draft.pushStatus?<StatusChip tone={draft.pushStatus==='failed'?'danger':draft.pushStatus==='accepted'?'success':'warning'}>{PUSH_LABELS[draft.pushStatus]}</StatusChip>:null}</td></>:null}<td data-label="操作" data-priority="wide"><RowActions>
         <IconButton variant="table" icon={Icons.eye} label={open?(draft.decision?"決定":"審閱"):"查看"} disabled={busy} onClick={()=>openDraft(draft)}/>
@@ -271,14 +271,14 @@ export function BotCenterPage(){
      {settingsOpen?<Dialog open title="BOT 設定" size="medium" className="cy-bot-settings-dialog" dismissible={false} showCloseButton={false} onClose={()=>setSettingsOpen(false)}
     footer={<button type="button" className="cy-op-button" disabled={busy} onClick={()=>setSettingsOpen(false)}>關閉</button>}>
     <div className="cy-bot-settings"><div className="cy-bot-settings-heading"><h3>連線憑證</h3></div><div className="cy-op-table-wrap"><table className="cy-op-table cy-rt cy-mobile-wrap-table cy-bot-credential-table">
-     <colgroup><col/><col style={{width:78}}/><col style={{width:116}}/><col style={{width:96}}/>{state.canManageCredentials?<col style={{width:rowActionsWidth(3)}}/>:null}</colgroup>
+     <colgroup><col/><col style={{width:78}}/><col style={{width:128}}/><col style={{width:96}}/>{state.canManageCredentials?<col style={{width:rowActionsWidth(3)}}/>:null}</colgroup>
      <thead><tr><th>BOT</th><th>連線狀態</th><th>產生時間</th><th className="is-center">推播</th>{state.canManageCredentials?<th className="is-center">操作</th>:null}</tr></thead>
      <tbody>{state.credentials.map(item=>{
       const push=state.pushSettings.find(setting=>setting.botCode===item.botCode);
       const offLabel=!state.pushReady?"服務未啟用":push?.configured?"已停用":"未設定";
       return <tr key={item.botCode}><td data-label="BOT" data-priority="title">{item.botLabel}</td>
        <td data-label="連線狀態"><StatusChip tone={item.configured?"success":"neutral"}>{item.configured?"已設定":item.revokedAt?"已撤銷":"未設定"}</StatusChip></td>
-       <td data-label="產生時間">{item.createdAt?formatDateTime(item.createdAt):"—"}</td>
+       <td data-label="產生時間" className="cy-nowrap">{item.createdAt?formatDateTime(item.createdAt):"—"}</td>
        <td data-label="推播" className="is-center"><StatusToggle checked={state.pushReady&&!!push?.enabled}
         label={item.botLabel+" 推播："+(state.pushReady&&push?.enabled?"已啟用":offLabel)}
         onText="已啟用" offText={offLabel} disabled={busy||!state.canManageCredentials||!state.pushReady||!push?.configured}
