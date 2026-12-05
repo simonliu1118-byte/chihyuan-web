@@ -25,6 +25,8 @@ const defaults:[string,Source["kind"],string][]=[
  ["老謝","VENDOR",""],["小東","VENDOR","要提醒發票"]
 ];
 class Bad extends Error{constructor(public code:string,message:string,public status=422){super(message)}}
+/** Optional 到貨備註: absent means empty (or "keep" on edit), at most 200 characters. */
+const receiptNote=(v:unknown)=>v===undefined||v===null?"":must(v,"備註",200);
 const must=(v:unknown,n:string,max=200)=>{if(typeof v!=="string"||v.trim().length>max)throw new Bad("ORDERING_INVALID",n+"不正確");return v.trim()};
 const int=(v:unknown,n:string)=>{if(!Number.isSafeInteger(v)||Number(v)<1)throw new Bad("ORDERING_INVALID",n+"不正確");return Number(v)};
 const date=(v:unknown)=>{const d=must(v,"日期",10),t=new Date(d+"T00:00:00Z");if(!/^\d{4}-\d{2}-\d{2}$/.test(d)||!Number.isFinite(t.getTime())||t.toISOString().slice(0,10)!==d)throw new Bad("ORDERING_INVALID","日期無效");return d};
@@ -45,7 +47,7 @@ async function getOrder(ctx:Context,id:number,knownOrder?:Ord){
  const [source,lines,receipts,changes]=await Promise.all([
   one<Source>(ctx.db,"SELECT * FROM ordering_sources WHERE id=?",o.source_id),
   rows<Line>(ctx.db,"SELECT l.*,EXISTS(SELECT 1 FROM ordering_line_photos p WHERE p.line_id=l.id) has_photo,"+(draft?"0":"COALESCE((SELECT SUM(quantity) FROM ordering_receipt_lines WHERE line_id=l.id),0)")+" received FROM ordering_lines l WHERE order_id=? ORDER BY section,sort_order,id LIMIT 501",id),
-  draft?Promise.resolve([]):rows<{id:number;erp_purchase_no:string;received_date:string;created_at:string;actor_name:string|null}>(ctx.db,"SELECT r.id,r.erp_purchase_no,r.received_date,r.created_at,COALESCE(m.display_name,m.employee_no) actor_name FROM ordering_receipts r LEFT JOIN app_members m ON m.id=r.created_by WHERE r.order_id=? ORDER BY r.received_date DESC,r.created_at DESC,r.id DESC LIMIT 101",id),
+  draft?Promise.resolve([]):rows<{id:number;erp_purchase_no:string;received_date:string;note:string;created_at:string;actor_name:string|null}>(ctx.db,"SELECT r.id,r.erp_purchase_no,r.received_date,r.note,r.created_at,COALESCE(m.display_name,m.employee_no) actor_name FROM ordering_receipts r LEFT JOIN app_members m ON m.id=r.created_by WHERE r.order_id=? ORDER BY r.received_date DESC,r.created_at DESC,r.id DESC LIMIT 101",id),
   draft?Promise.resolve([]):rows<{revision:number;changed_at:string;changed_by:number;actor_name:string|null;summary:string}>(ctx.db,"SELECT r.revision,r.changed_at,r.changed_by,COALESCE(m.display_name,m.employee_no) AS actor_name,r.summary FROM ordering_revisions r LEFT JOIN app_members m ON m.id=r.changed_by WHERE r.order_id=? ORDER BY r.revision DESC LIMIT 501",id),
  ]);
  if(lines.length>500)throw new Bad("ORDERING_LIMIT","單據超過 500 列",409);
@@ -56,7 +58,7 @@ async function getOrder(ctx:Context,id:number,knownOrder?:Ord){
  if(receiptLines.length>5000)throw new Bad("ORDERING_LIMIT","到貨明細超過單次查詢安全上限",409);
  return {id:o.id,sourceId:o.source_id,sourceName:source?.name??"",sourceKind:source?.kind??"GENERAL",status:orderStatus(o.status,lines.map(x=>({quantity:x.quantity,received:x.received,closedAs:x.closed_as}))),
   storedStatus:o.status,plannedSendDate:o.planned_send_date,sentAt:o.sent_at,note:o.note,version:o.version,revision:o.revision,createdAt:o.created_at,
-  lines:lines.map(x=>({id:x.id,section:x.section,sortOrder:x.sort_order,itemCode:x.item_code,itemName:x.item_name,vendorItemCode:x.vendor_item_code,vendorItemName:x.vendor_item_name,vendorNameFollows:!!x.vendor_name_follows,spec:x.spec,publisher:x.publisher??"",author:x.author??"",quantityText:x.quantity_text,quantity:x.quantity,unit:x.unit,note:x.note,closedAs:x.closed_as,closedNote:x.closed_note,received:x.received,originalQuantity:x.original_quantity??null,purchaseAdded:!!x.purchase_added,cnDiscontinued:!!x.cn_discontinued,photo:!!x.has_photo,state:lineState({quantity:x.quantity,received:x.received,closedAs:x.closed_as})})),receipts:receipts.map(x=>({id:x.id,erpPurchaseNo:x.erp_purchase_no,receivedDate:x.received_date,createdAt:x.created_at,createdBy:x.actor_name??"",lines:receiptLines.filter(l=>l.receipt_id===x.id).map(l=>({lineId:l.line_id,quantity:l.quantity}))})),
+  lines:lines.map(x=>({id:x.id,section:x.section,sortOrder:x.sort_order,itemCode:x.item_code,itemName:x.item_name,vendorItemCode:x.vendor_item_code,vendorItemName:x.vendor_item_name,vendorNameFollows:!!x.vendor_name_follows,spec:x.spec,publisher:x.publisher??"",author:x.author??"",quantityText:x.quantity_text,quantity:x.quantity,unit:x.unit,note:x.note,closedAs:x.closed_as,closedNote:x.closed_note,received:x.received,originalQuantity:x.original_quantity??null,purchaseAdded:!!x.purchase_added,cnDiscontinued:!!x.cn_discontinued,photo:!!x.has_photo,state:lineState({quantity:x.quantity,received:x.received,closedAs:x.closed_as})})),receipts:receipts.map(x=>({id:x.id,erpPurchaseNo:x.erp_purchase_no,receivedDate:x.received_date,note:x.note??"",createdAt:x.created_at,createdBy:x.actor_name??"",lines:receiptLines.filter(l=>l.receipt_id===x.id).map(l=>({lineId:l.line_id,quantity:l.quantity}))})),
   revisions:changes.map(x=>({revision:x.revision,at:x.changed_at,by:x.actor_name??String(x.changed_by),summary:x.summary}))};
 }
 /** The guarded statements of one order change: version check, the change itself, version bump, revision and audit. */
@@ -80,13 +82,13 @@ async function mutate(ctx:Context,o:Ord,expected:number,stmts:D1PreparedStatemen
  return swept?getOrder(ctx,o.id):result;
 }
 /** One receipt (header + lines) for one order, validated against that order's remaining quantities. */
-async function receiptStatements(ctx:Context,orderId:number,no:string,at:string,items:unknown[]):Promise<D1PreparedStatement[]>{
+async function receiptStatements(ctx:Context,orderId:number,no:string,at:string,items:unknown[],note=""):Promise<D1PreparedStatement[]>{
  const all=await rows<Line>(ctx.db,"SELECT l.*,COALESCE((SELECT SUM(quantity) FROM ordering_receipt_lines WHERE line_id=l.id),0) received FROM ordering_lines l WHERE order_id=? LIMIT 501",orderId);
  const seen=new Set<number>(),stmts:D1PreparedStatement[]=[];
  // A 52-bit UUID-derived INTEGER key is unique per receipt even across concurrent transactions.
  // All master/detail records are still inserted in the same atomic D1 batch.
  const receiptId=Number.parseInt(crypto.randomUUID().replaceAll("-","").slice(0,13),16);
- stmts.push(ctx.db.prepare("INSERT INTO ordering_receipts(id,order_id,erp_purchase_no,received_date,created_at,created_by) VALUES(?,?,?,?,?,?)").bind(receiptId,orderId,no,at,ctx.now,ctx.actor));
+ stmts.push(ctx.db.prepare("INSERT INTO ordering_receipts(id,order_id,erp_purchase_no,received_date,note,created_at,created_by) VALUES(?,?,?,?,?,?,?)").bind(receiptId,orderId,no,at,note,ctx.now,ctx.actor));
  for(const raw of items){const x=raw as Record<string,unknown>,lineId=int(x.lineId,"明細"),qty=Number(x.quantity),line=all.find(a=>a.id===lineId);
   if(seen.has(lineId)||!line||line.closed_as||line.quantity===null||!Number.isFinite(qty)||qty<=0||qty>line.quantity-line.received)throw new Bad("ORDERING_INVALID","到貨數量超過剩餘或明細不正確");
   seen.add(lineId);
@@ -269,7 +271,7 @@ async function orderingRoute(request:Request,env:OrderingEnv,requestId:string,ti
    // (same 進貨單號), version bump and revision, all in one atomic D1 batch — all saved or none.
    const v=await body(request);
    const no=parseErpPurchaseNo(String(v.erpPurchaseNo??""));if(!no)throw new Bad("ORDERING_INVALID","進貨單號須為11碼，前8碼須為合法日期");
-   const at=date(v.receivedDate),list=v.orders;
+   const at=date(v.receivedDate),note=receiptNote(v.note),list=v.orders;
    if(!Array.isArray(list)||!list.length||list.length>20)throw new Bad("ORDERING_INVALID","登記的叫貨單數不正確");
    const ids=new Set<number>(),stm:D1PreparedStatement[]=[];let sourceId:number|null=null;
    for(const raw of list){
@@ -279,7 +281,7 @@ async function orderingRoute(request:Request,env:OrderingEnv,requestId:string,ti
     if(o.status!=="SENT")throw new Bad("ORDERING_INVALID","尚未送出或已結案的叫貨單不能登記到貨");
     if(sourceId!==null&&o.source_id!==sourceId)throw new Bad("ORDERING_INVALID","一次只能登記同一個叫貨來源");sourceId=o.source_id;
     const items=x.lines;if(!Array.isArray(items)||!items.length||items.length>100)throw new Bad("ORDERING_INVALID","本次到貨列數不正確");
-    stm.push(...mutationStatements(ctx,o,expected,await receiptStatements(ctx,id,no,at,items),"到貨 "+no,"received"));
+    stm.push(...mutationStatements(ctx,o,expected,await receiptStatements(ctx,id,no,at,items,note),"到貨 "+no,"received"));
    }
    try{await run(ctx,stm)}catch(e){if(String(e).includes("UNIQUE")||String(e).includes("malformed JSON"))throw new Bad("ORDERING_VERSION_CONFLICT","已被其他人修改，請重新載入",409);throw e}
    const orders=[];
@@ -572,21 +574,21 @@ async function orderingRoute(request:Request,env:OrderingEnv,requestId:string,ti
     const no=parseErpPurchaseNo(String(v.erpPurchaseNo??""));if(!no)throw new Bad("ORDERING_INVALID","進貨單號須為11碼，前8碼須為合法日期");
     const at=date(v.receivedDate),items=v.lines;if(!Array.isArray(items)||!items.length||items.length>100)throw new Bad("ORDERING_INVALID","本次到貨列數不正確");
     receiptPhase.value="persist";
-    const stmts=await receiptStatements(ctx,id,no,at,items);
+    const stmts=await receiptStatements(ctx,id,no,at,items,receiptNote(v.note));
     return success(await mutate(ctx,o,expected,stmts,"到貨 "+no,"received",()=>{receiptPhase.value="readback"}),requestId);
    }
    const matchedReceipt=/^receipts\/(\d+)$/.exec(action);
    if(matchedReceipt&&(method==="PUT"||method==="DELETE")){
     if(o.status!=="SENT")throw new Bad("ORDERING_INVALID","只有已送出的叫貨單可修改到貨紀錄",409);
     const receiptId=int(Number(matchedReceipt[1]),"到貨紀錄");
-    const original=await one<{erp_purchase_no:string;received_date:string}>(ctx.db,"SELECT erp_purchase_no,received_date FROM ordering_receipts WHERE id=? AND order_id=?",receiptId,id);
+    const original=await one<{erp_purchase_no:string;received_date:string;note:string}>(ctx.db,"SELECT erp_purchase_no,received_date,note FROM ordering_receipts WHERE id=? AND order_id=?",receiptId,id);
     if(!original)throw new Bad("ORDERING_NOT_FOUND","找不到這筆到貨紀錄",404);
     if(method==="DELETE")return success(await mutate(ctx,o,expected,[
      ctx.db.prepare("DELETE FROM ordering_receipt_lines WHERE receipt_id=?").bind(receiptId),
      ctx.db.prepare("DELETE FROM ordering_receipts WHERE id=? AND order_id=?").bind(receiptId,id),
     ],"刪除到貨 "+original.erp_purchase_no,"receipt_deleted"),requestId);
     const no=parseErpPurchaseNo(String(v.erpPurchaseNo??""));if(!no)throw new Bad("ORDERING_INVALID","進貨單號須為11碼，前8碼須為合法日期");
-    const at=date(v.receivedDate),items=v.lines;
+    const at=date(v.receivedDate),items=v.lines,note=v.note===undefined?original.note:receiptNote(v.note);
     if(!Array.isArray(items)||!items.length||items.length>100)throw new Bad("ORDERING_INVALID","本次到貨列數不正確");
     const [all,old]=await Promise.all([
      rows<Line>(ctx.db,"SELECT l.*,COALESCE((SELECT SUM(quantity) FROM ordering_receipt_lines WHERE line_id=l.id),0) received FROM ordering_lines l WHERE order_id=? LIMIT 501",id),
@@ -604,7 +606,7 @@ async function orderingRoute(request:Request,env:OrderingEnv,requestId:string,ti
     }
     if(![...next.values()].some(q=>q>0))throw new Bad("ORDERING_INVALID","本筆到貨不可全部改為0，請使用刪除");
     const stmts:D1PreparedStatement[]=[
-     ctx.db.prepare("UPDATE ordering_receipts SET erp_purchase_no=?,received_date=? WHERE id=? AND order_id=?").bind(no,at,receiptId,id),
+     ctx.db.prepare("UPDATE ordering_receipts SET erp_purchase_no=?,received_date=?,note=? WHERE id=? AND order_id=?").bind(no,at,note,receiptId,id),
      ctx.db.prepare("DELETE FROM ordering_receipt_lines WHERE receipt_id=?").bind(receiptId),
      ...[...next].filter(([,q])=>q>0).map(([lineId,q])=>ctx.db.prepare("INSERT INTO ordering_receipt_lines(receipt_id,line_id,quantity) VALUES(?,?,?)").bind(receiptId,lineId,q)),
     ];
@@ -613,6 +615,7 @@ async function orderingRoute(request:Request,env:OrderingEnv,requestId:string,ti
      describe(i,prior.get(i)??0)+" → "+(next.get(i)??0)+(all.find(l=>l.id===i)?.unit?" "+all.find(l=>l.id===i)!.unit:""));
     if(original.erp_purchase_no!==no)diffs.unshift("單號 "+original.erp_purchase_no+" → "+no);
     if(original.received_date!==at)diffs.push("日期 "+original.received_date.slice(5).replace("-","/")+" → "+at.slice(5).replace("-","/"));
+    if(original.note!==note)diffs.push("備註 "+(original.note||"（無）")+" → "+(note||"（無）"));
     return success(await mutate(ctx,o,expected,stmts,"修改到貨 "+original.erp_purchase_no+(diffs.length?"："+diffs.join("、"):""),"receipt_updated"),requestId);
    }
    if(action==="close"&&method==="POST"){

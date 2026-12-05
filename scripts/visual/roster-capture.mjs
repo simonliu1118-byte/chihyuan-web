@@ -4,7 +4,7 @@ import {spawn} from "node:child_process";
 import {mkdirSync} from "node:fs";
 import {setTimeout as delay} from "node:timers/promises";
 import {classifyRoster} from "../../shared/hr-roster.ts";
-const out=process.argv[2]??"artifacts/roster",port=4181,base="http://127.0.0.1:"+port+"/scripts/visual/roster.html";
+const out=process.argv[2]??"artifacts/roster",port=Number(process.env.PORT??4181),base="http://127.0.0.1:"+port+"/scripts/visual/roster.html";
 mkdirSync(out,{recursive:true});
 const month="2026-12",names=["林志明","陳可富","賴宥丞","潘彥伶","劉祐均","王麗媛","吳紹瑜","許莉欣"],titles=["店長","門市","門市","門市","門市","業務","美編","包貨"];
 const employees=names.map((name,i)=>({id:i+1,employee_no:String(3001+i),name,job_title_id:i,job_title_name:titles[i],roster_sort:i,employment_type:i===4||i===7?"casual":"full",schedule_mode:i===7?"hours":"shift",skip_roster_checks:i===0?1:0,hire_date:"2021-07-01",termination_date:null}));
@@ -56,6 +56,24 @@ try{
   await browser.close();vite.kill();process.exit(0);
  }
  await page.screenshot({path:out+"/desktop.png",fullPage:true});
+ if(process.env.POLISH){
+  await page.getByRole("button",{name:/排班門市/}).click();await delay(400);await page.screenshot({path:out+"/store-popover.png",clip:{x:0,y:0,width:1440,height:420}});
+  await page.keyboard.press("Escape");await delay(300);
+  await page.getByRole("button",{name:/^2026年12月/}).click();await delay(400);await page.screenshot({path:out+"/month-popover.png",clip:{x:0,y:0,width:1440,height:420}});
+  await page.keyboard.press("Escape");await delay(300);
+  await page.screenshot({path:out+"/toolbar.png",clip:{x:0,y:0,width:1440,height:160}});
+  await page.locator(".hr-roster-text-grid").screenshot({path:out+"/notes.png"});
+  await page.locator(".hr-roster-table tbody tr").nth(3).screenshot({path:out+"/row-tok.png"});
+  await page.setViewportSize({width:390,height:844});await delay(400);await page.screenshot({path:out+"/phone.png",fullPage:true});
+  await page.getByRole("button",{name:/^2026年12月/}).click();await delay(400);await page.screenshot({path:out+"/phone-month.png",clip:{x:0,y:0,width:390,height:420}});
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({width:1440,height:1000});await delay(300);
+  await page.evaluate(()=>window.dispatchEvent(new Event("beforeprint")));
+  await page.emulateMedia({media:"print"});await delay(300);
+  await page.screenshot({path:out+"/print-preview.png",fullPage:true});
+  await page.pdf({path:out+"/print.pdf",format:"A4",landscape:true,printBackground:true,preferCSSPageSize:true});
+  await browser.close();process.exit(0);
+ }
  if(process.env.DIALOGS){
   await page.locator("#hr-roster-3-2026-12-09").click();await delay(400);await page.getByRole("dialog").screenshot({path:out+"/cell.png"});
   await page.keyboard.press("Escape");await delay(300);

@@ -54,7 +54,7 @@ test('RecordRows honours the shared grid and column spans',()=>{
 test('education 備註: migration 0084, saved and returned, 200-character limit, optional',async t=>{
  const names=readdirSync(new URL('../migrations/',import.meta.url));assert.ok(names.includes('0084_hr_education_note.sql'));
  assert.match(read('migrations/0084_hr_education_note.sql'),/ALTER TABLE hr_education ADD COLUMN note TEXT;/);
- assert.equal(CURRENT_MIGRATION,'0088_hr_official_updates');
+ assert.equal(CURRENT_MIGRATION,'0089_ordering_receipt_note');
  const f=botCenterFixture();t.after(()=>f.sql.close());
  assert.ok(f.sql.prepare('PRAGMA table_info(hr_education)').all().some(c=>c.name==='note'&&c.notnull===0));
  const edu=[{school:'合成大學',department:'合成系',startMonth:'2010/09',endMonth:'2014/06',note:'學士，輔系'},{school:'合成高中',department:'',startMonth:'',endMonth:''}];
@@ -70,7 +70,7 @@ test('education 備註 survives backup and restore; a pre-0084 backup (no note c
  const f=botCenterFixture(),target=botCenterFixture('SUPER_ADMIN',false,{seedMember:false}),older=botCenterFixture('SUPER_ADMIN',false,{seedMember:false});t.after(()=>{f.sql.close();target.sql.close();older.sql.close()});
  const {id}=await created(f,{education:[{school:'合成大學',department:'合成系',startMonth:'2010/09',endMonth:'2014/06',note:'學士'}]});
  const bundle=await exportPortableBackup(f.db,{workspaceScope:'synthetic',appVersion:'0.29.2'});
- assert.equal(JSON.parse(new TextDecoder().decode(bundle.manifestBytes)).schemaMigration,'0088_hr_official_updates');
+ assert.equal(JSON.parse(new TextDecoder().decode(bundle.manifestBytes)).schemaMigration,'0089_ordering_receipt_note');
  await restoreIntoEmptyDatabase(target.db,bundle,'synthetic');
  assert.deepEqual(target.sql.prepare('SELECT * FROM hr_education').all(),f.sql.prepare('SELECT * FROM hr_education').all());
  assert.equal(target.sql.prepare('SELECT note FROM hr_education WHERE employee_id=?').get(id).note,'學士');
@@ -167,7 +167,7 @@ test('settings, attendance, leave and phone fixes are in place',()=>{
  assert.match(read('src/runtime/modules/HrAttendancePanel.tsx'),/<option value="">無員工<\/option>/);
  const roster=read('src/runtime/modules/HrRosterPanel.tsx');
  assert.match(roster,/\.name\?\?"無門市"/);
- assert.match(roster,/beforeSearch=\{<div className="hr-roster-heading">[\s\S]*?<OverflowMenu[\s\S]*?triggerText=\{storeName\}[\s\S]*?<MonthPicker variant="title"/);
+assert.match(roster,/beforeSearch=\{<div className="hr-roster-heading">[\s\S]*?<MonthPicker variant="title"[\s\S]*?before=\{[\s\S]*?<OverflowMenu[\s\S]*?triggerText=\{storeName\}[\s\S]*?after=\{<span className="hr-roster-heading-text">班表<\/span>\}/);
  assert.match(roster,/<th rowSpan=\{2\}>人員姓名<\/th>/);
  const leave=read('src/runtime/modules/HrLeavePanel.tsx');assert.doesNotMatch(leave,/"／"\+period/);assert.match(leave,/" "\+period/);
  const op=read('src/runtime/modules/HrOperationalPage.tsx');assert.equal((op.match(/data-label="異動日期" className="nowrap" data-priority="wide"/g)||[]).length,2,'日期 cell spans the card so no blank block appears beside it');
@@ -236,7 +236,7 @@ test("roster text settings, monthly notes and every leave diagonal",()=>{
  assert.match(ui,/"國":"國定假日"/);
  assert.ok(ui.indexOf(">不用來</button>")<ui.indexOf('<section aria-label="休假／請假">'));
  assert.match(ui,/noteItems.length<MAX_ROSTER_NOTES/);
- assert.match(ui,/item.prefix===null\?<span className="no-print"><IconButton variant="table" tone="danger" icon=\{Icons.remove\}/);
+ assert.match(ui,/item.prefix===null\?<span className="no-print hr-roster-note-del"><IconButton variant="table" tone="danger" icon=\{Icons.remove\}/);
  assert.match(ui,/className="hr-roster-rules">\{rules\}/);
  assert.match(ui,/staff.name\+"本月備註"/);
  assert.match(css,/\.hr-roster-note-item\{display:grid/);

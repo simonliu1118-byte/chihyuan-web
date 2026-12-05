@@ -8,7 +8,7 @@ import {EntryFields} from "../../ui/forms/EntryFields";
 import {useCallback,useEffect,useId,useRef,useState} from "react";
 import {IconButton} from "../../ui/actions/IconButton";
 import {Icons} from "../../ui/actions/icons";
-import {RowActions,RowActionSlot,RowTextButton,rowActionsWidth} from "../../ui/actions/RowActions";
+import {RowActions,RowActionSlot,rowActionsWidth} from "../../ui/actions/RowActions";
 import {apiRequest} from "../../api/client";
 import {taipeiToday} from "../../../shared/erp-query-history";
 import {HrLeaveDialog,type LeaveTypeOption,type LeavePerson,type CompletedLeaveInfo} from "./HrLeaveDialog";
@@ -116,7 +116,7 @@ export function HrLeavePanel({initialEmployeeId}:{initialEmployeeId?:number|null
      <DataViewToolbar searchValue={recordQuery} onSearchChange={setRecordQuery} searchLabel="搜尋假單" searchPlaceholder="日期、假別、事由"
       filters={<select aria-label="假單狀態" className="cy-op-input" value={recordStatus} onChange={e=>setRecordStatus(e.target.value)}><option value="active">有效假單</option><option value="cancelled">已銷假</option><option value="all">全部假單</option></select>}
       activeFilterCount={Number(recordStatus!=='active')} resultSummary={`${shownRecords.length} 筆`}/>
-     <div className="cy-op-table-wrap"><table className="cy-op-table cy-rt" aria-label="假單"><colgroup><col span={6}/><col style={{width:rowActionsWidth(2,1)}}/></colgroup><thead><tr><th>日期</th><th>時段</th><th>假別</th><th>時數</th><th>事由／預支</th><th>狀態</th><th className="cy-status-head">操作</th></tr></thead><tbody>
+     <div className="cy-op-table-wrap"><table className="cy-op-table cy-rt" aria-label="假單"><colgroup><col span={6}/><col style={{width:rowActionsWidth(3)}}/></colgroup><thead><tr><th>日期</th><th>時段</th><th>假別</th><th>時數</th><th>事由／預支</th><th>狀態</th><th className="cy-status-head">操作</th></tr></thead><tbody>
      {shownRecords.map(x=><tr key={x.id}>
       <td data-label="日期" data-priority="title" className="cy-nowrap">{ymd(x.work_date)}</td><td data-label="時段">{x.whole_day?'整天':x.start_time&&x.end_time?x.start_time+'–'+x.end_time:'依分鐘請假'}</td>
       <td data-label="假別">{detail?.types.find(t=>t.id===x.leave_type_id)?.name}</td><td data-label="時數">{hrs(x.minutes)} 小時</td>
@@ -125,7 +125,7 @@ export function HrLeavePanel({initialEmployeeId}:{initialEmployeeId?:number|null
       <td data-label="操作" data-priority="wide"><RowActions>
        {x.attachmentCount?<IconButton variant="table" icon={Icons.eye} label={`查看請假證明 ${x.attachmentCount} 張`} onClick={()=>setViewAttachmentIds(x.attachmentIds)}/>:<RowActionSlot/>}
        {!x.cancelled_at&&['事','病','院'].includes(detail?.types.find(t=>t.id===x.leave_type_id)?.code??'')?<IconButton variant="table" icon={Icons.verify} label="全勤保護" disabled={mutationBusy} onClick={()=>{setMutationError('');setProtectionEntry(x);setProtection(x.payroll_protection??'');setProtectionReason('');}}/>:<RowActionSlot/>}
-       {!x.cancelled_at?<RowTextButton text="銷假" disabled={mutationBusy} onClick={()=>setRequest({person,completed:{batchId:x.batch_id,date:x.work_date,code:detail?.types.find(t=>t.id===x.leave_type_id)?.code??'',minutes:x.minutes}})}/>:<RowActionSlot text/>}
+       {!x.cancelled_at?<IconButton variant="table" icon={Icons.cancel} tone="danger" label="銷假" tooltip="銷假" disabled={mutationBusy} onClick={()=>setRequest({person,completed:{batchId:x.batch_id,date:x.work_date,code:detail?.types.find(t=>t.id===x.leave_type_id)?.code??'',minutes:x.minutes}})}/>:<RowActionSlot/>}
       </RowActions></td>
      </tr>)}</tbody></table></div>
      {detail&&!shownRecords.length?<p className="cy-op-empty">沒有符合條件的假單。</p>:null}

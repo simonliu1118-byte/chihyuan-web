@@ -103,7 +103,8 @@ def validate_source_contract() -> None:
     if "createAuthorityMonitor" not in auth_gate or "/api/auth/me?include=module-access" not in auth_client:
         raise AssertionError("AuthGate must own the combined identity/module freshness snapshot")
 
-    for token in ("ModuleAccessPanel", "CY Web 模組使用權", "setEmployeeModuleAccess"):
+    # V0.31.1: overview table + per-person modal replaced ModuleAccessPanel; module writes still go through setEmployeeModuleAccess.
+    for token in ("IdentityAccessOverview", "業務模組", "setEmployeeModuleAccess"):
         if token not in identity_ui:
             raise AssertionError(f"account-management Module Access UI missing: {token}")
 

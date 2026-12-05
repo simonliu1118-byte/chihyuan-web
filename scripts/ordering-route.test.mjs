@@ -552,6 +552,42 @@ test("receipt update respects other receipts, version lock and audit; deleting t
   assert.deepEqual(sql.prepare("PRAGMA foreign_key_check").all(),[]);
  }finally{sql.close()}
 });
+test("receipt note: stored on create, edit (diff in 修改紀錄), batch, limited to 200 characters",async()=>{
+ const {sql,call}=fixture();try{
+  const src=(await call("/sources")).body.data.find(x=>x.name==="台北");
+  const make=async(code,qty)=>{let o=(await call("/orders","POST",{sourceId:src.id})).body.data;
+   o=(await call("/orders/"+o.id+"/lines","POST",{expectedVersion:o.version,line:{itemName:"備註品",quantityText:String(qty),itemCode:code}})).body.data;
+   return (await call("/orders/"+o.id+"/send","POST",{expectedVersion:o.version})).body.data};
+  let o=await make("NOTE1",10);
+  const path="/orders/"+o.id+"/receipts",line=o.lines[0].id;
+  // Too long (201) is refused; a non-string too.
+  assert.equal((await call(path,"POST",{expectedVersion:o.version,erpPurchaseNo:"20261023001",receivedDate:"2026-10-23",note:"字".repeat(201),lines:[{lineId:line,quantity:1}]})).status,422);
+  assert.equal((await call(path,"POST",{expectedVersion:o.version,erpPurchaseNo:"20261023001",receivedDate:"2026-10-23",note:5,lines:[{lineId:line,quantity:1}]})).status,422);
+  // No note → empty; with a note → trimmed and returned.
+  let r=await call(path,"POST",{expectedVersion:o.version,erpPurchaseNo:"20261023001",receivedDate:"2026-10-23",lines:[{lineId:line,quantity:1}]});
+  assert.equal(r.status,200,JSON.stringify(r.body));o=r.body.data;assert.equal(o.receipts[0].note,"");
+  r=await call(path,"POST",{expectedVersion:o.version,erpPurchaseNo:"20261023002",receivedDate:"2026-10-23",note:"  外箱破損  ",lines:[{lineId:line,quantity:2}]});
+  assert.equal(r.status,200,JSON.stringify(r.body));o=r.body.data;
+  const noted=o.receipts.find(x=>x.erpPurchaseNo==="341A-20261023002");assert.equal(noted.note,"外箱破損");
+  const edit=path+"/"+noted.id;
+  // Edit: a changed note is recorded; an absent note keeps the stored one; 200 characters pass.
+  r=await call(edit,"PUT",{expectedVersion:o.version,erpPurchaseNo:"20261023002",receivedDate:"2026-10-23",note:"已補貨",lines:[{lineId:line,quantity:2}]});
+  assert.equal(r.status,200,JSON.stringify(r.body));o=r.body.data;
+  assert.equal(o.receipts.find(x=>x.id===noted.id).note,"已補貨");assert.match(o.revisions[0].summary,/備註 外箱破損 → 已補貨/);
+  r=await call(edit,"PUT",{expectedVersion:o.version,erpPurchaseNo:"20261023002",receivedDate:"2026-10-23",lines:[{lineId:line,quantity:2}]});
+  assert.equal(r.status,200,JSON.stringify(r.body));o=r.body.data;assert.equal(o.receipts.find(x=>x.id===noted.id).note,"已補貨");
+  assert.equal((await call(edit,"PUT",{expectedVersion:o.version,erpPurchaseNo:"20261023002",receivedDate:"2026-10-23",note:"字".repeat(201),lines:[{lineId:line,quantity:2}]})).status,422);
+  r=await call(edit,"PUT",{expectedVersion:o.version,erpPurchaseNo:"20261023002",receivedDate:"2026-10-23",note:"字".repeat(200),lines:[{lineId:line,quantity:2}]});
+  assert.equal(r.status,200,JSON.stringify(r.body));
+  // Batch: the same note on every receipt it creates.
+  const a=await make("NOTE2",3),b=await make("NOTE2",4);
+  r=await call("/receipts/batch","POST",{erpPurchaseNo:"20261130009",receivedDate:"2026-11-30",note:"一起到",orders:[{orderId:a.id,expectedVersion:a.version,lines:[{lineId:a.lines[0].id,quantity:3}]},{orderId:b.id,expectedVersion:b.version,lines:[{lineId:b.lines[0].id,quantity:4}]}]});
+  assert.equal(r.status,200,JSON.stringify(r.body));assert.deepEqual(r.body.data.orders.map(x=>x.receipts[0].note),["一起到","一起到"]);
+  const c=await make("NOTE3",1);
+  assert.equal((await call("/receipts/batch","POST",{erpPurchaseNo:"20261130010",receivedDate:"2026-11-30",note:"字".repeat(201),orders:[{orderId:c.id,expectedVersion:c.version,lines:[{lineId:c.lines[0].id,quantity:1}]}]})).status,422);
+  assert.equal((await call("/orders/"+c.id)).body.data.lines[0].received,0);
+ }finally{sql.close()}
+});
 test("receipt changes exclude other receipts and cannot increase a closed line or mutate a voided order",async()=>{
  const {sql,call}=fixture();try{
   const source=(await call("/sources")).body.data[0];

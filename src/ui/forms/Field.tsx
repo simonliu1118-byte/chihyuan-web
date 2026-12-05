@@ -1,4 +1,4 @@
-import { cloneElement, isValidElement, type InputHTMLAttributes, type ReactElement, type ReactNode } from "react";
+import { cloneElement, isValidElement, type InputHTMLAttributes, type ReactElement, type ReactNode, type Ref } from "react";
 
 /**
  * Field widths on the 12-column form grid (PROJECT_RULES §5):
@@ -25,7 +25,7 @@ export function Field({ label, required, oneOf, reportAs, size = "m", hint, chil
 }
 
 /** A checkbox laid out as a short field. */
-export function CheckField({ label, size = "s", type = "checkbox", ...input }: { label: ReactNode; size?: FieldSize; type?: "checkbox" | "radio" } & Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "size">) {
+export function CheckField({ label, size = "s", type = "checkbox", ...input }: { label: ReactNode; size?: FieldSize; type?: "checkbox" | "radio"; /** React 19 passes ref as a prop (e.g. a select-all box that sets `indeterminate`). */ ref?: Ref<HTMLInputElement> } & Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "size">) {
   return <label className={`cy-f-check cy-f-${size}`}><input type={type} {...input} />{label}</label>;
 }
 

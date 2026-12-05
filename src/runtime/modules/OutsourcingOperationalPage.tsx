@@ -18,7 +18,7 @@ import {StockGauge,ProductionGauge} from "../../ui/data/StockGauge";
 import {ExpandToggle} from "../../ui/data/ExpandToggle";
 import {IconButton} from "../../ui/actions/IconButton";
 import {Icons} from "../../ui/actions/icons";
-import {RowActions,RowActionSlot,RowTextButton,rowActionsWidth} from "../../ui/actions/RowActions";
+import {RowActions,RowActionSlot,rowActionsWidth} from "../../ui/actions/RowActions";
 import {enterAdvancesFields} from "../../ui/foundation/enter-advance";
 import {formatDate} from "../../ui/foundation/format";
 import {StatusChip} from "../../ui/primitives/StatusChip";
@@ -365,26 +365,26 @@ export function OutsourcingOperationalPage(){
        <RecordRows title="成品" editing={false} columns={productsColumns} rows={active} rowKey={p=>p.id} onInsert={()=>{}} onRemove={()=>{}}/>
        <div className="cy-op-subsection"><h3>發料紀錄</h3>
         {order.issues.length?<div className="cy-op-table-wrap"><table className="cy-op-table cy-rt cy-out-table" aria-label="發料紀錄">
-         <colgroup><col span={5}/><col style={{width:rowActionsWidth(0,1)}}/></colgroup>
+         <colgroup><col span={5}/><col style={{width:rowActionsWidth(1)}}/></colgroup>
          <thead><tr><th>日期</th><th>品號</th><th>料件</th><th className="is-number">數量</th><th>備註</th><th className="is-center">操作</th></tr></thead>
          <tbody>{order.issues.flatMap(r=>r.items.map((it,k)=><tr key={r.id+"-"+it.id} className={r.cancelled_at?"cy-row-struck":undefined}>
           {k===0||compact?<td rowSpan={compact?undefined:r.items.length} data-label="日期" className="cy-nowrap">{formatDate(r.issued_date)}</td>:null}
           <td data-label="品號" className="cy-mono">{it.item_no}</td><td data-label="料件" data-priority="title">{it.name}</td>
           <td data-label="數量" className="is-number">{number(it.quantity)} {it.unit}</td>
           {k===0||compact?<><td rowSpan={compact?undefined:r.items.length} data-label="備註">{r.cancelled_at?"已取消":r.note??""}</td>
-           <td rowSpan={compact?undefined:r.items.length} data-label="操作" className="is-center"><RowActions>{r.cancelled_at||order.closed_at?<RowActionSlot text/>:<RowTextButton text="取消發料" disabled={busy} onClick={()=>void confirmRun("取消發料","會把這次發料從廠商庫存扣回，並留下紀錄。","取消發料",()=>flowApi.cancelIssue(order.id,r.id,order.revision))}/>}</RowActions></td></>:null}
+           <td rowSpan={compact?undefined:r.items.length} data-label="操作" className="is-center"><RowActions>{r.cancelled_at||order.closed_at?<RowActionSlot/>:<IconButton variant="table" icon={Icons.cancel} tone="danger" label="取消發料" tooltip="取消發料" disabled={busy} onClick={()=>void confirmRun("取消發料","會把這次發料從廠商庫存扣回，並留下紀錄。","取消發料",()=>flowApi.cancelIssue(order.id,r.id,order.revision))}/>}</RowActions></td></>:null}
          </tr>))}</tbody></table></div>:<p className="cy-op-empty">尚未發料。</p>}
        </div>
        <div className="cy-op-subsection"><h3>交貨入庫</h3>
         {order.receipts.length?<div className="cy-op-table-wrap"><table className="cy-op-table cy-rt cy-out-table" aria-label="交貨入庫紀錄">
-         <colgroup><col span={5}/><col style={{width:rowActionsWidth(0,1)}}/></colgroup>
+         <colgroup><col span={5}/><col style={{width:rowActionsWidth(1)}}/></colgroup>
          <thead><tr><th>日期</th><th>ERP 單號</th><th>成品</th><th className="is-number">數量</th><th className="is-center">對帳</th><th className="is-center">操作</th></tr></thead>
          <tbody>{order.receipts.flatMap(r=>{const state=r.cancelled_at?"cancelled":r.items.some(i=>i.statement_status==="paid")?"paid":r.items.some(i=>i.statement_status==="confirmed")?"confirmed":r.items.some(i=>i.statement_status==="draft")?"draft":"unbilled";
           return r.items.map((it,k)=><tr key={r.id+"-"+it.id} className={r.cancelled_at?"cy-row-struck":undefined}>
           {k===0||compact?<><td rowSpan={compact?undefined:r.items.length} data-label="日期" className="cy-nowrap">{formatDate(r.received_date)}</td><td rowSpan={compact?undefined:r.items.length} data-label="ERP 單號" className="cy-mono">{r.erp_no||"—"}</td></>:null}
           <td data-label="成品" data-priority="title">{it.item_no} {it.name}</td><td data-label="數量" className="is-number">{number(it.quantity)} {it.unit}</td>
           {k===0||compact?<><td rowSpan={compact?undefined:r.items.length} data-label="對帳" className="is-center">{state==="cancelled"?"已取消":state==="unbilled"?<StatusChip tone="warning">待對帳</StatusChip>:state==="draft"?<StatusChip tone="info">對帳中</StatusChip>:chip(state)}</td>
-           <td rowSpan={compact?undefined:r.items.length} data-label="操作" className="is-center"><RowActions>{r.cancelled_at||state==="confirmed"||state==="paid"||order.closed_at?<RowActionSlot text/>:<RowTextButton text="取消交貨" disabled={busy} onClick={()=>void confirmRun("取消交貨","會把這批交貨依 BOM 扣的料加回廠商庫存，並留下紀錄。","取消交貨",()=>flowApi.cancelReceipt(order.id,r.id,order.revision))}/>}</RowActions></td></>:null}
+           <td rowSpan={compact?undefined:r.items.length} data-label="操作" className="is-center"><RowActions>{r.cancelled_at||state==="confirmed"||state==="paid"||order.closed_at?<RowActionSlot/>:<IconButton variant="table" icon={Icons.cancel} tone="danger" label="取消交貨" tooltip="取消交貨" disabled={busy} onClick={()=>void confirmRun("取消交貨","會把這批交貨依 BOM 扣的料加回廠商庫存，並留下紀錄。","取消交貨",()=>flowApi.cancelReceipt(order.id,r.id,order.revision))}/>}</RowActions></td></>:null}
          </tr>);})}</tbody></table></div>:<p className="cy-op-empty">尚未交貨。</p>}
        </div>
       </div>:<MasterDetailEmpty title="尚未選擇代工單" hint="從左邊選一張代工單，或按「＋ 新增代工單」。"/>}

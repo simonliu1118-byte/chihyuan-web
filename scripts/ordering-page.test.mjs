@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { build } from "esbuild";
+const formBundle = await build({ entryPoints: [fileURLToPath(new URL("../shared/ordering-receipt-form.ts", import.meta.url))], bundle: true, write: false, platform: "node", format: "esm" });
+const { buildReceiptLines } = await import("data:text/javascript;base64," + Buffer.from(formBundle.outputFiles[0].text).toString("base64"));
 import { existsSync, mkdtempSync, unlinkSync, rmdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -18,6 +20,8 @@ const stubs = {
   "../../ui/feedback/FeedbackProvider": `import {useState} from 'react'; export const FeedbackBanner=()=>null; export function useFeedbackMessage(){const [message,setMessage]=useState(null);return [message,setMessage,value=>{globalThis.orderingPageErrors.push(value);setMessage(value)},'neutral'];}`,
   "../../ui/OrderingGrid": `export function OrderingGrid(){return null}`,
   "../../ui/forms/DateInput": `export function DateInput(){return null}`,
+  "../../ui/forms/EntryTable": `export function EntryTable(){return null}; export function EntryHeading(){return null}`,
+  "../../ui/data/ExpandToggle": `export function ExpandToggle(){return null}`,
   "../../ui/actions/IconButton": `export function IconButton(){return null}`,
   "../../ui/actions/icons": `export const Icons={edit:null,remove:null}`,
   "../../ui/overlays/SidePanel": `export function SidePanel(){return null}`,
@@ -124,21 +128,18 @@ test("sent order puts receipts first, merges status into the readonly grid and r
  assert.equal(page.nodes.some(n=>n.type==="button"&&text(n)==="作廢"),true);
 });
 
-test("receipt table selects several rows with remaining defaults, preserving the multiline payload", async()=>{
+test("receipt dialog opens with nothing selected; a submission keeps the multiline payload and the note", async()=>{
  const calls=[];
  const page=mount((path,options)=>{if(path.endsWith("/receipts")){calls.push(options.json);return sentOrder()}
   return path==="/orders/10"?sentOrder():normalTransport(path,options)});
  await page.tick();page.click("測試來源甲");await page.tick();page.click("登記到貨");
- const dialog=()=>page.nodes.find(n=>n.type?.name==="Dialog"&&n.props.title==="登記到貨");
- assert.equal(descendants(dialog()).filter(n=>n.type==="table").length,1);
- const no=descendants(dialog()).find(n=>n.props?.label==="ERP 進貨單號 341A-").props.children.props;
- no.onChange({target:{value:"20261023002"}});page.render();
- for(let i=0;i<2;i++){
-  descendants(dialog()).filter(n=>n.type?.name==="CheckField")[i].props.onChange({target:{checked:true}});page.render();
- }
- assert.equal(descendants(dialog()).find(n=>n.type?.name==="RequiredRows").props.satisfied,true);
- await descendants(dialog()).find(n=>n.type==="form").props.onSubmit({preventDefault(){}});await page.tick();
+ const dialog=()=>page.nodes.find(n=>n.type?.name==="OrderingReceiptDialog");
+ assert.equal(dialog().props.title,"登記到貨");assert.equal(dialog().props.submitLabel,"儲存到貨");
+ assert.deepEqual(dialog().props.initial.selected??[],[],"nothing is ticked by default");
+ assert.deepEqual(dialog().props.rows.map(r=>[r.key,r.lines[0].remaining]),[["L1",6],["L2",10]]);
+ await dialog().props.onSubmit({no:"20261023002",date:"2026-10-23",note:"外箱破損",lines:[{orderId:10,lineId:1,quantity:6},{orderId:10,lineId:2,quantity:10}]});await page.tick();
  assert.deepEqual(calls[0].lines,[{lineId:1,quantity:6},{lineId:2,quantity:10}]);
+ assert.equal(calls[0].erpPurchaseNo,"20261023002");assert.equal(calls[0].note,"外箱破損");
  assert.equal(dialog(),undefined);
 });
 
@@ -148,15 +149,14 @@ test("receipt history is absent when no receipts exist", async()=>{
  assert.equal(page.nodes.some(n=>n.props?.["aria-label"]==="到貨紀錄"),false);
 });
 
-test("a selected zero receipt quantity is rejected rather than silently omitted", async()=>{
+test("a selected zero receipt quantity is rejected rather than silently omitted", async () => {
  const page=mount((path,options)=>path==="/orders/10"?sentOrder():normalTransport(path,options));
  await page.tick();page.click("測試來源甲");await page.tick();page.click("登記到貨");
- const dialog=()=>page.nodes.find(n=>n.type?.name==="Dialog"&&n.props.title==="登記到貨");
- descendants(dialog()).filter(n=>n.type?.name==="CheckField")[0].props.onChange({target:{checked:true}});page.render();
- descendants(dialog()).find(n=>n.props?.label==="本次到貨數量 第1列").props.children.props.onChange({target:{value:"0"}});page.render();
- await descendants(dialog()).find(n=>n.type==="form").props.onSubmit({preventDefault(){}});await page.tick();
- assert.match(globalThis.orderingPageErrors.at(-1),/大於 0/);
- assert.equal(page.calls.some(call=>call.path.endsWith("/receipts")),false);assert.ok(dialog());
+ const rows=page.nodes.find(n=>n.type?.name==="OrderingReceiptDialog").props.rows;
+ const result=buildReceiptLines(rows,new Set(["L1"]),{1:"0"});
+ assert.match(result.error,/大於 0/);
+ assert.match(buildReceiptLines(rows,new Set(),{}).error,/請至少勾選一項/);
+ assert.equal(page.calls.some(call=>call.path.endsWith("/receipts")),false);
 });
 
 test("opening an existing draft needs only list and detail; initial history is not fetched twice", async () => {
@@ -256,10 +256,9 @@ test("receipt dialog excludes fully received products and retains only outstandi
  const sent=sentOrder(),done={...sent.lines[0],id:3,itemCode:"DONE",quantity:10,quantityText:"10",received:10};
  const page=mount((path,options)=>path==="/orders/10"?{...sent,lines:[...sent.lines,done]}:normalTransport(path,options));
  await page.tick();page.click("測試來源甲");await page.tick();page.click("登記到貨");
- const dlg=page.nodes.find(n=>n.type?.name==="Dialog"&&n.props.title==="登記到貨");
- const rows=descendants(dlg).filter(n=>n.type==="tr");
- assert.equal(rows.length,3,"table header plus only two rows with remaining quantity");
- assert.equal(descendants(dlg).some(n=>n.type==="td"&&text(n)==="DONE"),false,"completed line absent in receipt UI");
+ const rows=page.nodes.find(n=>n.type?.name==="OrderingReceiptDialog").props.rows;
+ assert.equal(rows.length,2,"only the two rows with remaining quantity");
+ assert.equal(rows.some(r=>r.itemCode==="DONE"),false,"completed line absent in receipt UI");
 });
 
 test("廠商 opens a vendor's draft in place: searchable tabs, Other last, no 進入廠商 step",async()=>{
@@ -284,16 +283,11 @@ test("a double-submitted receipt is recorded once while the first save is in fli
  const page=mount((path,options)=>{if(path.endsWith("/receipts")){calls.push(options.json);return reply.promise}
   return path==="/orders/10"?sentOrder():normalTransport(path,options)});
  await page.tick();page.click("測試來源甲");await page.tick();page.click("登記到貨");
- const dialog=()=>page.nodes.find(n=>n.type?.name==="Dialog"&&n.props.title==="登記到貨");
- descendants(dialog()).find(n=>n.props?.label==="ERP 進貨單號 341A-").props.children.props.onChange({target:{value:"20261023002"}});page.render();
- descendants(dialog()).filter(n=>n.type?.name==="CheckField")[0].props.onChange({target:{checked:true}});page.render();
- const form=()=>descendants(dialog()).find(n=>n.type==="form");
- const first=form().props.onSubmit({preventDefault(){}});await page.tick();
- const submit=descendants(dialog().props.footer).find(n=>n.type==="button"&&text(n)==="儲存到貨");
- assert.ok(submit,"submit button stays in the dialog footer");
- assert.equal(submit.props.form,form().props.id);
- assert.equal(submit.props.disabled,true);
- await form().props.onSubmit({preventDefault(){}});
+ const dialog=()=>page.nodes.find(n=>n.type?.name==="OrderingReceiptDialog");
+ const value={no:"20261023002",date:"2026-10-23",note:"",lines:[{orderId:10,lineId:1,quantity:6}]};
+ const first=dialog().props.onSubmit(value);await page.tick();
+ assert.equal(dialog().props.busy,true,"the dialog's save button is disabled while saving");
+ await dialog().props.onSubmit(value);
  reply.resolve(sentOrder());await first;await page.tick();
  assert.equal(calls.length,1);assert.equal(dialog(),undefined);
 });
@@ -372,7 +366,7 @@ test('authorized restock button opens drawer without changing source tabs',async
 });
 
 test("receipt history shows quantities and actor; edit reuses receipt dialog and deletion needs confirmation",async()=>{
- const receipt={id:9,erpPurchaseNo:"341A-20261023001",receivedDate:"2026-10-23",createdBy:"測試員工甲",createdAt:"2026-10-23T01:02:00Z",lines:[{lineId:1,quantity:4}]};
+ const receipt={id:9,erpPurchaseNo:"341A-20261023001",receivedDate:"2026-10-23",note:"外箱破損",createdBy:"測試員工甲",createdAt:"2026-10-23T01:02:00Z",lines:[{lineId:1,quantity:4}]};
  const received=()=>({...sentOrder(),receipts:[receipt]});
  const page=mount((path,options)=>path==="/orders/10"?received():normalTransport(path,options));
  await page.tick();page.click("測試來源甲");await page.tick();
@@ -383,10 +377,11 @@ test("receipt history shows quantities and actor; edit reuses receipt dialog and
  const icons=page.nodes.filter(n=>n.type?.name==="IconButton");
  assert.ok(icons.some(n=>n.props.label==="修改到貨"));
  icons.find(n=>n.props.label==="修改到貨").props.onClick();page.render();
- const dialog=page.nodes.find(n=>n.type?.name==="Dialog"&&n.props.title==="修改到貨");
- assert.ok(dialog);
- assert.equal(page.nodes.find(n=>n.props?.label==="ERP 進貨單號 341A-")?.props.children.props.value,"20261023001");
- assert.equal(page.nodes.find(n=>n.props?.label==="到貨日期")?.props.children.props.value,"2026-10-23");
+ const dialog=page.nodes.find(n=>n.type?.name==="OrderingReceiptDialog");
+ assert.ok(dialog);assert.equal(dialog.props.title,"修改到貨");
+ assert.deepEqual(dialog.props.initial,{no:"20261023001",date:"2026-10-23",note:"外箱破損",selected:["L1"]});
+ assert.equal(dialog.props.rows[0].lines[0].initial,4);
+ assert.match(text(page.nodes.find(n=>n.type==="tr"&&text(n).includes("測試商品1"))),/外箱破損/,"到貨紀錄 shows the note");
  page.nodes.find(n=>n.type?.name==="IconButton"&&n.props.label==="刪除到貨").props.onClick();await page.tick();
  assert.equal(page.confirmations.at(-1)?.confirmTone,"danger");
  assert.match(page.confirmations.at(-1)?.description,/已到數量會扣回/);
