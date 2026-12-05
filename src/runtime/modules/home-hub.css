@@ -4,6 +4,7 @@
 .cy-home-stat-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .cy-home-stat{display:flex;flex-direction:column;gap:4px;text-align:left;cursor:pointer;color:var(--cy-text)}
 .cy-home-stat strong{font-size:28px;font-variant-numeric:tabular-nums}
+.cy-home-stat strong.is-overdue{color:var(--cy-danger)}
 .cy-home-stat span{font-size:var(--cy-fs-sm);color:var(--cy-text-muted)}
 .cy-home-stat:hover,.cy-home-shortcut:hover{background:var(--cy-surface-muted)}
 .cy-home-todo-list{margin:10px 0 0;padding:0;list-style:none}

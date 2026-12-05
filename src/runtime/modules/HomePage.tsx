@@ -37,7 +37,7 @@ export function HomePage({displayName,shortcuts,onNavigate}:{displayName:string;
   {error?<p role="alert" className="cy-hub-error">{error}</p>:null}
   <div className="cy-home-stat-grid">
    <button className="cy-op-panel cy-home-stat" type="button" onClick={()=>onNavigate("my-todos")}>
-    <strong>{data?data.counts.overdue+data.counts.today:"—"}</strong><span>今日與逾期待辦</span>
+    <strong className={data&&data.counts.overdue+(data.counts.botOverdue??0)>0?"is-overdue":undefined}>{data?data.counts.overdue+data.counts.today+(data.counts.bot??0):"—"}</strong><span>待辦事項</span>
    </button>
    <button className="cy-op-panel cy-home-stat" type="button" onClick={()=>onNavigate("announcements",{tab:"personal"})}>
     <strong>{data?.counts.personal??"—"}</strong><span>未讀個人通知</span>
@@ -51,6 +51,10 @@ export function HomePage({displayName,shortcuts,onNavigate}:{displayName:string;
     <button type="button" className="cy-op-button mini soft cy-header-action" onClick={()=>onNavigate("my-todos")}>查看全部 ›</button>
     <button type="button" className="cy-op-button mini primary cy-header-action" onClick={()=>onNavigate("my-todos",{new:1})}>＋ 新增待辦</button>
    </div></div>
+   {data?.counts.bot?<ul className="cy-home-todo-list cy-home-bot-pending"><li>
+    {compact?<ListRow title={"BOT 待審稿件 "+data.counts.bot+" 件"} subtitle={data.counts.botOverdue?"含 "+data.counts.botOverdue+" 件逾期":"今日送來"} onClick={()=>onNavigate("bot-center")}/>
+     :<button type="button" onClick={()=>onNavigate("bot-center")}><strong>BOT 待審稿件 {data.counts.bot} 件</strong><span className={data.counts.botOverdue?"is-overdue":""}>{data.counts.botOverdue?"含 "+data.counts.botOverdue+" 件逾期":"今日送來"}</span></button>}
+   </li></ul>:null}
    {data?.todos.length?<ul className="cy-home-todo-list">{data.todos.map(item=><li key={item.id}>
     {compact?<ListRow title={item.title} subtitle={todoLabel(item)} onClick={()=>onNavigate("my-todos",{id:item.id})}/>
       :<button type="button" onClick={()=>onNavigate("my-todos",{id:item.id})}><strong>{item.title}</strong><span className={item.dueDate&&item.dueDate<taipeiTodayRange().day?"is-overdue":""}>{todoLabel(item)}</span></button>}

@@ -5,7 +5,7 @@ import {getHubReminders,HUB_UPDATED_EVENT} from "../api/home-hub-client";
 import type {HubNavigate} from "./HomePage";
 import "./home-hub.css";
 
-const category=(item:HubReminder)=>item.kind==="todo"?"個人待辦":item.kind==="personal"?"個人通知":"公司公告";
+const category=(item:HubReminder)=>item.kind==="bot"?"BOT 審稿":item.kind==="todo"?"個人待辦":item.kind==="personal"?"個人通知":"公司公告";
 export function NotificationBell({onNavigate}:{onNavigate:HubNavigate}){
  const [open,setOpen]=useState(false),[page,setPage]=useState<HubReminderPage|null>(null);
  const [busy,setBusy]=useState(false),[error,setError]=useState("");
@@ -41,7 +41,8 @@ export function NotificationBell({onNavigate}:{onNavigate:HubNavigate}){
  }
  function go(item:HubReminder){
   setOpen(false);
-  if(item.kind==="todo")onNavigate("my-todos",{id:item.id});
+  if(item.kind==="bot")onNavigate("bot-center");
+  else if(item.kind==="todo")onNavigate("my-todos",{id:item.id});
   else onNavigate("announcements",{tab:item.kind,id:item.id});
  }
  const total=page?.counts.total??0;

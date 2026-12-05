@@ -30,11 +30,11 @@ test('every module settings entry is the shared icon-only gear named 「<模組>
  const css=read('src/app.css');
  assert.match(css,/\.cy-shell-gear \{[^}]*border: 0;[^}]*background: transparent/);
 });
-test('shell: desktop puts tools after the title, phone puts them in the right cluster before the bell; no drawer or swipe',()=>{
+test('shell: desktop puts tools after the title, phone puts them in the right cluster before the bell; no edge swipe (≡ drawer is back since V0.30.18)',()=>{
  const shell=read('src/ui/shell/AppShell.tsx');
  assert.match(shell,/!compact && pageTools \? <div className="cy-shell-page-tools">/);
  assert.match(shell,/<div className="cy-shell-topbar-end">\{compact \? pageTools : null\}\{notifications\}\{appearance\}\{account\}<\/div>/);
- assert.doesNotMatch(shell,/Drawer|touchstart|cy-shell-menu-toggle/);
+ assert.doesNotMatch(shell,/<Drawer|touchstart/);
  const app=read('src/App.tsx');
  assert.match(app,/appearance=\{compact \? undefined : <ThemeSwitch \/>\}/);
  assert.match(app,/appearance=\{compact \? <ThemeToggle iconOnly direct \/> : undefined\}/);
