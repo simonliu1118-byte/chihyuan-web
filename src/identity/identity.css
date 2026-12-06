@@ -208,7 +208,7 @@
 
 /* 使用者總表: read-only overview that fits a desktop without sideways scrolling; the person modal edits. */
 .cy-identity-matrix-scroll { overflow-x: auto; }
-.cy-identity-matrix { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: var(--cy-fs-sm); }
+.cy-identity-matrix { width: max-content; min-width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: var(--cy-fs-sm); }
 .cy-identity-matrix th, .cy-identity-matrix td { padding: 6px 6px; vertical-align: middle; border-bottom: 1px solid var(--cy-border); }
 .cy-identity-matrix thead th { background: var(--cy-surface-muted); text-align: center; white-space: nowrap; }
 .cy-identity-matrix thead th.cy-matrix-person, .cy-identity-matrix thead th.cy-matrix-role, .cy-identity-matrix thead th.cy-matrix-group { text-align: left; }
@@ -262,9 +262,22 @@
 .cy-identity-matrix .cy-col-state { width: 58px; }
 .cy-identity-matrix .cy-col-role { width: 80px; }
 .cy-identity-matrix .cy-col-group { width: 72px; }
-.cy-identity-matrix .cy-col-mod { width: auto; }
+.cy-identity-matrix .cy-col-mod { width: 58px; }
 .cy-identity-matrix .cy-col-edit { width: 38px; }
 .cy-identity-person-modal .cy-f-section .cy-f-grid > .cy-f-s { grid-column: span 4; }
 @media (max-width: 820px) { .cy-identity-person-modal .cy-f-section .cy-f-grid > .cy-f-s { grid-column: 1 / -1; } }
 /* App names are single Latin words: keep them on one line instead of breaking 「Accounti／ng」. */
 .cy-matrix-col.is-app { white-space: nowrap; word-break: keep-all; padding-inline: 2px; font-size: 11px; }
+
+/* V0.31.3 (user 2026-12-06): one row per user, compact 58px permission cells, horizontal scroll; 使用者 stays pinned on the left and 調整 on the right while scrolling. */
+.cy-identity-matrix .cy-col-person { width: 120px; }
+.cy-identity-matrix .cy-matrix-cell { padding: 6px 2px; }
+.cy-identity-matrix .cy-matrix-cell .cy-grant-dot { width: 16px; height: 16px; }
+.cy-identity-matrix .cy-matrix-person { position: sticky; left: 0; z-index: 2; background: var(--cy-surface); box-shadow: inset -1px 0 0 var(--cy-border); }
+.cy-identity-matrix thead .cy-matrix-person { z-index: 3; background: var(--cy-surface-muted); }
+.cy-identity-matrix .cy-matrix-edit { position: sticky; right: 0; z-index: 2; background: var(--cy-surface); box-shadow: inset 1px 0 0 var(--cy-border); }
+.cy-identity-matrix thead .cy-matrix-edit { z-index: 3; background: var(--cy-surface-muted); }
+.cy-identity-matrix tbody.cy-matrix-user:hover .cy-matrix-person, .cy-identity-matrix tbody.cy-matrix-user:hover .cy-matrix-edit { background: var(--cy-surface-muted); }
+.cy-identity-matrix tbody .cy-matrix-r1 > .cy-matrix-cell { border-bottom: 0; }
+.cy-identity-matrix .cy-matrix-all { text-align: left; padding-left: 12px; }
+.cy-identity-matrix .cy-matrix-all-pill { position: sticky; left: 132px; }
