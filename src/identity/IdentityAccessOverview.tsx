@@ -75,10 +75,10 @@ export function splitAccessBands<T extends { role?: string }>(columns: readonly 
   return [columns.slice(0, cut), columns.slice(cut)];
 }
 
-/** 使用者總表: read-only grid of who holds which system / module, in two stacked bands per user; the person modal does the editing. */
+/** 使用者總表: read-only grid of who holds which system / module, one row per user with horizontal scroll (user 2026-12-06: two bands were harder to read); the person modal does the editing. */
 export function AccessOverviewTable({ rows, columns, showGroup, allowed, roleLabel, groupLabel, state, canOpen, onOpen }: AccessOverviewProps) {
-  const [bandA, bandB] = useMemo(() => splitAccessBands(columns), [columns]);
-  const width = Math.max(bandA.length, bandB.length);
+  const bandA = useMemo(() => [...columns], [columns]);
+  const width = bandA.length;
   const groupHeads = (band: AccessColumn[], continued: boolean) => {
     const result: { label: string; span: number }[] = [];
     band.forEach((column, index) => {
@@ -90,7 +90,7 @@ export function AccessOverviewTable({ rows, columns, showGroup, allowed, roleLab
     return result;
   };
   const isStart = (band: AccessColumn[], index: number) => index === 0 || band[index - 1].group !== band[index].group;
-  const headRows = columns.length ? 4 : 1;
+  const headRows = columns.length ? 2 : 1;
   const renderBandHead = (band: AccessColumn[], continued: boolean, first: boolean) => <>
     <tr className={first ? undefined : "cy-matrix-band-2"}>
       {first ? <>
@@ -118,7 +118,7 @@ export function AccessOverviewTable({ rows, columns, showGroup, allowed, roleLab
         <col className="cy-col-edit" />
       </colgroup>
       <thead>
-        {columns.length ? <>{renderBandHead(bandA, false, true)}{renderBandHead(bandB, true, false)}</> : <tr>
+        {columns.length ? renderBandHead(bandA, false, true) : <tr>
           <th className="cy-matrix-person">使用者</th><th className="cy-matrix-state">狀態</th><th className="cy-matrix-role">權限</th>
           {showGroup ? <th className="cy-matrix-group">群組</th> : null}<th className="cy-matrix-edit">調整</th>
         </tr>}
@@ -127,7 +127,7 @@ export function AccessOverviewTable({ rows, columns, showGroup, allowed, roleLab
         const status = state(employee);
         const openable = canOpen(employee);
         const superAdmin = employee.workspace_role === "SUPER_ADMIN";
-        const span = columns.length ? 2 : 1;
+        const span = 1;
         const cells = (band: AccessColumn[]) => <>
           {band.map((column, index) => <td key={column.key} className={"cy-matrix-cell" + (column.role === "dependent" ? " is-sub" : "") + (isStart(band, index) ? " is-group-start" : "")}>
             <GrantMark granted={allowed(employee, column)} label={`${employee.name}「${column.label}」`} />
@@ -146,13 +146,12 @@ export function AccessOverviewTable({ rows, columns, showGroup, allowed, roleLab
             <td rowSpan={span} className="cy-matrix-role cy-nowrap">{roleLabel(employee)}</td>
             {showGroup ? <td rowSpan={span} className="cy-matrix-group cy-nowrap">{groupLabel(employee)}</td> : null}
             {columns.length && superAdmin
-              ? <td colSpan={width} rowSpan={2} className="cy-matrix-all is-group-start"><span className="cy-matrix-all-pill">超級管理員擁有全部權限</span></td>
+              ? <td colSpan={width} className="cy-matrix-all is-group-start"><span className="cy-matrix-all-pill">超級管理員擁有全部權限</span></td>
               : columns.length ? cells(bandA) : null}
             <td rowSpan={span} className="cy-matrix-edit">{openable
               ? <IconButton variant="table" icon={Icons.edit} label={`調整 ${employee.name} 的權限`} tooltip="調整權限" onClick={() => onOpen(employee)} />
               : null}</td>
           </tr>
-          {columns.length ? <tr className="cy-matrix-r2">{superAdmin ? null : cells(bandB)}</tr> : null}
         </tbody>;
       })}
     </table>
