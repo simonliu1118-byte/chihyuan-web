@@ -52,6 +52,7 @@ try{
   await page.getByText("台北",{exact:true}).first().click();await delay(1200);
   const codeInputs=page.locator('[data-order-field="itemCode"]');
   await page.screenshot({path:FB+"/00-open.png"});
+  const mark=page.locator(".cy-ordering-dup-mark").first();if(await mark.count()){await mark.hover();await delay(300);await page.screenshot({path:FB+"/d-dup-tooltip.png"})}
   // (a) 品號 lookup loading on the new last row
   const last=codeInputs.last();await last.click();await last.fill("A00016");await last.press("Enter");await delay(500);
   await page.screenshot({path:FB+"/a-lookup-loading.png"});

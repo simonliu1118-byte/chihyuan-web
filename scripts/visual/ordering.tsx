@@ -1,3 +1,4 @@
+import {installInstantTooltips} from "../../src/ui/feedback/instant-tooltip";
 import {StrictMode} from "react";
 import {createRoot} from "react-dom/client";
 import {OrderingPage} from "../../src/runtime/modules/OrderingPage";
@@ -11,4 +12,5 @@ import "../../src/ui/overlays/overlay.css";
 import "../../src/ui/mobile/mobile.css";
 import "../../src/ui/feedback/toast.css";
 import "../../src/runtime/modules/hr-operational.css";
+installInstantTooltips();
 createRoot(document.getElementById("root")!).render(<StrictMode><FeedbackProvider><UnsavedChangesBoundary><main style={{maxWidth:1440,padding:16,margin:"0 auto"}}><OrderingPage canRestock/></main></UnsavedChangesBoundary></FeedbackProvider></StrictMode>);
