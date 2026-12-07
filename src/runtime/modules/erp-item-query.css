@@ -165,7 +165,8 @@
  .cy-restock-table tbody .cy-restock-item{grid-column:1/-1;position:static;z-index:auto;width:auto;min-width:0;max-width:none;border-right:0;padding:10px 54px 8px 10px}
  .cy-restock-table td.cy-restock-total{border:0;padding:6px;text-align:center;min-width:0}
  .cy-restock-table td[data-label]::before{content:attr(data-label);display:block;font-size:var(--cy-fs-xs);font-weight:400;color:var(--cy-text-muted);margin-bottom:4px}
- .cy-restock-table .cy-restock-action{position:absolute;right:3px;top:1px;border:0;background:transparent}
+ .cy-restock-table tbody td.cy-restock-action{position:absolute;right:3px;top:1px;left:auto;width:auto;height:auto;grid-column:auto;padding:4px;border:0;background:transparent!important}
+ .cy-restock-table tbody td.cy-restock-action::before{content:none!important;display:none!important}
  .cy-restock-scroller{border:0}
  .cy-restock-table td.cy-restock-unit{display:none}
  .cy-restock-unit-inline{display:inline}
