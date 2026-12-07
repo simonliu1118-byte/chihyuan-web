@@ -521,7 +521,7 @@ export function OrderingPage({canRestock=false,canQueryItem=false,canCnPurchase=
    for(const [field,value] of [["c",row.itemCode],["n",row.itemName],["vc",row.vendorItemCode],["vn",row.vendorItemName]] as const){
     const v=norm(value);if(v)for(const p of index.get(field+":"+v)??[])hits.set(p.lineId,p);
    }
-   return hits.size?"未到貨已有："+[...hits.values()].map(p=>p.sourceName+" "+displayDate(p.orderDate).slice(5)+" "+(p.itemName||p.vendorItemName||p.itemCode)+" 未到 "+p.remaining+(p.unit?" "+p.unit:"")).join("；"):undefined;
+   return hits.size?"未到貨已有：\n"+[...hits.values()].map(p=>p.sourceName+" "+displayDate(p.orderDate).slice(5)+" "+(p.itemName||p.vendorItemName||p.itemCode)+" 未到 "+p.remaining+(p.unit?" "+p.unit:"")).join("\n"):undefined;
   };
  },[pending]);
  // 修改 stays available after a partial receipt, until the order is 結案 (user 2026-11-09).

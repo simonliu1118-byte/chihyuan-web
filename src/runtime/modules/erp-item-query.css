@@ -600,3 +600,6 @@
 .cy-ordering-delete-pending .cy-loading-spinner { width: 14px; height: 14px; border-width: 1.5px; }
 .cy-ordering-grid tr[data-deleting] td[data-col="actions"] { opacity: 1; }
 @media (prefers-reduced-motion: no-preference) { .cy-ordering-grid tr[data-deleting] > td { transition: opacity .15s ease, background-color .15s ease; } }
+/* 未到貨已有: an instant-tooltip mark in 項次 tells where the same item is still pending (user 2026-12-07). */
+.cy-ordering-dup-mark{display:inline-flex;vertical-align:-2px;margin-right:3px;color:var(--cy-danger);cursor:help}
+.cy-ordering-dup-mark svg{width:13px;height:13px}

@@ -18,6 +18,8 @@ export function installInstantTooltips(doc: Document = document): () => void {
     if (!text) return hide();
     current = el;
     tip.textContent = text;
+    // A detail tip (several lines, e.g. 未到貨已有) wraps; a short action name stays on one line.
+    tip.classList.toggle("is-multiline", text.includes("\n"));
     tip.hidden = false;
     const box = el.getBoundingClientRect(), gap = 6, edge = 8;
     const w = tip.offsetWidth, h = tip.offsetHeight, vw = doc.documentElement.clientWidth;

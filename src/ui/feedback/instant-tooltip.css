@@ -4,3 +4,4 @@
 .cy-tooltip[hidden]{display:none}
 @media (prefers-color-scheme:dark){:root:not([data-cy-theme="light"]) .cy-tooltip{--cy-tip-bg:#1f2d4d;--cy-tip-border:#3a5286;--cy-tip-text:#e6ecfa;box-shadow:0 2px 8px rgba(0,0,0,.45)}}
 :root[data-cy-theme="dark"] .cy-tooltip{--cy-tip-bg:#1f2d4d;--cy-tip-border:#3a5286;--cy-tip-text:#e6ecfa;box-shadow:0 2px 8px rgba(0,0,0,.45)}
+.cy-tooltip.is-multiline{max-width:min(360px,calc(100vw - 16px));white-space:pre-line}
