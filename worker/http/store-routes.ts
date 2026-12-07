@@ -201,7 +201,7 @@ export async function handleStoreRoute(request:Request,env:IdentityRuntimeEnv,re
    }else throw new Bad("STORE_INVALID","操作方法不正確");
    stmts.push(audit(c,"store_blacklist",id,method==="DELETE"?"store_blacklist.removed":"store_blacklist.saved",{}));await c.db.batch(stmts);return success({saved:true},requestId);
   }
-  if(path==="item"&&method==="GET")return success(await one(c.db,"SELECT item_name,unit FROM erp_sales_items WHERE item_code=? LIMIT 1",text(url.searchParams.get("itemCode"),"品號",40,true)),requestId);
+  if(path==="item"&&method==="GET")return success(await one(c.db,"SELECT item_name,unit FROM erp_sales_items WHERE item_code=? ORDER BY updated_at DESC,unit LIMIT 1",text(url.searchParams.get("itemCode"),"品號",40,true)),requestId);
   return failure({code:"NOT_FOUND",message:"找不到門市功能"},requestId,404);
  }catch(e){if(e instanceof Bad)return failure({code:e.code,message:e.message},requestId,e.status);if(String(e).includes("malformed JSON")||String(e).includes("UNIQUE constraint"))return failure({code:"STORE_VERSION_CONFLICT",message:"資料已變更或操作已送出，請重新載入",},requestId,409);return failure({code:"STORE_UNAVAILABLE",message:"門市操作失敗"},requestId,500)}
 }

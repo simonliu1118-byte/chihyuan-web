@@ -47,16 +47,32 @@ function mount(component,props){
  render();active=view;return view;
 }
 test.afterEach(()=>{active?.dispose();active=null;for(const key of ['restockHost','restockTransport','restockCompact','localStorage'])delete globalThis[key]});
-const item={itemCode:'QA001',itemName:'合成品名',unit:'盒',sold:'5',returned:'1',stock:'2',days:[{date:'2026-10-01',sold:'5',returned:'1'}]};
+const item={itemCode:'QA001',itemName:'合成品名',unit:'盒',sold:'5',returned:'1',stock:'2',stockUnit:'',days:[{date:'2026-10-01',sold:'5',returned:'1'}]};
 const result={id:'test',queryType:'RESTOCK',status:'DONE',dateFrom:'2026-10-01',dateTo:'2026-10-02',restock:[item]};
 test('totals are the default; daily columns appear only after switching; add uses the shared icon',()=>{
  const props={from:result.dateFrom,to:result.dateTo,items:[item],canQueryItem:true,canOrdering:true,daily:false,onDailyChange:v=>props.daily=v,onAdded(){}};
  const view=mount(RestockTable,props);
  const headers=()=>view.nodes.filter(n=>n.type==='thead').flatMap(n=>nodes(n).filter(x=>x.type==='th')).map(text);
- assert.deepEqual(headers(),['品號／品名','銷貨','銷退','淨銷','庫存','操作']);
+ assert.deepEqual(headers(),['品號／品名','單位','銷貨','銷退','淨銷','庫存','操作']);
  const add=view.nodes.find(n=>n.type?.name==='IconButton');assert.equal(add.props.label,'加入叫貨單');assert.equal(add.props.variant,'table');
  view.nodes.find(n=>n.props?.label==='顯示每日明細').props.onChange({target:{checked:true}});view.render();
- assert.ok(headers().some(s=>s.startsWith('10/01')));assert.equal(headers().length,12);
+ assert.ok(headers().some(s=>s.startsWith('10/01')));assert.equal(headers().length,13);
+});
+test('same 品號 in two units shows one row per unit, repeats its code muted, and shows a differing 庫存單位',()=>{
+ const box={...item,unit:'箱',stock:'120',stockUnit:'盒'},piece={...item,unit:'盒',stock:'2',stockUnit:'盒'};
+ const props={from:result.dateFrom,to:result.dateTo,items:[box,piece],canQueryItem:true,canOrdering:true,daily:false,onDailyChange(){},onAdded(){}};
+ const view=mount(RestockTable,props);
+ const rows=view.nodes.filter(n=>n.type==='tr'&&n.props.children&&nodes(n).some(x=>x.type==='td'));
+ assert.equal(rows.length,2);
+ const units=rows.map(r=>text(nodes(r).find(x=>x.type==='td'&&x.props.className==='cy-restock-unit')));
+ assert.deepEqual(units,['盒','箱']);
+ assert.ok(rows[1].props.className.includes('is-repeat'));
+ assert.ok(nodes(rows[1]).some(x=>x.props?.className==='cy-restock-code-repeat'));
+ assert.ok(!nodes(rows[0]).some(x=>x.props?.className==='cy-restock-code-repeat'));
+ const stockCell=r=>text(nodes(r).find(x=>x.type==='td'&&x.props['data-label']==='庫存'));
+ assert.equal(stockCell(rows[0]).replace(/\s+/g,''),'2');
+ assert.equal(stockCell(rows[1]).replace(/\s+/g,''),'120盒');
+ const keys=rows.map(r=>r.key);assert.equal(new Set(keys).size,2);
 });
 test('daily preference survives reopening while the compact layout always uses totals',()=>{
  const saved=new Map;globalThis.localStorage={getItem:k=>saved.get(k)??null,setItem:(k,v)=>saved.set(k,v)};globalThis.restockCompact=false;

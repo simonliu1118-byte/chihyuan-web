@@ -331,6 +331,37 @@ test("RESTOCK results are per 品號 inside the range and keep only the summary 
   } finally { sql.close(); }
 });
 
+test("RESTOCK rows are keyed by 品號＋單位: two units accepted, exact duplicates refused, old format and stockUnit optional", async () => {
+  const { sql, user, agent, grant } = fixture();
+  try {
+    grant("ERP_RESTOCK_ASSIST"); grant("ERP_ITEM_QUERY"); grant("ERP_CUSTOMER_QUERY");
+    const today = taipeiToday();
+    const row = (extra = {}) => ({ itemCode: "X0001", itemName: "假品名", unit: "盒", days: [{ date: today, sold: "3", returned: "0" }], sold: "3", returned: "0", stock: "45", stockNote: "", ...extra });
+    const start = async () => {
+      const { id } = (await user.create({ queryType: "RESTOCK", dateFrom: today, dateTo: today })).body.data;
+      await agent.claim(ALL_TYPES);
+      return id;
+    };
+    const complete = (id, items) => agent.complete(id, { outcome: "FOUND", dateFrom: today, dateTo: today, total: items.length, truncated: false, items });
+    // Refused results leave the job running, so one job takes every bad attempt before the good one.
+    const first = await start();
+    for (const items of [[row(), row()], [row({ unit: "盒" }), row({ unit: " 盒 " })], [row({ stockUnit: 5 })], [row({ stockUnit: "長".repeat(41) })]]) {
+      const refused = await complete(first, items);
+      assert.equal(refused.status, 400, JSON.stringify(items));
+    }
+    assert.match(JSON.stringify((await complete(first, [row(), row()])).body), /品號＋單位不可空白或重複/);
+    // The same 品號 in 盒 and 箱 (sent out of order), 庫存 repeated with its own stockUnit.
+    const two = await complete(first, [row({ unit: "箱", stockUnit: "盒" }), row({ unit: "盒", stockUnit: "盒" })]);
+    assert.equal(two.status, 200, JSON.stringify(two.body));
+    assert.deepEqual((await user.load(first)).body.data.restock.map(r => [r.itemCode, r.unit, r.stockUnit]), [["X0001", "盒", "盒"], ["X0001", "箱", "盒"]]);
+    // Old format: one row per 品號, no stockUnit at all.
+    const second = await start();
+    const old = await complete(second, [row(), row({ itemCode: "X0002" })]);
+    assert.equal(old.status, 200, JSON.stringify(old.body));
+    assert.deepEqual((await user.load(second)).body.data.restock.map(r => [r.itemCode, r.stockUnit]), [["X0001", ""], ["X0002", ""]]);
+  } finally { sql.close(); }
+});
+
 test("RESTOCK may run 30 minutes and PURCHASES 10 before the Agent is timed out", async () => {
   const { sql, user, agent, housekeeping } = fixture("SUPER_ADMIN");
   try {
@@ -436,6 +467,21 @@ test("a finished RESTOCK keeps per-day sales and rewrites only what changed", as
     assert.deepEqual(daily(), []);
     assert.equal(sql.prepare("SELECT query_id FROM erp_sales_days WHERE sale_date=?").get(mid).query_id, first);
     assert.equal(sql.prepare("SELECT query_id FROM erp_sales_days WHERE sale_date=?").get(today).query_id, fifth);
+
+    // Per 品號＋單位: the same 品號 keeps a row per unit (daily and items); a unit no longer listed is deleted.
+    const sixth = await run([
+      item("X0001", [{ date: from, sold: "3", returned: "0" }], { unit: "盒", stock: "100" }),
+      item("X0001", [{ date: from, sold: "1", returned: "0" }, { date: mid, sold: "2", returned: "0" }], { unit: "箱", stock: "100" }),
+    ]);
+    const perUnit = () => sql.prepare("SELECT item_code,unit,sale_date,sold,query_id FROM erp_sales_daily ORDER BY item_code,unit,sale_date").all().map(r => ({ ...r }));
+    assert.deepEqual(perUnit(), [
+      { item_code: "X0001", unit: "盒", sale_date: from, sold: 3, query_id: sixth },
+      { item_code: "X0001", unit: "箱", sale_date: from, sold: 1, query_id: sixth },
+      { item_code: "X0001", unit: "箱", sale_date: mid, sold: 2, query_id: sixth },
+    ]);
+    assert.deepEqual(sql.prepare("SELECT unit FROM erp_sales_items WHERE item_code='X0001' ORDER BY unit").all().map(r => r.unit), ["盒", "箱"]);
+    await run([item("X0001", [{ date: from, sold: "3", returned: "0" }], { unit: "盒", stock: "100" })]);
+    assert.deepEqual(perUnit().map(r => [r.unit, r.sale_date]), [["盒", from]]);
   } finally { sql.close(); }
 });
 

@@ -25,16 +25,16 @@ export function salesHistoryStatements(db: D1Database, job: { id: string; from: 
   restock: readonly ErpRestockItem[], truncated: boolean, status: string, completedAt: string): D1PreparedStatement[] {
   const written = "EXISTS (SELECT 1 FROM erp_item_queries WHERE id=?3 AND status=?4 AND completed_at=?2)";
   const days = restock.flatMap(item => item.days.map(day => ({
-    c: item.itemCode, d: day.date, s: Number(day.sold), r: Number(day.returned), sg: Number(day.soldGift), rg: Number(day.returnedGift),
+    c: item.itemCode, u: item.unit, d: day.date, s: Number(day.sold), r: Number(day.returned), sg: Number(day.soldGift), rg: Number(day.returnedGift),
   })));
   const statements: D1PreparedStatement[] = [];
   for (const part of chunks(days))
     statements.push(db.prepare(
-      `INSERT INTO erp_sales_daily(item_code,sale_date,sold,returned,sold_gift,returned_gift,updated_at,query_id)
-       SELECT json_extract(value,'$.c'),json_extract(value,'$.d'),json_extract(value,'$.s'),json_extract(value,'$.r'),
+      `INSERT INTO erp_sales_daily(item_code,unit,sale_date,sold,returned,sold_gift,returned_gift,updated_at,query_id)
+       SELECT json_extract(value,'$.c'),json_extract(value,'$.u'),json_extract(value,'$.d'),json_extract(value,'$.s'),json_extract(value,'$.r'),
               json_extract(value,'$.sg'),json_extract(value,'$.rg'),?2,?3
          FROM json_each(?1) WHERE ${written}
-       ON CONFLICT(item_code,sale_date) DO UPDATE SET sold=excluded.sold,returned=excluded.returned,
+       ON CONFLICT(item_code,unit,sale_date) DO UPDATE SET sold=excluded.sold,returned=excluded.returned,
               sold_gift=excluded.sold_gift,returned_gift=excluded.returned_gift,updated_at=excluded.updated_at,query_id=excluded.query_id
         WHERE erp_sales_daily.sold<>excluded.sold OR erp_sales_daily.returned<>excluded.returned
            OR erp_sales_daily.sold_gift<>excluded.sold_gift OR erp_sales_daily.returned_gift<>excluded.returned_gift`
@@ -42,24 +42,24 @@ export function salesHistoryStatements(db: D1Database, job: { id: string; from: 
   const items = restock.map(item => ({ c: item.itemCode, n: item.itemName, u: item.unit, k: item.stock == null ? null : Number(item.stock) }));
   for (const part of chunks(items))
     statements.push(db.prepare(
-      `INSERT INTO erp_sales_items(item_code,item_name,unit,stock,stock_at,updated_at)
-       SELECT json_extract(value,'$.c'),json_extract(value,'$.n'),json_extract(value,'$.u'),json_extract(value,'$.k'),
+      `INSERT INTO erp_sales_items(item_code,unit,item_name,stock,stock_at,updated_at)
+       SELECT json_extract(value,'$.c'),json_extract(value,'$.u'),json_extract(value,'$.n'),json_extract(value,'$.k'),
               CASE WHEN json_extract(value,'$.k') IS NULL THEN NULL ELSE ?2 END,?2
          FROM json_each(?1) WHERE ${written}
-       ON CONFLICT(item_code) DO UPDATE SET item_name=excluded.item_name,unit=excluded.unit,
+       ON CONFLICT(item_code,unit) DO UPDATE SET item_name=excluded.item_name,
               stock=COALESCE(excluded.stock,erp_sales_items.stock),
               stock_at=CASE WHEN excluded.stock IS NOT NULL AND excluded.stock IS NOT erp_sales_items.stock THEN excluded.stock_at ELSE erp_sales_items.stock_at END,
               updated_at=excluded.updated_at
-        WHERE erp_sales_items.item_name<>excluded.item_name OR erp_sales_items.unit<>excluded.unit
+        WHERE erp_sales_items.item_name<>excluded.item_name
            OR (excluded.stock IS NOT NULL AND excluded.stock IS NOT erp_sales_items.stock)`
     ).bind(JSON.stringify(part), completedAt, job.id, status));
   if (truncated) return statements;
-  // A (品號, 日期) inside the range that ERP no longer lists (an order deleted or changed) goes.
+  // A (品號, 單位, 日期) inside the range that ERP no longer lists (an order deleted or changed) goes.
   statements.push(db.prepare(
     `DELETE FROM erp_sales_daily
       WHERE sale_date BETWEEN ?5 AND ?6 AND ${written}
-        AND NOT EXISTS (SELECT 1 FROM json_each(?1) WHERE value = erp_sales_daily.item_code || char(9) || erp_sales_daily.sale_date)`
-  ).bind(JSON.stringify(days.map(d => d.c + "\t" + d.d)), completedAt, job.id, status, job.from, job.to));
+        AND NOT EXISTS (SELECT 1 FROM json_each(?1) WHERE value = erp_sales_daily.item_code || char(9) || erp_sales_daily.unit || char(9) || erp_sales_daily.sale_date)`
+  ).bind(JSON.stringify(days.map(d => d.c + "\t" + d.u + "\t" + d.d)), completedAt, job.id, status, job.from, job.to));
   statements.push(db.prepare(
     `INSERT INTO erp_sales_days(sale_date,synced_at,query_id)
      SELECT value,?2,?3 FROM json_each(?1) WHERE ${written}

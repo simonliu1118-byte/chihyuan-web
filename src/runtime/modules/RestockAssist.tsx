@@ -36,6 +36,13 @@ const blankZero = (value: number) => value ? quantity(value) : "";
 const giftNote = (gift: string | undefined) => Number(gift ?? 0) ? `含贈品 ${quantity(Number(gift))}` : undefined;
 
 type Row = ErpRestockItem & { net: number; stockValue: number | null; short: boolean };
+/** One row per 品號＋單位 (V0.31.4): the same 品號 can appear once for each 單位 it moved in. */
+const rowKey = (row: Pick<ErpRestockItem, "itemCode" | "unit">) => row.itemCode + "\t" + row.unit;
+/** 庫存 is shown with its own 單位 only when it differs from the row's (e.g. 「120 盒」 under a 箱 row). */
+const foreignStockUnit = (row: Pick<ErpRestockItem, "unit" | "stockUnit">) => {
+  const stockUnit = (row.stockUnit ?? "").trim();
+  return stockUnit && stockUnit !== row.unit.trim() ? stockUnit : "";
+};
 type DraftHit={itemCode:string;orderId:number;status:"DRAFT"|"SENT";sourceId:number;sourceName:string;plannedSendDate:string|null;sentAt:string|null;quantityText:string;unit:string;section:string;remaining:number|null};
 const monthDay=(iso:string|null|undefined)=>iso?iso.slice(5,10).replace("-","/"):"";
 /** sent_at is a UTC timestamp; the slip shows its 台北 date. */
@@ -62,7 +69,7 @@ const SORTS: { key: Sort; label: string }[] = [
 ];
 /** 庫存 at or below 0, or below what the range sold net: the rows to look at for 進貨. */
 const isShort = (stock: number | null, net: number) => stock !== null && (stock <= 0 || stock < net);
-const byCode = (a: Row, b: Row) => a.itemCode.localeCompare(b.itemCode);
+const byCode = (a: Row, b: Row) => a.itemCode.localeCompare(b.itemCode) || a.unit.localeCompare(b.unit);
 /** A row without 庫存 sorts after every row with one. */
 const stockOf = (r: Row) => r.stockValue ?? Number.MAX_SAFE_INTEGER;
 const sorters: Record<Sort, (a: Row, b: Row) => number> = {
@@ -79,7 +86,8 @@ function RestockTable({ from, to, items, canQueryItem, canOrdering, daily, onDai
   const rows = useMemo<Row[]>(() => items.map(item => {
     const net = Number(item.sold) - Number(item.returned);
     const stockValue = item.stock == null ? null : Number(item.stock);
-    return { ...item, net, stockValue, short: isShort(stockValue, net) };
+    // 庫存 counted in another 單位 than the row's cannot be compared with its 淨銷.
+    return { ...item, net, stockValue, short: foreignStockUnit(item) ? false : isShort(stockValue, net) };
   }), [items]);
   const [filter, setFilter] = useState("");
   const [sort, setSort] = useState<Sort>("SHORT");
@@ -88,7 +96,7 @@ function RestockTable({ from, to, items, canQueryItem, canOrdering, daily, onDai
   const [addRow,setAddRow]=useState<Row|null>(null);
   const shown = useMemo(() => {
     const needle = filter.trim().toLowerCase();
-    return rows.filter(r => (!shortOnly || r.short) && (!needle || r.itemCode.toLowerCase().includes(needle) || r.itemName.toLowerCase().includes(needle)))
+    return rows.filter(r => (!shortOnly || r.short) && (!needle || r.itemCode.toLowerCase().includes(needle) || r.unit.toLowerCase().includes(needle) || r.itemName.toLowerCase().includes(needle)))
       .sort(sorters[sort]);
   }, [rows, filter, sort, shortOnly]);
   const shortCount = rows.filter(r => r.short).length;
@@ -114,6 +122,7 @@ function RestockTable({ from, to, items, canQueryItem, canOrdering, daily, onDai
         <thead>
           <tr>
             <th rowSpan={daily?2:1} className="cy-restock-item">品號／品名</th>
+            <th rowSpan={daily?2:1} className="cy-restock-unit">單位</th>
             {daily && days.map((day, i) => <th key={day} colSpan={2} className={dayClass(day, i)}>
               {day.slice(5).replace("-", "/")}<small>（{WEEKDAYS[weekday(day)]}）</small></th>)}
             <th rowSpan={daily?2:1} className="cy-restock-total is-break">銷貨</th><th rowSpan={daily?2:1} className="cy-restock-total">銷退</th>
@@ -122,17 +131,22 @@ function RestockTable({ from, to, items, canQueryItem, canOrdering, daily, onDai
           {daily && <tr>{days.map((day, i) => [<th key={day + "s"} className={dayClass(day, i) + " cy-restock-sub"}>銷</th>,
             <th key={day + "r"} className={dayClass(day, i, true) + " cy-restock-sub"}>退</th>])}</tr>}
         </thead>
-        <tbody>{shown.map(row => {
+        <tbody>{shown.map((row, index) => {
           const byDay = new Map(row.days.map(d => [d.date, d]));
-          return <tr key={row.itemCode} className={row.short ? "is-short" : undefined}>
+          // The 2nd and later rows of one 品號 (another 單位) repeat its code in muted text.
+          const repeat = index > 0 && shown[index - 1].itemCode === row.itemCode;
+          const stockUnit = foreignStockUnit(row);
+          return <tr key={rowKey(row)} className={[row.short ? "is-short" : "", repeat ? "is-repeat" : ""].filter(Boolean).join(" ") || undefined}>
             <th scope="row" data-priority="title" className="cy-restock-item" title={`${row.itemCode} ${row.itemName}${row.unit ? `（${row.unit}）` : ""}`}>
               <span className="cy-restock-item-line">
-                {canQueryItem && parseErpCode(row.itemCode)
+                {repeat ? <span className="cy-restock-code-repeat">{row.itemCode}</span>
+                  : canQueryItem && parseErpCode(row.itemCode)
                   ? <button type="button" className="cy-restock-code" onClick={() => setOpened(row.itemCode)}>{row.itemCode}</button>
                   : <strong>{row.itemCode}</strong>}
-                <span>{row.itemName}{row.unit ? `（${row.unit}）` : ""}</span>
+                <span>{row.itemName}{row.unit ? <span className="cy-restock-unit-inline">（{row.unit}）</span> : null}</span>
               </span>
             </th>
+            <td className="cy-restock-unit">{row.unit}</td>
             {daily && days.map((day, i) => {
               const d = byDay.get(day);
               return [
@@ -145,7 +159,8 @@ function RestockTable({ from, to, items, canQueryItem, canOrdering, daily, onDai
             <td data-label="淨銷" className="cy-restock-total is-break cy-restock-strong">{blankZero(row.net)}</td>
             <td data-label="庫存" className="cy-restock-total is-break cy-restock-strong" title={row.stockValue === null ? row.stockNote || "未查到庫存" : row.short ? "庫存不足：庫存不到期間淨銷，或已無庫存" : undefined}>
               {row.stockValue === null ? <span className="cy-restock-none">—</span>
-                : row.short ? <span className="cy-restock-short">{quantity(row.stockValue)}</span> : quantity(row.stockValue)}</td>
+                : <>{row.short ? <span className="cy-restock-short">{quantity(row.stockValue)}</span> : quantity(row.stockValue)}
+                  {stockUnit ? <span className="cy-restock-stock-unit"> {stockUnit}</span> : null}</>}</td>
             {canOrdering?<td data-label="操作" data-priority="wide" className="cy-restock-action"><RowActions><IconButton icon={Icons.add} label="加入叫貨單" variant="table" onClick={()=>setAddRow(row)}/></RowActions></td>:null}
           </tr>;
         })}</tbody>
