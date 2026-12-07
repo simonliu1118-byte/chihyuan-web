@@ -480,3 +480,56 @@ test("typing that lands while a new row's save completes goes to the saved row a
   const last = grid.commits.at(-1);
   assert.equal(last.row.id, 501); assert.equal(last.patch.quantityText, "5"); assert.equal(last.final, true);
 });
+
+const feedbackLine=(id,extra={})=>({id,section:"",sortOrder:id,itemCode:"T00"+id,itemName:"測試商品",vendorItemCode:"",vendorItemName:"",spec:"",quantityText:"2",unit:"箱",note:"",...extra});
+const nameCell=grid=>grid.nodes.find(n=>n.type==="td"&&n.props["data-col"]==="itemName"&&descendants(n).some(c=>c.props?.["data-order-field"]==="itemName"&&c.props["data-order-row"]===101));
+const lookupOverlay=grid=>grid.nodes.find(n=>n.props?.className==="cy-ordering-lookup");
+test("品號 lookup shows 查詢中 in the 品名 cell while it is in flight, then clears",async()=>{
+  const grid=mount("GENERAL",[feedbackLine(101,{itemCode:"",itemName:""})]);
+  assert.equal(lookupOverlay(grid),undefined);
+  grid.change(101,"itemCode","A00016");grid.press(101,"itemCode");
+  assert.equal(nameCell(grid).props["data-lookup"],"pending");assert.ok(lookupOverlay(grid),"spinner and 查詢中 overlay");
+  grid.settlements[0].resolve(feedbackLine(101,{itemCode:"A00016",itemName:"找到的品名"}));await tick(grid);
+  assert.equal(lookupOverlay(grid),undefined);assert.equal(nameCell(grid).props["data-lookup"],undefined);
+});
+test("a stale 品號 lookup never clears the newer one",async()=>{
+  const grid=mount("GENERAL",[feedbackLine(101,{itemCode:"",itemName:""})]);
+  grid.change(101,"itemCode","A00016");grid.press(101,"itemCode");
+  grid.change(101,"itemCode","A00017");grid.press(101,"itemCode");
+  assert.equal(grid.settlements.length,2);
+  grid.settlements[0].resolve(feedbackLine(101,{itemCode:"A00016",itemName:"舊"}));await tick(grid);
+  assert.ok(lookupOverlay(grid),"the older answer leaves the newer lookup showing");
+  grid.settlements[1].resolve(feedbackLine(101,{itemCode:"A00017",itemName:"新"}));await tick(grid);
+  assert.equal(lookupOverlay(grid),undefined);
+});
+test("a failed 品號 lookup clears the pending state; a saved code without 品名 reads 查無此品號",async()=>{
+  const grid=mount("GENERAL",[feedbackLine(101,{itemCode:"",itemName:""})]);
+  grid.change(101,"itemCode","ZZZ");grid.press(101,"itemCode");assert.ok(lookupOverlay(grid));
+  grid.settlements[0].resolve(feedbackLine(101,{itemCode:"ZZZ",itemName:""}));await tick(grid);
+  assert.equal(lookupOverlay(grid),undefined);
+  assert.equal(nameCell(grid).props["data-lookup"],"missing");
+  assert.equal(grid.input(101,"itemName").props.placeholder,"查無此品號");
+  const failing=mount("GENERAL",[feedbackLine(101,{itemCode:"",itemName:""})]);
+  failing.change(101,"itemCode","A1");failing.press(101,"itemCode");failing.settlements[0].reject(new Error("x"));await tick(failing);
+  assert.equal(lookupOverlay(failing),undefined);
+});
+test("delete marks the row pending (spinner, no trash button, inputs disabled), then restores it on failure",async()=>{
+  const settle=[];const grid=mount("GENERAL",[feedbackLine(101),feedbackLine(102)],{onDelete:()=>new Promise((resolve,reject)=>settle.push({resolve,reject}))});
+  const rowOf=id=>grid.nodes.find(n=>n.type==="tr"&&descendants(n).some(c=>c.props?.["data-order-row"]===id));
+  grid.click("刪除第1列");await tick(grid);
+  assert.equal(rowOf(101).props["data-deleting"],true);assert.equal(rowOf(102).props["data-deleting"],undefined);
+  assert.equal(grid.nodes.some(n=>n.type?.name==="IconButton"&&n.props.label==="刪除第1列"),false,"trash is replaced by a spinner");
+  assert.ok(grid.nodes.some(n=>n.props?.className==="cy-ordering-delete-pending"));
+  assert.equal(grid.input(101,"itemName").props.disabled,true);
+  settle[0].reject(new Error("fail"));await tick(grid);
+  assert.equal(rowOf(101).props["data-deleting"],undefined,"row restored");
+  assert.ok(grid.nodes.some(n=>n.type?.name==="IconButton"&&n.props.label==="刪除第1列"));
+  assert.equal(grid.state.failed,true);
+});
+test("delete waits for the confirmation; a cancelled confirmation leaves the row untouched",async()=>{
+  let answer=false,deleted=0;
+  const grid=mount("GENERAL",[feedbackLine(101)],{confirmDelete:async()=>answer,onDelete:async()=>{deleted++}});
+  const rowOf=()=>grid.nodes.find(n=>n.type==="tr"&&descendants(n).some(c=>c.props?.["data-order-row"]===101));
+  grid.click("刪除第1列");await tick(grid);assert.equal(deleted,0);assert.equal(rowOf().props["data-deleting"],undefined);
+  answer=true;grid.click("刪除第1列");await tick(grid);await tick(grid);assert.equal(deleted,1);assert.equal(rowOf().props["data-deleting"],undefined);
+});

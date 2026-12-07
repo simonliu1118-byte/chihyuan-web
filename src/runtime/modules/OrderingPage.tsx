@@ -357,8 +357,10 @@ export function OrderingPage({canRestock=false,canQueryItem=false,canCnPurchase=
   const data=await write("/orders/"+selected.id+"/lines","POST",{operation:"save",lineId:row.id||undefined,line,final});
   const saved=data.lines.find(l=>l.id===(data.savedLineId??row.id));if(!saved)throw new Error("未取得明細儲存確認，請保留輸入後重試");return saved;
  }
- async function removeLine(row:GridLine){if(!selected||!await confirm({title:"刪除叫貨品項",description:"確定刪除「"+(row.itemName||row.vendorItemName)+"」？"}))return;
-  await write("/orders/"+selected.id+"/lines","POST",{operation:"delete",lineId:row.id})}
+ function confirmRemoveLine(row:GridLine){return confirm({title:"刪除叫貨品項",description:"確定刪除「"+(row.itemName||row.vendorItemName)+"」？"})}
+ async function removeLine(row:GridLine){if(!selected)return;
+  try{await write("/orders/"+selected.id+"/lines","POST",{operation:"delete",lineId:row.id})}
+  catch(error){setError("刪除失敗，請再試一次（"+errorOf(error)+"）");throw error}}
  async function sent(){if(!selected||!await prepareSwitch())return;const current=cached.current.get(selected.id)??selected;const okay=await confirm({title:"送出叫貨單",description:"來源："+current.sourceName+"；品項："+current.lines.length+" 列。確認送出後將記錄實際送出時間與版本 1。",confirmLabel:"確認送出"});if(okay)await write("/orders/"+current.id+"/send","POST",{})}
  async function voidOrder(){if(!selected||!await prepareSwitch())return;if(await confirm({title:"作廢叫貨單",description:"確定作廢？歷史紀錄會保留。",confirmTone:"danger",confirmLabel:"作廢"}))await write("/orders/"+selected.id+"/void","POST",{})}
  async function saveSource(e:FormEvent<HTMLFormElement>){e.preventDefault();if(!sourceForm)return;setBusy(true);try{
@@ -519,7 +521,7 @@ export function OrderingPage({canRestock=false,canQueryItem=false,canCnPurchase=
    for(const [field,value] of [["c",row.itemCode],["n",row.itemName],["vc",row.vendorItemCode],["vn",row.vendorItemName]] as const){
     const v=norm(value);if(v)for(const p of index.get(field+":"+v)??[])hits.set(p.lineId,p);
    }
-   return hits.size?"未到貨已有："+[...hits.values()].map(p=>p.sourceName+" "+displayDate(p.orderDate).slice(5)+" "+(p.itemName||p.vendorItemName||p.itemCode)+" 未到 "+p.remaining+(p.unit?" "+p.unit:"")).join("；"):undefined;
+   return hits.size?"未到貨已有：\n"+[...hits.values()].map(p=>p.sourceName+" "+displayDate(p.orderDate).slice(5)+" "+(p.itemName||p.vendorItemName||p.itemCode)+" 未到 "+p.remaining+(p.unit?" "+p.unit:"")).join("\n"):undefined;
   };
  },[pending]);
  // 修改 stays available after a partial receipt, until the order is 結案 (user 2026-11-09).
@@ -708,7 +710,7 @@ export function OrderingPage({canRestock=false,canQueryItem=false,canCnPurchase=
        return <section key={group.key} className="cy-ordering-lines">
         <h3>{group.label}</h3>
         <OrderingGrid kind={current.sourceKind} section={group.key as OrderingSection} key={gridKey} lines={revisingNow?revising!.lines:current.lines} busy={busy} readOnly={!editable&&!revisingNow} {...gridBindings(gridKey)}
-         warnRow={editable?pendingWarning:undefined} onCommit={revisingNow?reviseCommit:lineCommit} onDelete={revisingNow?reviseDelete:removeLine} onReorder={revisingNow?reviseReorder:editable?reorderLines:undefined} vendorOnly={revisingNow&&vendorOnly}
+         warnRow={editable?pendingWarning:undefined} onCommit={revisingNow?reviseCommit:lineCommit} onDelete={revisingNow?reviseDelete:removeLine} confirmDelete={revisingNow?undefined:confirmRemoveLine} onReorder={revisingNow?reviseReorder:editable?reorderLines:undefined} vendorOnly={revisingNow&&vendorOnly}
          onCloseLine={current.storedStatus==="SENT"&&!revisingNow?row=>setClosing({id:row.id,kind:"SHORTAGE",reason:""}):undefined}
          photoCell={photoOf&&!revisingNow?row=>photoOf(row.id):undefined}/></section>})}
       {!editable&&(current.note||(revisingNow&&!vendorOnly))?<div className="cy-ordering-order-note">

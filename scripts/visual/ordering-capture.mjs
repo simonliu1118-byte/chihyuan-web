@@ -23,6 +23,51 @@ const vite=spawn("npx",["vite","--config","scripts/visual/vite.config.ts","--por
 try{
  for(let i=0;i<60;i++){try{await fetch(base);break}catch{await delay(500)}}
  const browser=await chromium.launch(),AUDIT=process.env.AUDIT_DIR,RECEIPT=process.env.RECEIPT_DIR;
+ if(process.env.FEEDBACK_DIR){
+  // V0.31.5 叫貨明細回饋：品號查詢中／查無此品號／刪除處理中。lookup 與 delete 的回應都延遲 1.5 秒。
+  const FB=process.env.FEEDBACK_DIR;mkdirSync(FB,{recursive:true});
+  let fbLines=[[401,"A00473","三帆青草藥膠布(10入)","V-473","三帆青草藥膠布 10入裝",10,"包"],[402,"A00121","示範品項二","V-121","示範廠商品名二",5,"盒"],[403,"A00555","全和舒軟紙膠15cm","","",6,"箱"]].map(([id,itemCode,itemName,vendorItemCode,vendorItemName,quantity,unit],i)=>({id,section:"",sortOrder:i,itemCode,itemName,vendorItemCode,vendorItemName,vendorNameFollows:false,spec:"",publisher:"",author:"",quantityText:String(quantity),quantity,unit,note:"",closedAs:null,closedNote:"",received:0,originalQuantity:null,purchaseAdded:false,cnDiscontinued:false,photo:false,state:"OPEN"}));
+  const draft=()=>({id:20,sourceId:1,sourceName:"台北",sourceKind:"GENERAL",status:"DRAFT",storedStatus:"DRAFT",plannedSendDate:"2026-11-30",sentAt:null,note:"",version:5,revision:0,createdAt:"2026-11-30T01:00:00Z",lines:fbLines,receipts:[],revisions:[]});
+  const row=()=>({id:20,sourceId:1,sourceName:"台北",sourceKind:"GENERAL",status:"DRAFT",plannedSendDate:"2026-11-30",sentAt:null,createdAt:"2026-11-30T01:00:00Z"});
+  const page=await browser.newPage({viewport:{width:1440,height:900},deviceScaleFactor:1});
+  page.on("pageerror",e=>console.log("E",e.message.slice(0,200)));
+  const reply=(r,data)=>r.fulfill({status:200,contentType:"application/json",body:JSON.stringify({ok:true,requestId:"v",data})});
+  await page.route("**/api/business/**",async r=>{
+   const p=new URL(r.request().url()).pathname.replace("/api/business/ordering","");
+   if(p==="/drafts/open")return reply(r,{drafts:[row()],order:draft()});
+   if(p==="/orders/20"||p==="/orders/20/")return reply(r,draft());
+   if(p==="/orders/20/lines"&&r.request().method()==="POST"){
+    const body=r.request().postDataJSON();await delay(1500);
+    if(body.operation==="delete"){fbLines=fbLines.filter(l=>l.id!==body.lineId);return reply(r,draft())}
+    const code=body.line?.itemCode??"";
+    let saved=fbLines.find(l=>l.id===body.lineId);
+    if(!saved){saved={...fbLines[0],id:fbLines.at(-1).id+1,sortOrder:fbLines.length,itemCode:"",itemName:"",vendorItemCode:"",vendorItemName:"",quantityText:"",quantity:null,unit:""};fbLines=[...fbLines,saved]}
+    Object.assign(saved,{itemCode:code||saved.itemCode},code==="A00016"?{itemName:"全和舒軟紙膠10cm",vendorItemName:"全和舒軟紙膠10cm",unit:"箱"}:code?{itemName:""}:{});
+    return reply(r,{...draft(),savedLineId:saved.id});
+   }
+   return reply(r,respond(r.request().url()));
+  });
+  await page.clock.setFixedTime(new Date("2026-11-30T10:00:00+08:00"));
+  await page.goto(base);await delay(1500);
+  await page.getByText("台北",{exact:true}).first().click();await delay(1200);
+  const codeInputs=page.locator('[data-order-field="itemCode"]');
+  await page.screenshot({path:FB+"/00-open.png"});
+  const mark=page.locator(".cy-ordering-dup-mark").first();if(await mark.count()){await mark.hover();await delay(300);await page.screenshot({path:FB+"/d-dup-tooltip.png"})}
+  // (a) 品號 lookup loading on the new last row
+  const last=codeInputs.last();await last.click();await last.fill("A00016");await last.press("Enter");await delay(500);
+  await page.screenshot({path:FB+"/a-lookup-loading.png"});
+  await delay(1800);await page.screenshot({path:FB+"/a2-lookup-done.png"});
+  // (b) not found
+  const next=codeInputs.last();await next.click();await next.fill("ZZZ99");await next.press("Enter");await delay(2200);
+  await page.screenshot({path:FB+"/b-not-found.png"});
+  // (c) delete pending
+  await page.getByRole("button",{name:"刪除第2列"}).click();await delay(400);
+  await page.screenshot({path:FB+"/c0-confirm.png"});
+  await page.getByRole("button",{name:/^(確定|確認|刪除)$/}).last().click().catch(()=>{});await delay(500);
+  await page.screenshot({path:FB+"/c-delete-pending.png"});
+  await delay(2000);await page.screenshot({path:FB+"/c2-deleted.png"});
+  await browser.close();vite.kill();process.exit(0);
+ }
  if(RECEIPT){
   mkdirSync(RECEIPT,{recursive:true});
   const open=async(width)=>{

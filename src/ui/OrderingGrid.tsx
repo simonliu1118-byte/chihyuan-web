@@ -27,7 +27,9 @@ const finalPatch=(row:GridLine):Partial<GridLine>=>({...(row.vendorItemCode?{ven
 const empty=(section:OrderingSection,id:number):GridLine=>({id,section,sortOrder:0,itemCode:"",itemName:"",vendorItemCode:"",vendorItemName:"",spec:"",quantityText:"",unit:"",note:""});
 export type OrderingGridState={dirty:boolean;saving:boolean;failed:boolean};
 export type OrderingGridEditor={flush:()=>Promise<boolean>;discard:()=>void;openNew?:()=>void};
-type Props={kind:OrderingSourceKind;section:OrderingSection;lines:GridLine[];busy:boolean;readOnly?:boolean;onCommit:(line:GridLine,patch:Partial<GridLine>,final:boolean)=>Promise<GridLine>;onDelete:(line:GridLine)=>Promise<void>;onRegister?:(editor:OrderingGridEditor|null)=>void;onStateChange?:(state:OrderingGridState)=>void;onReorder?:(lineIds:number[])=>Promise<unknown>;
+type Props={kind:OrderingSourceKind;section:OrderingSection;lines:GridLine[];busy:boolean;readOnly?:boolean;onCommit:(line:GridLine,patch:Partial<GridLine>,final:boolean)=>Promise<GridLine>;onDelete:(line:GridLine)=>Promise<void>;
+ /** Asked before a delete starts (the page's confirm dialog); the row shows its pending state only after a yes. */
+ confirmDelete?:(line:GridLine)=>Promise<boolean>;onRegister?:(editor:OrderingGridEditor|null)=>void;onStateChange?:(state:OrderingGridState)=>void;onReorder?:(lineIds:number[])=>Promise<unknown>;
  /** Sent order view: settle the rest of a line that is still waiting (指定結案). Same action as the 未到貨 list. */
  onCloseLine?:(line:GridLine)=>void;
  /** Revising after a partial receipt (user 2026-11-09): only 廠商品號／廠商品名 stay editable; no add, delete or reorder. */
@@ -38,7 +40,7 @@ type Props={kind:OrderingSourceKind;section:OrderingSection;lines:GridLine[];bus
  photoCell?:(row:GridLine)=>ReactNode};
 const SORTABLE_BASE=["itemCode","itemName","vendorItemCode","vendorItemName"];
 const collator=new Intl.Collator("zh-Hant",{numeric:true,sensitivity:"base"});
-export function OrderingGrid({kind,section,lines,busy,readOnly=false,onCommit,onDelete,onRegister,onStateChange,onReorder,onCloseLine,vendorOnly=false,warnRow,photoCell}:Props){
+export function OrderingGrid({kind,section,lines,busy,readOnly=false,onCommit,onDelete,confirmDelete,onRegister,onStateChange,onReorder,onCloseLine,vendorOnly=false,warnRow,photoCell}:Props){
  const compact=useCompactLayout();
  const [mobileRowId,setMobileRowId]=useState<number|null>(null);
  // View-only sort by a header click (ascending, descending, off); with it off, 項次 drags reorder the saved rows.
@@ -73,6 +75,17 @@ export function OrderingGrid({kind,section,lines,busy,readOnly=false,onCommit,on
  const [editing,setEditing]=useState<Record<string,string>>({});
  const editingRef=useRef(editing);
  const [saveError,setSaveError]=useState(false);
+ // 品號 lookups in flight (the server fills 品名 etc. while the row saves): row id -> latest token. Only the latest
+ // lookup of a row shows or clears the 「查詢中」 state, so an older answer arriving late never ends a newer one.
+ const [lookups,setLookups]=useState<Record<number,number>>({});
+ const lookupToken=useRef(0),lookupLatest=useRef(new Map<number,number>());
+ const dropLookup=(id:number)=>setLookups(prev=>{if(!(id in prev))return prev;const next={...prev};delete next[id];return next});
+ const beginLookup=(id:number)=>{const token=++lookupToken.current;lookupLatest.current.set(id,token);setLookups(prev=>({...prev,[id]:token}));return token};
+ const endLookup=(id:number,token:number)=>{if(lookupLatest.current.get(id)!==token)return;lookupLatest.current.delete(id);dropLookup(id)};
+ const cancelLookup=(id:number)=>{lookupLatest.current.delete(id);dropLookup(id)};
+ // Rows whose delete was confirmed and is waiting for the server: they stay in place, dimmed, until the answer comes.
+ const [deleting,setDeleting]=useState<Record<number,true>>({});
+ const clearDeleting=(id:number)=>setDeleting(prev=>{if(!(id in prev))return prev;const next={...prev};delete next[id];return next});
  const setEdits=(update:(previous:Record<string,string>)=>Record<string,string>)=>{editingRef.current=update(editingRef.current);setEditing(editingRef.current)};
  useEffect(()=>{cancelAllTimers();draftsRef.current=[empty(section,-1)];setDrafts(draftsRef.current);nextTemp.current=-2;inFlight.current.clear();savedDrafts.current.clear();savedRowKeys.current.clear();cellSaves.current.clear();wantFinal.current.clear();unfinal.current.clear();editingRef.current={};setEditing({});setSaveError(false)},[section,kind]);
  // 自訂中國貨 (user 2026-11-11): 商品 keeps 規格; 書籍 has 出版社 and 作者 (sortable) instead.
@@ -176,7 +189,11 @@ export function OrderingGrid({kind,section,lines,busy,readOnly=false,onCommit,on
     const patch:Partial<GridLine>=known?Object.fromEntries(fields.filter(([field])=>getValue(snapshot,field)!==getValue(known.input,field)).map(([field])=>[field,getValue(snapshot,field)])):{...snapshot,id:0};
     const final=wantFinal.current.has(row.id);
     if(!known||Object.keys(patch).length||(final&&!sentFinal)){
-     const persisted=await onCommit(known?.line??{...snapshot,id:0},known&&!Object.keys(patch).length?{...finalPatch(known.line),...(known.line.itemCode?{itemCode:known.line.itemCode}:{})}:patch,final);
+     const sent=known&&!Object.keys(patch).length?{...finalPatch(known.line),...(known.line.itemCode?{itemCode:known.line.itemCode}:{})}:patch;
+     const lookup="itemCode" in sent&&String(sent.itemCode??"").trim()?beginLookup(row.id):0;
+     if(!lookup&&"itemCode" in sent)cancelLookup(row.id);
+     let persisted:GridLine;
+     try{persisted=await onCommit(known?.line??{...snapshot,id:0},sent,final)}finally{if(lookup)endLookup(row.id,lookup)}
      if(!persisted||persisted.id<=0)throw new Error("未取得儲存確認，請保留輸入後重試");
      sentFinal=final;
      savedDrafts.current.set(row.id,{line:persisted,input:snapshot});
@@ -227,10 +244,12 @@ export function OrderingGrid({kind,section,lines,busy,readOnly=false,onCommit,on
   if(final)markFinal(row.id,field);else markUnfinal(row.id,field);
   if(field==="vendorItemCode"||field==="vendorItemName"){const typed=typedVendor.current.get(row.id)??new Map();if(value.trim())typed.set(field,value);else typed.delete(field);typedVendor.current.set(row.id,typed)}
   lastSent.current.set(key,value);
+  const lookup=field==="itemCode"?(value.trim()?beginLookup(row.id):(cancelLookup(row.id),0)):0;
   const promise=onCommit(row,withTypedVendor(row,{[field]:value}),final).then(()=>{setEdits(prev=>{
     if(prev[key]!==value)return prev;
     const n={...prev};delete n[key];return n;
    });return true}).catch(()=>{setSaveError(true);return false}).finally(()=>{
+    if(lookup)endLookup(row.id,lookup);
     if(cellSaves.current.get(key)?.promise===promise)cellSaves.current.delete(key);setDrafts([...draftsRef.current]);
    });
   cellSaves.current.set(key,{value,final,promise});setDrafts([...draftsRef.current]);return promise;
@@ -304,6 +323,19 @@ export function OrderingGrid({kind,section,lines,busy,readOnly=false,onCommit,on
   actionSaves.current.add(promise);setDrafts([...draftsRef.current]);
  };
 
+ useEffect(()=>{setDeleting(prev=>{const ids=Object.keys(prev).filter(id=>lines.some(l=>l.id===Number(id)));return ids.length===Object.keys(prev).length?prev:Object.fromEntries(ids.map(id=>[id,true as const]))})},[lines]);
+ const removeRow=async(row:GridLine)=>{
+  if(deleting[row.id])return;
+  if(confirmDelete&&!await confirmDelete(row))return;
+  setDeleting(prev=>({...prev,[row.id]:true}));
+  runAction(()=>onDelete(row).then(()=>clearDeleting(row.id),error=>{clearDeleting(row.id);throw error}));
+ };
+ // 品名 cell state next to a 品號: 查詢中 while its lookup runs; 查無此品號 when a saved code came back without a 品名.
+ const lookupState=(row:GridLine,field:string):"pending"|"missing"|undefined=>{
+  if(field!=="itemName"||readOnly)return undefined;
+  if(lookups[row.id])return "pending";
+  return kind!=="CN_CUSTOM"&&row.id>0&&row.itemCode.trim()&&!row.itemName.trim()&&editing[row.id+"|itemName"]===undefined?"missing":undefined;
+ };
  const renderEditor=(row:GridLine,field:keyof GridLine,title:string,col:number,index:number)=>{
   const key=row.id+"|"+field,value=editing[key]??getValue(row,field);
   // 自訂中國貨 (user 2026-11-11): 規格、出版社、作者 also wrap when longer than their column.
@@ -311,9 +343,9 @@ export function OrderingGrid({kind,section,lines,busy,readOnly=false,onCommit,on
   const props={
    "data-order-row":row.id,"data-order-field":field,
    className:"cy-ordering-cell"+(multiline?" cy-ordering-multiline":""),
-   "aria-label":title+" 第"+(index+1)+"列",title,value,disabled:busy,
-   placeholder:field==="vendorItemName"&&row.itemName?row.itemName:undefined,
-   "aria-busy":inFlight.current.has(row.id)||undefined,
+   "aria-label":title+" 第"+(index+1)+"列",title,value,disabled:busy||!!deleting[row.id],
+   placeholder:field==="vendorItemName"&&row.itemName?row.itemName:lookupState(row,field)==="missing"?"查無此品號":undefined,
+   "aria-busy":inFlight.current.has(row.id)||(lookups[row.id]&&field==="itemName")||undefined,
    required:field==="quantityText"||(field==="itemName"&&kind!=="GENERAL"&&kind!=="VENDOR"),
    onChange:(e:ChangeEvent<HTMLInputElement|HTMLTextAreaElement>)=>{
     const live=liveRow(row),liveKey=live.id+"|"+field,value=e.target.value;
@@ -345,7 +377,7 @@ export function OrderingGrid({kind,section,lines,busy,readOnly=false,onCommit,on
   {!readOnly&&!visible.some(row=>row.id>0||hasInput(row))?<p className="cy-op-empty">尚無品項，請按「新增品項」。</p>:null}
   {mobileRow?<BottomSheet open title={(readOnly?"查看":"編輯")+"品項："+(mobileRow.itemName||mobileRow.itemCode||"新項目")} onClose={closeMobileSheet} showCloseButton={false}
    footer={<div className="cy-dialog-action-row">
-    {mobileRow.id>0&&!readOnly&&!lockedFields(mobileRow)?<button type="button" className="cy-op-button danger" disabled={busy} onClick={()=>{runAction(()=>onDelete(mobileRow));setMobileRowId(null)}}>刪除品項</button>:null}
+    {mobileRow.id>0&&!readOnly&&!lockedFields(mobileRow)?<button type="button" className="cy-op-button danger" disabled={busy} onClick={()=>{void removeRow(mobileRow);setMobileRowId(null)}}>刪除品項</button>:null}
     {closable(mobileRow)?<button type="button" className="cy-op-button" disabled={busy} onClick={()=>{setMobileRowId(null);onCloseLine!(mobileRow)}}>指定結案</button>:null}
     <button type="button" className="cy-op-button primary" disabled={busy} onClick={closeMobileSheet}>{readOnly?"關閉":"儲存並關閉"}</button>
    </div>}>
@@ -359,20 +391,22 @@ export function OrderingGrid({kind,section,lines,busy,readOnly=false,onCommit,on
  </div>:<table className="cy-ordering-grid" data-kind={kind} data-readonly={readOnly||undefined} data-photo={photoCell?true:undefined}>
    <colgroup><col className="cy-ordering-col-index"/>{fields.flatMap(([field])=>[<col key={field} className={"cy-ordering-col-"+field}/>,...(readOnly&&field==="quantityText"?[<col key="received" className="cy-ordering-col-received"/>]:[])])}{photoCell?<col className="cy-ordering-col-photo"/>:null}{readOnly?<col className="cy-ordering-col-status"/>:<col style={{width:rowActionsWidth(1)}}/>}{readOnly&&onCloseLine?<col style={{width:rowActionsWidth(0,1)}}/>:null}</colgroup>
    <thead><tr><th scope="col">項次</th>{fields.flatMap(([field,label])=>[<th scope="col" key={field} className={field==="quantityText"?"is-number":undefined} aria-sort={shownSort?.field===field?(shownSort.dir===1?"ascending":"descending"):undefined}>{SORTABLE.has(field)?<button type="button" className="cy-ordering-sort" data-active={shownSort?.field===field||undefined} title={persistSort?"依"+label+"重新排列並儲存順序（再按一次反向）":"依"+label+"排序（再按一次反向，第三次取消）"} onClick={()=>toggleSort(field)}>{label}<svg viewBox="0 0 10 14" width="8" height="12" aria-hidden="true"><path d="M5 1 8.5 5h-7z" data-on={shownSort?.field===field&&shownSort.dir===1||undefined}/><path d="M5 13 1.5 9h7z" data-on={shownSort?.field===field&&shownSort.dir===-1||undefined}/></svg></button>:label}</th>,...(readOnly&&field==="quantityText"?[<th scope="col" key="received" className="is-number">已到數量</th>]:[])])}{photoCell?<th scope="col" className="is-center">照片</th>:null}{readOnly?<th scope="col" className="is-center">狀態</th>:<th scope="col" className="is-center">操作</th>}{readOnly&&onCloseLine?<th scope="col" className="is-center">操作</th>:null}</tr></thead>
-   <tbody>{visible.map((row,i)=>{const warning=warnRow?.(row);return <tr key={savedRowKeys.current.get(row.id)??row.id} className={readOnly&&row.closedAs&&!closedWithReceipt(row)?"cy-row-struck":undefined} data-saving={inFlight.current.has(row.id)||undefined} data-warning={warning?true:undefined} title={warning} data-drop-target={dropTarget===row.id||undefined}
+   <tbody>{visible.map((row,i)=>{const warning=warnRow?.(row);return <tr key={savedRowKeys.current.get(row.id)??row.id} className={readOnly&&row.closedAs&&!closedWithReceipt(row)?"cy-row-struck":undefined} data-saving={inFlight.current.has(row.id)||undefined} data-deleting={deleting[row.id]||undefined} data-warning={warning?true:undefined} data-drop-target={dropTarget===row.id||undefined}
     onDragOver={e=>{if(dragging.current!==null&&row.id>0){e.preventDefault();if(dropTarget!==row.id)setDropTarget(row.id)}}} onDrop={e=>{e.preventDefault();drop(row.id)}}>
     <td data-label="項次" data-col="index" draggable={canDrag&&row.id>0||undefined} className={canDrag&&row.id>0?"cy-ordering-drag":undefined} title={canDrag&&row.id>0?"拖曳調整順序":undefined}
-     onDragStart={e=>{dragging.current=row.id;e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("text/plain",String(row.id))}} onDragEnd={()=>{dragging.current=null;setDropTarget(null)}}>{i+1}</td>
+     onDragStart={e=>{dragging.current=row.id;e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("text/plain",String(row.id))}} onDragEnd={()=>{dragging.current=null;setDropTarget(null)}}>{warning?<span className="cy-ordering-dup-mark" data-tooltip={warning} tabIndex={0} aria-label={warning}>{Icons.warning}</span>:null}{i+1}</td>
     {fields.flatMap(([field,title],col)=>{
 
      const locked=readOnly||!!lockedFields(row)?.has(field);
-     return [<td key={field} data-label={title} data-col={field} data-locked={!readOnly&&locked||undefined} title={!readOnly&&locked?lockedTitle(row):undefined}>{locked&&field==="note"&&row.closedAs&&!row.note?null:locked?<span className={"cy-ordering-cell-text"+(field==="quantityText"?" cy-ordering-quantity"+(readOnly&&closedWithReceipt(row)?" cy-ordering-original-quantity":""):"")+((field==="itemName"||field==="vendorItemName"||field==="note"||(kind==="CN_CUSTOM"&&(field==="spec"||field==="publisher"||field==="author")))?" cy-ordering-wrap":"")}>{String(row[field as keyof GridLine]??"")}</span> :renderEditor(row,field,title,col,i)}
-      {field==="note"&&row.closedAs?<small className="cy-ordering-closed-note">{closedText(row)}</small>:null}</td>,...(readOnly&&field==="quantityText"?[<td key="received" data-label="已到數量" data-col="received"><span className={"cy-ordering-cell-text cy-ordering-quantity"+(closedWithReceipt(row)?" cy-ordering-received":"")}>{row.received??0}</span></td>]:[])];
+     const lookup=lookupState(row,field);
+     return [<td key={field} data-label={title} data-col={field} data-lookup={lookup} data-locked={!readOnly&&locked||undefined} title={!readOnly&&locked?lockedTitle(row):undefined}>{locked&&field==="note"&&row.closedAs&&!row.note?null:locked?<span className={"cy-ordering-cell-text"+(field==="quantityText"?" cy-ordering-quantity"+(readOnly&&closedWithReceipt(row)?" cy-ordering-original-quantity":""):"")+((field==="itemName"||field==="vendorItemName"||field==="note"||(kind==="CN_CUSTOM"&&(field==="spec"||field==="publisher"||field==="author")))?" cy-ordering-wrap":"")}>{String(row[field as keyof GridLine]??"")}</span> :renderEditor(row,field,title,col,i)}
+      {field==="note"&&row.closedAs?<small className="cy-ordering-closed-note">{closedText(row)}</small>:null}
+      {lookup==="pending"?<span className="cy-ordering-lookup" role="status"><span className="cy-loading-spinner" aria-hidden="true"/>查詢中…</span>:null}</td>,...(readOnly&&field==="quantityText"?[<td key="received" data-label="已到數量" data-col="received"><span className={"cy-ordering-cell-text cy-ordering-quantity"+(closedWithReceipt(row)?" cy-ordering-received":"")}>{row.received??0}</span></td>]:[])];
     })}
     {photoCell?<td className="cy-ordering-photo-cell" data-label="照片" data-col="photo">{row.id>0?photoCell(row):null}</td>:null}
     {readOnly?<td className="cy-ordering-status-cell" data-label="狀態" data-col="status"><span className={"cy-ordering-status-chip state-"+receiptState(row).toLowerCase()} title={closedSummary(row)}>{receiptLabel(row)}</span></td>:null}
     {readOnly&&onCloseLine?<td className="cy-ordering-close-cell" data-label="操作" data-col="close"><RowActions>{closable(row)?<RowTextButton text="指定結案" disabled={busy} onClick={()=>onCloseLine(row)}/>:<RowActionSlot text/>}</RowActions></td>:null}
-    {!readOnly?<td className="cy-ordering-grid-actions" data-label="操作" data-col="actions"><RowActions>{row.id>0&&!lockedFields(row)?<IconButton variant="table" icon={Icons.remove} tone="danger" label={"刪除第"+(i+1)+"列"} disabled={busy||actionSaves.current.size>0} onClick={()=>runAction(()=>onDelete(row))}/>:<RowActionSlot/>}</RowActions></td>:null}</tr>})}</tbody>
+    {!readOnly?<td className="cy-ordering-grid-actions" data-label="操作" data-col="actions"><RowActions>{row.id>0&&!lockedFields(row)?deleting[row.id]?<span className="cy-ordering-delete-pending" role="status" aria-label={"刪除第"+(i+1)+"列中"}><span className="cy-loading-spinner" aria-hidden="true"/></span>:<IconButton variant="table" icon={Icons.remove} tone="danger" label={"刪除第"+(i+1)+"列"} disabled={busy||actionSaves.current.size>0} onClick={()=>void removeRow(row)}/>:<RowActionSlot/>}</RowActions></td>:null}</tr>})}</tbody>
   </table>}
   {visible.filter(x=>x.quantityText&&parseQuantity(x.quantityText).quantity===null).map(x=><p key={x.id} className="cy-notice cy-notice-warning">「{x.itemName||x.vendorItemName||x.itemCode}」數量無法拆解，保留文字、不計到貨量。</p>)}
  </div>;
