@@ -586,3 +586,17 @@
 }
 /* 登記到貨: nine columns incl. two name columns; 860px cut every 品名 short, so this one dialog keeps 1080px (user 2026-12-05). */
 .cy-dialog.cy-dialog-large.cy-ordering-receipt-dialog > .cy-dialog-surface { width: min(1080px, calc(100vw - 32px)); }
+
+/* V0.31.5 叫貨明細回饋：品號查詢中／查無此品號、刪除處理中（不改列高、不動格線） */
+.cy-ordering-grid td[data-lookup] { position: relative; }
+.cy-ordering-grid td[data-lookup="pending"] .cy-ordering-cell { color: transparent; }
+.cy-ordering-grid td[data-lookup="pending"] .cy-ordering-cell::placeholder { color: transparent; }
+.cy-ordering-lookup { position: absolute; inset: 0; display: flex; align-items: center; gap: 6px; padding: 0 8px; color: var(--cy-text-muted); font-size: 13px; pointer-events: none; }
+.cy-ordering-lookup .cy-loading-spinner { width: 12px; height: 12px; border-width: 1.5px; }
+.cy-ordering-grid td[data-lookup="missing"] .cy-ordering-cell::placeholder { color: var(--cy-danger, #b42318); }
+.cy-ordering-grid tr[data-deleting] > td { opacity: .5; background: color-mix(in srgb, var(--cy-danger, #b42318) 8%, transparent); }
+.cy-ordering-grid tr[data-deleting] .cy-ordering-cell { pointer-events: none; }
+.cy-ordering-delete-pending { display: inline-flex; align-items: center; justify-content: center; inline-size: 26px; block-size: 26px; }
+.cy-ordering-delete-pending .cy-loading-spinner { width: 14px; height: 14px; border-width: 1.5px; }
+.cy-ordering-grid tr[data-deleting] td[data-col="actions"] { opacity: 1; }
+@media (prefers-reduced-motion: no-preference) { .cy-ordering-grid tr[data-deleting] > td { transition: opacity .15s ease, background-color .15s ease; } }

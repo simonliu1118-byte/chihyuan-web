@@ -475,3 +475,12 @@ test("an order opened from the left list can 結掉 a waiting line in place",asy
  page.click("修改");await page.tick();
  assert.equal(page.grid.onCloseLine,undefined,"not while revising");
 });
+
+test("a failed line delete is reported as 刪除失敗 and rethrown so the grid restores the row; the page asks for confirmation first",async()=>{
+ const page=mount((path,options)=>path==="/orders/10/lines"&&options.json?.operation==="delete"?Promise.reject(new Error("離線")):normalTransport(path,options));
+ await page.tick();page.click("測試來源甲");await page.tick();
+ globalThis.orderingPageConfirm=async()=>true;
+ assert.equal(await page.grid.confirmDelete({id:1,itemName:"測試",vendorItemName:""}),true);
+ await assert.rejects(()=>page.grid.onDelete({id:1,itemName:"測試",vendorItemName:""}));
+ assert.ok(globalThis.orderingPageErrors.some(m=>String(m).startsWith("刪除失敗，請再試一次")));
+});
