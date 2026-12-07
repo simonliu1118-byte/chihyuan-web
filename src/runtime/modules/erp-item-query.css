@@ -123,6 +123,17 @@
 .cy-restock-code{background:none;border:0;padding:0;font:inherit;font-weight:700;color:var(--cy-accent);cursor:pointer;text-decoration:underline;text-underline-offset:2px}
 .cy-restock-code:hover{color:var(--cy-accent-hover)}
 .cy-restock-code:focus-visible{outline:2px solid var(--cy-focus);outline-offset:2px}
+.cy-restock-table .cy-restock-unit{text-align:center;width:3.5rem;min-width:3.5rem;max-width:3.5rem;padding-inline:.25rem;border-right:2px solid var(--cy-border-strong);color:var(--cy-text)}
+.cy-restock-table thead .cy-restock-unit{vertical-align:middle}
+.cy-restock-table .cy-restock-item{border-right:0}
+.cy-restock-code-repeat{flex:0 0 auto;color:var(--cy-text-subtle);font-weight:400}
+.cy-restock-table tbody tr.is-repeat td,.cy-restock-table tbody tr.is-repeat th{border-top:1px dashed color-mix(in srgb,var(--cy-border) 70%,transparent)}
+.cy-restock-unit-inline{display:none}
+.cy-restock-table[data-daily] .cy-restock-unit{position:sticky;left:288px;z-index:1}
+.cy-restock-table[data-daily] thead .cy-restock-unit{z-index:3}
+.cy-restock-table.cy-rt td.cy-restock-unit,.cy-restock-table.cy-rt th.cy-restock-unit{display:none}
+.cy-restock-table.cy-rt .cy-restock-unit-inline{display:inline}
+.cy-restock-stock-unit{color:var(--cy-text-muted);font-weight:400}
 .cy-restock-item-line>span{min-width:0;color:var(--cy-text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cy-restock-table .cy-restock-day.is-first{border-left:1px solid var(--cy-border-strong)}
 .cy-restock-table td.cy-restock-day.is-alt,.cy-restock-table thead th.cy-restock-day.is-alt{background:var(--cy-surface-sunken)}
@@ -156,6 +167,8 @@
  .cy-restock-table td[data-label]::before{content:attr(data-label);display:block;font-size:var(--cy-fs-xs);font-weight:400;color:var(--cy-text-muted);margin-bottom:4px}
  .cy-restock-table .cy-restock-action{position:absolute;right:3px;top:1px;border:0;background:transparent}
  .cy-restock-scroller{border:0}
+ .cy-restock-table td.cy-restock-unit{display:none}
+ .cy-restock-unit-inline{display:inline}
 }
 
 

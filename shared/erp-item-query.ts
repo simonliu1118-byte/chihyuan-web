@@ -93,7 +93,9 @@ export interface ErpRestockDay { date: string; sold: string; returned: string; s
  */
 export interface ErpRestockItem {
   itemCode: string; itemName: string; unit: string; days: ErpRestockDay[];
-  sold: string; returned: string; soldGift: string; returnedGift: string; stock: string | null; stockNote: string;
+  sold: string; returned: string; soldGift: string; returnedGift: string; stock: string | null;
+  /** INVI02 stock unit; "" when the Agent did not send one (old format). */
+  stockUnit: string; stockNote: string;
 }
 export interface ErpReceivableVoucher { voucherNo: string; date: string; amount: string; tax: string; }
 export interface ErpReceivableBill {

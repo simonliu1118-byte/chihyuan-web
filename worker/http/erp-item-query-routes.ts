@@ -355,7 +355,7 @@ function quantity(value: unknown, what: string): string {
   return text;
 }
 /**
- * 進貨輔助 (RESTOCK): one row per 品號 with the days inside the job's range it moved on, the range's
+ * 進貨輔助 (RESTOCK): one row per 品號＋單位 with the days inside the job's range it moved on, the range's
  * subtotals and its 庫存數量 (null with a note when it was not read).
  */
 function parseRestock(body: Record<string, unknown>, job: JobRow) {
@@ -367,8 +367,11 @@ function parseRestock(body: Record<string, unknown>, job: JobRow) {
   const restock = list(body.items, "進貨輔助品號", ERP_RESTOCK_MAX_ITEMS).map((raw: unknown): ErpRestockItem => {
     const item = object(raw, "進貨輔助品號");
     const itemCode = limitedString(item.itemCode, "品號", 40).trim();
-    if (!itemCode || codes.has(itemCode)) return bad("INVALID_AGENT_RESULT", "進貨輔助的品號不可空白或重複");
-    codes.add(itemCode);
+    const unit = limitedString(item.unit, "單位", 40).trim();
+    // One row per 品號＋單位 (V0.31.4): the same 品號 may repeat with another 單位; the old one-row-per-品號 shape still fits.
+    const key = itemCode + "\t" + unit;
+    if (!itemCode || codes.has(key)) return bad("INVALID_AGENT_RESULT", "進貨輔助的品號＋單位不可空白或重複");
+    codes.add(key);
     const dates = new Set<string>();
     const days = list(item.days, "進貨輔助日期", maxDays).map((entry: unknown): ErpRestockDay => {
       const day = object(entry, "進貨輔助日期");
@@ -380,12 +383,12 @@ function parseRestock(body: Record<string, unknown>, job: JobRow) {
     }).sort((a, b) => a.date.localeCompare(b.date));
     const stock = item.stock == null ? null : quantity(item.stock, "庫存數量");
     return {
-      itemCode, itemName: limitedString(item.itemName, "品名", 200), unit: limitedString(item.unit, "單位", 40), days,
+      itemCode, itemName: limitedString(item.itemName, "品名", 200), unit, days,
       sold: quantity(item.sold, "銷貨小計"), returned: quantity(item.returned, "銷退小計"),
       soldGift: quantity(item.soldGift ?? "0", "銷貨贈品小計"), returnedGift: quantity(item.returnedGift ?? "0", "銷退贈品小計"),
-      stock, stockNote: limitedString(item.stockNote ?? "", "庫存說明", 200),
+      stock, stockUnit: limitedString(item.stockUnit ?? "", "庫存單位", 40), stockNote: limitedString(item.stockNote ?? "", "庫存說明", 200),
     };
-  });
+  }).sort((a, b) => a.itemCode.localeCompare(b.itemCode) || a.unit.localeCompare(b.unit));
   return { restock, ...totals(body, restock.length, "進貨輔助品號") };
 }
 type ParsedResult = {

@@ -166,7 +166,7 @@
 
 ### WO-0.14.1 第五批（HR／ERP／BOT）
 - HR 人員清單與分頁採 ModuleSections、ListRow、DataViewToolbar；手機主要編輯與儲存用 ActionBar，危險動作用 OverflowMenu。HR 多欄編輯列使用同一 shared mobile.css。
-- ERP 查詢各類的 CategoryJob 始終保留 mounted state，只有最外層手機導覽換 ModuleSections；未收款和進貨輔助結果透過 cy-rt，進貨輔助篩選用 DataViewToolbar，不重寫排程佇列。
+- ERP 查詢各類的 CategoryJob 始終保留 mounted state，只有最外層手機導覽換 ModuleSections；未收款和進貨輔助結果透過 cy-rt，進貨輔助篩選用 DataViewToolbar，不重寫排程佇列。進貨輔助表格每列為品號＋單位：「單位」獨立成欄（手機卡片併入品名後括號），同品號後續列以淡色重複品號；庫存單位與列單位不同時庫存後綴單位。
 - BOT 審稿與憑證表在手機用 cy-rt data-label，動作 handler 不變；桌機仍原表格和按鈕。避免把 BOT 審核的 approve/reject 改成非原生權限流程。
 
 ### WO-0.14.1 第六批（系統管理／首頁）

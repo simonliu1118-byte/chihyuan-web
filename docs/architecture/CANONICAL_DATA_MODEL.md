@@ -740,3 +740,5 @@ V0.30.6：migration `0086_hr_holiday_note.sql` 增加 `hr_holidays.note TEXT NOT
 V0.30.7：migration `0088_hr_official_updates.sql`：hr_holidays.source manual/official（舊資料預設 manual）；hr_holiday_exclusions 記錄人工刪除；hr_official_update_state 保存每年／法源檢查時間、成功時間、錯誤、修正日期、待核對、lease、半年 claim。三表皆納入 portable backup。
 
 V0.31.1：migration `0089_ordering_receipt_note.sql` 增加 `ordering_receipts.note TEXT NOT NULL DEFAULT ''`（到貨備註，選填，API 上限 200 字；單張登記、修改到貨、跨單批次登記皆可帶 `note`，批次時每張到貨紀錄存同一備註；修改備註寫入修改紀錄）。同步 portable backup 欄位及 `CURRENT_MIGRATION`。
+
+V0.31.4：migration `0090_erp_sales_unit.sql` 重建 `erp_sales_daily`（主鍵 `(item_code, unit, sale_date)`）與 `erp_sales_items`（主鍵 `(item_code, unit)`），舊資料保留並沿用各品號原單位（無則空字串）。同步 `CURRENT_MIGRATION`。

@@ -312,7 +312,7 @@ async function orderingRoute(request:Request,env:OrderingEnv,requestId:string,ti
   }
   if(path==="item"&&method==="GET"){
    const code=must(url.searchParams.get("itemCode"),"品號",40);
-   return success(await one(ctx.db,"SELECT item_name,unit FROM erp_sales_items WHERE item_code=? LIMIT 1",code),requestId);
+   return success(await one(ctx.db,"SELECT item_name,unit FROM erp_sales_items WHERE item_code=? ORDER BY updated_at DESC,unit LIMIT 1",code),requestId);
   }
   m=/^orders\/(\d+)(?:\/(.*))?$/.exec(path);
   if(m){const id=int(Number(m[1]),"單據"),action=m[2]??"",o=await one<Ord>(ctx.db,"SELECT * FROM ordering_orders WHERE id=?",id);if(!o)throw new Bad("ORDERING_NOT_FOUND","叫貨單不存在",404);
@@ -512,7 +512,7 @@ async function orderingRoute(request:Request,env:OrderingEnv,requestId:string,ti
     // `final` marks a committed edit (blur, Enter, saving before a switch). Autosave while typing is not
     // final: a half-typed 品號 or 品名 must neither pull ERP or vendor-memory values nor be remembered.
     const final=v.final===true;
-    const erpOf=(code:string)=>code?one<{item_name:string;unit:string}>(ctx.db,"SELECT item_name,unit FROM erp_sales_items WHERE item_code=?",code):Promise.resolve(null);
+    const erpOf=(code:string)=>code?one<{item_name:string;unit:string}>(ctx.db,"SELECT item_name,unit FROM erp_sales_items WHERE item_code=? ORDER BY updated_at DESC,unit LIMIT 1",code):Promise.resolve(null);
     const parsed=parseQuantity(qt);let unit=field("unit",old?.unit??"",10);
     let finalName=itemName;
     // Values an earlier 品號 filled in go with it when the 品號 changes, unless they were typed over.
