@@ -400,31 +400,41 @@ export async function acceptBusinessHttpAuthority(db: D1Database, componentId: n
     .bind(contractor.id,componentId).first<{n:number}>();
   check(issuedStock?.n===300000,"OUTSOURCING_ISSUE_LEDGER");
   await expect("outsourcing/stock?contractorId="+contractor.id,200);
-  const batch1=(await(await expect(base+"/receipts",200,"POST",{
-    expectedRevision:issued.revision,date:"2026-10-02",erpNo:"ACCEPT-ERP-1",
-    items:[{orderProductId:outsourcingOrder.products[0].id,bomRecipeId:bom.id,quantity:"2",unit:"EA"}],
-  })).json() as {data:{revision:number;statusCode:string;receipts:{id:number;items:{id:number}[]}[]}}).data;
-  check(batch1.statusCode==="in_production","OUTSOURCING_FIRST_PARTIAL_RECEIPT");
+  // 收回驗收 whose sum does not add up is refused before anything is written.
+  const beforeBad=await snapshot();
+  await expect(base+"/inspections",422,"POST",{
+    expectedRevision:issued.revision,date:"2026-10-02",
+    items:[{orderProductId:outsourcingOrder.products[0].id,counted:"2",passed:"1",unit:"EA"}],
+  });
+  check(await snapshot()===beforeBad,"OUTSOURCING_BAD_INSPECTION_NO_SIDE_EFFECTS");
+  type FlowBody={revision:number;statusCode:string;inspections:{id:number}[];stockIns:{id:number;stock_in_ref:string;items:{id:number}[]}[]};
+  const batch1=(await(await expect(base+"/inspections",200,"POST",{
+    expectedRevision:issued.revision,date:"2026-10-02",
+    items:[{orderProductId:outsourcingOrder.products[0].id,counted:"2",unit:"EA"}],
+    stockIn:{date:"2026-10-02",erpNo:"ACCEPT-ERP-1"},
+  })).json() as {data:FlowBody}).data;
+  check(batch1.statusCode==="in_production"&&batch1.stockIns.length===1&&/^MI20261002\d{3}$/.test(batch1.stockIns[0].stock_in_ref),"OUTSOURCING_FIRST_PARTIAL_STOCK_IN");
   const afterConsumption=await db.prepare("SELECT SUM(quantity_delta) AS n FROM contractor_stock_movements WHERE contractor_id=? AND item_id=?")
     .bind(contractor.id,componentId).first<{n:number}>();
-  check(afterConsumption?.n===260000,"OUTSOURCING_BOM_CONSUMPTION");
-  const batch2=(await(await expect(base+"/receipts",200,"POST",{
-    expectedRevision:batch1.revision,date:"2026-10-03",erpNo:"ACCEPT-ERP-2",
-    items:[{orderProductId:outsourcingOrder.products[0].id,bomRecipeId:bom.id,quantity:"1",unit:"EA"},
-      {orderProductId:outsourcingOrder.products[1].id,quantity:"2",unit:"EA"}],
-  })).json() as {data:{revision:number;statusCode:string;receipts:{id:number;items:{id:number}[]}[]}}).data;
-  check(batch2.statusCode==="delivered"&&batch2.receipts.length===2,"OUTSOURCING_MULTI_RECEIPT_DELIVERED");
-  const receipt1=batch2.receipts.find(r=>r.items.some(i=>i.id===batch1.receipts[0].items[0].id))!;
+  check(afterConsumption?.n===260000,"OUTSOURCING_BOM_CONSUMPTION_AT_STOCK_IN");
+  const batch2=(await(await expect(base+"/inspections",200,"POST",{
+    expectedRevision:batch1.revision,date:"2026-10-03",
+    items:[{orderProductId:outsourcingOrder.products[0].id,counted:"1",unit:"EA"},
+      {orderProductId:outsourcingOrder.products[1].id,counted:"2",unit:"EA"}],
+    stockIn:{date:"2026-10-03",erpNo:"ACCEPT-ERP-2"},
+  })).json() as {data:FlowBody}).data;
+  check(batch2.statusCode==="delivered"&&batch2.stockIns.length===2,"OUTSOURCING_MULTI_STOCK_IN_DELIVERED");
+  const stockIn1=batch2.stockIns.find(r=>r.id===batch1.stockIns[0].id)!;
   const stmt=(await(await expect("outsourcing/statements",201,"POST",{
-    contractorId:contractor.id,date:"2026-10-05",month:"2026-10",receiptItemIds:[receipt1.items[0].id],
+    contractorId:contractor.id,date:"2026-10-05",month:"2026-10",stockInItemIds:[stockIn1.items[0].id],
   })).json() as {data:{id:number;revision:number;lines:{id:number}[]}}).data;
   const confirmed=(await(await expect("outsourcing/statements/"+stmt.id+"/confirm",200,"POST",{
     expectedRevision:stmt.revision,
   })).json() as {data:{revision:number;status_code:string;total_amount:number}}).data;
   check(confirmed.status_code==="confirmed"&&confirmed.total_amount>0,"OUTSOURCING_CONFIRMED_STATEMENT");
   const locked=await snapshot();
-  await expect(base+"/receipts/"+receipt1.id+"/cancel",422,"POST",{expectedRevision:batch2.revision});
-  check(await snapshot()===locked,"OUTSOURCING_CONFIRMED_RECEIPT_LOCK");
+  await expect(base+"/stock-ins/"+stockIn1.id+"/cancel",422,"POST",{expectedRevision:batch2.revision});
+  check(await snapshot()===locked,"OUTSOURCING_CONFIRMED_STOCK_IN_LOCK");
   const payment=(await(await expect("outsourcing/statements/"+stmt.id+"/payments",200,"POST",{
     expectedRevision:confirmed.revision,date:"2026-10-06",method:"transfer",amount:"1",
   })).json() as {data:{paymentStatus:string;payments:{id:number}[];revision:number}}).data;
@@ -432,15 +442,15 @@ export async function acceptBusinessHttpAuthority(db: D1Database, componentId: n
   await expect("outsourcing/statements/"+stmt.id+"/payments/"+payment.payments[0].id,200,"DELETE",{
     expectedRevision:payment.revision,
   });
-  const current=(await(await expect(base,200)).json() as {data:{revision:number;receipts:{id:number}[]}}).data;
-  const secondReceipt=batch2.receipts.find(r=>r.id!==receipt1.id)!;
-  const cancelled=(await(await expect(base+"/receipts/"+secondReceipt.id+"/cancel",200,"POST",{
+  const current=(await(await expect(base,200)).json() as {data:{revision:number}}).data;
+  const secondStockIn=batch2.stockIns.find(r=>r.id!==stockIn1.id)!;
+  const cancelled=(await(await expect(base+"/stock-ins/"+secondStockIn.id+"/cancel",200,"POST",{
     expectedRevision:current.revision,
   })).json() as {data:{statusCode:string}}).data;
-  check(cancelled.statusCode==="in_production","OUTSOURCING_RECEIPT_CANCEL_REVERSES");
+  check(cancelled.statusCode==="pending_stock_in","OUTSOURCING_STOCK_IN_CANCEL_REVERSES");
   const outAudits=await db.prepare("SELECT action FROM audit_events WHERE entity_type='outsourcing_order' AND entity_key=? ORDER BY id")
     .bind(outsourcingOrder.outsourcing_ref).all<{action:string}>();
-  check(outAudits.results.some(r=>r.action==="outsourcing.issued")&&outAudits.results.some(r=>r.action==="outsourcing.receipt_cancelled"),
+  check(outAudits.results.some(r=>r.action==="outsourcing.issued")&&outAudits.results.some(r=>r.action==="outsourcing.stock_in_cancelled"),
     "OUTSOURCING_AUDIT_REQUIRED");
   role="USER";
 

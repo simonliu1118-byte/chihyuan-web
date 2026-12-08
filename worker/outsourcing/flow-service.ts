@@ -1,7 +1,7 @@
 import { nextEntityIdSql } from "../persistence/entity-id";
 import { parseScaled4, formatScaled4, formatMoney2, parseMoney2 } from "../../shared/fixed-point";
 import { convertScaled4Exact, convertScaled4Rounded, bomConsumptionRounded, allowedUnits } from "../../shared/unit-conversion";
-import { stockGaugeFromMovements, outsourcingLifecycle, outsourcingProgress, roundedLineMoney2, roundedStatementMoney2 } from "../../shared/outsourcing-flow";
+import { stockGaugeFromMovements, outsourcingLifecycle, outsourcingFlags, outsourcingProgress, roundedLineMoney2, roundedStatementMoney2, deductionAmountCents, type DeductionMode } from "../../shared/outsourcing-flow";
 import { AuditService } from "../audit/audit-service";
 import { FieldValidationError } from "../validation/fields";
 
@@ -126,18 +126,31 @@ export class OutsourcingFlowService {
       ORDER BY o.order_date DESC,o.id DESC LIMIT 100`).bind(...values).all<Row>();
     const orders=result.results??[];
     const progress=await this.productProgressMany(orders.map(o=>o.id));
-    const items=orders.map(row=>({...row,statusCode:outsourcingLifecycle(row.closed_at,row.issue_count,(progress.get(row.id)??[]).map(x=>({planned:x.planned_quantity,delivered:x.delivered_quantity})))}));
+    const items=orders.map(row=>{
+      const products=progress.get(row.id)??[],life=this.lifecycleProducts(products);
+      return {...row,statusCode:outsourcingLifecycle(row.closed_at,row.issue_count,life),
+        flags:outsourcingFlags(row.closed_at,row.issue_count,life),
+        products:products.map(p=>({id:p.id,item_no:p.item_no,item_name:p.item_name,unit:p.unit,planned_quantity:p.planned_quantity,
+          stocked_quantity:p.stocked_quantity,progress:p.progress,rework_quantity:p.rework_quantity}))};
+    });
     return {items,nextCursor:null};
+  }
+  private lifecycleProducts(products:Row[]){
+    return products.map(x=>({planned:x.planned_quantity,delivered:x.stocked_quantity,reworking:x.rework_quantity,pendingStockIn:x.pending_stock_in_quantity}));
   }
   private async productProgress(orderId:number):Promise<Row[]> {
     return (await this.productProgressMany([orderId])).get(orderId)??[];
   }
-  /** Product progress for many orders in a fixed number of queries (no per-order / per-line lookups). */
+  /**
+   * Product progress for many orders in a fixed number of queries (no per-order / per-line lookups).
+   * Every quantity is in the product's own unit: counted／passed／deducted come from inspections, 已入庫 from stock-ins,
+   * 重做中 = 退回重做 − 重做回收 (never negative), 待入庫 = what inspections released but no stock-in has taken yet.
+   */
   private async productProgressMany(orderIds:number[]):Promise<Map<number,Row[]>> {
     const byOrder=new Map<number,Row[]>();
     if(!orderIds.length)return byOrder;
     const json=JSON.stringify(orderIds);
-    const [r,receipts]=await Promise.all([
+    const [r,inspections,stockIns]=await Promise.all([
       this.db.prepare(`SELECT p.*,i.item_no,i.name AS item_name,b.recipe_ref,
         cp.pricing_unit AS current_pricing_unit,cp.unit_price AS current_unit_price
         FROM outsourcing_order_products p
@@ -146,59 +159,88 @@ export class OutsourcingFlowService {
         LEFT JOIN bom_recipes b ON b.id=p.bom_recipe_id
         LEFT JOIN contractor_pricing cp ON cp.contractor_id=o.contractor_id AND cp.item_id=p.item_id
         WHERE p.outsourcing_order_id IN (SELECT value FROM json_each(?)) ORDER BY p.outsourcing_order_id,p.sort_order,p.id`).bind(json).all<Row>(),
-      this.db.prepare(`SELECT ri.order_product_id,ri.quantity,ri.unit
-        FROM outsourcing_receipt_items ri JOIN outsourcing_receipts r ON r.id=ri.receipt_id
-        WHERE r.outsourcing_order_id IN (SELECT value FROM json_each(?)) AND r.cancelled_at IS NULL`).bind(json).all<Row>()
+      this.db.prepare(`SELECT ii.id,ii.order_product_id,ii.unit,ii.counted_qty,ii.passed_qty,ii.rework_qty,ii.deducted_qty,ii.rework_returned_qty
+        FROM outsourcing_inspection_items ii JOIN outsourcing_inspections n ON n.id=ii.inspection_id
+        WHERE n.outsourcing_order_id IN (SELECT value FROM json_each(?)) AND n.cancelled_at IS NULL`).bind(json).all<Row>(),
+      this.db.prepare(`SELECT si.inspection_item_id,si.order_product_id,si.unit,si.passed_qty,si.deducted_qty
+        FROM outsourcing_stock_in_items si JOIN outsourcing_stock_ins s ON s.id=si.stock_in_id
+        WHERE s.outsourcing_order_id IN (SELECT value FROM json_each(?)) AND s.cancelled_at IS NULL`).bind(json).all<Row>()
     ]);
     const refs=await this.itemRefs((r.results??[]).map(p=>p.item_id));
-    const receiptsByProduct=new Map<number,Row[]>();
-    for(const ri of receipts.results??[])receiptsByProduct.set(ri.order_product_id,[...(receiptsByProduct.get(ri.order_product_id)??[]),ri]);
+    const inspectionsByProduct=new Map<number,Row[]>(),stockedByInspection=new Map<number,number>(),stockInsByProduct=new Map<number,Row[]>();
+    for(const x of inspections.results??[])inspectionsByProduct.set(x.order_product_id,[...(inspectionsByProduct.get(x.order_product_id)??[]),x]);
+    for(const x of stockIns.results??[]){
+      stockedByInspection.set(x.inspection_item_id,(stockedByInspection.get(x.inspection_item_id)??0)+x.passed_qty+x.deducted_qty);
+      stockInsByProduct.set(x.order_product_id,[...(stockInsByProduct.get(x.order_product_id)??[]),x]);
+    }
     for(const p of r.results??[]){
       const finished=refs.get(p.item_id)!;
-      let delivered=0;
-      for(const ri of receiptsByProduct.get(p.id)??[]){
-        delivered+=convertScaled4Exact(ri.quantity,ri.unit,p.unit,finished.base_unit,finished.conversions);
+      const conv=(quantity:number,unit:string)=>convertScaled4Exact(quantity,unit,p.unit,finished.base_unit,finished.conversions);
+      let counted=0,passed=0,deducted=0,reworkSent=0,reworkBack=0,pending=0,stocked=0;
+      for(const x of inspectionsByProduct.get(p.id)??[]){
+        counted+=conv(x.counted_qty,x.unit);passed+=conv(x.passed_qty,x.unit);deducted+=conv(x.deducted_qty,x.unit);
+        reworkSent+=conv(x.rework_qty,x.unit);reworkBack+=conv(x.rework_returned_qty,x.unit);
+        pending+=conv(Math.max(0,x.passed_qty+x.deducted_qty-(stockedByInspection.get(x.id)??0)),x.unit);
       }
-      const row={...p,delivered_quantity:delivered,
+      for(const x of stockInsByProduct.get(p.id)??[])stocked+=conv(x.passed_qty+x.deducted_qty,x.unit);
+      const row={...p,counted_quantity:counted,passed_quantity:passed,deducted_quantity:deducted,
+        rework_quantity:Math.max(0,reworkSent-reworkBack),stocked_quantity:stocked,pending_stock_in_quantity:pending,
+        /** 已交＝已入庫（對外沿用舊欄位名稱）。 */
+        delivered_quantity:stocked,
         allowed_units:[...allowedUnits(finished.base_unit,finished.conversions)],
-        progress:outsourcingProgress(p.planned_quantity,delivered)};
+        progress:outsourcingProgress(p.planned_quantity,stocked)};
       byOrder.set(p.outsourcing_order_id,[...(byOrder.get(p.outsourcing_order_id)??[]),row]);
     }
     return byOrder;
   }
+  /** Payment state of the statements that hold stock-in items (paid／confirmed), cached per statement. */
+  private async statementStates(statementIds:number[]):Promise<Map<number,string>>{
+    const states=new Map<number,string>();
+    for(const sid of uniqueIDs(statementIds)){
+      const st=await this.statementDetail(sid);
+      states.set(sid,st.status_code==="draft"?"draft":st.paymentStatus==="paid"?"paid":"confirmed");
+    }
+    return states;
+  }
   async detail(orderId:number):Promise<Row> {
     const order=await this.order(orderId);
-    const [products,issues,receipts]=await Promise.all([
+    const [products,issues,issueItems,inspections,inspectionItems,stockIns,stockInItems]=await Promise.all([
       this.productProgress(orderId),
       this.db.prepare("SELECT * FROM outsourcing_issues WHERE outsourcing_order_id=? ORDER BY id DESC").bind(orderId).all<Row>(),
-      this.db.prepare("SELECT * FROM outsourcing_receipts WHERE outsourcing_order_id=? ORDER BY id DESC").bind(orderId).all<Row>()
+      this.db.prepare(`SELECT ii.*,i.item_no,i.name FROM outsourcing_issue_items ii JOIN items i ON i.id=ii.item_id
+        JOIN outsourcing_issues n ON n.id=ii.issue_id WHERE n.outsourcing_order_id=? ORDER BY ii.sort_order,ii.id`).bind(orderId).all<Row>(),
+      this.db.prepare("SELECT * FROM outsourcing_inspections WHERE outsourcing_order_id=? ORDER BY id DESC").bind(orderId).all<Row>(),
+      this.db.prepare(`SELECT ii.*,i.item_no,i.name FROM outsourcing_inspection_items ii JOIN items i ON i.id=ii.item_id
+        JOIN outsourcing_inspections n ON n.id=ii.inspection_id WHERE n.outsourcing_order_id=? ORDER BY ii.sort_order,ii.id`).bind(orderId).all<Row>(),
+      this.db.prepare("SELECT * FROM outsourcing_stock_ins WHERE outsourcing_order_id=? ORDER BY id DESC").bind(orderId).all<Row>(),
+      this.db.prepare(`SELECT si.*,i.item_no,i.name,sl.statement_id,st.status_code AS statement_status
+        FROM outsourcing_stock_in_items si JOIN items i ON i.id=si.item_id
+        JOIN outsourcing_stock_ins n ON n.id=si.stock_in_id
+        LEFT JOIN outsourcing_statement_lines sl ON sl.stock_in_item_id=si.id
+        LEFT JOIN outsourcing_statements st ON st.id=sl.statement_id
+        WHERE n.outsourcing_order_id=? ORDER BY si.sort_order,si.id`).bind(orderId).all<Row>()
     ]);
-    const issueRows: Row[]=[];for(const r of issues.results??[]) {
-      const items=await this.db.prepare(`SELECT ii.*,i.item_no,i.name FROM outsourcing_issue_items ii JOIN items i ON i.id=ii.item_id WHERE ii.issue_id=? ORDER BY ii.sort_order`).bind(r.id).all<Row>();
-      issueRows.push({...r,items:items.results??[]});
+    const issueRows:Row[]=(issues.results??[]).map(r=>({...r,items:(issueItems.results??[]).filter(x=>x.issue_id===r.id)}));
+    const confirmedIds=(stockInItems.results??[]).filter(x=>x.statement_id&&x.statement_status==="confirmed").map(x=>x.statement_id as number);
+    const states=await this.statementStates(confirmedIds);
+    const stockInRows:Row[]=(stockIns.results??[]).map(r=>({...r,items:(stockInItems.results??[]).filter(x=>x.stock_in_id===r.id).map(x=>
+      ({...x,statement_status:x.statement_id&&x.statement_status==="confirmed"?states.get(x.statement_id)??"confirmed":x.statement_status??null}))}));
+    const activeStock=stockInRows.filter(s=>!s.cancelled_at);
+    const stockedBy=new Map<number,{passed:number;deducted:number}>();
+    for(const s of activeStock)for(const x of s.items){
+      const v=stockedBy.get(x.inspection_item_id)??{passed:0,deducted:0};v.passed+=x.passed_qty;v.deducted+=x.deducted_qty;stockedBy.set(x.inspection_item_id,v);
     }
-    const receiptRows: Row[]=[];for(const r of receipts.results??[]) {
-      const items=await this.db.prepare(`SELECT ri.*,i.item_no,i.name,sl.statement_id,s.status_code AS statement_status
-        FROM outsourcing_receipt_items ri JOIN items i ON i.id=ri.item_id
-        LEFT JOIN outsourcing_statement_lines sl ON sl.receipt_item_id=ri.id
-        LEFT JOIN outsourcing_statements s ON s.id=sl.statement_id WHERE ri.receipt_id=? ORDER BY ri.sort_order`).bind(r.id).all<Row>();
-      const statementCache=new Map<number,string>();
-      const withStatus=[];
-      for(const item of items.results??[]){
-        if(item.statement_id && item.statement_status==="confirmed"){
-          let paymentStatus=statementCache.get(item.statement_id);
-          if(!paymentStatus){
-            const st=await this.statementDetail(item.statement_id);
-            paymentStatus=st.paymentStatus;
-            statementCache.set(item.statement_id,paymentStatus!);
-          }
-          withStatus.push({...item,statement_status:paymentStatus==="paid"?"paid":"confirmed"});
-        }else withStatus.push(item);
-      }
-      receiptRows.push({...r,items:withStatus});
-    }
-    return {...order,products,issues:issueRows,receipts:receiptRows,
-      statusCode:outsourcingLifecycle(order.closed_at,issueRows.filter(r=>!r.cancelled_at).length,products.map(p=>({planned:p.planned_quantity,delivered:p.delivered_quantity})))};
+    const inspectionRows:Row[]=(inspections.results??[]).map(r=>({...r,
+      stock_ins:activeStock.filter(s=>s.items.some((x:Row)=>(inspectionItems.results??[]).some(i=>i.id===x.inspection_item_id&&i.inspection_id===r.id)))
+        .map(s=>({id:s.id,stock_in_ref:s.stock_in_ref,stock_in_date:s.stock_in_date})),
+      items:(inspectionItems.results??[]).filter(x=>x.inspection_id===r.id).map(x=>{
+        const got=stockedBy.get(x.id)??{passed:0,deducted:0};
+        return {...x,stocked_passed_qty:got.passed,stocked_deducted_qty:got.deducted,
+          remaining_passed_qty:r.cancelled_at?0:x.passed_qty-got.passed,remaining_deducted_qty:r.cancelled_at?0:x.deducted_qty-got.deducted};
+      })}));
+    const life=this.lifecycleProducts(products),effective=issueRows.filter(r=>!r.cancelled_at).length;
+    return {...order,products,issues:issueRows,inspections:inspectionRows,stockIns:stockInRows,
+      statusCode:outsourcingLifecycle(order.closed_at,effective,life),flags:outsourcingFlags(order.closed_at,effective,life)};
   }
   async createOrder(raw:unknown,actor:FlowActor) {
     const body=object(raw), contractorId=id(body.contractorId,"contractorId"),orderDate=date(body.orderDate,"orderDate"),products=rows(body.products,"products");
@@ -232,9 +274,9 @@ export class OutsourcingFlowService {
     const b=object(raw),previous=await this.revision(orderId,b.expectedRevision);
     const [issues,receipts]=await Promise.all([
       this.db.prepare("SELECT 1 FROM outsourcing_issues WHERE outsourcing_order_id=? LIMIT 1").bind(orderId).first(),
-      this.db.prepare("SELECT 1 FROM outsourcing_receipts WHERE outsourcing_order_id=? LIMIT 1").bind(orderId).first(),
+      this.db.prepare("SELECT 1 FROM outsourcing_inspections WHERE outsourcing_order_id=? LIMIT 1").bind(orderId).first(),
     ]);
-    if(issues||receipts||previous.closed_at)throw new FieldValidationError({orderId:"已有發料／交貨或已結案，不可修改"});
+    if(issues||receipts||previous.closed_at)throw new FieldValidationError({orderId:"已有發料／驗收或已結案，不可修改"});
     const contractorId=id(b.contractorId,"contractorId"),orderDate=date(b.orderDate,"orderDate"),products=rows(b.products,"products");
     const contractor=await this.db.prepare("SELECT display_name FROM contractors WHERE id=? AND is_active=1").bind(contractorId).first<{display_name:string}>();
     if(!contractor)throw new FieldValidationError({contractorId:"協力廠商無效"});
@@ -258,7 +300,7 @@ export class OutsourcingFlowService {
         order_date=?,note=?,updated_at=?,updated_by=?,revision=revision+1
         WHERE id=? AND revision=? AND closed_at IS NULL
         AND NOT EXISTS(SELECT 1 FROM outsourcing_issues WHERE outsourcing_order_id=?)
-        AND NOT EXISTS(SELECT 1 FROM outsourcing_receipts WHERE outsourcing_order_id=?)`)
+        AND NOT EXISTS(SELECT 1 FROM outsourcing_inspections WHERE outsourcing_order_id=?)`)
         .bind(contractorId,contractor.display_name,orderDate,text(b.note,"note",false)||null,actor.now,actor.actorMemberId,orderId,previous.revision,orderId,orderId),
       // Atomic revision gate: abort the batch if another caller changed the row.
       this.gate(),
@@ -366,96 +408,317 @@ export class OutsourcingFlowService {
     await this.commit(stmts);return this.stock(contractorId);
   }
 
-  /** Every delivery is independent; consumption is derived from the selected BOM. */
-  async receive(orderId:number,raw:unknown,actor:FlowActor) {
-    const b=object(raw),o=await this.revision(orderId,b.expectedRevision);
-    if(o.closed_at)throw new FieldValidationError({orderId:"已結案不可交貨"});
-    const issue=await this.db.prepare("SELECT 1 FROM outsourcing_issues WHERE outsourcing_order_id=? AND cancelled_at IS NULL LIMIT 1").bind(orderId).first();
-    if(!issue)throw new FieldValidationError({orderId:"請先登記發料"});
-    const dateValue=date(b.date,"date"),lines=rows(b.items,"items");
-    const productIds=uniqueIDs(lines.map(x=>id(x.orderProductId,"orderProductId")));
-    const products=await this.db.prepare(`SELECT p.*,i.base_unit FROM outsourcing_order_products p JOIN items i ON i.id=p.item_id
-      WHERE p.outsourcing_order_id=? AND p.id IN (${productIds.map(()=>"?").join(",")})`).bind(orderId,...productIds).all<Row>();
-    const productMap=new Map((products.results??[]).map(p=>[p.id,p]));
+  /** Active order products with their finished item's units, keyed by id. */
+  private async orderProducts(orderId:number):Promise<{map:Map<number,Row>;refs:Map<number,Row>}> {
+    const products=await this.db.prepare("SELECT * FROM outsourcing_order_products WHERE outsourcing_order_id=?").bind(orderId).all<Row>();
     const refs=await this.itemRefs((products.results??[]).map(p=>p.item_id));
-    const received=[],movements:{itemId:number;finishedId:number;quantity:number;rounded:boolean}[]=[];
-    for(const [index,x] of lines.entries()) {
-      const productId=id(x.orderProductId,"orderProductId"),p=productMap.get(productId);
-      if(!p)throw new FieldValidationError({orderProductId:"成品不屬於此代工單"});
-      const quantity=qty(x.quantity,"quantity"),unit=text(x.unit,"unit"),finished=refs.get(p.item_id)!;
-      try{convertScaled4Exact(quantity,unit,p.unit,finished.base_unit,finished.conversions);}
-      catch{throw new FieldValidationError({unit:"交貨單位無法換算到工單單位"});}
-
-      const resolved=await this.resolveBom(x,p,p.item_id),bomId:number|null=resolved?.bom.id??null;
-      const currentPrice=await this.db.prepare("SELECT pricing_unit,unit_price FROM contractor_pricing WHERE contractor_id=? AND item_id=?").bind(o.contractor_id,p.item_id).first<Row>();
+    return {map:new Map((products.results??[]).map(p=>[p.id,p])),refs};
+  }
+  private deductionValue(mode:string,raw:unknown):number {
+    if(mode==="percent"){
+      const t=String(raw??"").trim().replace(/%$/,"");
+      if(!/^\d{1,3}$/.test(t)||Number(t)>100)throw new FieldValidationError({deductionValue:"打折請輸入 0 到 100 的整數百分比（80 表示只付單價的 80%）"});
+      return Number(t);
+    }
+    let v:number;try{v=parseMoney2(String(raw??"").trim());}catch{throw new FieldValidationError({deductionValue:"扣款金額最多兩位小數"});}
+    if(v<0)throw new FieldValidationError({deductionValue:"扣款金額不可為負"});
+    return v;
+  }
+  /** One 收回驗收 line, validated the same way the form does (the server is the authority). */
+  private parseInspectionLine(x:Row,p:Row,finished:Row) {
+    const unit=text(x.unit??p.unit,"unit"),counted=qty(x.counted,"counted");
+    try{convertScaled4Exact(counted,unit,p.unit,finished.base_unit,finished.conversions);}
+    catch{throw new FieldValidationError({unit:"驗收單位無法換算到工單單位"});}
+    const blank=(v:unknown)=>v==null||v==="";
+    const rework=blank(x.rework)?0:countQty(x.rework,"rework"),deducted=blank(x.deducted)?0:countQty(x.deducted,"deducted");
+    const passed=blank(x.passed)?counted-rework-deducted:countQty(x.passed,"passed");
+    if(passed<0||passed+rework+deducted!==counted)throw new FieldValidationError({counted:"合格＋退回重做＋接收扣款必須等於點收數量"});
+    const returned=blank(x.reworkReturned)?0:countQty(x.reworkReturned,"reworkReturned");
+    if(returned>counted)throw new FieldValidationError({reworkReturned:"重做回收不可超過點收數量"});
+    let mode:string|null=null,value:number|null=null;
+    if(deducted>0){
+      mode=text(x.deductionMode,"deductionMode");
+      if(!["per_unit","percent","lump"].includes(mode))throw new FieldValidationError({deductionMode:"扣款方式無效"});
+      value=this.deductionValue(mode,x.deductionValue);
+    }
+    return {productId:p.id,itemId:p.item_id,unit,counted,passed,rework,deducted,returned,mode,value,reason:text(x.reason,"reason",false)||null};
+  }
+  /** 退回重做 − 重做回收 per product (product unit) over active inspections, optionally leaving one inspection out. May be negative. */
+  private async reworkNet(orderId:number,excludeInspectionId:number|null,ctx:{map:Map<number,Row>;refs:Map<number,Row>}):Promise<Map<number,number>> {
+    const rowsAll=await this.db.prepare(`SELECT ii.order_product_id,ii.unit,ii.rework_qty,ii.rework_returned_qty FROM outsourcing_inspection_items ii
+      JOIN outsourcing_inspections n ON n.id=ii.inspection_id WHERE n.outsourcing_order_id=? AND n.cancelled_at IS NULL AND n.id<>?`).bind(orderId,excludeInspectionId??0).all<Row>();
+    const result=new Map<number,number>();
+    for(const x of rowsAll.results??[]){
+      const p=ctx.map.get(x.order_product_id)!,f=ctx.refs.get(p.item_id)!;
+      result.set(p.id,(result.get(p.id)??0)+convertScaled4Exact(x.rework_qty-x.rework_returned_qty,x.unit,p.unit,f.base_unit,f.conversions));
+    }
+    return result;
+  }
+  /** 其中重做回收 may not exceed the product's 重做中 before this batch, and no other batch's return may be left uncovered. */
+  private async checkRework(orderId:number,excludeInspectionId:number|null,parsed:ReturnType<OutsourcingFlowService["parseInspectionLine"]>[],ctx:{map:Map<number,Row>;refs:Map<number,Row>}) {
+    const others=await this.reworkNet(orderId,excludeInspectionId,ctx),back=new Map<number,number>(),sent=new Map<number,number>();
+    for(const l of parsed){
+      const p=ctx.map.get(l.productId)!,f=ctx.refs.get(p.item_id)!,to=(n:number)=>convertScaled4Exact(n,l.unit,p.unit,f.base_unit,f.conversions);
+      back.set(p.id,(back.get(p.id)??0)+to(l.returned));sent.set(p.id,(sent.get(p.id)??0)+to(l.rework));
+    }
+    for(const [productId,returned] of back){
+      if(returned>Math.max(0,others.get(productId)??0))throw new FieldValidationError({reworkReturned:"重做回收不可超過該成品目前的重做中數量"});
+      if((others.get(productId)??0)+(sent.get(productId)??0)-returned<0)throw new FieldValidationError({rework:"其他批次已回收的重做數量超過這批退回重做的數量"});
+    }
+    for(const [productId,count] of sent)if(!back.has(productId)&&(others.get(productId)??0)+count<0)
+      throw new FieldValidationError({rework:"其他批次已回收的重做數量超過這批退回重做的數量"});
+  }
+  /** One-statement stock-in plan: price snapshot, deduction amount and BOM consumption per line. */
+  private async planStockIn(o:Row,entries:{p:Row;unit:string;passed:number;deducted:number;mode:string|null;value:number|null;
+      totalDeducted:number;stockedDeducted:number;allocated:number;bom:Row;inspectionItemId:number|null;newIndex:number}[]) {
+    const planned=[];
+    for(const [index,e] of entries.entries()){
+      const finished=(await this.itemRefs([e.p.item_id])).get(e.p.item_id)!,quantity=e.passed+e.deducted;
+      const resolved=await this.resolveBom(e.bom,e.p,e.p.item_id),bomId:number|null=resolved?.bom.id??null;
+      const currentPrice=await this.db.prepare("SELECT pricing_unit,unit_price FROM contractor_pricing WHERE contractor_id=? AND item_id=?").bind(o.contractor_id,e.p.item_id).first<Row>();
       let pricedUnit=currentPrice?.pricing_unit??null,unitPrice=currentPrice?.unit_price??null;
-      if(resolved) {
+      if(pricedUnit&&!allowedUnits(finished.base_unit,finished.conversions).has(pricedUnit)){pricedUnit=null;unitPrice=null;}
+      const movements:{itemId:number;finishedId:number;quantity:number;rounded:boolean}[]=[];
+      if(resolved){
         const {bom,components}=resolved;
         let units:number;
-        try{units=convertScaled4Exact(quantity,unit,bom.output_unit,finished.base_unit,finished.conversions);}
+        try{units=convertScaled4Exact(quantity,e.unit,bom.output_unit,finished.base_unit,finished.conversions);}
         catch{throw new FieldValidationError({unit:"成品數量無法依 BOM 換算"});}
         const componentRefs=await this.itemRefs(components.map(c=>c.component_item_id));
         for(const c of components){
           const use=this.bomUse(units,c,bom,componentRefs.get(c.component_item_id)!);
           if(use.value===0)continue;
-          movements.push({itemId:c.component_item_id,finishedId:p.item_id,quantity:-use.value,rounded:use.rounded});
+          movements.push({itemId:c.component_item_id,finishedId:e.p.item_id,quantity:-use.value,rounded:use.rounded});
         }
       }
-      if(pricedUnit&&!allowedUnits(finished.base_unit,finished.conversions).has(pricedUnit)) {
-        pricedUnit=null;unitPrice=null;
+      let deductionAmount=0;
+      if(e.deducted>0&&e.mode){
+        let pricingQty=e.deducted;
+        if(e.mode==="percent"){
+          if(unitPrice==null||!pricedUnit)throw new FieldValidationError({deductionValue:"此成品尚未設定廠商單價，無法依單價打折計算扣款"});
+          try{pricingQty=convertScaled4Rounded(e.deducted,e.unit,pricedUnit,finished.base_unit,finished.conversions).value;}
+          catch{throw new FieldValidationError({unit:"扣款數量無法換算到計價單位"});}
+        }
+        deductionAmount=deductionAmountCents({mode:e.mode as DeductionMode,value:e.value??0,deductedQty:e.deducted,deductedPricingQty:pricingQty,
+          unitPrice,totalDeductedQty:e.totalDeducted,stockedDeductedQty:e.stockedDeducted,allocatedCents:e.allocated});
       }
-      received.push({productId,itemId:p.item_id,bomId,quantity,unit,pricedUnit,unitPrice,index});
+      planned.push({...e,index,bomId,pricedUnit,unitPrice,deductionAmount,movements});
     }
-    const stmt:D1PreparedStatement[]=[this.db.prepare(`INSERT INTO outsourcing_receipts
-      (outsourcing_order_id,received_date,erp_no,note,created_at,created_by) VALUES(?,?,?,?,?,?)`)
-      .bind(orderId,dateValue,text(b.erpNo,"erpNo",false)||null,text(b.note,"note",false)||null,actor.now,actor.actorMemberId)];
-    for(const p of received)stmt.push(this.db.prepare(`INSERT INTO outsourcing_receipt_items
-      (receipt_id,order_product_id,item_id,bom_recipe_id,quantity,unit,pricing_unit,unit_price,sort_order)
-      VALUES((SELECT MAX(id) FROM outsourcing_receipts),?,?,?,?,?,?,?,?)`).bind(p.productId,p.itemId,p.bomId,p.quantity,p.unit,p.pricedUnit,p.unitPrice,p.index));
-    for(const m of movements)stmt.push(this.db.prepare(`INSERT INTO contractor_stock_movements
-      (contractor_id,item_id,related_finished_item_id,movement_type,quantity_delta,occurred_at,receipt_id,reason,created_at,operator_employee_id)
-      VALUES(?,?,?,'consumption',?, ?, (SELECT MAX(id) FROM outsourcing_receipts),?,?,?)`)
-      .bind(o.contractor_id,m.itemId,m.finishedId,m.quantity,dateValue,m.rounded?ROUNDED_NOTE:null,actor.now,actor.actorMemberId));
-    if(movements.length)stmt.push(this.bumpStock(o.contractor_id));
-    stmt.unshift(this.db.prepare("UPDATE outsourcing_orders SET revision=revision+1,updated_at=?,updated_by=? WHERE id=? AND revision=?").bind(actor.now,actor.actorMemberId,orderId,o.revision),this.gate());
-    stmt.push(this.event("outsourcing.received","outsourcing_order",o.outsourcing_ref,actor,{itemCount:received.length,erpNo:text(b.erpNo,"erpNo",false),
-      ...(movements.some(m=>m.rounded)?{consumptionRounded:ROUNDED_NOTE}:{})}));
-    await this.commit(stmt);return this.detail(orderId);
+    return planned;
+  }
+  /** Statements that write a stock-in (header with its automatic MI number, lines, BOM consumption, audit). */
+  private stockInStatements(o:Row,planned:Awaited<ReturnType<OutsourcingFlowService["planStockIn"]>>,header:{date:string;erpNo:string;note:string},actor:FlowActor):D1PreparedStatement[] {
+    const stmts:D1PreparedStatement[]=[this.db.prepare(`INSERT INTO outsourcing_stock_ins(stock_in_ref,outsourcing_order_id,stock_in_date,erp_no,note,created_at,created_by)
+      SELECT 'MI'||?||printf('%03d',COALESCE(MAX(CAST(substr(stock_in_ref,11) AS INTEGER)),0)+1),?,?,?,?,?,?
+      FROM outsourcing_stock_ins WHERE substr(stock_in_ref,3,8)=?`)
+      .bind(header.date.replace(/-/g,""),o.id,header.date,header.erpNo||null,header.note||null,actor.now,actor.actorMemberId,header.date.replace(/-/g,""))];
+    let rounded=false,movementCount=0;
+    for(const e of planned){
+      stmts.push(this.db.prepare(`INSERT INTO outsourcing_stock_in_items
+        (stock_in_id,inspection_item_id,order_product_id,item_id,passed_qty,deducted_qty,bom_recipe_id,unit,pricing_unit,unit_price,deduction_amount,sort_order)
+        VALUES((SELECT MAX(id) FROM outsourcing_stock_ins),
+          COALESCE(?,(SELECT id FROM outsourcing_inspection_items WHERE inspection_id=(SELECT MAX(id) FROM outsourcing_inspections) AND sort_order=?)),?,?,?,?,?,?,?,?,?,?)`)
+        .bind(e.inspectionItemId,e.newIndex,e.p.id,e.p.item_id,e.passed,e.deducted,e.bomId,e.unit,e.pricedUnit,e.unitPrice,e.deductionAmount,e.index));
+      for(const m of e.movements){
+        rounded=rounded||m.rounded;movementCount++;
+        stmts.push(this.db.prepare(`INSERT INTO contractor_stock_movements
+          (contractor_id,item_id,related_finished_item_id,movement_type,quantity_delta,occurred_at,stock_in_id,reason,created_at,operator_employee_id)
+          VALUES(?,?,?,'consumption',?,?,(SELECT MAX(id) FROM outsourcing_stock_ins),?,?,?)`)
+          .bind(o.contractor_id,m.itemId,m.finishedId,m.quantity,header.date,m.rounded?ROUNDED_NOTE:null,actor.now,actor.actorMemberId));
+      }
+    }
+    if(movementCount)stmts.push(this.bumpStock(o.contractor_id));
+    stmts.push(this.event("outsourcing.stock_in_created","outsourcing_order",o.outsourcing_ref,actor,{itemCount:planned.length,erpNo:header.erpNo,
+      deductionAmount:formatMoney2(planned.reduce((t,e)=>t+e.deductionAmount,0)),...(rounded?{consumptionRounded:ROUNDED_NOTE}:{})}));
+    return stmts;
+  }
+  private bomChoice(x:Row):Row {return {bomRecipeId:x.bomRecipeId,noConsumption:x.noConsumption};}
+  private async lastStockIn(orderId:number){
+    return this.db.prepare("SELECT id,stock_in_ref FROM outsourcing_stock_ins WHERE outsourcing_order_id=? ORDER BY id DESC LIMIT 1").bind(orderId).first<Row>();
   }
 
-  async cancelReceipt(orderId:number,receiptId:number,raw:unknown,actor:FlowActor){
+  /** 收回驗收: one batch of counted goods; optionally 直接入庫 in the same atomic request. */
+  async createInspection(orderId:number,raw:unknown,actor:FlowActor):Promise<Row> {
     const b=object(raw),o=await this.revision(orderId,b.expectedRevision);
-    const receipt=await this.db.prepare("SELECT id FROM outsourcing_receipts WHERE id=? AND outsourcing_order_id=? AND cancelled_at IS NULL").bind(receiptId,orderId).first();
-    if(!receipt)throw new FieldValidationError({receiptId:"交貨批次不存在或已取消"});
+    if(o.closed_at)throw new FieldValidationError({orderId:"已結案不可收回驗收"});
+    const issue=await this.db.prepare("SELECT 1 FROM outsourcing_issues WHERE outsourcing_order_id=? AND cancelled_at IS NULL LIMIT 1").bind(orderId).first();
+    if(!issue)throw new FieldValidationError({orderId:"請先登記發料"});
+    const dateValue=date(b.date,"date"),lines=rows(b.items,"items"),ctx=await this.orderProducts(orderId);
+    const parsed=lines.map(x=>{
+      const p=ctx.map.get(id(x.orderProductId,"orderProductId"));
+      if(!p)throw new FieldValidationError({orderProductId:"成品不屬於此代工單"});
+      return this.parseInspectionLine(x,p,ctx.refs.get(p.item_id)!);
+    });
+    await this.checkRework(orderId,null,parsed,ctx);
+    const direct=b.stockIn!=null&&b.stockIn!==false?object(b.stockIn):null;
+    let planned:Awaited<ReturnType<OutsourcingFlowService["planStockIn"]>>=[];
+    let header={date:"",erpNo:"",note:""};
+    if(direct){
+      header={date:date(direct.date,"stockInDate"),erpNo:text(direct.erpNo,"erpNo",false),note:text(direct.note,"stockInNote",false)};
+      const entries=parsed.map((l,index)=>({l,index})).filter(({l})=>l.passed+l.deducted>0).map(({l,index})=>({p:ctx.map.get(l.productId)!,unit:l.unit,passed:l.passed,deducted:l.deducted,
+        mode:l.mode,value:l.value,totalDeducted:l.deducted,stockedDeducted:0,allocated:0,bom:this.bomChoice(lines[index]),inspectionItemId:null,newIndex:index}));
+      if(!entries.length)throw new FieldValidationError({stockIn:"沒有可入庫的數量"});
+      planned=await this.planStockIn(o,entries);
+    }
+    const stmts:D1PreparedStatement[]=[
+      this.db.prepare("UPDATE outsourcing_orders SET revision=revision+1,updated_at=?,updated_by=? WHERE id=? AND revision=?").bind(actor.now,actor.actorMemberId,orderId,o.revision),
+      this.gate(),
+      this.db.prepare("INSERT INTO outsourcing_inspections(outsourcing_order_id,inspected_date,note,created_at,created_by) VALUES(?,?,?,?,?)")
+        .bind(orderId,dateValue,text(b.note,"note",false)||null,actor.now,actor.actorMemberId)];
+    for(const [index,l] of parsed.entries())stmts.push(this.db.prepare(`INSERT INTO outsourcing_inspection_items
+      (inspection_id,order_product_id,item_id,unit,counted_qty,passed_qty,rework_qty,deducted_qty,rework_returned_qty,deduction_mode,deduction_value,reason,sort_order)
+      VALUES((SELECT MAX(id) FROM outsourcing_inspections),?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .bind(l.productId,l.itemId,l.unit,l.counted,l.passed,l.rework,l.deducted,l.returned,l.mode,l.value,l.reason,index));
+    stmts.push(this.event("outsourcing.inspected","outsourcing_order",o.outsourcing_ref,actor,{itemCount:parsed.length,
+      rework:parsed.some(l=>l.rework>0),deducted:parsed.some(l=>l.deducted>0),directStockIn:!!direct}));
+    if(direct)stmts.push(...this.stockInStatements(o,planned,header,actor));
+    await this.commit(stmts);
+    return {...(await this.detail(orderId)),createdStockIn:direct?await this.lastStockIn(orderId):null};
+  }
+
+  /** Edit a batch: only what is not stocked yet can change (cancel the stock-in first to touch the rest). */
+  async updateInspection(orderId:number,inspectionId:number,raw:unknown,actor:FlowActor) {
+    const b=object(raw),o=await this.revision(orderId,b.expectedRevision);
+    if(o.closed_at)throw new FieldValidationError({orderId:"已結案不可修改驗收"});
+    const insp=await this.db.prepare("SELECT * FROM outsourcing_inspections WHERE id=? AND outsourcing_order_id=? AND cancelled_at IS NULL").bind(inspectionId,orderId).first<Row>();
+    if(!insp)throw new FieldValidationError({inspectionId:"驗收批次不存在或已取消"});
+    const [existing,stocked]=await Promise.all([
+      this.db.prepare("SELECT * FROM outsourcing_inspection_items WHERE inspection_id=?").bind(inspectionId).all<Row>(),
+      this.db.prepare(`SELECT si.inspection_item_id,SUM(si.passed_qty) passed,SUM(si.deducted_qty) deducted FROM outsourcing_stock_in_items si
+        JOIN outsourcing_stock_ins s ON s.id=si.stock_in_id WHERE s.outsourcing_order_id=? AND s.cancelled_at IS NULL GROUP BY si.inspection_item_id`).bind(orderId).all<Row>()
+    ]);
+    const have=new Map((existing.results??[]).map(x=>[x.id as number,x])),got=new Map((stocked.results??[]).map(x=>[x.inspection_item_id as number,x]));
+    const dateValue=date(b.date,"date"),lines=rows(b.items,"items"),ctx=await this.orderProducts(orderId),seen=new Set<number>();
+    const parsed=lines.map(x=>{
+      const prior=x.id==null?null:have.get(id(x.id,"itemId"));
+      if(x.id!=null&&!prior)throw new FieldValidationError({itemId:"驗收明細不屬於此批次"});
+      if(prior){
+        if(seen.has(prior.id))throw new FieldValidationError({itemId:"驗收明細重複"});
+        seen.add(prior.id);
+        if(x.orderProductId!=null&&id(x.orderProductId,"orderProductId")!==prior.order_product_id)throw new FieldValidationError({orderProductId:"不可更換成品"});
+      }
+      const p=ctx.map.get(prior?prior.order_product_id:id(x.orderProductId,"orderProductId"));
+      if(!p)throw new FieldValidationError({orderProductId:"成品不屬於此代工單"});
+      const l=this.parseInspectionLine({unit:prior?prior.unit:undefined,...x},p,ctx.refs.get(p.item_id)!);
+      const s=prior?got.get(prior.id):null,sp=s?.passed??0,sd=s?.deducted??0;
+      if(prior&&(sp>0||sd>0)){
+        if(l.unit!==prior.unit)throw new FieldValidationError({unit:"已有入庫的明細不可更換單位"});
+        if(l.passed<sp||l.deducted<sd)throw new FieldValidationError({counted:"只能修改尚未入庫的數量；已入庫的部分請先取消入庫單"});
+        if(sd>0&&(l.mode!==prior.deduction_mode||l.value!==prior.deduction_value))
+          throw new FieldValidationError({deductionMode:"扣款已有入庫，不可更改扣款方式與金額；請先取消入庫單"});
+      }
+      return {...l,priorId:prior?.id??null};
+    });
+    for(const [id_,x] of have){
+      if(seen.has(id_))continue;
+      const s=got.get(id_);
+      if((s?.passed??0)>0||(s?.deducted??0)>0)throw new FieldValidationError({itemId:"已入庫的明細不可刪除；請先取消入庫單"});
+    }
+    await this.checkRework(orderId,inspectionId,parsed,ctx);
+    const stmts:D1PreparedStatement[]=[
+      this.db.prepare("UPDATE outsourcing_orders SET revision=revision+1,updated_at=?,updated_by=? WHERE id=? AND revision=? AND closed_at IS NULL").bind(actor.now,actor.actorMemberId,orderId,o.revision),
+      this.gate(),
+      this.db.prepare("UPDATE outsourcing_inspections SET inspected_date=?,note=? WHERE id=? AND cancelled_at IS NULL").bind(dateValue,text(b.note,"note",false)||null,inspectionId)];
+    for(const [id_] of have)if(!seen.has(id_))stmts.push(this.db.prepare("DELETE FROM outsourcing_inspection_items WHERE id=? AND inspection_id=?").bind(id_,inspectionId));
+    for(const [index,l] of parsed.entries()){
+      if(l.priorId!=null)stmts.push(this.db.prepare(`UPDATE outsourcing_inspection_items SET unit=?,counted_qty=?,passed_qty=?,rework_qty=?,deducted_qty=?,rework_returned_qty=?,
+        deduction_mode=?,deduction_value=?,reason=?,sort_order=? WHERE id=? AND inspection_id=?`)
+        .bind(l.unit,l.counted,l.passed,l.rework,l.deducted,l.returned,l.mode,l.value,l.reason,index,l.priorId,inspectionId));
+      else stmts.push(this.db.prepare(`INSERT INTO outsourcing_inspection_items
+        (inspection_id,order_product_id,item_id,unit,counted_qty,passed_qty,rework_qty,deducted_qty,rework_returned_qty,deduction_mode,deduction_value,reason,sort_order)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(inspectionId,l.productId,l.itemId,l.unit,l.counted,l.passed,l.rework,l.deducted,l.returned,l.mode,l.value,l.reason,index));
+    }
+    stmts.push(this.event("outsourcing.inspection_updated","outsourcing_order",o.outsourcing_ref,actor,{inspectionId,itemCount:parsed.length}));
+    await this.commit(stmts);return this.detail(orderId);
+  }
+
+  async cancelInspection(orderId:number,inspectionId:number,raw:unknown,actor:FlowActor) {
+    const b=object(raw),o=await this.revision(orderId,b.expectedRevision);
+    const insp=await this.db.prepare("SELECT id FROM outsourcing_inspections WHERE id=? AND outsourcing_order_id=? AND cancelled_at IS NULL").bind(inspectionId,orderId).first();
+    if(!insp)throw new FieldValidationError({inspectionId:"驗收批次不存在或已取消"});
+    const stocked=await this.db.prepare(`SELECT 1 FROM outsourcing_stock_in_items si JOIN outsourcing_stock_ins s ON s.id=si.stock_in_id
+      JOIN outsourcing_inspection_items ii ON ii.id=si.inspection_item_id WHERE ii.inspection_id=? AND s.cancelled_at IS NULL LIMIT 1`).bind(inspectionId).first();
+    if(stocked)throw new FieldValidationError({inspectionId:"這批已有入庫單，請先取消入庫單"});
+    // Without this batch no product may be left with a negative 重做中 (another batch returned goods this one sent out).
+    const left=await this.reworkNet(orderId,inspectionId,await this.orderProducts(orderId));
+    if([...left.values()].some(v=>v<0))throw new FieldValidationError({inspectionId:"其他批次已回收這批退回重做的貨，不能取消這批驗收"});
+    await this.commit([
+      this.db.prepare("UPDATE outsourcing_orders SET revision=revision+1,updated_at=?,updated_by=? WHERE id=? AND revision=?").bind(actor.now,actor.actorMemberId,orderId,o.revision),
+      this.gate(),
+      this.db.prepare("UPDATE outsourcing_inspections SET cancelled_at=? WHERE id=? AND cancelled_at IS NULL").bind(actor.now,inspectionId),
+      this.event("outsourcing.inspection_cancelled","outsourcing_order",o.outsourcing_ref,actor,{inspectionId})
+    ]);return this.detail(orderId);
+  }
+
+  /** 入庫單: takes (part of) what inspections released; writes BOM consumption and the deduction. */
+  async createStockIn(orderId:number,raw:unknown,actor:FlowActor):Promise<Row> {
+    const b=object(raw),o=await this.revision(orderId,b.expectedRevision);
+    if(o.closed_at)throw new FieldValidationError({orderId:"已結案不可入庫"});
+    const dateValue=date(b.date,"date"),lines=rows(b.items,"items"),ctx=await this.orderProducts(orderId);
+    const ids=uniqueIDs(lines.map(x=>id(x.inspectionItemId,"inspectionItemId")));
+    if(ids.length!==lines.length)throw new FieldValidationError({inspectionItemId:"同一筆驗收明細不可重複入庫"});
+    const found=await this.db.prepare(`SELECT ii.* FROM outsourcing_inspection_items ii JOIN outsourcing_inspections n ON n.id=ii.inspection_id
+      WHERE n.outsourcing_order_id=? AND n.cancelled_at IS NULL AND ii.id IN (SELECT value FROM json_each(?))`).bind(orderId,JSON.stringify(ids)).all<Row>();
+    const items=new Map((found.results??[]).map(x=>[x.id as number,x]));
+    const stocked=await this.db.prepare(`SELECT si.inspection_item_id,SUM(si.passed_qty) passed,SUM(si.deducted_qty) deducted,SUM(si.deduction_amount) amount
+      FROM outsourcing_stock_in_items si JOIN outsourcing_stock_ins s ON s.id=si.stock_in_id
+      WHERE s.cancelled_at IS NULL AND si.inspection_item_id IN (SELECT value FROM json_each(?)) GROUP BY si.inspection_item_id`).bind(JSON.stringify(ids)).all<Row>();
+    const got=new Map((stocked.results??[]).map(x=>[x.inspection_item_id as number,x]));
+    const entries=lines.map(x=>{
+      const ii=items.get(id(x.inspectionItemId,"inspectionItemId"));
+      if(!ii)throw new FieldValidationError({inspectionItemId:"驗收明細不屬於此代工單或已取消"});
+      const s=got.get(ii.id),remP=ii.passed_qty-(s?.passed??0),remD=ii.deducted_qty-(s?.deducted??0);
+      const blank=(v:unknown)=>v==null||v==="";
+      const passed=blank(x.passedQty)?remP:countQty(x.passedQty,"passedQty"),deducted=blank(x.deductedQty)?remD:countQty(x.deductedQty,"deductedQty");
+      if(passed>remP||deducted>remD)throw new FieldValidationError({passedQty:"入庫數量不可超過尚可入庫的數量"});
+      if(passed+deducted<=0)throw new FieldValidationError({passedQty:"入庫數量必須大於零"});
+      return {p:ctx.map.get(ii.order_product_id)!,unit:ii.unit,passed,deducted,mode:ii.deduction_mode as string|null,value:ii.deduction_value as number|null,
+        totalDeducted:ii.deducted_qty,stockedDeducted:s?.deducted??0,allocated:s?.amount??0,bom:this.bomChoice(x),inspectionItemId:ii.id as number,newIndex:0};
+    });
+    const planned=await this.planStockIn(o,entries);
+    const stmts=[
+      this.db.prepare("UPDATE outsourcing_orders SET revision=revision+1,updated_at=?,updated_by=? WHERE id=? AND revision=?").bind(actor.now,actor.actorMemberId,orderId,o.revision),
+      this.gate(),
+      ...this.stockInStatements(o,planned,{date:dateValue,erpNo:text(b.erpNo,"erpNo",false),note:text(b.note,"note",false)},actor)];
+    await this.commit(stmts);
+    return {...(await this.detail(orderId)),createdStockIn:await this.lastStockIn(orderId)};
+  }
+
+  async cancelStockIn(orderId:number,stockInId:number,raw:unknown,actor:FlowActor){
+    const b=object(raw),o=await this.revision(orderId,b.expectedRevision);
+    const stockIn=await this.db.prepare("SELECT id FROM outsourcing_stock_ins WHERE id=? AND outsourcing_order_id=? AND cancelled_at IS NULL").bind(stockInId,orderId).first();
+    if(!stockIn)throw new FieldValidationError({stockInId:"入庫單不存在或已取消"});
     const confirmed=await this.db.prepare(`SELECT 1 FROM outsourcing_statement_lines sl JOIN outsourcing_statements s ON s.id=sl.statement_id
-      JOIN outsourcing_receipt_items ri ON ri.id=sl.receipt_item_id WHERE ri.receipt_id=? AND s.status_code='confirmed' LIMIT 1`).bind(receiptId).first();
-    if(confirmed)throw new FieldValidationError({receiptId:"此交貨已進入已確認對帳單"});
-    const movements=await this.db.prepare("SELECT * FROM contractor_stock_movements WHERE receipt_id=? AND movement_type='consumption'").bind(receiptId).all<Row>();
+      JOIN outsourcing_stock_in_items si ON si.id=sl.stock_in_item_id WHERE si.stock_in_id=? AND s.status_code='confirmed' LIMIT 1`).bind(stockInId).first();
+    if(confirmed)throw new FieldValidationError({stockInId:"此入庫單已進入已確認對帳單"});
+    const movements=await this.db.prepare("SELECT * FROM contractor_stock_movements WHERE stock_in_id=? AND movement_type='consumption'").bind(stockInId).all<Row>();
     const drafts=await this.db.prepare(`SELECT DISTINCT s.id,s.revision FROM outsourcing_statement_lines sl JOIN outsourcing_statements s ON s.id=sl.statement_id
-      JOIN outsourcing_receipt_items ri ON ri.id=sl.receipt_item_id WHERE ri.receipt_id=? AND s.status_code='draft'`).bind(receiptId).all<Row>();
+      JOIN outsourcing_stock_in_items si ON si.id=sl.stock_in_item_id WHERE si.stock_in_id=? AND s.status_code='draft'`).bind(stockInId).all<Row>();
     const draftIds=(drafts.results??[]).map(d=>d.id as number);
     const stmt:D1PreparedStatement[]=[
       this.db.prepare("UPDATE outsourcing_orders SET revision=revision+1,updated_at=?,updated_by=? WHERE id=? AND revision=?").bind(actor.now,actor.actorMemberId,orderId,o.revision),
       this.gate(),
-      // The statements holding this delivery must be exactly the drafts read above: a statement confirmed
+      // The statements holding this stock-in must be exactly the drafts read above: a statement confirmed
       // (or created) meanwhile aborts the whole batch, so a confirmed statement is never touched.
       this.db.prepare(`SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM outsourcing_statement_lines sl JOIN outsourcing_statements s ON s.id=sl.statement_id
-        JOIN outsourcing_receipt_items ri ON ri.id=sl.receipt_item_id WHERE ri.receipt_id=? AND s.status_code<>'draft')
-        AND (SELECT COUNT(DISTINCT sl.statement_id) FROM outsourcing_statement_lines sl JOIN outsourcing_receipt_items ri ON ri.id=sl.receipt_item_id WHERE ri.receipt_id=?)=?
-        THEN 1 ELSE json('') END`).bind(receiptId,receiptId,draftIds.length)
+        JOIN outsourcing_stock_in_items si ON si.id=sl.stock_in_item_id WHERE si.stock_in_id=? AND s.status_code<>'draft')
+        AND (SELECT COUNT(DISTINCT sl.statement_id) FROM outsourcing_statement_lines sl JOIN outsourcing_stock_in_items si ON si.id=sl.stock_in_item_id WHERE si.stock_in_id=?)=?
+        THEN 1 ELSE json('') END`).bind(stockInId,stockInId,draftIds.length)
     ];
-    // Draft lines no longer represent valid delivery and must be released; each draft statement is revised and audited.
+    // Draft lines (and their automatic 扣款 rows) no longer represent a valid stock-in and are released; each draft statement is revised and audited.
     for(const d of drafts.results??[])stmt.push(
       this.db.prepare("UPDATE outsourcing_statements SET revision=revision+1,updated_at=?,updated_by=? WHERE id=? AND status_code='draft'").bind(actor.now,actor.actorMemberId,d.id),
-      this.event("outsourcing.statement_line_released","statement",String(d.id),actor,{receiptId}));
-    stmt.push(this.db.prepare(`DELETE FROM outsourcing_statement_lines WHERE receipt_item_id IN
-      (SELECT id FROM outsourcing_receipt_items WHERE receipt_id=?)`).bind(receiptId));
+      this.event("outsourcing.statement_line_released","statement",String(d.id),actor,{stockInId}));
+    stmt.push(this.db.prepare(`DELETE FROM outsourcing_statement_adjustments WHERE source_stock_in_item_id IN
+      (SELECT id FROM outsourcing_stock_in_items WHERE stock_in_id=?)`).bind(stockInId));
+    stmt.push(this.db.prepare(`DELETE FROM outsourcing_statement_lines WHERE stock_in_item_id IN
+      (SELECT id FROM outsourcing_stock_in_items WHERE stock_in_id=?)`).bind(stockInId));
     for(const m of movements.results??[])stmt.push(this.db.prepare(`INSERT INTO contractor_stock_movements
-      (contractor_id,item_id,related_finished_item_id,movement_type,quantity_delta,occurred_at,receipt_id,reversal_of_movement_id,created_at,operator_employee_id)
-      VALUES(?,?,?,'reversal',?,?,?,?,?,?)`).bind(m.contractor_id,m.item_id,m.related_finished_item_id,-m.quantity_delta,actor.now,receiptId,m.id,actor.now,actor.actorMemberId));
+      (contractor_id,item_id,related_finished_item_id,movement_type,quantity_delta,occurred_at,stock_in_id,reversal_of_movement_id,created_at,operator_employee_id)
+      VALUES(?,?,?,'reversal',?,?,?,?,?,?)`).bind(m.contractor_id,m.item_id,m.related_finished_item_id,-m.quantity_delta,actor.now,stockInId,m.id,actor.now,actor.actorMemberId));
     if(movements.results?.length)stmt.push(this.bumpStock(o.contractor_id));
-    stmt.push(this.db.prepare("UPDATE outsourcing_receipts SET cancelled_at=? WHERE id=?").bind(actor.now,receiptId));
-    stmt.push(this.event("outsourcing.receipt_cancelled","outsourcing_order",o.outsourcing_ref,actor,{receiptId}));
+    stmt.push(this.db.prepare("UPDATE outsourcing_stock_ins SET cancelled_at=? WHERE id=?").bind(actor.now,stockInId));
+    stmt.push(this.event("outsourcing.stock_in_cancelled","outsourcing_order",o.outsourcing_ref,actor,{stockInId}));
     await this.commit(stmt);return this.detail(orderId);
   }
 
@@ -475,8 +738,8 @@ export class OutsourcingFlowService {
   async deleteEmptyOrder(orderId:number,raw:unknown,actor:FlowActor){
     const b=object(raw),o=await this.revision(orderId,b.expectedRevision);
     const hasIssues=await this.db.prepare("SELECT 1 FROM outsourcing_issues WHERE outsourcing_order_id=? LIMIT 1").bind(orderId).first();
-    const hasReceipts=await this.db.prepare("SELECT 1 FROM outsourcing_receipts WHERE outsourcing_order_id=? LIMIT 1").bind(orderId).first();
-    if(hasIssues||hasReceipts)throw new FieldValidationError({orderId:"已有發料或交貨紀錄，不可刪除"});
+    const hasReceipts=await this.db.prepare("SELECT 1 FROM outsourcing_inspections WHERE outsourcing_order_id=? LIMIT 1").bind(orderId).first();
+    if(hasIssues||hasReceipts)throw new FieldValidationError({orderId:"已有發料或驗收紀錄，不可刪除"});
     await this.commit([
       this.db.prepare("DELETE FROM outsourcing_orders WHERE id=? AND revision=?").bind(orderId,o.revision),
       this.gate(),
@@ -591,18 +854,21 @@ export class OutsourcingFlowService {
     return {items:vendors};
   }
 
-  async unbilledReceipts(contractorId:number,month?:string) {
-    const where=month?"AND substr(r.received_date,1,7)=?":"";
+  /** 已入庫、尚未進任何對帳單的入庫明細（月結以入庫日的月份篩選）。 */
+  async unbilledStockIns(contractorId:number,month?:string) {
+    const where=month?"AND substr(s.stock_in_date,1,7)=?":"";
     const args=month?[contractorId,month]:[contractorId];
-    const result=await this.db.prepare(`SELECT ri.id AS receipt_item_id,ri.receipt_id,r.received_date,r.erp_no,
-      o.outsourcing_ref,o.id AS order_id,ri.item_id,i.item_no,i.name AS item_name,
-      ri.quantity,ri.unit,ri.pricing_unit,ri.unit_price
-      FROM outsourcing_receipt_items ri JOIN outsourcing_receipts r ON r.id=ri.receipt_id
-      JOIN outsourcing_orders o ON o.id=r.outsourcing_order_id
-      JOIN items i ON i.id=ri.item_id
-      LEFT JOIN outsourcing_statement_lines sl ON sl.receipt_item_id=ri.id
-      WHERE o.contractor_id=? AND r.cancelled_at IS NULL AND sl.id IS NULL ${where}
-      ORDER BY r.received_date,r.id,ri.id`).bind(...args).all<Row>();
+    const result=await this.db.prepare(`SELECT si.id AS stock_in_item_id,si.stock_in_id,s.stock_in_ref,s.stock_in_date,s.erp_no,
+      o.outsourcing_ref,o.id AS order_id,si.item_id,i.item_no,i.name AS item_name,
+      si.passed_qty,si.deducted_qty,si.passed_qty+si.deducted_qty AS quantity,si.unit,si.pricing_unit,si.unit_price,si.deduction_amount,
+      ii.reason,ii.deduction_mode
+      FROM outsourcing_stock_in_items si JOIN outsourcing_stock_ins s ON s.id=si.stock_in_id
+      JOIN outsourcing_inspection_items ii ON ii.id=si.inspection_item_id
+      JOIN outsourcing_orders o ON o.id=s.outsourcing_order_id
+      JOIN items i ON i.id=si.item_id
+      LEFT JOIN outsourcing_statement_lines sl ON sl.stock_in_item_id=si.id
+      WHERE o.contractor_id=? AND s.cancelled_at IS NULL AND sl.id IS NULL ${where}
+      ORDER BY s.stock_in_date,s.id,si.id`).bind(...args).all<Row>();
     return result.results??[];
   }
   async listStatements(contractorId?:number) {
@@ -623,11 +889,11 @@ export class OutsourcingFlowService {
       FROM outsourcing_statements s JOIN contractors c ON c.id=s.contractor_id WHERE s.id=?`).bind(statementId).first<Row>();
     if(!statement)throw new FieldValidationError({statementId:"對帳單不存在"});
     const [lines,adjustments,payments]=await Promise.all([
-      this.db.prepare(`SELECT sl.*,ri.quantity AS delivery_quantity,ri.unit AS delivery_unit,ri.item_id,
-       i.item_no,i.name AS item_name,r.received_date,r.erp_no,o.outsourcing_ref
-       FROM outsourcing_statement_lines sl JOIN outsourcing_receipt_items ri ON ri.id=sl.receipt_item_id
-       JOIN outsourcing_receipts r ON r.id=ri.receipt_id JOIN outsourcing_orders o ON o.id=r.outsourcing_order_id
-       JOIN items i ON i.id=ri.item_id WHERE sl.statement_id=? ORDER BY r.received_date,sl.id`).bind(statementId).all<Row>(),
+      this.db.prepare(`SELECT sl.*,si.passed_qty+si.deducted_qty AS stock_in_quantity,si.unit AS stock_in_unit,si.item_id,si.deduction_amount,
+       i.item_no,i.name AS item_name,s.stock_in_date,s.stock_in_ref,s.erp_no,o.outsourcing_ref
+       FROM outsourcing_statement_lines sl JOIN outsourcing_stock_in_items si ON si.id=sl.stock_in_item_id
+       JOIN outsourcing_stock_ins s ON s.id=si.stock_in_id JOIN outsourcing_orders o ON o.id=s.outsourcing_order_id
+       JOIN items i ON i.id=si.item_id WHERE sl.statement_id=? ORDER BY s.stock_in_date,sl.id`).bind(statementId).all<Row>(),
       this.db.prepare("SELECT * FROM outsourcing_statement_adjustments WHERE statement_id=? ORDER BY sort_order,id").bind(statementId).all<Row>(),
       this.db.prepare("SELECT * FROM outsourcing_statement_payments WHERE statement_id=? ORDER BY payment_date,id").bind(statementId).all<Row>()
     ]);
@@ -651,39 +917,47 @@ export class OutsourcingFlowService {
     if(s.status_code!=="draft")throw new FieldValidationError({statementId:"對帳單已確認，不可修改"});
     return s;
   }
+  private deductionDescription(r:Row):string {
+    return "扣款："+r.item_no+" "+r.item_name+"（"+r.stock_in_ref+(r.reason?"，"+r.reason:"")+"）";
+  }
   async createStatement(raw:unknown,actor:FlowActor) {
     const b=object(raw),contractorId=id(b.contractorId,"contractorId"),statementDate=date(b.date,"date");
     const contractor=await this.db.prepare("SELECT id,billing_method FROM contractors WHERE id=?").bind(contractorId).first<Row>();
     if(!contractor)throw new FieldValidationError({contractorId:"廠商無效"});
     const month=typeof b.month==="string"&&/^\d{4}-\d{2}$/.test(b.month)?b.month:null;
-    const candidates=await this.unbilledReceipts(contractorId,month??undefined);
-    // Arrays of IDs are accepted for manually selected batches.
-    const picked=b.receiptItemIds==null?candidates.map(r=>r.receipt_item_id):Array.isArray(b.receiptItemIds)?b.receiptItemIds.map((v:unknown)=>id(v,"receiptItemId")):[];
+    const candidates=await this.unbilledStockIns(contractorId,month??undefined);
+    // Arrays of IDs are accepted for manually selected stock-in items; nothing selected means every candidate.
+    const picked=b.stockInItemIds==null?candidates.map(r=>r.stock_in_item_id):Array.isArray(b.stockInItemIds)?b.stockInItemIds.map((v:unknown)=>id(v,"stockInItemId")):[];
     const selected=uniqueIDs(picked);
-    if(!selected.length)throw new FieldValidationError({receiptItemIds:"沒有可對帳的交貨明細"});
-    const candidateMap=new Map(candidates.map(r=>[r.receipt_item_id,r]));
-    for(const key of selected)if(!candidateMap.has(key))throw new FieldValidationError({receiptItemIds:"交貨明細已被對帳或不屬於廠商"});
+    if(!selected.length)throw new FieldValidationError({stockInItemIds:"沒有可對帳的入庫明細"});
+    const candidateMap=new Map(candidates.map(r=>[r.stock_in_item_id,r]));
+    for(const key of selected)if(!candidateMap.has(key))throw new FieldValidationError({stockInItemIds:"入庫明細已被對帳或不屬於廠商"});
     const stmt:D1PreparedStatement[]=[this.db.prepare(`INSERT INTO outsourcing_statements
       (contractor_id,statement_date,period_month,created_at,created_by,updated_at,updated_by)
       VALUES(?,?,?,?,?,?,?)`).bind(contractorId,statementDate,month,actor.now,actor.actorMemberId,actor.now,actor.actorMemberId)];
+    let adjustmentOrder=0;
     for(const key of selected){
       const r=candidateMap.get(key)!;const pricingUnit=r.pricing_unit??r.unit;
       const refs=await this.itemRefs([r.item_id]),item=refs.get(r.item_id)!;
       let converted:number;
-      // A delivery that does not convert exactly into the pricing unit (e.g. 7 個 -> 打) is rounded half up to four decimals.
+      // A stock-in that does not convert exactly into the pricing unit (e.g. 7 個 -> 打) is rounded half up to four decimals.
       try{converted=convertScaled4Rounded(r.quantity,r.unit,pricingUnit,item.base_unit,item.conversions).value;}
-      catch{throw new FieldValidationError({receiptItemIds:"交貨數量無法換算到計價單位："+r.item_no});}
-      if(converted<=0)throw new FieldValidationError({receiptItemIds:"交貨數量換算到計價單位後為零："+r.item_no});
+      catch{throw new FieldValidationError({stockInItemIds:"入庫數量無法換算到計價單位："+r.item_no});}
+      if(converted<=0)throw new FieldValidationError({stockInItemIds:"入庫數量換算到計價單位後為零："+r.item_no});
       const amount=r.unit_price==null?null:roundedLineMoney2(converted,r.unit_price);
       stmt.push(this.db.prepare(`INSERT INTO outsourcing_statement_lines
-        (statement_id,receipt_item_id,pricing_unit,quantity,unit_price,amount)
+        (statement_id,stock_in_item_id,pricing_unit,quantity,unit_price,amount)
         VALUES((SELECT MAX(id) FROM outsourcing_statements),?,?,?,?,?)`).bind(key,pricingUnit,converted,r.unit_price,amount));
+      // 接收扣款自動帶成負數調整列（草稿階段可修改金額與說明）。
+      if(r.deduction_amount>0)stmt.push(this.db.prepare(`INSERT INTO outsourcing_statement_adjustments
+        (statement_id,description,amount,sort_order,source_stock_in_item_id) VALUES((SELECT MAX(id) FROM outsourcing_statements),?,?,?,?)`)
+        .bind(this.deductionDescription(r),-r.deduction_amount,adjustmentOrder++,key));
     }
     stmt.push(this.event("outsourcing.statement_created","contractor",String(contractorId),actor,{lineCount:selected.length,month}));
     try{await this.commit(stmt);}
     catch(e){
-      // Two users statementing the same delivery: the loser's batch rolls back on the UNIQUE receipt_item_id.
-      if(String(e).includes("UNIQUE constraint failed"))throw new OutsourcingFlowError("交貨明細已被其他對帳單使用，請重新整理後重試");
+      // Two users statementing the same stock-in item: the loser's batch rolls back on the UNIQUE stock_in_item_id.
+      if(String(e).includes("UNIQUE constraint failed"))throw new OutsourcingFlowError("入庫明細已被其他對帳單使用，請重新整理後重試");
       throw e;
     }
     const latest=await this.db.prepare("SELECT MAX(id) AS id FROM outsourcing_statements WHERE contractor_id=?").bind(contractorId).first<{id:number}>();
@@ -706,12 +980,24 @@ export class OutsourcingFlowService {
         .bind(price,price===null?null:roundedLineMoney2(row!.quantity,price),lineId,statementId));
     }
     const adjustments=Array.isArray(b.adjustments)?b.adjustments.map(object):[];
+    // 自動扣款列（source_stock_in_item_id）只能改說明與金額，不能刪；沒帶回來的自動列維持原樣。
+    const autos=await this.db.prepare("SELECT * FROM outsourcing_statement_adjustments WHERE statement_id=? AND source_stock_in_item_id IS NOT NULL").bind(statementId).all<Row>();
+    const auto=new Map((autos.results??[]).map(a=>[a.source_stock_in_item_id as number,a])),keep=new Set<number>();
     stmts.push(this.db.prepare("DELETE FROM outsourcing_statement_adjustments WHERE statement_id=?").bind(statementId));
-    for(const [index,a] of adjustments.entries()) {
+    const rowsOut:{description:string;amount:number;source:number|null}[]=[];
+    for(const a of adjustments){
       const amount=(()=>{try{return parseMoney2(String(a.amount));}catch{throw new FieldValidationError({amount:"金額最多兩位小數"});}})();
-      stmts.push(this.db.prepare("INSERT INTO outsourcing_statement_adjustments(statement_id,description,amount,sort_order) VALUES(?,?,?,?)")
-        .bind(statementId,text(a.description,"description"),amount,index));
+      let source:number|null=null;
+      if(a.sourceStockInItemId!=null){
+        source=id(a.sourceStockInItemId,"sourceStockInItemId");
+        if(!auto.has(source)||keep.has(source))throw new FieldValidationError({sourceStockInItemId:"扣款列不屬於本對帳單"});
+        keep.add(source);
+      }
+      rowsOut.push({description:text(a.description,"description"),amount,source});
     }
+    for(const [source,a] of auto)if(!keep.has(source))rowsOut.push({description:a.description,amount:a.amount,source});
+    for(const [index,a] of rowsOut.entries())stmts.push(this.db.prepare("INSERT INTO outsourcing_statement_adjustments(statement_id,description,amount,sort_order,source_stock_in_item_id) VALUES(?,?,?,?,?)")
+      .bind(statementId,a.description,a.amount,index,a.source));
     stmts.unshift(this.db.prepare("UPDATE outsourcing_statements SET revision=revision+1,updated_at=?,updated_by=? WHERE id=? AND revision=? AND status_code='draft'")
       .bind(actor.now,actor.actorMemberId,statementId,s.revision),this.gate());
     stmts.push(this.event("outsourcing.statement_edited","statement",String(statementId),actor,{lineCount:lines.length}));

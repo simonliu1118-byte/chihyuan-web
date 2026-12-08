@@ -226,7 +226,7 @@ def main() -> int:
     for token in (
         "ModuleSections", "RecordSheet", "RecordRows", "EntryTable",
         "searchContractors", "searchBoms", "flowApi.listOrders",
-        "flowApi.createOrder", "flowApi.issue", "flowApi.receive",
+        "flowApi.createOrder", "flowApi.issue", "flowApi.inspect", "flowApi.createStockIn",
         "flowApi.stockEvent", "flowApi.groupedStock",
         "flowApi.issueSuggestion", "flowApi.consumptionPreview",
         "flowApi.createStatement", "flowApi.addPayment",
@@ -234,7 +234,7 @@ def main() -> int:
         if token not in outsourcing:
             raise AssertionError(f"missing WO-0.18 Outsourcing UI operation: {token}")
     for token in (
-        "flowApi.cancelIssue", "flowApi.cancelReceipt",
+        "flowApi.cancelIssue", "flowApi.cancelInspection", "flowApi.cancelStockIn",
         "flowApi.confirmStatement", "flowApi.unconfirmStatement",
         "flowApi.deletePayment", "flowApi.reopen",
     ):
@@ -254,7 +254,7 @@ def main() -> int:
         if token not in outsourcing_client:
             raise AssertionError(f"missing Outsourcing master-data transport: {token}")
     for token in (
-        "/orders", "/issues", "/receipts", "/stock", "/stock/groups",
+        "/orders", "/issues", "/inspections", "/stock-ins", "/stock", "/stock/groups",
         "/issue-suggestion", "/consumption-preview", "/stock/history",
         "/statements", "/payments", "/confirm", "/unconfirm", "apiRequest",
     ):
@@ -262,7 +262,7 @@ def main() -> int:
             raise AssertionError(f"missing WO-0.18 flow transport: {token}")
     for token in (
         'requireBusinessModule(request, env, requestId, "OUTSOURCING")',
-        "flow.createOrder", "flow.issue", "flow.receive",
+        "flow.createOrder", "flow.issue", "flow.createInspection", "flow.createStockIn",
         "flow.adjustStock", "flow.recommendedIssue", "flow.previewConsumption",
         "flow.groupedStock", "flow.createStatement", "flow.addPayment",
     ):
@@ -270,7 +270,7 @@ def main() -> int:
             raise AssertionError(f"missing protected WO-0.18 Worker route: {token}")
     for token in (
         "outsourcingLifecycle", "stockGaugeFromMovements",
-        "cancelIssue", "cancelReceipt", "statementDetail",
+        "cancelIssue", "cancelInspection", "cancelStockIn", "statementDetail",
         "confirmStatement", "deletePayment",
     ):
         if token not in (flow_service + read("shared/outsourcing-flow.ts")):

@@ -176,7 +176,8 @@ def main() -> int:
     for action in (
         "reverse-shipment",
         "issues",
-        "receipts",
+        "inspections",
+        "stock-ins",
         "statements",
         "confirm",
         "payments",

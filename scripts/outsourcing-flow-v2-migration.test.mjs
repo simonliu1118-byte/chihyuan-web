@@ -117,3 +117,35 @@ test("0091 constraints: inspection sums, deduction mode and unique references", 
   assert.throws(() => ins.run(100, 90, 0, 10, 0, "weird", 1), /CHECK/);
   assert.throws(() => sql.prepare("INSERT INTO outsourcing_stock_ins(stock_in_ref,outsourcing_order_id,stock_in_date,created_at,created_by) VALUES('MI20261105001',1,'2026-11-05',?,1)").run(at));
 });
+
+test("a portable backup taken before 0091 restores into the new tables with the same rows the migration produces", async () => {
+  const {build} = await import("esbuild");
+  const {createHash} = await import("node:crypto");
+  const compiled = await build({entryPoints: ["worker/backup/portable-backup.ts"], bundle: true, write: false, platform: "node", format: "esm"});
+  const {exportPortableBackup, verifyPortableBackup, restoreIntoEmptyDatabase} = await import("data:text/javascript;base64," + Buffer.from(compiled.outputFiles[0].text).toString("base64"));
+  const wrap = sql => ({prepare(query) { const st = sql.prepare(query); let params = []; const execute = () => ({results: st.all(...params), meta: {}});
+    return {bind(...p) { params = p; return this; }, execute, async first() { return execute().results[0] ?? null; }, async all() { return execute(); }, async run() { return execute(); }}; },
+    async batch(stmts) { sql.exec("BEGIN"); try { const out = stmts.map(s => s.execute()); sql.exec("COMMIT"); return out; } catch (e) { sql.exec("ROLLBACK"); throw e; } }});
+  const source = new DatabaseSync(":memory:");
+  run(source, files.filter(f => f < "0091")); seedOld(source); run(source, files.filter(f => f >= "0091"));
+  const bundle = await exportPortableBackup(wrap(source), {workspaceScope: "synthetic", appVersion: "0.31.5"});
+  // Rewrite it as a 0090 backup: no new-table rows, old column names, consumption still on the receipt.
+  const manifest = JSON.parse(Buffer.from(bundle.manifestBytes)), data = JSON.parse(Buffer.from(bundle.dataBytes));
+  const col = (table, name) => data.tables[table].columns.indexOf(name);
+  const drop = (table, column) => { const i = col(table, column); data.tables[table].columns.splice(i, 1); data.tables[table].rows.forEach(r => r.splice(i, 1)); };
+  const movement = data.tables.contractor_stock_movements, rec = col("contractor_stock_movements", "receipt_id"), stock = col("contractor_stock_movements", "stock_in_id");
+  for (const row of movement.rows) if (row[stock] !== null) { row[rec] = row[stock]; }
+  drop("contractor_stock_movements", "stock_in_id"); drop("outsourcing_statement_adjustments", "source_stock_in_item_id");
+  data.tables.outsourcing_statement_lines.columns[col("outsourcing_statement_lines", "stock_in_item_id")] = "receipt_item_id";
+  for (const t of ["outsourcing_inspections", "outsourcing_inspection_items", "outsourcing_stock_ins", "outsourcing_stock_in_items"]) delete data.tables[t];
+  manifest.schemaMigration = "0090_erp_sales_unit";
+  manifest.recordCounts = Object.fromEntries(Object.entries(data.tables).map(([t, d]) => [t, d.rows.length]));
+  manifest.totalRecordCount = Object.values(data.tables).reduce((n, d) => n + d.rows.length, 0);
+  const dataBytes = Buffer.from(JSON.stringify(data)); manifest.dataSha256 = createHash("sha256").update(dataBytes).digest("hex"); manifest.dataByteLength = dataBytes.length;
+  const old = {manifestBytes: Buffer.from(JSON.stringify(manifest)), dataBytes};
+  const target = new DatabaseSync(":memory:"); target.exec("PRAGMA foreign_keys=ON"); run(target, files);
+  await verifyPortableBackup(old, "synthetic"); await restoreIntoEmptyDatabase(wrap(target), old, "synthetic");
+  for (const t of ["outsourcing_inspections", "outsourcing_inspection_items", "outsourcing_stock_ins", "outsourcing_stock_in_items", "outsourcing_statement_lines", "contractor_stock_movements", "outsourcing_statement_adjustments"])
+    assert.deepEqual(plain(target.prepare(`SELECT * FROM ${t} ORDER BY id`).all()), plain(source.prepare(`SELECT * FROM ${t} ORDER BY id`).all()), t);
+  assert.deepEqual({delivered: deliveredNew(target), stock: stockBalances(target), statements: statementTotals(target)}, {delivered: deliveredNew(source), stock: stockBalances(source), statements: statementTotals(source)});
+});
