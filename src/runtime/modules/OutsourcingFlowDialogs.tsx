@@ -87,7 +87,7 @@ export function InspectionBody({draft,setDraft,busy}:{draft:InspectionDraft;setD
       {cell("備註",<input className="cy-sheet-input" value={draft.note} onChange={e=>setDraft(d=>d?{...d,note:e.target.value}:d)}/>)}
     </tr></tbody></EntryTable>
     <EntryTable label="收回驗收明細" className="cy-out-inspection-table">
-      <colgroup><col style={{width:112}}/><col style={{width:64}}/><col style={{width:60}}/><col style={{width:64}}/><col style={{width:78}}/><col style={{width:78}}/><col style={{width:92}}/><col style={{width:72}}/><col/><col style={{width:90}}/></colgroup>
+      <colgroup><col style={{width:140}}/><col style={{width:64}}/><col style={{width:76}}/><col style={{width:64}}/><col style={{width:78}}/><col style={{width:78}}/><col style={{width:92}}/><col style={{width:72}}/><col/><col style={{width:90}}/></colgroup>
       <thead><tr>{head("成品")}{head("點收")}{head("單位")}{head("合格")}{head("退回重做")}{head("接收扣款")}{head("扣款方式")}{head("扣款值")}{head("原因")}{head("其中重做回收")}</tr></thead>
       <tbody>{draft.lines.flatMap(l=>{
         const gap=inspectionGap(l),hasDeduction=scaled(l.deducted)>0;
@@ -166,11 +166,11 @@ export function StockInBody({draft,setDraft,boms,preview}:{draft:StockInDraft;se
       {cell("備註",<input className="cy-sheet-input" value={draft.note} onChange={e=>setDraft(d=>d?{...d,note:e.target.value}:d)}/>)}
     </tr></tbody></EntryTable>
     <EntryTable label="入庫明細" className="cy-out-stockin-table">
-      <colgroup><col style={{width:74}}/><col/><col style={{width:116}}/><col style={{width:104}}/><col style={{width:140}}/><col style={{width:112}}/></colgroup>
+      <colgroup><col style={{width:74}}/><col/><col style={{width:150}}/><col style={{width:104}}/><col style={{width:140}}/><col style={{width:112}}/></colgroup>
       <thead><tr>{head("收回日")}{head("成品")}{head("尚可入庫")}{head("本次入庫合格")}{head("本次入庫扣款接收")}{head("BOM")}</tr></thead>
       <tbody>{draft.lines.map(l=><tr key={l.key}>
         <td className="cy-nowrap">{shortDate(l.date)}</td><td>{l.label}</td>
-        <td className="is-number cy-nowrap"><span className="cy-out-remain">{qtyText(l.remP)}／{qtyText(l.remD)}</span> {l.unit}</td>
+        <td className="is-number cy-nowrap"><span className="cy-out-remain">{l.remP?"合格 "+qtyText(l.remP):""}{l.remP&&l.remD?"・":""}{l.remD?"扣款 "+qtyText(l.remD):""}</span> {l.unit}</td>
         {cell("本次入庫合格",<input className="cy-sheet-input is-number" inputMode="decimal" value={l.passed} disabled={l.remP===0} onChange={e=>patch(l.key,{passed:e.target.value})}/>)}
         {cell("本次入庫扣款接收",<input className="cy-sheet-input is-number" inputMode="decimal" value={l.deducted} disabled={l.remD===0} onChange={e=>patch(l.key,{deducted:e.target.value})}/>)}
         {cell("BOM",<select className="cy-sheet-input" value={l.noConsumption||l.bomId==null?"none":String(l.bomId)} onChange={e=>patch(l.key,e.target.value==="none"?{bomId:null,noConsumption:true}:{bomId:Number(e.target.value),noConsumption:false})}>
