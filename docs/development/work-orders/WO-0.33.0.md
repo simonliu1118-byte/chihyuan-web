@@ -47,6 +47,15 @@
 - `scripts/*.test.mjs` 全過（`audit-account-portal` 若因缺外部檔案無法執行要註明）；兩組 TypeScript、`validate:source`、`validate:d1:local` 通過。
 - 截圖（`scripts/visual/` 隔離工具＋示範資料）：商品明細各分組 1440 與 390、同步紀錄頁、立即同步進行中。
 
-## 五、Agent 端（另案，見交辦）
-- ERP Agent 需新增 `ITEM_SYNC`（單頭、每批 100 筆）與 `ITEM_DETAIL_SYNC`（逐筆含單身）。`ITEM_SYNC`：執行「品號資料建立作業」Excel 匯出（樣本 `INVI02_1.XLSX` 的格式），解析規格 §1.1 欄位，分批回傳並回報進度。
-- 網站端請先依契約做好並以模擬資料測試；Agent 完成後再做實機聯測。
+## 五、Agent 端（已完成：ERP Agent V1.4.0，CYapps PR #665；網站相容已於 V0.32.1 上線）
+- 欄位白名單已在 V0.32.1 換成 Agent 回傳 name（`shared/erp-item-query.ts`：`ERP_ITEM_FIELDS` 52 個、`ERP_ITEM_COST_FIELDS` 13 個、`ERP_WAREHOUSE_FIELDS` 10 個）。規格 §1.1 的 ERP 欄名 → 回傳 name：會計→會計分類、料件分類一名稱→會計分類名稱、POS介面→POS分類、料件分類二名稱→POS分類名稱、商品→商品分類、料件分類三名稱→商品分類名稱、最近進價幣別-原幣別→最近進價幣別、最近進價-原幣單價→最近進價原幣單價、NTD→最近進價本國幣、成本欄去掉「@」，其餘同名。單身日期已是 `yyyy/MM/dd`。
+- **ITEM_NO**：claim／complete 形態不變，只是欄位變多（單身多庫性、補貨點）。
+- **ITEM_SYNC claim**（job 物件，二選一）：
+  - A：`{"id","queryType":"ITEM_SYNC","codes":["A00001",…],"includeCost":false}`，codes 1～100 個（可列印 ASCII、不含空白與單引號、≤40 字，重複去掉）。
+  - B：`{"id","queryType":"ITEM_SYNC","codeFrom":"A00001","codeTo":"A00500","includeCost":true}`，`codeFrom ≤ codeTo`（字元碼比較）。
+- **ITEM_SYNC complete**：`outcome` FOUND（無品號時 NOT_FOUND）；`fields`、`warehouses` 為空陣列；原樣回傳 codes 或 codeFrom／codeTo；`items:[{fields:[{name,value}]}]` 依品號排序（不分大小寫）；`total`；`truncated` 只在範圍查詢達 ERP「總資料筆數限制」（預設 500）時為 true——網站要以最後一個品號為新的 codeFrom 續查，重複那筆略過；codes 模式一律 false。匯出出現不在要求內的品號時 Agent 回 FAILED。
+- 進度：開始 `progress {"stage":"STOCK","done":0,"total":1}`，完成 done=1。
+- includeCost=false 時成本 13 欄完全不出現（每筆 39 欄）。網站排程的全量同步建議 includeCost=true（同步存入，讀取時依權限過濾）。
+- 全量同步：網站依品號範圍分段建立 ITEM_SYNC（B 形態），遇 truncated 續查直到結束；首次沒有品號清單時從最小範圍（例如 `codeFrom:"0"`、`codeTo:"zzzzzzzzzz"`）開始續查。
+- 預估耗時（未實測）：100 筆 15～40 秒，500 筆範圍一段可能 1 分鐘以上。
+- **網站要先部署 ITEM_SYNC 派工，Agent 才會收到 ITEM_SYNC**（V0.32.1 目前忽略此類型，不會派）。
