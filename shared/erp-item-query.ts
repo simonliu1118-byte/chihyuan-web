@@ -1,12 +1,18 @@
 /** Narrow, read-only response contract shared by CY Web and the desktop bridge. */
+/** Agent V1.4.0 單頭回傳 name（ITEM_NO 與 ITEM_SYNC 共用，依回傳順序）：39 欄一律送，後 13 欄為成本、只在 includeCost 時送。 */
 export const ERP_ITEM_FIELDS = [
-  "品號", "品名", "規格", "單位", "庫存數量", "商品分類", "商品分類名稱",
-  "商品描述", "條碼編號", "批號管理", "有效天數", "主供應商",
-  "主供應商名稱", "標準進價", "標準售價", "售價定價一", "售價定價二",
-  "售價定價三", "售價定價四", "售價定價五", "售價定價六",
+  "品號", "品名", "規格", "單位", "庫存數量", "標準售價",
+  "售價定價一", "售價定價二", "售價定價三", "售價定價四", "售價定價五", "售價定價六",
+  "會計分類", "會計分類名稱", "POS分類", "POS分類名稱", "商品分類", "商品分類名稱",
+  "商品描述", "條碼編號", "庫存管理", "批號管理", "有效天數", "複檢天數", "品號屬性", "應稅否",
+  "採購人員", "採購人員名稱", "主供應商", "主供應商名稱", "補貨政策", "最低補量", "補貨倍量", "領料碼", "檢驗方式",
+  "零售價", "零售價含稅", "關稅率", "貨物稅率",
+  "標準進價", "最近進價幣別", "最近進價原幣單價", "最近進價本國幣",
+  "單位標準材料成本", "單位標準人工成本", "單位標準製造費用", "單位標準加工費用", "標準成本合計",
+  "本階人工", "本階製費", "本階加工", "本階成本合計",
 ] as const;
 export const ERP_WAREHOUSE_FIELDS = [
-  "庫別", "庫別名稱", "儲位", "安全存量", "經濟批量",
+  "庫別", "庫別名稱", "庫性", "儲位", "安全存量", "補貨點", "經濟批量",
   "上次盤點日", "最近入庫日", "最近出庫日",
 ] as const;
 export const ERP_BATCH_FIELDS = ["批號", "庫存數量", "入庫日", "有效日期"] as const;
@@ -15,7 +21,11 @@ export const ERP_HISTORY_COLUMNS = [
 ] as const;
 export const ERP_SEARCH_FIELDS = ["品號", "品名", "規格", "單位", "庫存數量", "標準售價"] as const;
 /** Item fields only returned to members with ERP_ITEM_COST (user 2026-10-17: 標準進價). */
-export const ERP_ITEM_COST_FIELDS = ["標準進價"] as const;
+export const ERP_ITEM_COST_FIELDS = [
+  "標準進價", "最近進價幣別", "最近進價原幣單價", "最近進價本國幣",
+  "單位標準材料成本", "單位標準人工成本", "單位標準製造費用", "單位標準加工費用", "標準成本合計",
+  "本階人工", "本階製費", "本階加工", "本階成本合計",
+] as const;
 /** COPI01 customer fields, source CYapps apps/CYERPAutoQuery/PartyQuery.cs PartyFieldCatalog.Customer. */
 export const ERP_CUSTOMER_FIELDS = [
   "客戶代號", "客戶簡稱", "客戶全名", "負責人", "連絡人", "TEL", "FAX", "統一編號", "行動電話",

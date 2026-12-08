@@ -30,9 +30,14 @@
 - BD-002、BD-004 的 ERP 主檔權威不變；BD-003 長期最小權限 DB 讀取是獨立演進方向，畫面匯出方案只是過渡 Bridge。
 - 暫不實作批次查詢、主檔同步、Item 欄位自動帶入，也不需要公司端開放入站連接埠。
 
+## Agent V1.4.0 相容（CY Web V0.32.1，2026-12-09）
+- 單頭白名單擴為 52 個回傳 name（39 欄一律送、13 個成本欄只在 includeCost 送），單身擴為 10 欄（新增庫性、補貨點）；清單以 `shared/erp-item-query.ts` 為準，ERP 欄名→回傳 name 對照見 CYapps PR #665。
+- Agent claim 的 `queryTypes` 含網站尚未執行的類型（例：`ITEM_SYNC`）時忽略，不再整筆拒收；全部都不認得才回 400。
+- 必須先部署網站，Agent V1.4.0 才能發行。
+
 ## 固定欄位
 
-單頭依 Agent 回報順序展示，共 **21** 欄，唯一欄位清單為
+單頭依 Agent 回報順序展示（V0.32.1 起 52 欄，見上節；以下為 V1.3 以前的 21 欄原文），唯一欄位清單為
 `shared/erp-item-query.ts` 的 `ERP_ITEM_FIELDS`，來源為
 CYapps `apps/CYERPAutoQuery/ItemFieldCatalog.cs`：
 
