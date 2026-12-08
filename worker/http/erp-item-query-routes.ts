@@ -888,11 +888,13 @@ async function credentialRoutes(request: Request, env: ErpBridgeEnv, requestId: 
   return failure({ code: "METHOD_NOT_ALLOWED", message: "不支援此操作" }, requestId, 405);
 }
 /** The query types the Agent runs, listed in every claim. */
+/** A newer Agent may list types this site does not run yet (Agent V1.4.0 adds ITEM_SYNC); those are ignored, not refused. */
 function agentTypes(raw: unknown): ErpQueryType[] {
-  if (!Array.isArray(raw) || !raw.length || raw.length > ERP_QUERY_TYPES.length
-    || raw.some(type => !ERP_QUERY_TYPES.includes(type as ErpQueryType)))
+  if (!Array.isArray(raw) || !raw.length || raw.length > 64 || raw.some(type => typeof type !== "string" || !/^[A-Z_]{1,40}$/.test(type)))
     return bad("INVALID_AGENT_REQUEST", "Agent 支援的查詢類型不正確");
-  return [...new Set(raw as ErpQueryType[])];
+  const known = [...new Set(raw.filter(type => ERP_QUERY_TYPES.includes(type as ErpQueryType)) as ErpQueryType[])];
+  if (!known.length) return bad("INVALID_AGENT_REQUEST", "Agent 支援的查詢類型不正確");
+  return known;
 }
 type ClaimRow = {
   id: string; item_no: string; query_type: ErpQueryType; keyword: string | null; expires_at: string;

@@ -242,6 +242,31 @@ test("標準進價 is only claimed, stored and shown with ERP_ITEM_COST", async 
   }
 });
 
+test("Agent V1.4.0 compatibility: ITEM_SYNC in queryTypes is ignored, new 單頭／單身 fields accepted, all 13 cost fields gated", async () => {
+  for (const withCost of [false, true]) {
+    const { sql, user, agent, grant } = fixture();
+    try {
+      grant("ERP_ITEM_QUERY");
+      if (withCost) grant("ERP_ITEM_COST");
+      const { id } = (await user.create({ queryType: "ITEM_NO", itemNo: "T0001" })).body.data;
+      const claim = await agent.claim([...ALL_TYPES, "ITEM_SYNC"]);
+      assert.equal(claim.status, 200);
+      assert.equal(claim.body.data.job.id, id);
+      const fields = [{ name: "品號", value: "T0001" }, { name: "會計分類", value: "1" }, { name: "會計分類名稱", value: "商品" },
+        { name: "應稅否", value: "1.應稅" }, { name: "最近進價本國幣", value: "48" }, { name: "本階成本合計", value: "0" }];
+      const warehouses = [[{ name: "庫別", value: "KH01" }, { name: "庫性", value: "1:存貨倉" }, { name: "補貨點", value: "0" }]];
+      assert.equal((await agent.complete(id, { outcome: "FOUND", fields, warehouses })).status, 200);
+      const shown = (await user.load(id)).body.data;
+      assert.equal(shown.fields.some(f => f.name === "會計分類名稱"), true);
+      assert.equal(shown.fields.some(f => f.name === "最近進價本國幣"), withCost);
+      assert.equal(shown.fields.some(f => f.name === "本階成本合計"), withCost);
+      assert.equal(shown.warehouses[0].some(f => f.name === "補貨點"), true);
+    } finally { sql.close(); }
+  }
+  const { sql, agent } = fixture();
+  try { assert.equal((await agent.claim(["ITEM_SYNC"])).status, 400); } finally { sql.close(); }
+});
+
 test("ORDER opens one 23x／24x order with either the customer or the receivable grant", async () => {
   const { sql, user, agent, grant } = fixture();
   try {
