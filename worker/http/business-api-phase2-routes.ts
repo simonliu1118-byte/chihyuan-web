@@ -372,7 +372,8 @@ async function handleOutsourcing(request: Request, env: IdentityRuntimeEnv, requ
     const history = await env.DB.prepare(`SELECT m.*,c.display_name AS contractor_name,
       i.item_no,i.name AS item_name,
       SUM(m.quantity_delta) OVER(PARTITION BY m.contractor_id,m.item_id ORDER BY m.id ROWS UNBOUNDED PRECEDING) AS balance_after,
-      COALESCE(issue_order.outsourcing_ref,receipt_order.outsourcing_ref,'') AS source_order_ref,
+      COALESCE(issue_order.outsourcing_ref,stock_in_order.outsourcing_ref,receipt_order.outsourcing_ref,'') AS source_order_ref,
+      stock_in.stock_in_ref AS source_stock_in_ref,
       COALESCE(member.display_name,member.employee_no,'') AS operator_name
       FROM contractor_stock_movements m
       JOIN contractors c ON c.id=m.contractor_id
@@ -380,6 +381,8 @@ async function handleOutsourcing(request: Request, env: IdentityRuntimeEnv, requ
       LEFT JOIN app_members member ON member.id=m.operator_employee_id
       LEFT JOIN outsourcing_issues iss ON iss.id=m.issue_id
       LEFT JOIN outsourcing_orders issue_order ON issue_order.id=iss.outsourcing_order_id
+      LEFT JOIN outsourcing_stock_ins stock_in ON stock_in.id=m.stock_in_id
+      LEFT JOIN outsourcing_orders stock_in_order ON stock_in_order.id=stock_in.outsourcing_order_id
       LEFT JOIN outsourcing_receipts rec ON rec.id=m.receipt_id
       LEFT JOIN outsourcing_orders receipt_order ON receipt_order.id=rec.outsourcing_order_id
       ${where} ORDER BY m.id DESC LIMIT 100`)
@@ -403,7 +406,7 @@ async function handleOutsourcing(request: Request, env: IdentityRuntimeEnv, requ
   if (url.pathname === "/api/business/outsourcing/statements/unbilled" && request.method === "GET") {
     const contractorId = positiveInteger(url.searchParams.get("contractorId"),"contractorId");
     if(!contractorId)throw new FieldValidationError({contractorId:"必填"});
-    return success({items:await flow.unbilledReceipts(contractorId,url.searchParams.get("month")??undefined)},requestId);
+    return success({items:await flow.unbilledStockIns(contractorId,url.searchParams.get("month")??undefined)},requestId);
   }
   let statementMatch=/^\/api\/business\/outsourcing\/statements\/(\d+)\/(confirm|unconfirm|payments)$/.exec(url.pathname);
   if(statementMatch&&request.method==="POST") {
@@ -427,19 +430,24 @@ async function handleOutsourcing(request: Request, env: IdentityRuntimeEnv, requ
       contractorId:positiveInteger(url.searchParams.get("contractorId"),"contractorId")}), requestId);
     if (request.method === "POST") return success(await flow.createOrder(await jsonBody(request),mutation), requestId,{status:201});
   }
-  let orderMatch=/^\/api\/business\/outsourcing\/orders\/(\d+)\/(issues|receipts|close|reopen)$/.exec(url.pathname);
+  let orderMatch=/^\/api\/business\/outsourcing\/orders\/(\d+)\/(issues|inspections|stock-ins|close|reopen)$/.exec(url.pathname);
   if(orderMatch&&request.method==="POST"){
     const orderId=routeId(orderMatch[1],"orderId"),body=await jsonBody(request);
     if(orderMatch[2]==="issues")return success(await flow.issue(orderId,body,mutation),requestId);
-    if(orderMatch[2]==="receipts")return success(await flow.receive(orderId,body,mutation),requestId);
+    if(orderMatch[2]==="inspections")return success(await flow.createInspection(orderId,body,mutation),requestId);
+    if(orderMatch[2]==="stock-ins")return success(await flow.createStockIn(orderId,body,mutation),requestId);
     return success(await flow.setClosed(orderId,body,mutation,orderMatch[2]==="reopen"),requestId);
   }
-  orderMatch=/^\/api\/business\/outsourcing\/orders\/(\d+)\/(issues|receipts)\/(\d+)\/cancel$/.exec(url.pathname);
+  orderMatch=/^\/api\/business\/outsourcing\/orders\/(\d+)\/(issues|inspections|stock-ins)\/(\d+)\/cancel$/.exec(url.pathname);
   if(orderMatch&&request.method==="POST"){
     const orderId=routeId(orderMatch[1],"orderId"),entryId=routeId(orderMatch[3],"entryId"),body=await jsonBody(request);
     return success(orderMatch[2]==="issues"?await flow.cancelIssue(orderId,entryId,body,mutation):
-      await flow.cancelReceipt(orderId,entryId,body,mutation),requestId);
+      orderMatch[2]==="inspections"?await flow.cancelInspection(orderId,entryId,body,mutation):
+      await flow.cancelStockIn(orderId,entryId,body,mutation),requestId);
   }
+  orderMatch=/^\/api\/business\/outsourcing\/orders\/(\d+)\/inspections\/(\d+)$/.exec(url.pathname);
+  if(orderMatch&&request.method==="PATCH")
+    return success(await flow.updateInspection(routeId(orderMatch[1],"orderId"),routeId(orderMatch[2],"inspectionId"),await jsonBody(request),mutation),requestId);
   orderMatch=/^\/api\/business\/outsourcing\/orders\/(\d+)$/.exec(url.pathname);
   if(orderMatch){
     const orderId=routeId(orderMatch[1],"orderId");

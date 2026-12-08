@@ -122,7 +122,7 @@ export const BACKUP_COLUMNS: Record<string, string[]> = {
   "contractor_stock_movements": [
     "contractor_id","created_at","id","issue_id","item_id","movement_type",
     "occurred_at","operator_employee_id","quantity_delta","reason","receipt_id",
-    "related_finished_item_id","reversal_of_movement_id","stock_event_id"
+    "related_finished_item_id","reversal_of_movement_id","stock_event_id","stock_in_id"
   ],
   "contractors": [
     "address",
@@ -843,12 +843,16 @@ export const BACKUP_COLUMNS: Record<string, string[]> = {
   "outsourcing_issues": ["cancelled_at","created_at","created_by","id","issued_date","note","outsourcing_order_id"],
   "outsourcing_issue_items": ["id","issue_id","item_id","quantity","sort_order","unit"],
   "outsourcing_statements": ["confirmed_at","contractor_id","created_at","created_by","id","period_month","revision","statement_date","status_code","updated_at","updated_by"],
-  "outsourcing_statement_lines": ["amount","id","pricing_unit","quantity","receipt_item_id","statement_id","unit_price"],
-  "outsourcing_statement_adjustments": ["amount","description","id","sort_order","statement_id"],
+  "outsourcing_statement_lines": ["amount","id","pricing_unit","quantity","statement_id","stock_in_item_id","unit_price"],
+  "outsourcing_statement_adjustments": ["amount","description","id","sort_order","source_stock_in_item_id","statement_id"],
   "outsourcing_statement_payments": ["amount","created_at","created_by","id","method","note","payment_date","statement_id"],
   "outsourcing_orders": ["closed_at","closed_reason","contractor_id","contractor_name_snapshot","created_at","created_by","id","note","order_date","outsourcing_ref","revision","updated_at","updated_by"],
   "outsourcing_receipt_items": ["bom_recipe_id","id","item_id","order_product_id","pricing_unit","quantity","receipt_id","sort_order","unit","unit_price"],
   "outsourcing_receipts": ["cancelled_at","created_at","created_by","erp_no","id","note","outsourcing_order_id","received_date"],
+  "outsourcing_inspections": ["cancelled_at","created_at","created_by","id","inspected_date","note","outsourcing_order_id","source_receipt_id"],
+  "outsourcing_inspection_items": ["counted_qty","deducted_qty","deduction_mode","deduction_value","id","inspection_id","item_id","order_product_id","passed_qty","reason","rework_qty","rework_returned_qty","sort_order","unit"],
+  "outsourcing_stock_ins": ["cancelled_at","created_at","created_by","erp_no","id","note","outsourcing_order_id","stock_in_date","stock_in_ref"],
+  "outsourcing_stock_in_items": ["bom_recipe_id","deducted_qty","deduction_amount","id","inspection_item_id","item_id","order_product_id","passed_qty","pricing_unit","sort_order","stock_in_id","unit","unit_price"],
   "quote_price_breaks": [
     "id",
     "note",

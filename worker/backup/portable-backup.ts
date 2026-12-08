@@ -9,13 +9,65 @@ export const BACKUP_TABLES = Object.keys(BACKUP_COLUMNS).sort();
  * The latest migration in migrations/ (file name without .sql). Bump it with every migration; a test
  * keeps it in step. A backup records it, and a restore maps its data by table and column name.
  */
-export const CURRENT_MIGRATION = "0090_erp_sales_unit";
+export const CURRENT_MIGRATION = "0091_outsourcing_flow_v2";
 /**
  * Only for a migration that changes what existing data means (moves, renames, drops or recomputes
  * values). New tables, new columns with a default, new indexes and wider checks need nothing here:
  * a missing table restores empty and a missing column takes the database default. Each step runs on
  * a backup taken before its migration, in order, before the column-name restore.
  */
+/**
+ * 0091 on backup data, same rules as the migration: every receipt becomes an inspection (counted = passed = quantity),
+ * every active receipt also a stock-in numbered MI + yyyymmdd + 3-digit sequence by date, consumption moves to the
+ * stock-in and statement lines point at the stock-in items. Ids are kept (inspection / stock-in id = receipt id).
+ */
+function upgradeOutsourcingFlowV2(data: Data): void {
+  if (data.tables.outsourcing_inspections?.rows.length || data.tables.outsourcing_stock_ins?.rows.length) return;
+  const get = (table: TableData | undefined, row: Cell[], name: string): Cell => row[table!.columns.indexOf(name)];
+  const receipts = data.tables.outsourcing_receipts, receiptItems = data.tables.outsourcing_receipt_items;
+  const build = (name: string, rows: Record<string, Cell>[]) => {
+    const columns = [...BACKUP_COLUMNS[name]];
+    data.tables[name] = { columns, rows: rows.map(r => columns.map(c => r[c] ?? null)) };
+  };
+  const inspections: Record<string, Cell>[] = [], inspectionItems: Record<string, Cell>[] = [];
+  const stockIns: Record<string, Cell>[] = [], stockInItems: Record<string, Cell>[] = [];
+  const activeReceipts = new Set<Cell>();
+  if (receipts && receiptItems) {
+    const seq = new Map<string, number>();
+    for (const row of [...receipts.rows].sort((a, b) => Number(get(receipts, a, "id")) - Number(get(receipts, b, "id")))) {
+      const id = get(receipts, row, "id"), date = String(get(receipts, row, "received_date")), cancelled = get(receipts, row, "cancelled_at");
+      inspections.push({ id, outsourcing_order_id: get(receipts, row, "outsourcing_order_id"), inspected_date: date, note: get(receipts, row, "note"),
+        cancelled_at: cancelled, source_receipt_id: id, created_at: get(receipts, row, "created_at"), created_by: get(receipts, row, "created_by") });
+      if (cancelled !== null) continue;
+      activeReceipts.add(id);
+      const next = (seq.get(date) ?? 0) + 1; seq.set(date, next);
+      stockIns.push({ id, stock_in_ref: "MI" + date.replace(/-/g, "") + String(next).padStart(3, "0"), outsourcing_order_id: get(receipts, row, "outsourcing_order_id"),
+        stock_in_date: date, erp_no: get(receipts, row, "erp_no"), note: get(receipts, row, "note"), cancelled_at: null,
+        created_at: get(receipts, row, "created_at"), created_by: get(receipts, row, "created_by") });
+    }
+    for (const row of receiptItems.rows) {
+      const g = (name: string) => get(receiptItems, row, name), quantity = g("quantity"), receipt = g("receipt_id");
+      inspectionItems.push({ id: g("id"), inspection_id: receipt, order_product_id: g("order_product_id"), item_id: g("item_id"), unit: g("unit"),
+        counted_qty: quantity, passed_qty: quantity, rework_qty: 0, deducted_qty: 0, rework_returned_qty: 0, deduction_mode: null, deduction_value: null, reason: null, sort_order: g("sort_order") });
+      if (!activeReceipts.has(receipt)) continue;
+      stockInItems.push({ id: g("id"), stock_in_id: receipt, inspection_item_id: g("id"), order_product_id: g("order_product_id"), item_id: g("item_id"),
+        passed_qty: quantity, deducted_qty: 0, bom_recipe_id: g("bom_recipe_id"), unit: g("unit"), pricing_unit: g("pricing_unit"), unit_price: g("unit_price"),
+        deduction_amount: 0, sort_order: g("sort_order") });
+    }
+  }
+  build("outsourcing_inspections", inspections); build("outsourcing_inspection_items", inspectionItems);
+  build("outsourcing_stock_ins", stockIns); build("outsourcing_stock_in_items", stockInItems);
+  const lines = data.tables.outsourcing_statement_lines;
+  if (lines) { const at = lines.columns.indexOf("receipt_item_id"); if (at >= 0) lines.columns[at] = "stock_in_item_id"; }
+  const adjustments = data.tables.outsourcing_statement_adjustments;
+  if (adjustments && !adjustments.columns.includes("source_stock_in_item_id")) { adjustments.columns.push("source_stock_in_item_id"); adjustments.rows.forEach(row => row.push(null)); }
+  const movements = data.tables.contractor_stock_movements;
+  if (movements) {
+    if (!movements.columns.includes("stock_in_id")) { movements.columns.push("stock_in_id"); movements.rows.forEach(row => row.push(null)); }
+    const receipt = movements.columns.indexOf("receipt_id"), stock = movements.columns.indexOf("stock_in_id");
+    for (const row of movements.rows) if (row[receipt] !== null && activeReceipts.has(row[receipt])) { row[stock] = row[receipt]; row[receipt] = null; }
+  }
+}
 /**
  * 0083 on backup data (same rules as the migration, in the same order): 建檔 records for the four assignment fields without a
  * record on or before the hire date, a 建檔 status record for an employee without any, then every employee's master columns set to
@@ -199,6 +251,8 @@ const UPGRADES: { migration: string; apply: (data: Data) => void }[] = [
     }
     data.tables.hr_roster_text_defaults={columns:[...BACKUP_COLUMNS.hr_roster_text_defaults],rows};
   } },
+  // 0091: 交貨批次拆成收回驗收＋入庫單（與 migration 同一套轉換：有效批次各一張入庫單、已取消批次只留驗收）。
+  { migration: "0091_outsourcing_flow_v2", apply: upgradeOutsourcingFlowV2 },
 ];
 // Operational queue, heartbeat and revocable credential hashes are intentionally
 // excluded from durable backup (also the ERP 關閉／暫停 request and BOT ingest token).

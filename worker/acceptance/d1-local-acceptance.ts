@@ -515,15 +515,15 @@ async function runAcceptance(db: D1Database, restoreDb: D1Database, bucket: R2Bu
     items:[{itemId:componentItem.id,quantity:"100",unit:"EA"}]},flowActor);
   const reset = (await flow.stock(2001)).items.find(x=>x.itemId===componentItem.id);
   assertAcceptance(reset?.percentage===100&&reset?.quantity==="105","ACCEPT_OUTSOURCING_THIRD_BASELINE");
-  const delivered = await flow.receive(outsourcingCreated.id,{expectedRevision:third.revision,date:"2026-09-30",erpNo:"ERP-TEST",
-    items:[{orderProductId:outsourcingCreated.products[0].id,quantity:"1",unit:"EA"}]},flowActor);
-  assertAcceptance(delivered.receipts.length===1&&delivered.statusCode==="in_production","ACCEPT_OUTSOURCING_FIRST_RECEIPT");
-  const delivered2 = await flow.receive(outsourcingCreated.id,{expectedRevision:delivered.revision,date:"2026-10-01",erpNo:"ERP-TEST-2",
-    items:[{orderProductId:outsourcingCreated.products[0].id,quantity:"3",unit:"EA"}]},flowActor);
-  assertAcceptance(delivered2.receipts.length===2&&delivered2.statusCode==="delivered","ACCEPT_OUTSOURCING_MULTI_RECEIPT");
-  const reversed = await flow.cancelReceipt(outsourcingCreated.id,delivered2.receipts[0].id,
+  const delivered = await flow.createInspection(outsourcingCreated.id,{expectedRevision:third.revision,date:"2026-09-30",
+    items:[{orderProductId:outsourcingCreated.products[0].id,counted:"1",unit:"EA"}],stockIn:{date:"2026-09-30",erpNo:"ERP-TEST"}},flowActor);
+  assertAcceptance(delivered.stockIns.length===1&&delivered.statusCode==="in_production","ACCEPT_OUTSOURCING_FIRST_STOCK_IN");
+  const delivered2 = await flow.createInspection(outsourcingCreated.id,{expectedRevision:delivered.revision,date:"2026-10-01",
+    items:[{orderProductId:outsourcingCreated.products[0].id,counted:"3",unit:"EA"}],stockIn:{date:"2026-10-01",erpNo:"ERP-TEST-2"}},flowActor);
+  assertAcceptance(delivered2.stockIns.length===2&&delivered2.statusCode==="delivered","ACCEPT_OUTSOURCING_MULTI_STOCK_IN");
+  const reversed = await flow.cancelStockIn(outsourcingCreated.id,delivered2.stockIns[0].id,
     {expectedRevision:delivered2.revision},flowActor);
-  assertAcceptance(reversed.statusCode==="in_production","ACCEPT_OUTSOURCING_CANCEL_RECEIPT");
+  assertAcceptance(reversed.statusCode!=="delivered"&&reversed.statusCode!=="pending_issue","ACCEPT_OUTSOURCING_CANCEL_STOCK_IN");
   assertAcceptance(await stockBalance(db,2001,componentItem.id)===1_050_000,"ACCEPT_OUTSOURCING_RETAIN_STOCK");
   assertAcceptance((await db.prepare("SELECT COUNT(*) AS n FROM audit_events WHERE entity_type='outsourcing_order' AND entity_key=?")
     .bind(outsourcingCreated.outsourcing_ref).first<{n:number}>())!.n>=6,"ACCEPT_OUTSOURCING_AUDIT");

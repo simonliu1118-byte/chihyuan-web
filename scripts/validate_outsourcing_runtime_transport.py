@@ -16,13 +16,13 @@ def main()->None:
     for obsolete in ("useLocalDatabase","mutateLocalDatabase","LocalOutsourcingOrder","nextLocalId"):
         assert obsolete not in page,f"obsolete local authority: {obsolete}"
     for token in ("ModuleSections","RecordSheet","RecordRows","EntryTable",
-                  "flowApi.createOrder","flowApi.issue","flowApi.receive",
+                  "flowApi.createOrder","flowApi.issue","flowApi.inspect","flowApi.createStockIn",
                   "flowApi.stockEvent","flowApi.createStatement","flowApi.addPayment"):
         assert token in page,f"missing shared UI or operation {token}"
     for token in ('/orders','/stock','/statements','/payments'):
         assert token in client,f"missing transport: {token}"
     for token in ('requireBusinessModule(request, env, requestId, "OUTSOURCING")',
-                  'flow.listOrders','flow.issue','flow.receive','flow.listStatements',
+                  'flow.listOrders','flow.issue','flow.createInspection','flow.createStockIn','flow.listStatements',
                   'flow.addPayment','flow.stock'):
         assert token in routes,f"missing server flow: {token}"
     print("PASS WO-0.18 React -> Worker/D1 transport")

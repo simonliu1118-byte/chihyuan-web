@@ -17,13 +17,13 @@ def check_sources()->None:
     route=read("worker/http/business-api-phase2-routes.ts")
     for s in ("ContractorBillingMethod","billingMethod","ContractorPrice","BomDetail"):
         assert s in contract,f"missing contractor contract: {s}"
-    for s in ("createOrder","issue(","receive(","cancelIssue","cancelReceipt","adjustStock",
+    for s in ("createOrder","issue(","createInspection(","createStockIn(","cancelIssue","cancelInspection","cancelStockIn","adjustStock",
               "createStatement","confirmStatement","addPayment","AuditService"):
         assert s in flow,f"missing batch flow behavior: {s}"
     for s in ("stockGaugeFromMovements","productionCapacity","roundedLineMoney2","outsourcingLifecycle"):
         assert s in math,f"missing shared calculation: {s}"
     for s in ('requireBusinessModule(request, env, requestId, "OUTSOURCING")',
-              'flow.receive(','flow.issue(','flow.createStatement(','flow.addPayment('):
+              'flow.createInspection(','flow.createStockIn(','flow.issue(','flow.createStatement(','flow.addPayment('):
         assert s in route,f"missing Worker/D1 route: {s}"
 
 def check_schema()->None:

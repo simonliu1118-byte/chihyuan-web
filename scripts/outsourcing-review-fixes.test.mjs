@@ -29,7 +29,8 @@ async function order(f,{bom=1,qty='1000',issue=true}={}){
  if(issue)o=await f.svc.issue(o.id,{expectedRevision:o.revision,date:'2026-11-18',items:[{itemId:2,quantity:'1000',unit:'個'}]},actor);
  return o;
 }
-const receive=(f,o,extra={},quantity='100')=>f.svc.receive(o.id,{expectedRevision:o.revision,date:'2026-11-18',items:[{orderProductId:o.products[0].id,quantity,unit:'個',...extra}]},actor);
+// 收回驗收 with 直接入庫: counted = passed, one stock-in on the same day (BOM consumption happens at the stock-in).
+const receive=(f,o,extra={},quantity='100')=>f.svc.createInspection(o.id,{expectedRevision:o.revision,date:'2026-11-18',items:[{orderProductId:o.products[0].id,counted:quantity,unit:'個',...extra}],stockIn:{date:'2026-11-18'}},actor);
 const balance=(f)=>f.sql.prepare('SELECT COALESCE(SUM(quantity_delta),0) n FROM contractor_stock_movements WHERE item_id=2').get().n;
 const rejects=(promise,name,field)=>assert.rejects(promise,e=>{assert.equal(e.name,name);if(field)assert.ok(field in e.fields,JSON.stringify(e.fields));return true});
 const f0=()=>{const f=fixture();return f};
@@ -38,7 +39,7 @@ test('不扣料 consumes nothing; unspecified follows the line BOM',async t=>{
  const f=f0();t.after(()=>f.sql.close());const o=await order(f);
  const o2=await receive(f,o,{bomRecipeId:null,noConsumption:true});
  assert.equal(balance(f),10000000);assert.equal(f.sql.prepare("SELECT count(*) n FROM contractor_stock_movements WHERE movement_type='consumption'").get().n,0);
- assert.equal(f.sql.prepare('SELECT bom_recipe_id FROM outsourcing_receipt_items').get().bom_recipe_id,null);
+ assert.equal(f.sql.prepare('SELECT bom_recipe_id FROM outsourcing_stock_in_items').get().bom_recipe_id,null);
  await receive(f,o2,{bomRecipeId:null});
  assert.equal(balance(f),10000000-333333);
  await rejects(receive(f,(await f.svc.detail(o.id)),{noConsumption:true,bomRecipeId:1}),'FieldValidationError','bomRecipeId');
@@ -58,7 +59,7 @@ test('non-divisible BOM ratio rounds half up to four decimals and records it',as
  await receive(f,o);
  const m=f.sql.prepare("SELECT quantity_delta,reason FROM contractor_stock_movements WHERE movement_type='consumption'").get();
  assert.equal(m.quantity_delta,-333333);assert.match(m.reason,/四捨五入至小數四位/);
- assert.match(f.sql.prepare("SELECT metadata_json FROM audit_events WHERE action='outsourcing.received'").get().metadata_json,/四捨五入/);
+ assert.match(f.sql.prepare("SELECT metadata_json FROM audit_events WHERE action='outsourcing.stock_in_created'").get().metadata_json,/四捨五入/);
  const sg=await f.svc.recommendedIssue(o.id);assert.ok(Array.isArray(sg.items));
  // exact ratios stay unannotated
  const o2=await order(f);await receive(f,o2,{},'30');
@@ -116,21 +117,21 @@ test('deleting a payment with a stale revision is a 409',async t=>{
  await assert.rejects(f.svc.deletePayment(s.id,s.payments[0].id,{expectedRevision:s.revision-1},actor),e=>e instanceof OutsourcingFlowError&&e.status===409);
  await f.svc.deletePayment(s.id,s.payments[0].id,{expectedRevision:s.revision},actor);
 });
-test('cancelling a delivery cannot touch a statement confirmed meanwhile; a draft one is revised and audited',async t=>{
+test('cancelling a stock-in cannot touch a statement confirmed meanwhile; a draft one is revised and audited',async t=>{
  const f=f0();t.after(()=>f.sql.close());
  const o=await order(f);const o1=await receive(f,o,{noConsumption:true},'7');
  let s=await f.svc.createStatement({contractorId:1,date:'2026-11-18'},actor);
- const receiptId=o1.receipts[0].id,batch=f.db.batch.bind(f.db);let injected=false;
+ const receiptId=o1.stockIns[0].id,batch=f.db.batch.bind(f.db);let injected=false;
  f.db.batch=async stmts=>{if(!injected){injected=true;f.sql.prepare("UPDATE outsourcing_statements SET status_code='confirmed' WHERE id=?").run(s.id)}return batch(stmts)};
- await assert.rejects(f.svc.cancelReceipt(o.id,receiptId,{expectedRevision:o1.revision},actor),e=>e instanceof OutsourcingFlowError&&e.status===409);
+ await assert.rejects(f.svc.cancelStockIn(o.id,receiptId,{expectedRevision:o1.revision},actor),e=>e instanceof OutsourcingFlowError&&e.status===409);
  f.db.batch=batch;
- assert.equal(f.sql.prepare('SELECT cancelled_at FROM outsourcing_receipts WHERE id=?').get(receiptId).cancelled_at,null);
+ assert.equal(f.sql.prepare('SELECT cancelled_at FROM outsourcing_stock_ins WHERE id=?').get(receiptId).cancelled_at,null);
  assert.equal(f.sql.prepare('SELECT count(*) n FROM outsourcing_statement_lines').get().n,1);
- assert.equal(f.sql.prepare("SELECT count(*) n FROM audit_events WHERE action='outsourcing.receipt_cancelled'").get().n,0);
+ assert.equal(f.sql.prepare("SELECT count(*) n FROM audit_events WHERE action='outsourcing.stock_in_cancelled'").get().n,0);
  f.sql.prepare("UPDATE outsourcing_statements SET status_code='draft' WHERE id=?").run(s.id);
  const before=f.sql.prepare('SELECT revision FROM outsourcing_statements WHERE id=?').get(s.id).revision;
  const fresh=await f.svc.detail(o.id);
- await f.svc.cancelReceipt(o.id,receiptId,{expectedRevision:fresh.revision},actor);
+ await f.svc.cancelStockIn(o.id,receiptId,{expectedRevision:fresh.revision},actor);
  assert.equal(f.sql.prepare('SELECT count(*) n FROM outsourcing_statement_lines').get().n,0);
  assert.equal(f.sql.prepare('SELECT revision FROM outsourcing_statements WHERE id=?').get(s.id).revision,before+1);
  assert.equal(f.sql.prepare("SELECT count(*) n FROM audit_events WHERE action='outsourcing.statement_line_released' AND entity_key=?").get(String(s.id)).n,1);
@@ -140,6 +141,6 @@ test('/orders uses a bounded number of queries regardless of row count',async t=
  await order(f);f.queries.length=0;await f.svc.listOrders();const one=f.queries.length;
  for(let i=0;i<6;i++){const o=await order(f);await receive(f,o,{noConsumption:true},'5')}
  f.queries.length=0;const list=await f.svc.listOrders();
- assert.equal(list.items.length,7);assert.equal(f.queries.length,one);assert.ok(f.queries.length<=6,String(f.queries.length));
+ assert.equal(list.items.length,7);assert.equal(f.queries.length,one);assert.ok(f.queries.length<=8,String(f.queries.length));
  assert.ok(list.items.some(x=>x.statusCode==='in_production'));
 });
