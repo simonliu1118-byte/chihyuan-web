@@ -63,6 +63,7 @@ CREATE TABLE item_erp_sync_runs (
 CREATE UNIQUE INDEX idx_item_erp_sync_running ON item_erp_sync_runs(kind) WHERE status='running';
 CREATE INDEX idx_items_erp_sync_range ON items(item_no COLLATE NOCASE,id) WHERE is_active=1;
 CREATE INDEX idx_item_erp_sync_recent ON item_erp_sync_runs(started_at DESC,id DESC);
+CREATE INDEX idx_item_erp_sync_kind_recent ON item_erp_sync_runs(kind,started_at DESC,id DESC);
 CREATE INDEX idx_item_erp_sync_success ON item_erp_sync_runs(kind,completed_at DESC) WHERE status='succeeded';
 
 -- Temporary evidence: only one row per range. Its keys are used to detect gaps at the end,

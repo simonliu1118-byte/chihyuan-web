@@ -11,7 +11,7 @@ import { formatDate, formatDateTime } from "../../../ui/foundation/format";
 
 const PATH = "/api/business/items/erp-sync";
 type Settings = { detailLimit:number; detailTime:string };
-type Snapshot = { settings:Settings; runs:ItemSyncRun[]; oldestCheckedAt:string|null };
+type Snapshot = { settings:Settings; runs:ItemSyncRun[]; oldestCheckedAt:string|null; latestFull:ItemSyncRun|null };
 const status = {running:"同步中",succeeded:"完成",failed:"失敗"} as const;
 const tone = {running:"info",succeeded:"success",failed:"danger"} as const;
 const kinds = {ITEM_SYNC:"單頭全量",ITEM_DETAIL_SYNC:"庫別設定",ITEM_NO:"單筆"} as const;
@@ -58,7 +58,7 @@ export function ItemErpSyncDialog({onClose,onUpdated}:{onClose:()=>void;onUpdate
       setMessage(error instanceof Error ? error.message : "儲存失敗");
     } finally { setBusy(null); }
   }
-  const latest = snapshot?.runs.find(run=>run.kind==="ITEM_SYNC"&&run.status!=="running");
+  const latest = snapshot?.latestFull;
   return <Dialog open title="商品 ERP 同步設定" size="large" onClose={onClose} dismissible={false} showCloseButton={false}
     footer={<div className="cy-dialog-action-row cy-item-sync-actions">
       <button type="button" className="cy-op-button" onClick={onClose}>關閉</button>

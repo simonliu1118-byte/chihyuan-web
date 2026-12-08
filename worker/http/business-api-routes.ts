@@ -364,16 +364,21 @@ async function handleItems(
     if (guarded.gate.principal.workspaceRole === "USER")
       return failure({code:"ACCESS_DENIED",message:"僅管理員可管理 ERP 同步"},requestId,403);
     if (request.method === "GET") {
-      const [settings,runs,oldest] = await Promise.all([
+      const columns = `id,kind,trigger_type,started_at,completed_at,status,read_count,added_count,updated_count,
+        retired_count,restored_count,failed_count,error_message`;
+      const [settings,runs,oldest,latestFull,ongoing] = await Promise.all([
         itemSyncSettings(env.DB),
-        env.DB.prepare(`SELECT id,kind,trigger_type,started_at,completed_at,status,read_count,added_count,updated_count,
-          retired_count,restored_count,failed_count,error_message FROM item_erp_sync_runs
-          WHERE kind!='ITEM_NO' ORDER BY started_at DESC,id DESC LIMIT 50`).all<ItemSyncRun>(),
+        env.DB.prepare(`SELECT ${columns} FROM item_erp_sync_runs ORDER BY started_at DESC,id DESC LIMIT 50`).all<ItemSyncRun>(),
         env.DB.prepare(`SELECT c.checked_at FROM item_erp_detail_checks c INDEXED BY idx_item_erp_detail_oldest
           JOIN items i ON i.id=c.item_id WHERE i.is_active=1 ORDER BY c.checked_at,c.item_id LIMIT 1`)
           .first<{checked_at:string}>(),
+        env.DB.prepare(`SELECT ${columns} FROM item_erp_sync_runs WHERE kind='ITEM_SYNC' AND status<>'running'
+          ORDER BY started_at DESC,id DESC LIMIT 1`).first<ItemSyncRun>(),
+        env.DB.prepare(`SELECT ${columns} FROM item_erp_sync_runs WHERE status='running' ORDER BY started_at DESC,id DESC`).all<ItemSyncRun>(),
       ]);
-      return success({settings,runs:runs.results,oldestCheckedAt:oldest?.checked_at||null},requestId);
+      const active=new Set(ongoing.results.map(run=>run.id));
+      return success({settings,latestFull,runs:[...ongoing.results,...runs.results.filter(run=>!active.has(run.id))],
+        oldestCheckedAt:oldest?.checked_at||null},requestId);
     }
     if (request.method === "POST") {
       const id = await startItemSync(env.DB,context.now,"manual",context.actorMemberId);

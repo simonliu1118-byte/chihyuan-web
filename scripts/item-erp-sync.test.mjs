@@ -153,6 +153,9 @@ test("單筆回寫、庫別輪替、排程不重複，使用者查詢優先",asy
     const before=f.sql.prepare("SELECT * FROM item_erp_warehouses").get();
     assert.equal(before.safety_stock,"10");
     assert.equal(f.sql.prepare("SELECT cost FROM items WHERE item_no='X0001'").get().cost,560000);
+    const report=(await f.items("/erp-sync")).data;
+    assert.ok(report.runs.some(run=>run.kind==="ITEM_NO"&&run.trigger_type==="single"));
+    assert.equal(report.latestFull.kind,"ITEM_SYNC");
     const rotated=await f.claim();
     assert.equal(rotated.queryType,"ITEM_NO");
     assert.equal(rotated.itemNo,"X0001");
