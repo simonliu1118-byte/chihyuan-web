@@ -8,6 +8,8 @@ import { CustomerService, CustomerServiceError } from "../customer/customer-serv
 import { CustomerRelatedService, CustomerRelatedServiceError } from "../customer/customer-related-service";
 import { DefectService, DefectServiceError } from "../defect/defect-service";
 import { ItemService, ItemServiceError } from "../item/item-service";
+import { itemSyncSettings, startItemSync } from "../item/item-erp-sync";
+import { publicErpProfile, type ItemSyncRun } from "../../shared/item-erp-sync";
 import { BusinessLookupService } from "../reference/business-lookup-service";
 import { FieldValidationError } from "../validation/fields";
 import { identityClient, type IdentityRuntimeEnv } from "./auth-routes";
@@ -350,9 +352,45 @@ async function handleItems(
   };
 
   const canCost = (await checkModuleAccess(env.DB, guarded.gate.principal, "ITEMS_COST_MARGIN")).allowed;
+  const canErpCost = (await checkModuleAccess(env.DB, guarded.gate.principal, "ERP_ITEM_COST")).allowed;
+  const canMargin = canCost && canErpCost;
   const costDenied = () => failure({code:"ACCESS_DENIED",message:"沒有商品成本及毛利分析權限"}, requestId, 403);
-  const visibleItem = <T extends {cost:string|null;costTaxMode:unknown}>(item:T):T => canCost ? item : {...item,cost:null,costTaxMode:null};
+  const erpOnly = () => failure({code:"ERP_ITEM_READ_ONLY",message:"商品請在 ERP 修改"},requestId,403);
+  const visibleItem = <T extends {cost:string|null;costTaxMode:unknown;erpProfile?:import("../../shared/item-erp-sync").ErpItemProfile|null}>(item:T):T =>
+    ({...item,cost:canErpCost?item.cost:null,costTaxMode:canCost?item.costTaxMode:null,
+      ...(item.erpProfile&&!canErpCost?{erpProfile:publicErpProfile(item.erpProfile)}:{})});
 
+  if (url.pathname === "/api/business/items/erp-sync") {
+    if (guarded.gate.principal.workspaceRole === "USER")
+      return failure({code:"ACCESS_DENIED",message:"僅管理員可管理 ERP 同步"},requestId,403);
+    if (request.method === "GET") {
+      const [settings,runs,oldest] = await Promise.all([
+        itemSyncSettings(env.DB),
+        env.DB.prepare(`SELECT id,kind,trigger_type,started_at,completed_at,status,read_count,added_count,updated_count,
+          retired_count,restored_count,failed_count,error_message FROM item_erp_sync_runs
+          WHERE kind!='ITEM_NO' ORDER BY started_at DESC,id DESC LIMIT 50`).all<ItemSyncRun>(),
+        env.DB.prepare(`SELECT c.checked_at FROM item_erp_detail_checks c INDEXED BY idx_item_erp_detail_oldest
+          JOIN items i ON i.id=c.item_id WHERE i.is_active=1 ORDER BY c.checked_at,c.item_id LIMIT 1`)
+          .first<{checked_at:string}>(),
+      ]);
+      return success({settings,runs:runs.results,oldestCheckedAt:oldest?.checked_at||null},requestId);
+    }
+    if (request.method === "POST") {
+      const id = await startItemSync(env.DB,context.now,"manual",context.actorMemberId);
+      if (!id) return failure({code:"ITEM_SYNC_ACTIVE",message:"已有全量商品同步在排隊或執行中"},requestId,409);
+      return success({id},requestId,{status:202});
+    }
+    if (request.method === "PUT") {
+      const raw = await jsonBody(request) as {detailLimit?:unknown;detailTime?:unknown};
+      if (!raw || !Number.isInteger(raw.detailLimit) || Number(raw.detailLimit)<1 || Number(raw.detailLimit)>1000 ||
+        typeof raw.detailTime!=="string" || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(raw.detailTime))
+        return failure({code:"INVALID_ITEM_SYNC_SETTINGS",message:"庫別批次請填 1～1000 筆，時段請填 HH:mm"},requestId,422);
+      await env.DB.prepare(`INSERT INTO item_erp_sync_settings(id,detail_limit,detail_time) VALUES(1,?1,?2)
+        ON CONFLICT(id) DO UPDATE SET detail_limit=excluded.detail_limit,detail_time=excluded.detail_time`)
+        .bind(raw.detailLimit,raw.detailTime).run();
+      return success(await itemSyncSettings(env.DB),requestId);
+    }
+  }
   const platformRules = /^\/api\/business\/items\/platform-margin-rules\/(\d+)$/.exec(url.pathname);
   if (platformRules) {
     if (!canCost) return costDenied();
@@ -377,22 +415,22 @@ async function handleItems(
       return success({...result,items:result.items.map(visibleItem)}, requestId);
     }
     if (request.method === "POST") {
-      if (!canCost) return costDenied(); // New Items require an explicit cost tax mode.
-      return success(await service.create(await jsonBody(request), context), requestId, { status: 201 });
+      return erpOnly();
     }
   }
 
   const margin = /^\/api\/business\/items\/(\d+)\/margin$/.exec(url.pathname);
   if (margin && request.method === "GET") {
-    if (!canCost) return costDenied();
+    if (!canMargin) return costDenied();
     return success(await service.getMargin(routeId(margin[1], "itemId")), requestId);
   }
 
   const priceHistory=/^\/api\/business\/items\/(\d+)\/price-history$/.exec(url.pathname);
   if(priceHistory && request.method==="GET") {
-    const history = await service.listPriceHistory(routeId(priceHistory[1],"itemId"));
-    if (canCost) return success(history, requestId);
-    const publicFields = (fields:Record<string,string|null>) => Object.fromEntries(Object.entries(fields).filter(([key])=>key!=="成本"&&key!=="成本稅別"));
+    const history = await service.listPriceHistory(routeId(priceHistory[1],"itemId"),canErpCost);
+    if (canCost && canErpCost) return success(history, requestId);
+    const publicFields = (fields:Record<string,string|null>) => Object.fromEntries(Object.entries(fields).filter(([key])=>
+      (key!=="成本"||canErpCost)&&(key!=="成本稅別"||canCost)));
     return success(history.map(row=>({...row,before:publicFields(row.before),after:publicFields(row.after)}))
       .filter(row=>Object.keys(row.before).length||Object.keys(row.after).length), requestId);
   }
@@ -404,22 +442,23 @@ async function handleItems(
   }
 
   match = /^\/api\/business\/items\/(\d+)\/number$/.exec(url.pathname);
-  if (match && request.method === "POST") {
-    const itemId = routeId(match[1], "itemId");
-    return success(visibleItem(await service.changeItemNumber(itemId, await jsonBody(request), context)), requestId);
-  }
+  if (match && ["POST","PUT","PATCH","DELETE"].includes(request.method)) return erpOnly();
 
   match = /^\/api\/business\/items\/(\d+)$/.exec(url.pathname);
   if (!match) return null;
   const itemId = routeId(match[1], "itemId");
   if (request.method === "GET") {
     const item=await service.getDetail(itemId);
-    return success(canCost?{...item,margin:await service.marginFor(item)}:visibleItem(item),requestId);
+    return success(canMargin?{...visibleItem(item),margin:await service.marginFor(item)}:visibleItem(item),requestId);
   }
+  if (["POST","PUT","DELETE"].includes(request.method)) return erpOnly();
   if (request.method === "PATCH") {
     const raw = await jsonBody(request);
-    if (!canCost && raw && typeof raw === "object" && (Object.hasOwn(raw,"cost") || Object.hasOwn(raw,"costTaxMode"))) return costDenied();
-    return success(visibleItem(await service.update(itemId, raw, context, !canCost)), requestId);
+    const website = new Set(["expectedRevision","costTaxMode","storePrice","clinicPrice","notes","unitConversions","wholesalePrices","onlinePrices","platformFeeCategories"]);
+    if (!raw || typeof raw !== "object" || Array.isArray(raw) || Object.keys(raw).some(key=>!website.has(key))) return erpOnly();
+    if (!canCost && Object.hasOwn(raw,"costTaxMode")) return costDenied();
+    const next = await service.updateWebsite(itemId,raw as Record<string,unknown>,context);
+    return success(visibleItem(next),requestId);
   }
   return null;
 }

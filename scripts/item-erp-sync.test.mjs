@@ -1,0 +1,216 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { build } from "esbuild";
+import { botCenterFixture } from "./test-support/bot-center-fixture.mjs";
+
+const bundle = await build({
+  stdin:{contents:`
+    export * from "./worker/item/item-erp-sync";
+    export * from "./shared/item-erp-sync";
+    export {handleBusinessApiRoute} from "./worker/http/business-api-routes";
+    export {handleErpItemQueryRoute} from "./worker/http/erp-item-query-routes";
+    export { AuditService } from "./worker/audit/audit-service";
+  `,resolveDir:process.cwd()}, bundle:true,write:false,platform:"node",format:"esm",
+});
+const code = await import("data:text/javascript;base64,"+Buffer.from(bundle.outputFiles[0].text).toString("base64"));
+const token = "a".repeat(43);
+const field = (name,value)=>({name,value});
+const fields = (id, other={})=>[
+  field("品號",id),field("品名","合成商品 "+id),field("單位","盒"),
+  ...Object.entries(other).map(([key,value])=>field(key,value)),
+];
+const at = new Date().toISOString();
+const agentAuth = {authorization:"Bearer "+token};
+const userAuth = {cookie:"cyweb_identity_session=cyid_"+"a".repeat(64)};
+
+function setup(role="SUPER_ADMIN") {
+  const f=botCenterFixture(role);
+  f.sql.prepare("INSERT INTO erp_item_agent_credentials(id,token_hash,created_at,updated_by) VALUES(1,?,?,1)")
+    .run(createHash("sha256").update(token).digest("hex"),at);
+  const request = async (handler,path,method,body,auth)=>{
+    const response=await handler(new Request("https://fixture.invalid"+path,{
+      method,headers:{"content-type":"application/json",...auth},
+      body:body===undefined?undefined:JSON.stringify(body),
+    }),f.env,"item-sync-test");
+    return {status:response.status, ...(await response.json())};
+  };
+  const agent = (path,body)=>request(code.handleErpItemQueryRoute,"/api/erp-agent/item-queries/"+path,"POST",body,agentAuth);
+  const items = (path="",method="GET",body)=>request(code.handleBusinessApiRoute,"/api/business/items"+path,method,body,userAuth);
+  const claim = async (queryTypes=["ITEM_NO","ITEM_SYNC"])=>(await agent("claim",{queryTypes,agentVersion:"1.4.0",erpState:"BROWSE"})).data.job;
+  const complete = (job,body)=>agent(job.id+"/complete",{elapsedMs:1000,...body});
+  const page = (job,rows,truncated=false)=>complete(job,{
+    outcome:rows.length?"FOUND":"NOT_FOUND",fields:[],warehouses:[],codeFrom:job.codeFrom,codeTo:job.codeTo,
+    total:rows.length,truncated,items:rows.map(fields=>({fields})),
+  });
+  const grant = module=>f.sql.prepare("INSERT INTO app_member_module_access(member_id,module_code,enabled,updated_at,updated_by) VALUES(1,?,1,?,1)").run(module,at);
+  const refresh = id=>request(code.handleErpItemQueryRoute,"/api/erp/item-queries","POST",{itemNo:id,refreshItemMaster:true},userAuth);
+  return {...f,items,claim,complete,page,grant,refresh,agent};
+}
+
+test("匯出欄名、選項及百分比分開保存，比對時忽略數值格式差異",()=>{
+  const profile=code.parseErpItemProfile([
+    field("品號","X0001"),field(" 會計","A"),field(" POS介面","B"),field("  商品","C"),
+    field(" NTD","1,200.0000"),field("本階人工@","10"),field("品號屬性","P:採購件"),
+    field("應稅否","1.應稅"),field("關稅率","0.00%"),field("庫存金額","1000"),
+  ],true);
+  assert.equal(profile.fields.會計分類,"A");
+  assert.equal(profile.fields.POS分類,"B");
+  assert.equal(profile.fields.商品分類,"C");
+  assert.equal(profile.fields.最近進價本國幣,"1,200.0000");
+  assert.deepEqual(profile.fields.品號屬性,{raw:"P:採購件",code:"P",label:"採購件"});
+  assert.deepEqual(profile.fields.應稅否,{raw:"1.應稅",code:"1",label:"應稅"});
+  assert.equal(profile.fields.關稅率,"0.00%");
+  assert.equal(profile.fields.庫存金額,undefined);
+  assert.equal(code.erpComparable("標準進價","1,200.0000"),code.erpComparable("標準進價","1200"));
+  assert.equal(code.erpComparable("關稅率","0.00%"),"0");
+  for(const input of [field("庫存數量","1e3"),field("庫存管理","T"),field("品號屬性","不合格式"),
+    field("商品描述","a".repeat(4097)),field("品號","duplicate")])
+    assert.throws(()=>code.parseErpItemProfile([...fields("X0001"),input]));
+  assert.throws(()=>code.parseItemSyncTarget({codes:Array(101).fill("X1")}));
+  assert.throws(()=>code.parseItemSyncTarget({codeFrom:"Z",codeTo:"A"}));
+  assert.deepEqual(code.parseItemSyncTarget({codes:["X1","X1"]}),{codes:["X1"]});
+});
+
+test("分段全量、跳過重複接續品號、只寫有變動的品號，網站欄位保留",async()=>{
+  const f=setup();
+  try{
+    assert.equal((await f.items("/erp-sync","POST")).status,202);
+    assert.equal((await f.items("/erp-sync","POST")).status,409);
+    const a=await f.claim();
+    assert.equal(a.queryType,"ITEM_SYNC");
+    assert.equal(a.includeCost,true);
+    const one=fields("X0001",{"庫存數量":"12.0","標準進價":"100.000","應稅否":"1.應稅"});
+    assert.equal((await f.page(a,[one],true)).data.status,"DONE");
+    const b=await f.claim();
+    assert.equal(b.codeFrom,"X0001");
+    assert.equal((await f.page(b,[one,fields("X0002",{"標準售價":"150"})])).data.status,"DONE");
+    assert.equal(f.sql.prepare("SELECT read_count FROM item_erp_sync_runs").get().read_count,2);
+    assert.equal(f.sql.prepare("SELECT cost_tax_mode FROM items WHERE item_no='X0001'").get().cost_tax_mode,"exclusive");
+    assert.equal((await f.items("/1","PATCH",{expectedRevision:1,storePrice:"215",notes:"網站備註",costTaxMode:"inclusive"})).status,200);
+    const before=f.sql.prepare("SELECT * FROM items ORDER BY id").all();
+    const audit=f.sql.prepare("SELECT COUNT(*) n FROM audit_events WHERE action LIKE 'item.erp.%'").get().n;
+    await f.items("/erp-sync","POST");
+    const c=await f.claim();
+    assert.equal((await f.page(c,[fields("X0001",{"庫存數量":"12","標準進價":"100","應稅否":"1:應稅"}),fields("X0002",{"標準售價":"150.0"})])).data.status,"DONE");
+    assert.deepEqual(f.sql.prepare("SELECT * FROM items ORDER BY id").all(),before);
+    await f.items("/erp-sync","POST");
+    assert.equal((await f.page(await f.claim(),[fields("X0001",{"庫存數量":"20"}),fields("X0002")])).data.status,"DONE");
+    const after=f.sql.prepare("SELECT * FROM items WHERE id=1").get();
+    assert.equal(after.store_price,2150000);
+    assert.equal(after.notes,"網站備註");
+    assert.equal(after.cost_tax_mode,"inclusive");
+    assert.equal(after.cost,1000000);
+    assert.equal(after.revision,3);
+    assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM audit_events WHERE action LIKE 'item.erp.%'").get().n,audit);
+    assert.deepEqual(f.sql.prepare("PRAGMA foreign_key_check").all(),[]);
+    const explain=f.sql.prepare("EXPLAIN QUERY PLAN SELECT id FROM items WHERE is_active=1 AND item_no COLLATE NOCASE>=? AND item_no COLLATE NOCASE<=?").all("X0001","X0002");
+    assert.match(explain[0].detail,/SEARCH.*idx_items_erp_sync_range/);
+    assert.match(f.sql.prepare("EXPLAIN QUERY PLAN SELECT id FROM items WHERE item_no IN (?,?)").all("X0001","X0002")[0].detail,/SEARCH.*sqlite_autoindex_items/);
+  }finally{f.sql.close()}
+});
+
+test("中途失敗保留先前批次，不停用；完整查無才停用，再出現恢復相同商品 ID",async()=>{
+  const f=setup();
+  try{
+    await f.items("/erp-sync","POST");
+    await f.page(await f.claim(),[fields("X0001"),fields("X0002")]);
+    const keep=f.sql.prepare("SELECT id FROM items WHERE item_no='X0001'").get().id;
+    await f.items("/erp-sync","POST");
+    await f.page(await f.claim(),[fields("X0002",{"商品描述":"新欄位"})],true);
+    const fail=await f.claim();
+    await f.complete(fail,{outcome:"FAILED",errorCode:"EXPORT_FAILED",fields:[],warehouses:[]});
+    assert.equal(f.sql.prepare("SELECT is_active FROM items WHERE id=?").get(keep).is_active,1);
+    assert.equal(JSON.parse(f.sql.prepare("SELECT erp_profile_json FROM items WHERE item_no='X0002'").get().erp_profile_json).fields.商品描述,"新欄位");
+    await f.items("/erp-sync","POST");
+    assert.equal((await f.page(await f.claim(),[fields("X0002")])).data.status,"DONE");
+    assert.equal(f.sql.prepare("SELECT is_active FROM items WHERE id=?").get(keep).is_active,0);
+    await f.items("/erp-sync","POST");
+    await f.page(await f.claim(),[fields("X0001"),fields("X0002")]);
+    assert.deepEqual({...f.sql.prepare("SELECT id,is_active,erp_missing_since FROM items WHERE item_no='X0001'").get()},{id:keep,is_active:1,erp_missing_since:null});
+  }finally{f.sql.close()}
+});
+
+test("單筆回寫、庫別輪替、排程不重複，使用者查詢優先",async()=>{
+  const f=setup();
+  try{
+    await f.items("/erp-sync","POST");
+    await f.page(await f.claim(),[fields("X0001"),fields("X0002")]);
+    const t=Date.now();
+    const local0330=Date.parse(new Date(t-24*3600000).toISOString().slice(0,10)+"T19:30:00Z");
+    // Keep the queued work eligible using a deterministic scheduler window, then use a live clock for the Agent.
+    await code.scheduleItemSync(f.db,local0330);
+    await code.scheduleItemSync(f.db,local0330);
+    assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM item_erp_sync_runs WHERE kind='ITEM_DETAIL_SYNC'").get().n,1);
+    f.sql.prepare("UPDATE erp_item_queries SET expires_at='2999-01-01T00:00:00Z' WHERE status='QUEUED'").run();
+    assert.equal((await f.refresh("X0001")).status,202);
+    const one=await f.claim();
+    assert.equal(one.itemNo,"X0001");
+    assert.equal(one.includeCost,true);
+    const warehouses=[[field("庫別","DEMO-W1"),field("庫性","1:存貨倉"),field("安全存量","10.000"),field("補貨點","4")]];
+    const master=fields("X0001",{"標準進價":"56","庫存數量":"7"});
+    assert.equal((await f.complete(one,{outcome:"FOUND",fields:master,warehouses})).data.status,"DONE");
+    const before=f.sql.prepare("SELECT * FROM item_erp_warehouses").get();
+    assert.equal(before.safety_stock,"10");
+    assert.equal(f.sql.prepare("SELECT cost FROM items WHERE item_no='X0001'").get().cost,560000);
+    const rotated=await f.claim();
+    assert.equal(rotated.queryType,"ITEM_NO");
+    assert.equal(rotated.itemNo,"X0001");
+    await f.complete(rotated,{outcome:"FOUND",fields:master,warehouses});
+    assert.deepEqual(f.sql.prepare("SELECT * FROM item_erp_warehouses WHERE item_id=1").get(),before);
+    const second=await f.claim();
+    assert.equal(second.itemNo,"X0002");
+    await f.complete(second,{outcome:"NOT_FOUND",fields:[],warehouses:[]});
+    assert.equal(f.sql.prepare("SELECT status FROM item_erp_sync_runs WHERE kind='ITEM_DETAIL_SYNC'").get().status,"failed");
+    assert.equal(f.sql.prepare("SELECT is_active FROM items WHERE id=2").get().is_active,1);
+  }finally{f.sql.close()}
+});
+
+test("超級管理員也不能改 ERP 欄位，成本及異動內容在伺服器依權限過濾",async()=>{
+  const admin=setup(),user=setup("USER");
+  try{
+    for(const [path,method,body] of [
+      ["","POST",{name:"測試"}],["/1","DELETE"],["/1/number","POST",{newItemNo:"X2"}],
+      ["/1","PATCH",{expectedRevision:1,name:"改名"}],["/1","PATCH",{expectedRevision:1,isActive:false}],
+      ["/1","PATCH",{expectedRevision:1,cost:"20"}],
+    ]){
+      const denied=await admin.items(path,method,body);
+      assert.equal(denied.status,403);
+      assert.equal(denied.error.message,"商品請在 ERP 修改");
+    }
+    await user.db.batch((await code.itemMasterStatements(user.db,[code.parseErpItemProfile(fields("X0001",{"標準進價":"123.45","最近進價本國幣":"232.12"}))],at)).statements);
+    user.grant("ITEMS");
+    user.grant("ITEMS_COST_MARGIN");
+    assert.equal((await user.items("/erp-sync","POST")).status,403);
+    assert.equal((await user.items("/1/margin")).status,403);
+    const hidden=(await user.items("/1")).data;
+    assert.equal(hidden.cost,null);
+    assert.equal(hidden.erpProfile.fields.標準進價,undefined);
+    assert.equal(hidden.margin,undefined);
+    assert.equal((await user.items("/1/price-history")).data.some(row=>row.action==="item.erp.cost_changed"),false);
+    assert.equal((await new code.AuditService(user.db).listDetailedPage({entityType:"item",q:"123.45"})).events.length,0);
+    user.grant("ERP_ITEM_COST");
+    assert.equal((await user.items("/1")).data.erpProfile.fields.標準進價,"123.45");
+    assert.equal((await user.items("/1/margin")).status,200);
+  }finally{admin.sql.close();user.sql.close()}
+});
+
+test("台灣 02:30 的全量排程同日只建一筆，錯誤回傳範圍會停止且保留舊品號",async()=>{
+  const f=setup();
+  try {
+    const t=Date.parse("2026-12-09T18:30:00Z");
+    await f.db.batch((await code.itemMasterStatements(f.db,[code.parseErpItemProfile(fields("X0001"))],at)).statements);
+    await code.scheduleItemSync(f.db,t);
+    await code.scheduleItemSync(f.db,t+5*60000);
+    assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM item_erp_sync_runs").get().n,1);
+    const scheduled=f.sql.prepare("SELECT scheduled_day,trigger_type FROM item_erp_sync_runs").get();
+    assert.deepEqual({...scheduled},{scheduled_day:"2026-12-10",trigger_type:"scheduled"});
+    f.sql.prepare("UPDATE erp_item_queries SET expires_at='2999-01-01T00:00:00Z'").run();
+    const job=await f.claim();
+    const reply=await f.complete(job,{outcome:"FOUND",fields:[],warehouses:[],codeFrom:"Q",codeTo:job.codeTo,
+      total:1,truncated:false,items:[{fields:fields("X0002")}]});
+    assert.equal(reply.data.status,"FAILED");
+    assert.equal(f.sql.prepare("SELECT is_active FROM items").get().is_active,1);
+    assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM items").get().n,1);
+  }finally{f.sql.close()}
+});

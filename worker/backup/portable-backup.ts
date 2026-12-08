@@ -9,7 +9,7 @@ export const BACKUP_TABLES = Object.keys(BACKUP_COLUMNS).sort();
  * The latest migration in migrations/ (file name without .sql). Bump it with every migration; a test
  * keeps it in step. A backup records it, and a restore maps its data by table and column name.
  */
-export const CURRENT_MIGRATION = "0091_outsourcing_flow_v2";
+export const CURRENT_MIGRATION = "0092_item_erp_sync";
 /**
  * Only for a migration that changes what existing data means (moves, renames, drops or recomputes
  * values). New tables, new columns with a default, new indexes and wider checks need nothing here:
@@ -253,13 +253,22 @@ const UPGRADES: { migration: string; apply: (data: Data) => void }[] = [
   } },
   // 0091: 交貨批次拆成收回驗收＋入庫單（與 migration 同一套轉換：有效批次各一張入庫單、已取消批次只留驗收）。
   { migration: "0091_outsourcing_flow_v2", apply: upgradeOutsourcingFlowV2 },
+  { migration: "0092_item_erp_sync", apply: data => {
+    const items = data.tables.items;
+    if (!items || data.tables.item_erp_detail_checks) return;
+    const id = items.columns.indexOf("id");
+    data.tables.item_erp_detail_checks = {
+      columns: [...BACKUP_COLUMNS.item_erp_detail_checks],
+      rows: items.rows.map(row => ["","","",row[id]]),
+    };
+  } },
 ];
 // Operational queue, heartbeat and revocable credential hashes are intentionally
 // excluded from durable backup (also the ERP 關閉／暫停 request and BOT ingest token).
 // After recovery a Super Admin reissues the ERP Agent and BOT tokens.
 // The ERP sales history (進貨輔助, 2026-10-21) is copied from SMART ERP, which stays its source:
 // it is rebuilt by running 進貨輔助 again, and is far larger than this snapshot allows.
-const EPHEMERAL_TABLES = ["erp_item_queries", "erp_query_duration_stats", "erp_item_agent_status", "erp_item_agent_credentials", "erp_item_agent_control",
+const EPHEMERAL_TABLES = ["erp_item_queries", "item_erp_sync_pages", "erp_query_duration_stats", "erp_item_agent_status", "erp_item_agent_credentials", "erp_item_agent_control",
   "erp_sales_daily", "erp_sales_days", "erp_sales_items", "bot_ingest_credentials", "bot_review_push_settings", "bot_review_push_outbox", "bot_review_image_deletions", "bot_review_images", "bot_delivery_images"] as const;
 const ALL_TABLES = [...BACKUP_TABLES, "backup_copies", "backup_sets", ...EPHEMERAL_TABLES].sort();
 function balancedAnd(items:string[]):string {

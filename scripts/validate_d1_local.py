@@ -30,6 +30,7 @@ EXPECTED_MIGRATIONS = {
     "0009_erp_item_query_bridge.sql",
     "0010_erp_item_query_invq01.sql",
     "0011_erp_item_name_search.sql",
+    "0092_item_erp_sync.sql",
 }
 
 
@@ -167,6 +168,11 @@ def wait_for_acceptance(port: int, process: subprocess.Popen[str], log_path: Pat
 def stop_process(process: subprocess.Popen[str]) -> None:
     if process.poll() is not None:
         return
+    if os.name == "nt":
+        # npx.cmd starts child Node and workerd processes that hold the temporary SQLite files.
+        subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"], capture_output=True, check=False)
+        if process.poll() is not None:
+            return
     process.terminate()
     try:
         process.wait(timeout=8)
@@ -190,7 +196,9 @@ def main() -> int:
     if not MAIN_CONFIG.is_file() or not ACCEPTANCE_CONFIG.is_file():
         raise RuntimeError("Wrangler local D1 configuration is missing")
 
-    with tempfile.TemporaryDirectory(prefix="cyweb-d1-acceptance-") as temporary:
+    # Windows antivirus or workerd can briefly retain a handle after test completion.
+    # Keep assertion/process failures visible independently of synthetic fixture cleanup.
+    with tempfile.TemporaryDirectory(prefix="cyweb-d1-acceptance-", ignore_cleanup_errors=os.name == "nt") as temporary:
         state_dir = Path(temporary) / "state"
         state_dir.mkdir(parents=True, exist_ok=True)
 

@@ -6,7 +6,7 @@ export type NewErpJob = Pick<ErpQueryResult,
   | "status" | "createdAt" | "includeHistory" | "historyFrom" | "historyTo" | "notBefore">;
 /** Every ERP query request, one per query type (see worker/http/erp-item-query-routes.ts). */
 export type ErpQueryRequest =
-  | ({ queryType: "ITEM_NO"; itemNo: string } & ErpHistoryRequest)
+  | ({ queryType: "ITEM_NO"; itemNo: string; refreshItemMaster?:boolean } & ErpHistoryRequest)
   | { queryType: "ITEM_NAME" | "CUSTOMER_NAME" | "SUPPLIER_NAME"; keyword: string }
   | { queryType: "SUPPLIER_NO"; supplierCode: string }
   | { queryType: "PURCHASES"; supplierCode: string; dateFrom: string | null; dateTo: string | null }
@@ -21,8 +21,8 @@ export function createErpQuery(request: ErpQueryRequest, afterHold = false): Pro
   const json = request.queryType === "RECEIVABLE" && request.scope === "ALL" ? { queryType: request.queryType, scope: request.scope } : request;
   return apiRequest("/api/erp/item-queries", { method: "POST", json: afterHold ? { ...json, afterHold } : json });
 }
-export function loadErpItemQuery(id: string): Promise<ErpQueryResult> {
-  return apiRequest(`/api/erp/item-queries/${encodeURIComponent(id)}`, { method: "GET" });
+export function loadErpItemQuery(id: string, signal?:AbortSignal): Promise<ErpQueryResult> {
+  return apiRequest(`/api/erp/item-queries/${encodeURIComponent(id)}`, { method: "GET",signal });
 }
 /** The member's ERP queries of the last 24 hours, newest first (any device). */
 export interface RecentErpJob { id: string; queryType: ErpQueryType; status: ErpQueryStatus; createdAt: string }

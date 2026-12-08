@@ -6,11 +6,12 @@ const main=read("src/runtime/modules/ItemOperationalPage.tsx","utf8");
 const worker=read("worker/item/item-persistence.ts","utf8");
 const route=read("src/App.tsx","utf8");
 const backup=read("worker/backup/portable-backup.ts","utf8");
-test("item create, edit and detail share one RecordSheet owner",()=>{
+test("website editing and ERP detail share one RecordSheet owner",()=>{
  assert.match(sheet,/<RecordSheet label="商品資料" editing=\{editing\} rows=\{fields\}/);
- assert.match(main,/<ItemSheet editing creating=/);
+ assert.match(main,/<ItemSheet editing item=/);
  assert.match(main,/<ItemSheet editing=\{false\}/);
- assert.match(sheet,/minmax\(0,1\.35fr\) minmax\(0,1\.35fr\)/);
+ assert.match(sheet,/\{label:"品號",mono:true,view:item.itemNo\}/);
+ assert.doesNotMatch(sheet,/onPatch\(\{itemNo:|onPatch\(\{cost:/);
  assert.match(sheet, /label:"批發價"/);
  assert.match(sheet, /label:"網路價"/);
  assert.match(sheet, /<InlineGridField label="網路價"/);

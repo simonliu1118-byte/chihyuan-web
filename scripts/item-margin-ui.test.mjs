@@ -29,23 +29,21 @@ test('margin panel renders the parent saved-item response without another transp
  } finally {delete globalThis.marginLoad;}
 });
 
-test('master tax field has three explicit choices, required and no default; pending is only a placeholder',()=>{
+const itemCells=tree=>walk(tree).find(node=>node.props.label==="商品資料").props.rows.flatMap(row=>row.cells);
+test('website tax field retains three explicit choices and allows old missing tax to stay blank',()=>{
  const draft={itemNo:'TEST',name:'合成',baseUnit:'個',cost:'100',costTaxMode:null,unitConversions:[],wholesalePrices:[],onlinePrices:[]};
- const sheet=ItemSheet({item:null,draft,editing:true,creating:true,busy:false,canViewCost:true,categories:[],platforms:[],onPatch:()=>{},onAddConversion:()=>{},onUpdateConversion:()=>{}});
- const cell=sheet.props.rows.flatMap(row=>row.cells).find(cell=>cell.label==='成本稅別');
- assert.equal(cell.required,true);assert.equal(cell.edit.props.value,'');
+ const sheet=ItemSheet({item:draft,draft,editing:true,busy:false,canViewCost:true,platforms:[],onPatch:()=>{},onAddConversion:()=>{},onUpdateConversion:()=>{}});
+ const cell=itemCells(sheet).find(cell=>cell.label==='成本稅別');
+ assert.equal(cell.editable,true);assert.equal(cell.edit.props.value,'');
  const options=walk(cell.edit).filter(n=>n.type==='option');assert.deepEqual(options.map(n=>n.props.value),['','inclusive','exclusive','no_tax']);assert.equal(options[0].props.disabled,true);
  assert.deepEqual(options.slice(1).map(n=>n.props.children),['含稅','未稅（外加）','不計稅']);
 });
 
-test('without cost permission both master cells are blank, not editable or marked as pending',()=>{
+test('without cost permissions both master cost cells are excluded',()=>{
  const item={itemNo:'TEST',name:'合成',baseUnit:'個',cost:'987.65',costTaxMode:'exclusive',unitConversions:[],wholesalePrices:[],onlinePrices:[]};
  for (const editing of [false,true]) {
   const sheet=ItemSheet({item,draft:item,editing,creating:false,busy:false,canViewCost:false,categories:[],platforms:[],onPatch:()=>{},onAddConversion:()=>{},onUpdateConversion:()=>{}});
-  for(const name of ['成本','成本稅別']) {
-   const cell=sheet.props.rows.flatMap(row=>row.cells).find(cell=>cell.label===name);
-   assert.equal(cell.view.type,'span');assert.equal(cell.view.props.children,undefined);assert.equal(cell.edit,undefined);assert.ok(!cell.required);
-  }
+  assert.ok(itemCells(sheet).every(cell=>cell.label!=="標準進價"&&cell.label!=="成本稅別"));
  }
 });
 
@@ -69,7 +67,7 @@ test('Shopee and Mo+ dropdowns are optional, isolated and unavailable before cat
  const item={itemNo:'TEST',name:'合成',baseUnit:'個',cost:'100',costTaxMode:'exclusive',unitConversions:[],wholesalePrices:[],onlinePrices:[],platformFeeCategories:[{platformId:2,categoryId:'mo-only'}]};
  const platforms=[{id:1,name:'可改名的平台',isActive:true,feeCategories:[]},{id:2,name:'MO',isActive:true,feeCategories:[{id:'mo-only',name:'Mo+專屬'}]}];
  let patch;const sheet=ItemSheet({item,draft:item,editing:true,creating:false,busy:false,canViewCost:true,categories:[],platforms,onPatch:v=>{patch=v},onAddConversion:()=>{},onUpdateConversion:()=>{}});
- const cells=sheet.props.rows.flatMap(row=>row.cells);const shopee=cells.find(c=>c.label==='蝦皮品類'),mo=cells.find(c=>c.label==='Mo+品類');
+ const cells=itemCells(sheet);const shopee=cells.find(c=>c.label==='蝦皮品類'),mo=cells.find(c=>c.label==='Mo+品類');
  assert.ok(!shopee.required&&!mo.required);assert.equal(shopee.edit.props.disabled,true);assert.equal(mo.edit.props.disabled,false);
  assert.deepEqual(walk(mo.edit).filter(n=>n.type==='option').map(n=>n.props.value),['','mo-only']);
  mo.edit.props.onChange({target:{value:''}});assert.deepEqual(patch.platformFeeCategories,[]);

@@ -7,6 +7,8 @@ import {
   type ErpAgentControl, type ErpControlRequest, type ErpControlResult,
 } from "../../shared/erp-item-query";
 import { expireStaleErpQueries } from "./erp-housekeeping";
+import { completeItemSyncRun, singleItemSyncStatements } from "../item/item-erp-sync";
+import { ErpSyncInputError, parseItemSyncTarget } from "../../shared/item-erp-sync";
 import { AuditService } from "../audit/audit-service";
 import {validateSyncResult,validateWriteResult,syncStatements,writeResultStatements,StocktakeInputError} from "./stocktake-erp";
 import {stocktakeArchiveStatements} from "./stocktake-records";
@@ -27,7 +29,7 @@ import { failure, success } from "./response";
 export interface ErpBridgeEnv extends IdentityRuntimeEnv {}
 
 type JobRow = {
-  id: string; owner_member_id: number; item_no: string; query_type: ErpQueryType; keyword: string | null; status: ErpQueryResult["status"];
+  id: string; owner_member_id: number | null; item_no: string; query_type: ErpQueryType; keyword: string | null; status: ErpQueryResult["status"];
   created_at: string; expires_at: string; started_at: string | null;
   completed_at: string | null; elapsed_ms: number | null;
   fields_json: string | null; warehouses_json: string | null;
@@ -36,7 +38,7 @@ type JobRow = {
   target_code: string | null; receivable_scope: ErpReceivableScope | null; include_cost: number; result_json: string | null;
   error_code: ErpQueryErrorCode | null; error_message: string | null;
   progress_stage: "REPORT" | "STOCK" | null; progress_done: number | null; progress_total: number | null;
-  not_before: string | null;
+  not_before: string | null; item_sync_run_id: string | null;
 };
 /**
  * The Module Access grants that open each query type, any one is enough (user 2026-10-17: by data
@@ -49,6 +51,7 @@ const MODULES_FOR_TYPE: Record<ErpQueryType, readonly CyWebModuleCode[]> = {
   RECEIVABLE: ["ERP_RECEIVABLE_QUERY"], ORDER: ["ERP_CUSTOMER_QUERY", "ERP_RECEIVABLE_QUERY"],
   RESTOCK: ["ERP_RESTOCK_ASSIST"],
   STOCKTAKE_SYNC: ["STORE_STOCKTAKE"], STOCKTAKE_WRITE: ["STORE_STOCKTAKE"],
+  ITEM_SYNC: [],
 };
 /** The grants that may see the Agent's status (every page that sends ERP jobs). */
 const ERP_QUERY_MODULES: readonly CyWebModuleCode[] = ["ERP_ITEM_QUERY", "ERP_CUSTOMER_QUERY", "ERP_RECEIVABLE_QUERY", "ERP_SUPPLIER_QUERY", "ERP_RESTOCK_ASSIST", "STORE_STOCKTAKE"];
@@ -72,12 +75,14 @@ const QUEUE_WAIT_MAX_MS = 3600000;
  * The Agent runs one query at a time, in the order they were sent (user 2026-10-27); the claim and
  * the queue the members see use the same order.
  */
-const QUEUE_ORDER = "q.created_at, q.id";
+const QUEUE_ORDER = "(q.item_sync_run_id IS NOT NULL), q.created_at, q.id";
+const MASTER_REFRESH = "ITEM_MASTER_REFRESH";
 /** Seconds a query type takes when there is no recent query of it to go by (the queue's estimate). */
 const DEFAULT_SECONDS: Record<ErpQueryType, number> = {
   ITEM_NO: 40, ITEM_NAME: 30, CUSTOMER_NO: 30, CUSTOMER_NAME: 30, SUPPLIER_NO: 30, SUPPLIER_NAME: 30,
   PURCHASES: 120, SALES: 120, RECEIVABLE: 90, ORDER: 60, RESTOCK: 400,
   STOCKTAKE_SYNC: 600, STOCKTAKE_WRITE: 900,
+  ITEM_SYNC: 90,
 };
 const ITEM_FIELD_SET = new Set<string>(ERP_ITEM_FIELDS);
 const COST_FIELD_SET = new Set<string>(ERP_ITEM_COST_FIELDS);
@@ -499,7 +504,7 @@ function parseResult(body: Record<string, unknown>, job: JobRow): ParsedResult {
   const elapsedMs = body.elapsedMs;
   if (typeof elapsedMs !== "number" || !Number.isSafeInteger(elapsedMs) || elapsedMs < 0 || elapsedMs > 3600000)
     return bad("INVALID_AGENT_RESULT", "查詢耗時不正確");
-  const parsed = job.query_type === "STOCKTAKE_SYNC" || job.query_type === "STOCKTAKE_WRITE"
+  const parsed = job.query_type === "STOCKTAKE_SYNC" || job.query_type === "STOCKTAKE_WRITE" || job.query_type === "ITEM_SYNC"
     ? { ...EMPTY, resultCount: 0, truncated: false }
     : job.query_type === "ITEM_NO" || job.query_type === "ITEM_NAME"
       ? parseItemResult(body, job, outcome) : parseBusinessResult(body, job, outcome);
@@ -577,6 +582,7 @@ const KEYS: Record<ErpQueryType, readonly string[]> = {
   ORDER: ["queryType", "orderNo"],
   RESTOCK: ["queryType", "dateFrom", "dateTo"],
   STOCKTAKE_SYNC: ["queryType"], STOCKTAKE_WRITE: ["queryType"],
+  ITEM_SYNC: ["queryType"],
 };
 type NewJob = {
   itemNo: string; keyword: string | null; targetCode: string | null; scope: ErpReceivableScope | null;
@@ -608,6 +614,7 @@ function parseRequest(queryType: ErpQueryType, body: Record<string, unknown>): N
       }
       case "STOCKTAKE_SYNC": case "STOCKTAKE_WRITE":
         return bad("INVALID_QUERY", "庫存盤點工作只能從門市盤點功能提出");
+      case "ITEM_SYNC": return bad("INVALID_QUERY", "全量同步只能從商品設定提出");
       case "RESTOCK": {
         const range = resolveRestockRange(body.dateFrom, body.dateTo, ERP_RESTOCK_MAX_DAYS);
         return { ...base, from: range.from, to: range.to };
@@ -731,15 +738,22 @@ async function userRoutes(request: Request, env: ErpBridgeEnv, requestId: string
     const afterHold = body.afterHold === true;
     delete body.afterHold;
     const queryType = (body.queryType ?? "ITEM_NO") as ErpQueryType;
+    const masterRefresh = body.refreshItemMaster === true;
+    delete body.refreshItemMaster;
     if (!ERP_QUERY_TYPES.includes(queryType))
       return failure({code:"INVALID_QUERY_TYPE",message:"查詢類型不正確"},requestId,400);
-    const member = await allowedAny(env.DB, principal, MODULES_FOR_TYPE[queryType]);
+    const member = masterRefresh ? await allowed(env.DB, principal, "ITEMS") : await allowedAny(env.DB, principal, MODULES_FOR_TYPE[queryType]);
     if (!member) return denied(requestId, queryType);
     const job = parseRequest(queryType, body);
+    if (masterRefresh) {
+      if (queryType!=="ITEM_NO" || job.includeHistory || !await env.DB.prepare("SELECT id FROM items WHERE item_no=?").bind(job.itemNo).first())
+        return bad("INVALID_QUERY", "只能立即更新已建檔商品");
+      job.keyword = MASTER_REFRESH;
+    }
     const { holdUntil } = await readControl(env.DB);
     if (holdUntil && !afterHold) return failure({ code: "ERP_HELD", message: `ERP 已暫停，${taipeiTime(holdUntil)} 後可再查詢` }, requestId, 409);
     const notBefore = holdUntil;
-    const includeCost = queryType === "ITEM_NO" && !!await allowed(env.DB, principal, "ERP_ITEM_COST");
+    const includeCost = queryType === "ITEM_NO" && (masterRefresh || !!await allowed(env.DB, principal, "ERP_ITEM_COST"));
     const active = await env.DB.prepare("SELECT COUNT(*) AS n FROM erp_item_queries WHERE owner_member_id=?1 AND status IN ('QUEUED','RUNNING')")
       .bind(member.id).first<{ n: number }>();
     if ((active?.n ?? 0) >= MAX_ACTIVE_PER_MEMBER)
@@ -793,7 +807,7 @@ async function userRoutes(request: Request, env: ErpBridgeEnv, requestId: string
       `SELECT q.id,q.owner_member_id,q.query_type,q.status,q.created_at,q.started_at,q.item_no,q.keyword,q.target_code,
               q.receivable_scope,q.include_history,q.history_from,q.history_to,q.progress_stage,q.progress_done,q.progress_total,q.not_before,
               m.display_name,m.employee_no
-         FROM erp_item_queries q JOIN app_members m ON m.id=q.owner_member_id
+         FROM erp_item_queries q LEFT JOIN app_members m ON m.id=q.owner_member_id
         WHERE q.status IN ('QUEUED','RUNNING') ORDER BY q.status='QUEUED', ${QUEUE_ORDER}`
     ).all<QueueRow>();
     // One small row per query type (kept by each completion), and none read for an empty queue.
@@ -816,7 +830,7 @@ async function userRoutes(request: Request, env: ErpBridgeEnv, requestId: string
         : Math.max(at, row.not_before ? Date.parse(row.not_before) : 0) + seconds(row) * 1000;
       queue.push({
         id: row.id, mine: row.owner_member_id === member.id,
-        member: row.display_name || row.employee_no || `成員 ${row.owner_member_id}`,
+        member: row.display_name || row.employee_no || "高雄 ERP 同步",
         queryType: row.query_type, target: may.get(row.query_type) ? queueTarget(row) : null,
         status: row.status, createdAt: row.created_at, startedAt: row.started_at, notBefore: row.not_before,
         progress: row.progress_stage ? { stage: row.progress_stage, done: row.progress_done ?? 0, total: row.progress_total ?? 0 } : null,
@@ -837,6 +851,10 @@ async function userRoutes(request: Request, env: ErpBridgeEnv, requestId: string
     if (!row || (row.owner_member_id !== member.id && principal.workspaceRole !== "SUPER_ADMIN"))
       return failure({ code: "QUERY_NOT_FOUND", message: "查無此查詢工作" }, requestId, 404);
     // Results follow the reader's grants at this moment (a revoked grant hides them at once).
+    if (row.keyword === MASTER_REFRESH) {
+      if (!await allowed(env.DB, principal, "ITEMS")) return denied(requestId, row.query_type);
+      return success(toJob({...row,fields_json:null,warehouses_json:null,batches_json:null,history_json:null}, false),requestId);
+    }
     if (!await allowedAny(env.DB, principal, MODULES_FOR_TYPE[row.query_type])) return denied(requestId, row.query_type);
     const showCost = row.query_type === "ITEM_NO" && !!await allowed(env.DB, principal, "ERP_ITEM_COST");
     return success(toJob(row, showCost), requestId);
@@ -888,7 +906,7 @@ async function credentialRoutes(request: Request, env: ErpBridgeEnv, requestId: 
   return failure({ code: "METHOD_NOT_ALLOWED", message: "不支援此操作" }, requestId, 405);
 }
 /** The query types the Agent runs, listed in every claim. */
-/** A newer Agent may list types this site does not run yet (Agent V1.4.0 adds ITEM_SYNC); those are ignored, not refused. */
+/** A newer Agent may list types this site does not run yet; those are ignored, not refused. */
 function agentTypes(raw: unknown): ErpQueryType[] {
   if (!Array.isArray(raw) || !raw.length || raw.length > 64 || raw.some(type => typeof type !== "string" || !/^[A-Z_]{1,40}$/.test(type)))
     return bad("INVALID_AGENT_REQUEST", "Agent 支援的查詢類型不正確");
@@ -917,6 +935,7 @@ function claimedJob(job: ClaimRow) {
     case "RECEIVABLE": return { ...base, scope: job.receivable_scope, code: job.target_code };
     case "ORDER": return { ...base, orderNo: job.target_code };
     case "RESTOCK": return { ...base, dateFrom: job.history_from, dateTo: job.history_to };
+    case "ITEM_SYNC": return {...base,...parseItemSyncTarget(JSON.parse(job.keyword??"{}")),includeCost:job.include_cost===1};
     case "STOCKTAKE_SYNC": { const v=JSON.parse(job.keyword??"{}") as {skipSheets:string[];onlySheet:string|null};
       return { ...base, skipSheets:v.skipSheets, onlySheet:v.onlySheet }; }
     case "STOCKTAKE_WRITE": { const v=JSON.parse(job.keyword??"{}") as {sheetNo:string;rows:unknown[]};
@@ -942,6 +961,7 @@ async function agentRoutes(request: Request, env: ErpBridgeEnv, requestId: strin
           SET status='RUNNING',started_at=?1,claim_hash=?2
         WHERE id=(SELECT q.id FROM erp_item_queries q WHERE q.status='QUEUED' AND q.expires_at>?1
                     AND (q.not_before IS NULL OR q.not_before<=?1)
+                    AND (q.item_sync_run_id IS NULL OR NOT EXISTS(SELECT 1 FROM erp_item_agent_control WHERE id=1 AND hold_until>?1))
                     AND q.query_type IN (SELECT value FROM json_each(?3)) ORDER BY ${QUEUE_ORDER} LIMIT 1)
           AND NOT EXISTS(SELECT 1 FROM erp_item_queries WHERE status='RUNNING')
         RETURNING id,item_no,query_type,keyword,expires_at,include_history,history_from,history_to,target_code,receivable_scope,include_cost`
@@ -972,17 +992,17 @@ async function agentRoutes(request: Request, env: ErpBridgeEnv, requestId: strin
     // The stocktake contract permits only STOCK progress, never report progress.
     const progressType = await env.DB.prepare("SELECT query_type FROM erp_item_queries WHERE id=?")
       .bind(progress[1]).first<{query_type:ErpQueryType}>();
-    if (progressType?.query_type === "STOCKTAKE_WRITE" && stage !== "STOCK")
+    if ((progressType?.query_type === "STOCKTAKE_WRITE" || progressType?.query_type === "ITEM_SYNC") && stage !== "STOCK")
       bad("INVALID_AGENT_RESULT", "盤點寫回進度須使用 STOCK 階段");
     const updated = await env.DB.prepare(
       `UPDATE erp_item_queries SET progress_stage=?1,progress_done=?2,progress_total=?3
-        WHERE id=?4 AND status='RUNNING' AND claim_hash=?5 AND query_type IN ('RESTOCK','STOCKTAKE_WRITE')
+        WHERE id=?4 AND status='RUNNING' AND claim_hash=?5 AND query_type IN ('RESTOCK','STOCKTAKE_WRITE','ITEM_SYNC')
           AND NOT (progress_stage IS ?1 AND progress_done>?2)`
     ).bind(stage, done, total, progress[1], auth.digest).run();
     if (updated.meta.changes !== 1) {
       const row = await env.DB.prepare("SELECT status,claim_hash,query_type FROM erp_item_queries WHERE id=?1").bind(progress[1]).first<{ status: string; claim_hash: string | null; query_type: string }>();
       if (!row) return failure({ code: "QUERY_NOT_FOUND", message: "查無此查詢工作" }, requestId, 404);
-      if (row.status !== "RUNNING" || row.claim_hash !== auth.digest || row.query_type !== "RESTOCK" && row.query_type !== "STOCKTAKE_WRITE")
+      if (row.status !== "RUNNING" || row.claim_hash !== auth.digest || !["RESTOCK","STOCKTAKE_WRITE","ITEM_SYNC"].includes(row.query_type))
         return failure({ code: "QUERY_NOT_RUNNING", message: "工作不在可回報狀態，或不是此 Agent 領取" }, requestId, 409);
     }
     return success({ id: progress[1] }, requestId);
@@ -993,7 +1013,7 @@ async function agentRoutes(request: Request, env: ErpBridgeEnv, requestId: strin
     if (!row) return failure({ code: "QUERY_NOT_FOUND", message: "查無此查詢工作" }, requestId, 404);
     if (row.status !== "RUNNING" || row.claim_hash !== auth.digest)
       return failure({ code: "QUERY_NOT_RUNNING", message: "工作不在可回報狀態，或不是此 Agent 領取" }, requestId, 409);
-    const limit = REPORT_TYPES.has(row.query_type) ? 900 * 1024
+    const limit = row.query_type === "ITEM_SYNC" ? 6 * 1024 * 1024 : REPORT_TYPES.has(row.query_type) ? 900 * 1024
       : row.include_history || NAME_TYPES.has(row.query_type) ? 256 * 1024 : 96 * 1024;
     const body = await readJsonObject(request, limit);
     const stocktakeInput = row.query_type === "STOCKTAKE_SYNC" || row.query_type === "STOCKTAKE_WRITE"
@@ -1011,6 +1031,35 @@ async function agentRoutes(request: Request, env: ErpBridgeEnv, requestId: strin
       result.errorMessage = ERROR_TEXT.ERP_STATE;
     }
     const completedAt = new Date().toISOString();
+    let itemSync: D1PreparedStatement[] = [];
+    if (row.query_type === "ITEM_NO" || row.query_type === "ITEM_SYNC") {
+      const fields = parsedJson<ErpField[]>(result.fieldsJson) ?? [];
+      const warehouses = parsedJson<ErpField[][]>(result.warehousesJson) ?? [];
+      if (row.item_sync_run_id) {
+        try {
+          itemSync = await completeItemSyncRun(env.DB,row.item_sync_run_id,row.query_type,row.item_no,row.keyword,
+            result.status,result.errorMessage,body,completedAt,fields,warehouses);
+        } catch (error) {
+          if (!(error instanceof ErpSyncInputError)) throw error;
+          result.status = "FAILED"; result.errorCode = "DATA_INVALID"; result.errorMessage = error.message;
+          itemSync = await completeItemSyncRun(env.DB,row.item_sync_run_id,row.query_type,row.item_no,row.keyword,
+            "FAILED",error.message,body,completedAt,[],[]);
+        }
+      } else if (row.query_type === "ITEM_NO" && result.status === "DONE") {
+        try { itemSync = await singleItemSyncStatements(env.DB,row.item_no,fields,warehouses,completedAt); }
+        catch (error) {
+          if (!(error instanceof ErpSyncInputError)) throw error;
+          if (row.keyword === MASTER_REFRESH) {
+            result.status = "FAILED"; result.errorCode = "DATA_INVALID"; result.errorMessage = error.message;
+          }
+        }
+      }
+      if (row.keyword===MASTER_REFRESH&&result.status!=="DONE") {
+        itemSync.push(env.DB.prepare(`INSERT INTO item_erp_sync_runs(id,kind,trigger_type,started_at,completed_at,status,failed_count,error_message)
+          VALUES(?1,'ITEM_NO','single',?2,?3,'failed',1,?4)`)
+          .bind(crypto.randomUUID(),row.started_at??row.created_at,completedAt,result.errorMessage??"ERP 查無品號"));
+      }
+    }
     // A bad shelf code or an oversized sheet fails the sync with its reason, shown in the toast
     // (the sheet can then be ignored), instead of a 400 the Agent cannot act on.
     let syncStmts: D1PreparedStatement[] = [];
@@ -1035,7 +1084,7 @@ async function agentRoutes(request: Request, env: ErpBridgeEnv, requestId: strin
         metadata: { queryType:row.query_type, itemNo:row.query_type === "ITEM_NO" ? row.item_no : null,
           // Stocktake keyword carries the complete write payload with quantities; never
           // duplicate it into the long-lived common Audit event.
-          keyword:row.query_type === "STOCKTAKE_SYNC" || row.query_type === "STOCKTAKE_WRITE"
+          keyword:row.query_type === "STOCKTAKE_SYNC" || row.query_type === "STOCKTAKE_WRITE" || row.query_type === "ITEM_SYNC" || row.keyword===MASTER_REFRESH
             ? null : row.keyword, code:row.target_code, scope:row.receivable_scope,
           resultCount:result.resultCount, truncated:result.truncated,
           outcome:result.status, elapsedMs:result.elapsedMs,
@@ -1057,6 +1106,10 @@ async function agentRoutes(request: Request, env: ErpBridgeEnv, requestId: strin
            samples=samples+1, updated_at=excluded.updated_at`
       ).bind(row.query_type, row.include_history ? 1 : 0, tookSeconds, completedAt, row.id, result.status));
     statements.push(...syncStmts);
+    if (itemSync.length) {
+      statements.splice(1,0,env.DB.prepare("SELECT CASE WHEN changes()=1 THEN 1 ELSE json('ITEM_SYNC_ALREADY_COMPLETED') END"));
+      statements.push(...itemSync);
+    }
     if(syncResult?.listComplete&&result.status!=="FAILED"&&!stocktakeInput?.onlySheet)
       statements.push(...stocktakeArchiveStatements(env.DB,stocktakeInput?.knownSheets??[],syncResult.sheets.map(s=>s.sheetNo),row.id,completedAt));
     if(writeResult)statements.push(...await writeResultStatements(env.DB,writeResult,row.id,completedAt));
@@ -1066,7 +1119,12 @@ async function agentRoutes(request: Request, env: ErpBridgeEnv, requestId: strin
       statements.push(...salesHistoryStatements(env.DB, { id: row.id, from: row.history_from, to: row.history_to },
         saved, result.truncated, result.status, completedAt));
     }
-    const updates = await env.DB.batch(statements);
+    let updates;
+    try { updates = await env.DB.batch(statements); }
+    catch (error) {
+      if (!itemSync.length || await env.DB.prepare("SELECT 1 FROM erp_item_queries WHERE id=? AND status='RUNNING'").bind(row.id).first()) throw error;
+      return failure({ code: "QUERY_NOT_RUNNING", message: "工作已結束" }, requestId, 409);
+    }
     if (updates[0].meta.changes !== 1)
       return failure({ code: "QUERY_NOT_RUNNING", message: "工作已結束" }, requestId, 409);
     return success({ id: row.id, status: result.status, completedAt }, requestId);

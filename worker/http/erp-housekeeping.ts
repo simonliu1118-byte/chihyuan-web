@@ -1,5 +1,6 @@
 import { AuditService } from "../audit/audit-service";
 import { erpHousekeepingPhases } from "../../shared/erp-housekeeping";
+import { scheduleItemSync } from "../item/item-erp-sync";
 
 // Finished queries are kept 7 days (user 2026-10-29): the cross-device recent list needs 24 hours
 // and the 排程佇列 estimate has its own running averages.
@@ -45,7 +46,7 @@ export async function expireStaleErpQueries(db: D1Database, nowMs: number, onlyI
     const rows = await db.prepare(
       `UPDATE erp_item_queries SET status='EXPIRED', completed_at=?1
        WHERE status='QUEUED' AND (expires_at<=?1 OR (COALESCE(not_before,created_at)<=?2
-         AND NOT EXISTS(SELECT 1 FROM erp_item_queries WHERE status='RUNNING')
+         AND item_sync_run_id IS NULL AND NOT EXISTS(SELECT 1 FROM erp_item_queries WHERE status='RUNNING')
          AND NOT EXISTS(SELECT 1 FROM erp_item_agent_status WHERE id=1 AND last_seen_at>?3)))${one.replace("?9", "?4")}
        RETURNING id,owner_member_id,item_no,query_type,target_code`
     ).bind(...[nowIso, ago(120), ago(60), ...(onlyId ? [onlyId] : [])]).all<ChangedJob>();
@@ -56,10 +57,10 @@ export async function expireStaleErpQueries(db: D1Database, nowMs: number, onlyI
     `UPDATE erp_item_queries SET status='FAILED', completed_at=?1, error_code='AGENT_TIMEOUT', error_message=?2
       WHERE status='RUNNING' AND (
         (query_type='STOCKTAKE_WRITE' AND started_at<=?7)
-        OR (query_type IN ('RESTOCK','STOCKTAKE_SYNC') AND started_at<=?6)
+        OR (query_type IN ('RESTOCK','STOCKTAKE_SYNC','ITEM_SYNC') AND started_at<=?6)
         OR (query_type IN ('SALES','PURCHASES','RECEIVABLE','ORDER') AND started_at<=?5)
-        OR (query_type NOT IN ('SALES','PURCHASES','RECEIVABLE','ORDER','RESTOCK','STOCKTAKE_SYNC','STOCKTAKE_WRITE') AND include_history=0 AND started_at<=?3)
-        OR (query_type NOT IN ('SALES','PURCHASES','RECEIVABLE','ORDER','RESTOCK','STOCKTAKE_SYNC','STOCKTAKE_WRITE') AND include_history=1 AND started_at<=?4))${one.replace("?9", "?8")}
+        OR (query_type NOT IN ('SALES','PURCHASES','RECEIVABLE','ORDER','RESTOCK','STOCKTAKE_SYNC','STOCKTAKE_WRITE','ITEM_SYNC') AND include_history=0 AND started_at<=?3)
+        OR (query_type NOT IN ('SALES','PURCHASES','RECEIVABLE','ORDER','RESTOCK','STOCKTAKE_SYNC','STOCKTAKE_WRITE','ITEM_SYNC') AND include_history=1 AND started_at<=?4))${one.replace("?9", "?8")}
       RETURNING id,owner_member_id,item_no,query_type,target_code`
   ).bind(...[nowIso, AGENT_TIMEOUT_MESSAGE, ago(180), ago(300), ago(600), ago(1800), ago(3600), ...(onlyId ? [onlyId] : [])]).all<ChangedJob>();
     timedOut = rows.results ?? [];
@@ -88,6 +89,7 @@ export async function runErpHousekeeping(db: D1Database, scheduledTime: number):
   const now = new Date(scheduledTime);
   const ago = (seconds: number) => new Date(now.getTime() - seconds * 1000).toISOString();
   await expireStaleErpQueries(db, scheduledTime);
+  await scheduleItemSync(db, scheduledTime);
   if (phases.purge) {
     // Every 5 minutes reads only the last hour's completions; the daily pass (lower bound '')
     // sweeps anything a missed run left, so reads do not grow with the retention.

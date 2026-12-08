@@ -1,6 +1,8 @@
 import { handleBusinessApiRoute } from "../http/business-api-routes";
 import { handleBusinessApiPhase2Route } from "../http/business-api-phase2-routes";
 import type { IdentityRuntimeEnv } from "../http/auth-routes";
+import { itemMasterStatements } from "../item/item-erp-sync";
+import { parseErpItemProfile } from "../../shared/item-erp-sync";
 
 /** Real protected routes/services/D1; only the remote Identity binding is stubbed. */
 export async function acceptBusinessHttpAuthority(db: D1Database, componentId: number, finishedId: number): Promise<void> {
@@ -148,33 +150,47 @@ export async function acceptBusinessHttpAuthority(db: D1Database, componentId: n
 
   // Formal Item/Quote HTTP uses synthetic references exclusively in isolated D1.
   await grant("ITEMS_COST_MARGIN", 1);
+  await grant("ERP_ITEM_COST", 1);
   const itemProfile = { itemNo: "ACC-HTTP-ITEM-001", name: "Isolated HTTP Item", baseUnit: "EA", cost: "1.2345", costTaxMode: "no_tax",
     unitConversions: [{ fromUnit: "BOX", quantity: "12", toUnit: "EA", sortOrder: 0 }] };
-  const item = (await (await expect("items", 201, "POST", itemProfile)).json() as { data: { id: number; revision: number } }).data;
+  await expect("items",403,"POST",itemProfile,true,"ERP_ITEM_READ_ONLY");
+  const seedErpItem = async (itemNo:string,name:string) => {
+    const sync = await itemMasterStatements(db,[parseErpItemProfile([
+      {name:"品號",value:itemNo},{name:"品名",value:name},{name:"單位",value:"EA"},
+      {name:"標準進價",value:"1.2345"},{name:"應稅否",value:"3.免稅"},
+    ])],"2026-10-02T11:40:00Z");
+    await db.batch(sync.statements);
+    const item=await db.prepare("SELECT id,revision FROM items WHERE item_no=?").bind(itemNo).first<{id:number;revision:number}>();
+    if(!item)throw new Error("ACCEPT_HTTP_ERP_ITEM_SYNC_READBACK");
+    return item;
+  };
+  const item = await seedErpItem(itemProfile.itemNo,itemProfile.name);
   const itemPath = "items/" + item.id;
-  const itemEdit = { ...itemProfile, name: "Isolated HTTP Item corrected", expectedRevision: item.revision };
+  const itemEdit = { notes:"Isolated website note",unitConversions:itemProfile.unitConversions, expectedRevision: item.revision };
   await expect(itemPath, 200, "PATCH", itemEdit);
   const itemSaved = await snapshot();
   await expect(itemPath, 409, "PATCH", itemEdit, true, "ITEM_REVISION_CONFLICT");
   check(await snapshot() === itemSaved, "ITEM_HTTP_STALE_MUTATION");
   const numberBody = { newItemNo: "ACC-HTTP-ITEM-002", expectedRevision: item.revision + 1, changeSource: "manual" };
-  await expect(itemPath + "/number", 200, "POST", numberBody);
-  const numberedSaved = await snapshot();
-  await expect(itemPath + "/number", 409, "POST", numberBody);
-  check(await snapshot() === numberedSaved, "ITEM_HTTP_STALE_RENUMBER");
+  role="SUPER_ADMIN";
+  await expect(itemPath + "/number", 403, "POST", numberBody,true,"ERP_ITEM_READ_ONLY");
+  await expect(itemPath,403,"DELETE",undefined,true,"ERP_ITEM_READ_ONLY");
+  await expect(itemPath,403,"PATCH",{name:"Forbidden",expectedRevision:item.revision+1},true,"ERP_ITEM_READ_ONLY");
+  role="USER";
+  check(await snapshot() === itemSaved, "ITEM_HTTP_FORBIDDEN_ERP_MUTATION");
   await expect(itemPath + "/number-history", 200);
   const itemRead = (await (await expect(itemPath, 200)).json() as { data: { itemNo: string; cost: string; unitConversions: unknown[] } }).data;
-  check(itemRead.itemNo === numberBody.newItemNo && itemRead.cost === "1.2345" && itemRead.unitConversions.length === 1,
+  check(itemRead.itemNo === itemProfile.itemNo && itemRead.cost === "1.2345" && itemRead.unitConversions.length === 1,
     "ITEM_HTTP_EXACT_READBACK");
   const itemAudit = await db.prepare("SELECT action,actor_employee_id FROM audit_events WHERE entity_type='item' AND entity_key=? ORDER BY id")
     .bind(String(item.id)).all<{ action: string; actor_employee_id: number }>();
-  check(itemAudit.results.length === 1 && itemAudit.results[0]?.action === "item.number.changed"
-    && itemAudit.results[0]?.actor_employee_id === creator?.created_by, "ITEM_HTTP_NUMBER_AUDIT");
+  check(itemAudit.results.length === 2 && itemAudit.results[0]?.action === "item.erp.changed"
+    && itemAudit.results[1]?.action === "item.erp.cost_changed" && itemAudit.results.every(event=>event.actor_employee_id==null), "ITEM_HTTP_ERP_AUDIT");
   const conversionSaved = await snapshot();
-  await expect(itemPath, 422, "PATCH", { ...itemProfile, expectedRevision: item.revision + 2,
+  await expect(itemPath, 422, "PATCH", { expectedRevision: item.revision + 1,
     unitConversions: [{ fromUnit: "CASE", quantity: "2", toUnit: "BOX", sortOrder: 0 }] });
   check(await snapshot() === conversionSaved, "BD058_REJECT_INDIRECT_CONVERSION");
-  await expect(itemPath, 422, "PATCH", { ...itemProfile, expectedRevision: item.revision + 2,
+  await expect(itemPath, 422, "PATCH", { expectedRevision: item.revision + 1,
     unitConversions: [
       { fromUnit: "BOX", quantity: "12", toUnit: "EA", sortOrder: 0 },
       { fromUnit: "BOX", quantity: "24", toUnit: "EA", sortOrder: 1 },
@@ -205,9 +221,7 @@ export async function acceptBusinessHttpAuthority(db: D1Database, componentId: n
     && JSON.parse(quoteEvent.after_json).priceBreaks[0]?.unitPrice === "2.1234"
     && JSON.parse(quoteEvent.metadata_json).correctionReason === quoteCorrection.correctionReason, "QUOTE_HTTP_AUDIT_PAYLOAD");
   // WO-0.9.14: multi-line input groups by item; invalid row rolls back the whole batch.
-  const otherItem = (await (await expect("items", 201, "POST", {
-    ...itemProfile, itemNo: "ACC-HTTP-ITEM-BATCH-2", name: "Batch Second Item",
-  })).json() as { data: { id: number } }).data;
+  const otherItem = await seedErpItem("ACC-HTTP-ITEM-BATCH-2","Batch Second Item");
   const batchRequest = {
     quoteDate: "2026-10-04", note: "one atomic request",
     lines: [

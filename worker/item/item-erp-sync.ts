@@ -1,0 +1,302 @@
+import { ERP_ITEM_COST_FIELDS, type ErpField } from "../../shared/erp-item-query";
+import {
+  ErpSyncInputError, ERP_WAREHOUSE_SETTING_FIELDS, ITEM_DETAIL_DEFAULT_LIMIT, ITEM_DETAIL_DEFAULT_TIME, ITEM_SYNC_COMPARE_LIMIT,
+  ITEM_SYNC_FIRST_CODE, ITEM_SYNC_LAST_CODE, ITEM_SYNC_PAGE_LIMIT, erpComparable, erpProfileValue,
+  parseErpItemProfile, parseItemSyncTarget, parseWarehouseSettings,
+  type ErpItemProfile, type ItemSyncRun, type ItemSyncTarget,
+} from "../../shared/item-erp-sync";
+
+const RANGE = { codeFrom: ITEM_SYNC_FIRST_CODE, codeTo: ITEM_SYNC_LAST_CODE };
+type Range = typeof RANGE;
+type Run = ItemSyncRun & {work_json: string | null};
+type Stored = {
+  id: number; item_no: string; name: string; base_unit: string; spec: string | null; cost:number|null;
+  erp_profile_json: string | null; erp_missing_since: string | null;
+};
+const emptyProfile = (): ErpItemProfile => ({version: 1, fields: {}});
+const costs = new Set<string>(ERP_ITEM_COST_FIELDS);
+const codeOf = (profile: ErpItemProfile) => erpProfileValue(profile.fields.品號);
+type Change = { code: string; before: Record<string,string>; after: Record<string,string>; private: boolean };
+const encoder = new TextEncoder();
+
+function jsonBatches(rows: readonly unknown[]): string[] {
+  const batches:string[]=[];
+  let current:string[] = [], bytes=2;
+  for(const row of rows){
+    const json=JSON.stringify(row), count=encoder.encode(json).byteLength+1;
+    if(current.length && bytes+count > 1700000) {
+      batches.push("["+current.join(",")+"]");
+      bytes=2;
+      current=[];
+    }
+    current.push(json);
+    bytes+=count;
+  }
+  if(current.length)batches.push("["+current.join(",")+"]");
+  return batches;
+}
+
+function compareProfile(old: Stored | undefined, incoming: ErpItemProfile) {
+  const prior = old?.erp_profile_json ? JSON.parse(old.erp_profile_json) as ErpItemProfile : emptyProfile();
+  const profile: ErpItemProfile = {version: 1, fields: {...prior.fields}};
+  const visible: Change = {code:codeOf(incoming),before:{},after:{},private:false};
+  const cost: Change = {code:visible.code,before:{},after:{},private:true};
+  let changed = !old?.erp_profile_json;
+  for (const key of Object.keys(incoming.fields) as (keyof ErpItemProfile["fields"])[]) {
+    const before = prior.fields[key], after = incoming.fields[key];
+    if (Object.hasOwn(prior.fields,key) && erpComparable(key,before) === erpComparable(key,after)) continue;
+    profile.fields[key] = after;
+    changed = true;
+    if (key === "庫存數量" || key === "品號" || erpComparable(key,before) === erpComparable(key,after)) continue;
+    const group = costs.has(key) ? cost : visible;
+    group.before[key] = erpProfileValue(before).slice(0,240);
+    group.after[key] = erpProfileValue(after).slice(0,240);
+  }
+  if (old?.erp_missing_since) {
+    visible.before.狀態 = "ERP 已無此品號";
+    visible.after.狀態 = "使用中";
+    changed = true;
+  }
+  return {profile, changed, audit:[visible,cost].filter(change=>Object.keys(change.after).length > 0)};
+}
+
+function scaledCost(profile: ErpItemProfile): number | null {
+  const value = erpComparable("標準進價",profile.fields.標準進價);
+  if (!value || value.startsWith("-")) return null;
+  const [whole,fraction=""] = value.split(".");
+  const digits = fraction.padEnd(5,"0");
+  const scaled = BigInt(whole) * 10000n + BigInt(digits.slice(0,4)) + (Number(digits[4]) >= 5 ? 1n : 0n);
+  return scaled <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(scaled) : null;
+}
+
+export async function itemMasterStatements(db: D1Database, profiles: readonly ErpItemProfile[], now: string) {
+  const statements: D1PreparedStatement[] = [];
+  let added = 0, updated = 0, restored = 0;
+  for (let i=0;i<profiles.length;i+=ITEM_SYNC_COMPARE_LIMIT) {
+    const page = profiles.slice(i,i+ITEM_SYNC_COMPARE_LIMIT);
+    const stored = await db.prepare(`SELECT id,item_no,name,base_unit,spec,cost,erp_profile_json,erp_missing_since
+      FROM items WHERE item_no IN (${page.map(()=>"?").join(",")})`).bind(...page.map(codeOf)).all<Stored>();
+    const byCode = new Map(stored.results.map(row=>[row.item_no,row]));
+    const writes = [];
+    const audit: Change[] = [];
+    for (const incoming of page) {
+      const code = codeOf(incoming), old = byCode.get(code);
+      const {profile,changed,audit:changes} = compareProfile(old,incoming);
+      if (!changed) continue;
+      const value = (key: keyof ErpItemProfile["fields"]) => erpProfileValue(profile.fields[key]);
+      const name = value("品名") || old?.name, unit = value("單位") || old?.base_unit;
+      if (!name || !unit || name.length>240 || unit.length>40 || value("規格").length>500)
+        throw new ErpSyncInputError("ERP 品名、規格或單位格式不正確");
+      const tax = profile.fields.應稅否;
+      const taxCode = typeof tax === "object" ? tax.code : "";
+      writes.push({
+        code,name,unit,spec: Object.hasOwn(profile.fields,"規格") ? value("規格") || null : old?.spec ?? null,
+        barcode:value("條碼編號")||null,category:value("商品分類")||null,categoryName:value("商品分類名稱")||null,
+        supplier:value("主供應商")||null,supplierName:value("主供應商名稱")||null,price:value("標準售價")||null,
+        attribute:value("品號屬性")||null,profile,
+        cost:Object.hasOwn(profile.fields,"標準進價")?scaledCost(profile):old?.cost??null,
+        tax:taxCode==="1"?"exclusive":taxCode==="2"||taxCode==="3"?"no_tax":null,
+      });
+      if (!old) added++;
+      else if (old.erp_missing_since) restored++;
+      else updated++;
+      audit.push(...changes);
+    }
+    if (!writes.length) continue;
+    for(const json of jsonBatches(writes)) statements.push(db.prepare(`INSERT INTO items(item_no,name,base_unit,spec,erp_barcode,erp_category_code,erp_category_name,
+      erp_supplier_code,erp_supplier_name,erp_standard_price,erp_item_attribute,erp_profile_json,erp_synced_at,cost,cost_tax_mode,created_at,updated_at)
+      SELECT value->>'code',value->>'name',value->>'unit',value->>'spec',value->>'barcode',value->>'category',value->>'categoryName',
+        value->>'supplier',value->>'supplierName',value->>'price',value->>'attribute',value->'profile',?2,value->>'cost',value->>'tax',?2,?2
+      FROM json_each(?1) WHERE true ON CONFLICT(item_no) DO UPDATE SET name=excluded.name,base_unit=excluded.base_unit,spec=excluded.spec,
+        erp_barcode=excluded.erp_barcode,erp_category_code=excluded.erp_category_code,erp_category_name=excluded.erp_category_name,
+        erp_supplier_code=excluded.erp_supplier_code,erp_supplier_name=excluded.erp_supplier_name,erp_standard_price=excluded.erp_standard_price,
+        erp_item_attribute=excluded.erp_item_attribute,erp_profile_json=excluded.erp_profile_json,erp_synced_at=?2,cost=excluded.cost,
+        cost_tax_mode=COALESCE(items.cost_tax_mode,excluded.cost_tax_mode),
+        is_active=CASE WHEN items.erp_missing_since IS NULL THEN items.is_active ELSE 1 END, erp_missing_since=NULL,
+        revision=items.revision+1,updated_at=?2,updated_by=NULL`).bind(json,now));
+    const newCodes = writes.filter(row=>!byCode.has(row.code)).map(row=>row.code);
+    if (newCodes.length) statements.push(db.prepare(`INSERT INTO item_erp_detail_checks(item_id)
+      SELECT i.id FROM json_each(?1) codes JOIN items i ON i.item_no=codes.value
+      WHERE NOT EXISTS(SELECT 1 FROM item_erp_detail_checks c WHERE c.item_id=i.id)`)
+      .bind(JSON.stringify(newCodes)));
+    for(const json of jsonBatches(audit)) statements.push(db.prepare(`INSERT INTO audit_events(entity_type,entity_key,action,occurred_at,before_json,after_json,metadata_json)
+      SELECT 'item',CAST(i.id AS TEXT), CASE WHEN entry.value->>'private'=1 THEN 'item.erp.cost_changed' ELSE 'item.erp.changed' END,
+        ?2,entry.value->>'before',entry.value->>'after','{"actorName":"高雄 ERP 同步"}'
+      FROM json_each(?1) entry JOIN items i ON i.item_no=entry.value->>'code'`).bind(json,now));
+  }
+  return {statements, added, updated, restored, read:profiles.length};
+}
+
+export function warehouseStatements(db: D1Database, code: string, warehouseFields: readonly ErpField[][], now: string,single=false) {
+  const rows = warehouseFields.map(parseWarehouseSettings);
+  if (new Set(rows.map(row=>row.庫別)).size !== rows.length) throw new ErpSyncInputError("ERP 庫別重複");
+  const writes = rows.map(row=>Object.fromEntries(Object.entries(row).map(([key,value])=>[key,erpComparable(key,value)])));
+  const keys = ERP_WAREHOUSE_SETTING_FIELDS.slice(1);
+  const columns = ["warehouse_name","warehouse_kind","location","safety_stock","reorder_point","economic_quantity"];
+  // Missing field values from older Agents retain existing settings. The row timestamp changes only on a data change.
+  const merge = columns.map(column=>`COALESCE(excluded.${column},item_erp_warehouses.${column})`);
+  return [
+    ...(writes.length ? [db.prepare(`INSERT INTO item_erp_warehouses(item_id,warehouse_code,${columns.join(",")},read_at)
+      SELECT i.id, row.value->>'庫別',${keys.map(k=>`row.value->>'${k}'`).join(",")},?3
+      FROM items i CROSS JOIN json_each(?2) row WHERE i.item_no=?1
+      ON CONFLICT(item_id,warehouse_code) DO UPDATE SET ${columns.map((c,i)=>`${c}=${merge[i]}`).join(",")},read_at=?3
+      WHERE ${columns.map((c,i)=>`item_erp_warehouses.${c} IS NOT ${merge[i]}`).join(" OR ")}`).bind(code,JSON.stringify(writes),now)] : []),
+    db.prepare(`INSERT INTO item_erp_detail_checks(item_id,checked_at,attempted_at,header_checked_at)
+      SELECT id,?2,?2,CASE WHEN ?3 THEN ?2 ELSE '' END FROM items WHERE item_no=?1
+      ON CONFLICT(item_id) DO UPDATE SET checked_at=?2,attempted_at=?2,
+        header_checked_at=CASE WHEN ?3 THEN ?2 ELSE item_erp_detail_checks.header_checked_at END`).bind(code,now,single?1:0),
+  ];
+}
+
+const detailByAge = (db:D1Database,limit:number) => db.prepare(`
+  SELECT i.item_no FROM item_erp_detail_checks c INDEXED BY idx_item_erp_detail_rotation
+  JOIN items i ON i.id=c.item_id WHERE i.is_active=1 AND length(i.item_no) BETWEEN 1 AND 40
+    AND i.item_no NOT GLOB '*[^!-~]*' AND instr(i.item_no,char(39))=0
+  ORDER BY c.attempted_at,c.item_id LIMIT ?`).bind(limit).all<{item_no:string}>();
+
+function queue(db: D1Database, run: string, type: "ITEM_SYNC"|"ITEM_NO", now: string, owner: number|null, target: Range|string) {
+  const expires = new Date(Date.parse(now)+60*60000).toISOString();
+  const code = typeof target === "string" ? target : target.codeFrom;
+  return db.prepare(`INSERT INTO erp_item_queries(id,owner_member_id,item_no,query_type,keyword,status,created_at,expires_at,include_cost,item_sync_run_id)
+    SELECT ?1,?2,?3,?4,?5,'QUEUED',?6,?7,1,id FROM item_erp_sync_runs WHERE id=?8 AND status='running'`)
+    .bind(crypto.randomUUID(),owner,code,type,typeof target==="string"?null:JSON.stringify(target),now,expires,run);
+}
+
+export async function startItemSync(db:D1Database, now:string, trigger:"manual"|"scheduled", owner:number|null, day:string|null=null,
+  detailLimit:number|null=null): Promise<string|null> {
+  const id = crypto.randomUUID(), kind = detailLimit===null ? "ITEM_SYNC" : "ITEM_DETAIL_SYNC";
+  if (day && await db.prepare("SELECT 1 FROM item_erp_sync_runs WHERE kind=? AND scheduled_day=?").bind(kind,day).first()) return null;
+  if (await db.prepare("SELECT 1 FROM item_erp_sync_runs WHERE kind=? AND status='running'").bind(kind).first()) return null;
+  const targets = detailLimit===null ? null : (await detailByAge(db,detailLimit)).results.map(row=>row.item_no);
+  if (targets && !targets.length) return null;
+  const result = await db.batch([
+    db.prepare(`INSERT INTO item_erp_sync_runs(id,kind,trigger_type,scheduled_day,started_at,status,work_json)
+      VALUES(?,?,?,?,?,'running',?) ON CONFLICT DO NOTHING`).bind(id,kind,trigger,day,now,targets?JSON.stringify(targets):null),
+    queue(db,id,targets?"ITEM_NO":"ITEM_SYNC",now,owner,targets?.[0]??RANGE),
+  ]);
+  return result[0].meta.changes===1 ? id : null;
+}
+
+export async function itemSyncSettings(db:D1Database) {
+  const settings = await db.prepare("SELECT detail_limit,detail_time FROM item_erp_sync_settings WHERE id=1")
+    .first<{detail_limit:number;detail_time:string}>();
+  return {detailLimit:settings?.detail_limit??ITEM_DETAIL_DEFAULT_LIMIT,detailTime:settings?.detail_time??ITEM_DETAIL_DEFAULT_TIME};
+}
+
+export async function scheduleItemSync(db:D1Database,time:number) {
+  const now = new Date(time).toISOString(), taipei = new Date(time+8*3600000).toISOString();
+  const orphaned = await db.prepare(`SELECT id FROM item_erp_sync_runs WHERE status='running'
+    AND NOT EXISTS(SELECT 1 FROM erp_item_queries q WHERE q.item_sync_run_id=item_erp_sync_runs.id
+      AND q.status IN ('QUEUED','RUNNING'))`).all<{id:string}>();
+  if (orphaned.results.length) {
+    const ids = JSON.stringify(orphaned.results.map(row=>row.id));
+    await db.batch([
+      db.prepare(`UPDATE item_erp_sync_runs SET status='failed',completed_at=?1,error_message='ERP 同步工作已中斷',work_json=NULL
+        WHERE id IN (SELECT value FROM json_each(?2)) AND status='running'
+          AND NOT EXISTS(SELECT 1 FROM erp_item_queries q WHERE q.item_sync_run_id=item_erp_sync_runs.id AND q.status IN ('QUEUED','RUNNING'))`).bind(now,ids),
+      db.prepare(`DELETE FROM item_erp_sync_pages WHERE run_id IN
+        (SELECT id FROM item_erp_sync_runs WHERE id IN (SELECT value FROM json_each(?1)) AND status='failed')`).bind(ids),
+    ]);
+  }
+  const minute = (value:string)=>Number(value.slice(0,2))*60+Number(value.slice(3,5));
+  const localMinute = minute(taipei.slice(11,16)), day = taipei.slice(0,10);
+  if (localMinute>=150 && localMinute<180) await startItemSync(db,now,"scheduled",null,day);
+  const settings = await itemSyncSettings(db), distance = localMinute-minute(settings.detailTime);
+  if (distance>=0 && distance<30) await startItemSync(db,now,"scheduled",null,day,settings.detailLimit);
+}
+
+export function readSyncPage(body:Record<string,unknown>, expected:ItemSyncTarget) {
+  const target = parseItemSyncTarget(body);
+  if (JSON.stringify(target)!==JSON.stringify(expected) || !Array.isArray(body.items) || body.items.length>ITEM_SYNC_PAGE_LIMIT
+      || !Array.isArray(body.fields) || body.fields.length || !Array.isArray(body.warehouses) || body.warehouses.length
+      || body.total!==body.items.length || typeof body.truncated!=="boolean") throw new ErpSyncInputError("ERP 同步批次格式不正確");
+  const profiles = body.items.map(row=>{
+    if (!row || typeof row!=="object" || !Array.isArray(row.fields) || row.fields.length>52
+      || row.fields.some((field:ErpField)=>!field || typeof field.name!=="string"))
+      throw new ErpSyncInputError("ERP 同步品號欄位不正確");
+    return parseErpItemProfile(row.fields);
+  });
+  const codes = profiles.map(codeOf);
+  if (new Set(codes).size!==codes.length || codes.some((code,i)=>i>0&&codes[i-1].toUpperCase()>code.toUpperCase()))
+    throw new ErpSyncInputError("ERP 同步品號排序或唯一性不正確");
+  if ("codes" in expected) {
+    if (body.truncated || codes.some(code=>!expected.codes.includes(code))) throw new ErpSyncInputError("ERP 同步回傳未要求的品號");
+  } else if (codes.some(code=>code.toUpperCase()<expected.codeFrom.toUpperCase()||code.toUpperCase()>expected.codeTo.toUpperCase())) {
+    throw new ErpSyncInputError("ERP 同步回傳的品號超出範圍");
+  }
+  if (body.outcome==="FOUND" ? !codes.length : codes.length || body.truncated)
+    throw new ErpSyncInputError("ERP 同步狀態不正確");
+  return {profiles,codes,truncated:body.truncated};
+}
+
+export async function completeItemSyncRun(db:D1Database, id:string, type:"ITEM_SYNC"|"ITEM_NO", code:string,
+  targetJson:string|null, status:string, error:string|null, body:Record<string,unknown>, now:string,
+  fields:ErpField[], warehouses:ErpField[][]) {
+  const run = await db.prepare("SELECT * FROM item_erp_sync_runs WHERE id=? AND status='running'").bind(id).first<Run>();
+  if (!run) throw new ErpSyncInputError("ERP 同步已結束");
+  if (type==="ITEM_NO") {
+    const warehouseUpdates = status==="DONE" ? warehouseStatements(db,code,warehouses,now) : [
+      db.prepare(`INSERT INTO item_erp_detail_checks(item_id,attempted_at) SELECT id,?2 FROM items WHERE item_no=?1
+        ON CONFLICT(item_id) DO UPDATE SET attempted_at=?2`).bind(code,now),
+    ];
+    const hasWarehouseWrite = status==="DONE" && warehouses.length>0;
+    const updates = hasWarehouseWrite ? [warehouseUpdates[0]] : [];
+    const targets = JSON.parse(run.work_json??"[]") as string[];
+    const next = targets[run.read_count+run.failed_count+1];
+    updates.push(db.prepare(`UPDATE item_erp_sync_runs SET read_count=read_count+?2,failed_count=failed_count+?3,
+      updated_count=updated_count+CASE WHEN ?7 AND changes()>0 THEN 1 ELSE 0 END,
+      status=CASE WHEN ?4 THEN status WHEN failed_count+?3>0 THEN 'failed' ELSE 'succeeded' END,
+      completed_at=CASE WHEN ?4 THEN NULL ELSE ?5 END,
+      error_message=COALESCE(?6,error_message),work_json=CASE WHEN ?4 THEN work_json ELSE NULL END WHERE id=?1`)
+      .bind(id,status==="DONE"?1:0,status==="DONE"?0:1,next?1:0,now,status==="DONE"?null:error??"ERP 查無品號",hasWarehouseWrite?1:0));
+    updates.push(...warehouseUpdates.slice(hasWarehouseWrite?1:0));
+    if (next) updates.push(queue(db,id,"ITEM_NO",now,null,next));
+    return updates;
+  }
+  const target = parseItemSyncTarget(JSON.parse(targetJson??"{}"));
+  if ("codes" in target) throw new ErpSyncInputError("全量同步需要範圍查詢");
+  if (status==="FAILED") return [db.prepare(`UPDATE item_erp_sync_runs SET status='failed',completed_at=?2,error_message=?3 WHERE id=?1`).bind(id,now,error),
+    db.prepare("DELETE FROM item_erp_sync_pages WHERE run_id=?").bind(id)];
+  const page = readSyncPage(body,target), last = page.codes.at(-1);
+  if (page.truncated && (!last || last.toUpperCase()<=target.codeFrom.toUpperCase() || last.toUpperCase()>=target.codeTo.toUpperCase()
+    || page.codes.at(-2)?.toUpperCase()===last.toUpperCase())) throw new ErpSyncInputError("ERP 同步接續品號無法前進");
+  const first = target.codeFrom===ITEM_SYNC_FIRST_CODE;
+  const profiles = page.profiles.filter(profile=>first || codeOf(profile)!==target.codeFrom);
+  const changes = await itemMasterStatements(db,profiles,now);
+  const upper = page.truncated ? last! : target.codeTo;
+  const existing = await db.prepare(`SELECT id,item_no FROM items WHERE is_active=1 AND item_no COLLATE NOCASE>=?1
+    AND item_no COLLATE NOCASE<=?2 AND created_at<=?3`).bind(target.codeFrom,upper,run.started_at).all<{id:number;item_no:string}>();
+  const seen = new Set(page.codes);
+  // The previous page owns the seam; a later export omitting its inclusive cursor cannot retire it.
+  const missing = existing.results.filter(item=>!seen.has(item.item_no) && (first || item.item_no.toUpperCase()!==target.codeFrom.toUpperCase()));
+  const result = [...changes.statements,
+    db.prepare("INSERT INTO item_erp_sync_pages(run_id,lower_code,upper_code,codes_json) VALUES(?,?,?,?)")
+      .bind(id,target.codeFrom,upper,JSON.stringify(missing.map(item=>item.id))),
+    db.prepare(`UPDATE item_erp_sync_runs SET read_count=read_count+?2,added_count=added_count+?3,
+      updated_count=updated_count+?4,restored_count=restored_count+?5 WHERE id=?1`)
+      .bind(id,changes.read,changes.added,changes.updated,changes.restored),
+  ];
+  if (page.truncated) return [...result,queue(db,id,"ITEM_SYNC",now,null,{codeFrom:last!,codeTo:target.codeTo})];
+  const retired = `SELECT i.id FROM item_erp_sync_pages p CROSS JOIN json_each(p.codes_json) candidates
+    JOIN items i ON i.id=candidates.value WHERE p.run_id=?1 AND i.is_active=1
+      AND (i.erp_synced_at IS NULL OR i.erp_synced_at<=?2) AND NOT EXISTS(
+        SELECT 1 FROM item_erp_detail_checks c WHERE c.item_id=i.id AND c.checked_at>?2)`;
+  result.push(
+    db.prepare(`INSERT INTO audit_events(entity_type,entity_key,action,occurred_at,before_json,after_json,metadata_json)
+      SELECT 'item',CAST(id AS TEXT),'item.erp.changed',?3,'{"狀態":"使用中"}','{"狀態":"ERP 已無此品號"}','{"actorName":"高雄 ERP 同步"}'
+      FROM (${retired})`).bind(id,run.started_at,now),
+    db.prepare(`UPDATE items SET erp_missing_since=?3,erp_synced_at=?3,is_active=0,revision=revision+1,updated_at=?3,updated_by=NULL
+      WHERE id IN (${retired})`).bind(id,run.started_at,now),
+    db.prepare(`UPDATE item_erp_sync_runs SET retired_count=changes(),status='succeeded',completed_at=?2 WHERE id=?1`).bind(id,now),
+    db.prepare("DELETE FROM item_erp_sync_pages WHERE run_id=?").bind(id),
+  );
+  return result;
+}
+
+export async function singleItemSyncStatements(db:D1Database, code:string, fields:ErpField[], warehouses:ErpField[][], now:string) {
+  const updates = await itemMasterStatements(db,[parseErpItemProfile(fields)],now);
+  return [...updates.statements,...warehouseStatements(db,code,warehouses,now,true),
+    db.prepare(`INSERT INTO item_erp_sync_runs(id,kind,trigger_type,started_at,completed_at,status,read_count,added_count,updated_count,restored_count)
+      VALUES(?1,'ITEM_NO','single',?2,?2,'succeeded',1,?3,?4,?5)`)
+      .bind(crypto.randomUUID(),now,updates.added,updates.updated,updates.restored)];
+}

@@ -1,5 +1,6 @@
 import type {ItemPlatformFeeSelection, PlatformFeeCategoryOption} from './item-platform-fee-categories';
 import type { ItemMarginResult } from "./item-margin";
+import type { ErpItemProfile } from "./item-erp-sync";
 export type ItemCostTaxMode = "no_tax" | "inclusive" | "exclusive";
 
 export interface ItemCategoryRef {
@@ -23,6 +24,8 @@ export interface ItemSummary {
   isActive: boolean;
   revision: number;
   updatedAt: string;
+  plannedItemNo?: string | null;
+  erpCategoryName?: string | null;
 }
 
 export interface ItemUnitConversion {
@@ -39,6 +42,12 @@ export interface ItemWebPlatform { id: number; name: string; sortOrder: number; 
 export interface ItemPriceHistoryRecord { id: number; occurredAt: string; action: string; before: Record<string,string|null>; after: Record<string,string|null>; }
 
 export interface ItemDetail extends ItemSummary {
+  erpProfile?: ErpItemProfile | null;
+  erpSyncedAt?: string | null;
+  erpSingleCheckedAt?: string | null;
+  erpWarehouseCheckedAt?: string | null;
+  erpLatestSuccessfulSyncAt?: string | null;
+  erpWarehouses?: readonly ItemErpWarehouse[];
   margin?: ItemMarginResult;
   platformFeeCategories: readonly ItemPlatformFeeSelection[];
   notes: string | null;
@@ -46,6 +55,17 @@ export interface ItemDetail extends ItemSummary {
   unitConversions: readonly ItemUnitConversion[];
   wholesalePrices: readonly ItemWholesalePrice[];
   onlinePrices: readonly ItemOnlinePrice[];
+}
+
+export interface ItemErpWarehouse {
+  warehouse_code: string;
+  warehouse_name: string | null;
+  warehouse_kind: string | null;
+  location: string | null;
+  safety_stock: string | null;
+  reorder_point: string | null;
+  economic_quantity: string | null;
+  read_at: string;
 }
 
 export interface ItemSearchQuery {
@@ -93,6 +113,8 @@ export interface CreateItemRequest extends ItemProfileInput {
 export interface UpdateItemRequest extends ItemProfileInput {
   expectedRevision: number;
 }
+export type UpdateItemWebsiteRequest = Pick<UpdateItemRequest,
+  "expectedRevision"|"costTaxMode"|"storePrice"|"clinicPrice"|"notes"|"unitConversions"|"wholesalePrices"|"onlinePrices"|"platformFeeCategories">;
 
 export interface ChangeItemNumberRequest {
   newItemNo: string;

@@ -1,5 +1,7 @@
 # CY Web Item Module Contract
 
+> V0.33.0 的商品主檔改由高雄 ERP 同步，以 [商品同步設計](ITEM_ERP_SYNC_DESIGN.md) 為準。建立、停用、改號及 ERP 欄位編輯的網站 API 對所有角色回 403。歷史品號與既有商品 ID 保留。可編輯的網站欄位，以及舊版歷史背景，分別見設計稿 §0.1 與下文。
+
 > Status: first business/service contract for Item master before protected HTTP route wiring.
 
 ## 1. Scope

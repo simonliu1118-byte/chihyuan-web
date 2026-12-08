@@ -104,20 +104,21 @@ def main() -> int:
 
     for token in [
         "validateConversions",
-        "changeItemNumberRequest",
+        "refreshItemMaster",
         "loadItemNumberHistory",
-        "createItem",
         "updateItem",
         "costTaxMode",
         "storePrice",
         "clinicPrice",
-        "更改品號",
+        "修改網站欄位",
         "歷史品號",
     ]:
         if token not in item:
             raise AssertionError(f"missing D1 Item operational behavior: {token}")
 
     for forbidden in [
+        "changeItemNumberRequest",
+        "createItem(",
         "useLocalDatabase",
         "mutateLocalDatabase",
         "../local-database",
@@ -131,7 +132,6 @@ def main() -> int:
         "/api/business/items",
         "/api/business/items/lookups",
         "/number-history",
-        "/number",
         "apiRequest",
     ]:
         if token not in item_client:

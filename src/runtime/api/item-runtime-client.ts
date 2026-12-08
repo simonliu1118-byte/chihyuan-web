@@ -1,15 +1,13 @@
 import type { ItemMarginResult } from "../../../shared/item-margin";
 import type { ItemModuleLookups } from "../../../shared/business-lookups";
 import type {
-  ChangeItemNumberRequest,
-  CreateItemRequest,
   ItemDetail,
   ItemListResult,
   ItemNumberHistoryRecord,
   ItemSearchQuery,
   ItemPriceHistoryRecord,
   ItemWebPlatform,
-  UpdateItemRequest,
+  UpdateItemWebsiteRequest,
 } from "../../../shared/item";
 import { apiRequest } from "../../api/client";
 
@@ -36,20 +34,9 @@ export function loadItemDetail(itemId: number): Promise<ItemDetail> {
   return apiRequest<ItemDetail>(`/api/business/items/${encodeURIComponent(String(itemId))}`, { method: "GET" });
 }
 
-export function createItem(input: CreateItemRequest): Promise<ItemDetail> {
-  return apiRequest<ItemDetail>("/api/business/items", { method: "POST", json: input });
-}
-
-export function updateItem(itemId: number, input: UpdateItemRequest): Promise<ItemDetail> {
+export function updateItem(itemId: number, input: UpdateItemWebsiteRequest): Promise<ItemDetail> {
   return apiRequest<ItemDetail>(`/api/business/items/${encodeURIComponent(String(itemId))}`, {
     method: "PATCH",
-    json: input,
-  });
-}
-
-export function changeItemNumber(itemId: number, input: ChangeItemNumberRequest): Promise<ItemDetail> {
-  return apiRequest<ItemDetail>(`/api/business/items/${encodeURIComponent(String(itemId))}/number`, {
-    method: "POST",
     json: input,
   });
 }
