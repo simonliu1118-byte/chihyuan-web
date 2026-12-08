@@ -179,6 +179,12 @@
 - 代工資料單使用 `RecordSheet`＋`RecordRows`，新增發料、交貨、退料、盤點、對帳與付款視窗用 `Dialog`＋`EntryTable`；手機沿用單一 820px 共用排法，不得另建一套 business state。
 - **本項仍在 V0.18.0 開發分支，尚待 CI 與 Claude 審查，不代表正式站已採用。**
 
+### V0.32.0 委外代工流程（收回驗收／入庫）
+- `src/runtime/modules/OutsourcingFlowView.tsx`：代工單右側明細（標題列、發料→收回驗收→入庫→計價四步驟、成品表、收回驗收與入庫表、可收合發料紀錄）與清單進度條 `ListProgress`；入庫進度共用 `.cy-out-progress` 條。
+- `src/runtime/modules/OutsourcingFlowDialogs.tsx`：收回驗收（`EntryTable` 列：點收｜單位｜合格｜退回重做｜接收扣款｜扣款方式｜扣款值｜原因｜其中重做回收；合格預設跟著點收算，合計不符時該列下方以紅字提示）、入庫、入庫單明細三個視窗內容。
+- 狀態標籤沿用 `StatusChip` 語氣：待發料／待入庫＝警示（等我們處理）、生產中＝資訊、重做中＝危險、已交齊＝成功、已結案＝中性；清單依旗標篩選，一張單可同時命中多個篩選。
+- 四頁籤：代工單｜對帳付款｜代工庫存｜基本資料（協力廠商與單價、BOM 以 `SegmentedControl` 切換）。
+
 ### WO-0.16.0 商品主檔與共用格子內價格表
 - 商品檢視與編輯共用 `RecordSheet` 與 `Field`；基準單位換算及批發多列價格仍由商品表單 owner 管理，不另外建立儲存層。
 - `src/ui/forms/InlineGridField.tsx` 是共用格內多欄價格輸入，欄名在上、每格十進位輸入在下，由父層提供欄位清單／onChange；手機沿用 `RecordSheet` 的響應式編排。
