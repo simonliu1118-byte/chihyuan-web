@@ -19,10 +19,10 @@ function Profit({ value }: { value: MarginValue | null }) {
 }
 
 /** Presentation only: the parent owns the same saved item and derived margin response. */
-export function ItemMarginPanel({ result, onEdit }: { result: ItemMarginResult; onEdit: () => void }) {
+export function ItemMarginPanel({ result }: { result: ItemMarginResult }) {
+  // Same section title as 商品／售價與成本; no edit button or divider (user 2026-12-09).
   return <section aria-label="商品毛利分析">
-    <div className="cy-record-header"><h3>成本摘要</h3>
-      <button className="cy-op-button compact soft" type="button" onClick={onEdit}>修改商品主檔</button></div>
+    <h3 className="cy-item-section-title">成本摘要</h3>
     <RecordSheet label="毛利成本摘要" editing={false} rows={[
       { columns: "repeat(3,minmax(0,1fr))", cells: [
         { label: "原始進價", view: money(result.originalCost) },

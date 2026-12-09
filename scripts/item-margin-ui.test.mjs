@@ -22,7 +22,7 @@ const result=(id,revision=1)=>({itemId:id,revision,baseUnit:'個',originalCost:'
 test('margin panel renders the parent saved-item response without another transport or editable inputs',()=>{
  globalThis.marginLoad=()=>{throw Error('duplicate product read')};
  try {
-  const tree=ItemMarginPanel({result:{...result(2,2),netCost:'150.00'},onEdit:()=>{}});
+  const tree=ItemMarginPanel({result:{...result(2,2),netCost:'150.00'}});
   const sheet=walk(tree).find(n=>n.props.label==='毛利成本摘要');
   assert.equal(sheet.props.rows[1].cells[2].view,'$150.00');
   assert.equal(walk(tree).filter(n=>['input','select','textarea'].includes(n.type)).length,0);
