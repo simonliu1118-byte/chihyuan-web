@@ -108,7 +108,6 @@ def main() -> int:
         "loadItemNumberHistory",
         "updateItem",
         "costTaxMode",
-        "storePrice",
         "clinicPrice",
         "修改網站欄位",
         "歷史品號",

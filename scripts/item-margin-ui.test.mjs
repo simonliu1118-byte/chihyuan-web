@@ -5,7 +5,7 @@ import {mkdtempSync,rmSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 const folder=mkdtempSync('node_modules/.margin-ui-');
 const stubs={
- react:'export const cloneElement=(node,props)=>({...node,props:{...node.props,...props}});export const isValidElement=node=>!!node?.props;export const useState=(...a)=>globalThis.marginHost.useState(...a);export const useEffect=(...a)=>globalThis.marginHost.useEffect(...a);',
+ react:'export const cloneElement=(node,props)=>({...node,props:{...node.props,...props}});export const isValidElement=node=>!!node?.props;export const useState=(...a)=>globalThis.marginHost.useState(...a);export const useEffect=(...a)=>globalThis.marginHost.useEffect(...a);export const useLayoutEffect=()=>{};export const useId=()=>0;export const useRef=()=>({current:null});',
  '../../api/item-runtime-client':'export const loadItemMargin=(...a)=>globalThis.marginLoad(...a);',
  '../../../ui/feedback/FeedbackProvider':'export const FeedbackBanner=()=>null;export const useFeedbackMessage=()=>[null,()=>{},()=>{},"danger"];',
 };
@@ -29,21 +29,22 @@ test('margin panel renders the parent saved-item response without another transp
  } finally {delete globalThis.marginLoad;}
 });
 
-const itemCells=tree=>walk(tree).find(node=>node.props.label==="商品資料").props.rows.flatMap(row=>row.cells);
+const rowOf=(tree,label)=>walk(tree).find(n=>n.props?.label===label);
 test('website tax field retains three explicit choices and allows old missing tax to stay blank',()=>{
  const draft={itemNo:'TEST',name:'合成',baseUnit:'個',cost:'100',costTaxMode:null,unitConversions:[],wholesalePrices:[],onlinePrices:[]};
- const sheet=ItemSheet({item:draft,draft,editing:true,busy:false,canViewCost:true,platforms:[],onPatch:()=>{},onAddConversion:()=>{},onUpdateConversion:()=>{}});
- const cell=itemCells(sheet).find(cell=>cell.label==='成本稅別');
- assert.equal(cell.editable,true);assert.equal(cell.edit.props.value,'');
- const options=walk(cell.edit).filter(n=>n.type==='option');assert.deepEqual(options.map(n=>n.props.value),['','inclusive','exclusive','no_tax']);assert.equal(options[0].props.disabled,true);
+ const sheet=ItemSheet({item:draft,draft,editing:true,busy:false,canViewCost:true,platforms:[],onPatch:()=>{}});
+ const row=rowOf(sheet,'成本稅別');assert.ok(row);
+ const select=walk(row.props.children).find(n=>n.type==='select');
+ assert.equal(select.props.value,'');
+ const options=walk(select).filter(n=>n.type==='option');assert.deepEqual(options.map(n=>n.props.value),['','inclusive','exclusive','no_tax']);assert.equal(options[0].props.disabled,true);
  assert.deepEqual(options.slice(1).map(n=>n.props.children),['含稅','未稅（外加）','不計稅']);
 });
 
 test('without cost permissions both master cost cells are excluded',()=>{
  const item={itemNo:'TEST',name:'合成',baseUnit:'個',cost:'987.65',costTaxMode:'exclusive',unitConversions:[],wholesalePrices:[],onlinePrices:[]};
  for (const editing of [false,true]) {
-  const sheet=ItemSheet({item,draft:item,editing,creating:false,busy:false,canViewCost:false,categories:[],platforms:[],onPatch:()=>{},onAddConversion:()=>{},onUpdateConversion:()=>{}});
-  assert.ok(itemCells(sheet).every(cell=>cell.label!=="標準進價"&&cell.label!=="成本稅別"));
+  const sheet=ItemSheet({item,draft:item,editing,creating:false,busy:false,canViewCost:false,categories:[],platforms:[],onPatch:()=>{}});
+  assert.ok(!rowOf(sheet,'標準進價')&&!rowOf(sheet,'成本稅別'));
  }
 });
 
@@ -65,13 +66,15 @@ test('comparison is one matrix; collapsed tiers aggregate all coupons and expand
 
 test('Shopee and Mo+ dropdowns are optional, isolated and unavailable before category settings; one missing category hides only its platform',()=>{
  const item={itemNo:'TEST',name:'合成',baseUnit:'個',cost:'100',costTaxMode:'exclusive',unitConversions:[],wholesalePrices:[],onlinePrices:[],platformFeeCategories:[{platformId:2,categoryId:'mo-only'}]};
- const platforms=[{id:1,name:'可改名的平台',isActive:true,feeCategories:[]},{id:2,name:'MO',isActive:true,feeCategories:[{id:'mo-only',name:'Mo+專屬'}]}];
- let patch;const sheet=ItemSheet({item,draft:item,editing:true,creating:false,busy:false,canViewCost:true,categories:[],platforms,onPatch:v=>{patch=v},onAddConversion:()=>{},onUpdateConversion:()=>{}});
- const cells=itemCells(sheet);const shopee=cells.find(c=>c.label==='蝦皮品類'),mo=cells.find(c=>c.label==='Mo+品類');
- assert.ok(!shopee.required&&!mo.required);assert.equal(shopee.edit.props.disabled,true);assert.equal(mo.edit.props.disabled,false);
- assert.deepEqual(walk(mo.edit).filter(n=>n.type==='option').map(n=>n.props.value),['','mo-only']);
- mo.edit.props.onChange({target:{value:''}});assert.deepEqual(patch.platformFeeCategories,[]);
- const point={netSales:'200.00',contributionAmount:'100.00',contributionMarginPercent:'50.00',negative:false};
+ const platforms=[{id:1,name:'可改名的平台',isActive:true,feeCategories:[]},{id:2,name:'MO',isActive:true,feeCategories:[{id:'mo-only',name:'Mo+專屬'}]},{id:3,name:'酷澎',isActive:true,feeCategories:[]}];
+ let patch;const sheet=ItemSheet({item,draft:item,editing:true,creating:false,busy:false,canViewCost:true,categories:[],platforms,onPatch:v=>{patch=v}});
+ const shopee=rowOf(sheet,'蝦皮品類'),mo=rowOf(sheet,'Mo+品類');
+ const selectOf=field=>walk(field.props.children).find(n=>n.type==='select');
+ assert.ok(!shopee.props.required&&!mo.props.required);assert.equal(selectOf(shopee).props.disabled,true);assert.equal(selectOf(mo).props.disabled,false);
+ assert.deepEqual(walk(selectOf(mo)).filter(n=>n.type==='option').map(n=>n.props.value),['','mo-only']);
+ assert.equal(rowOf(sheet,'酷澎品類'),undefined);
+ selectOf(mo).props.onChange({target:{value:''}});assert.deepEqual(patch.platformFeeCategories,[]);
+const point={netSales:'200.00',contributionAmount:'100.00',contributionMarginPercent:'50.00',negative:false};
  const tree=OnlineMarginTables({platforms:[{platformId:1,name:'蝦皮',price:'300',status:'請先選擇品類',rules:{},tiers:[]},{platformId:2,name:'Mo+',price:'300',status:null,rules:{basicFees:[],activityFees:[],shipping:{enabled:false},tiers:[],coupons:[]},basic:point,activity:point,tiers:[]}]});
  assert.equal(walk(tree).filter(n=>n.type==='table'&&n.props['aria-label']==='蝦皮毛利比較').length,0);assert.equal(walk(tree).filter(n=>n.type==='table'&&n.props['aria-label']==='Mo+毛利比較').length,1);
 });

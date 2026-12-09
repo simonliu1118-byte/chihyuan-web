@@ -3,6 +3,7 @@ import { IconButton } from "../../ui/actions/IconButton";
 import { Icons } from "../../ui/actions/icons";
 import { Dialog } from "../../ui/overlays/Dialog";
 import {ItemSheet,type ItemSheetDraft} from "./item/ItemSheet";
+import {validateConversions} from "./item/ItemConversionDialog";
 import {createErpQuery,loadErpItemQuery} from "../api/erp-item-query-client";
 import { RelatedCard } from "../../ui/records/RelatedCard";
 import { EntityPicker } from "../../ui/pickers/EntityPicker";
@@ -81,7 +82,6 @@ function draftFromDetail(item: ItemDetail): ItemDraft {
   return {
     baseUnit: item.baseUnit,
     costTaxMode: item.costTaxMode,
-    storePrice: item.storePrice ?? "",
     clinicPrice: item.clinicPrice ?? "",
     notes: item.notes ?? "",
     unitConversions: conversions,
@@ -94,7 +94,6 @@ function draftFromDetail(item: ItemDetail): ItemDraft {
 function profileFromDraft(draft: ItemDraft): Omit<UpdateItemWebsiteRequest,"expectedRevision"> {
   return {
     costTaxMode: draft.costTaxMode,
-    storePrice: draft.storePrice.trim() || null,
     clinicPrice: draft.clinicPrice.trim() || null,
     notes: draft.notes.trim() || null,
     wholesalePrices: draft.wholesalePrices.map((row,index)=>({unit:row.unit.trim(),price:row.price.trim(),sortOrder:index})),
@@ -107,20 +106,6 @@ function profileFromDraft(draft: ItemDraft): Omit<UpdateItemWebsiteRequest,"expe
       sortOrder: row.sortOrder ?? index,
     })),
   };
-}
-
-function validateConversions(baseUnit: string, conversions: readonly ItemUnitConversionInput[]): string | null {
-  const base = baseUnit.trim();
-  const seen = new Set<string>();
-  for (const row of conversions) {
-    const from = row.fromUnit.trim();
-    const quantity = Number(row.quantity);
-    if (!from || !Number.isFinite(quantity) || quantity <= 0) return "換算來源及正數數量為必填。";
-    if (from === base) return "來源不可等於基準單位";
-    if (seen.has(from)) return "此單位已有換算";
-    seen.add(from);
-  }
-  return null;
 }
 
 function errorMessage(error: unknown): string {
@@ -421,26 +406,6 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
     }
   }
 
-  function addConversion() {
-    if (!draft) return;
-    const candidate = draft.unitConversions.length ? `單位${draft.unitConversions.length + 1}` : "箱";
-    patch({
-      unitConversions: [
-        ...draft.unitConversions,
-        { fromUnit: candidate, quantity: "1", toUnit: draft.baseUnit, sortOrder: draft.unitConversions.length },
-      ],
-    });
-  }
-
-  function updateConversion(index: number, field: "fromUnit" | "quantity", value: string) {
-    if (!draft) return;
-    patch({
-      unitConversions: draft.unitConversions.map((row, rowIndex) => (
-        rowIndex === index ? { ...row, [field]: value } : row
-      )),
-    });
-  }
-
   async function refreshErp() {
     if (!selected || refreshLock.current) return;
     refreshLock.current = true;
@@ -618,7 +583,7 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
               <button className="cy-op-button primary" disabled={busy} aria-busy={busy||undefined}>儲存修改</button></div>}</div>
             <ItemSheet editing item={selected} draft={draft}
               busy={busy} canViewCost={canViewCost} canViewErpCost={canViewErpCost} platforms={platforms}
-              onPatch={patch} onAddConversion={addConversion} onUpdateConversion={updateConversion}/>
+              onPatch={patch}/>
 
   </form>
         ) : loadingDetail ? (
@@ -646,7 +611,7 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
               <ItemSheet editing={false} item={selected} draft={null}
                 busy={busy} canViewCost={canViewCost} canViewErpCost={canViewErpCost} platforms={platforms}
                 refreshing={refreshing} onRefresh={()=>void refreshErp()}
-                onPatch={patch} onAddConversion={addConversion} onUpdateConversion={updateConversion}/>
+                onPatch={patch}/>
               {canViewDefects || canViewCustomers ? <section className="cy-customer-cards" aria-label="商品相關紀錄">
                 {canViewDefects ? <RelatedCard title="瑕疵紀錄"
                   count={Object.values(defectCounts).reduce((total, count) => total + (count ?? 0), 0)}

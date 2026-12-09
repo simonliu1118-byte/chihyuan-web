@@ -10,7 +10,7 @@ const RANGE = { codeFrom: ITEM_SYNC_FIRST_CODE, codeTo: ITEM_SYNC_LAST_CODE };
 type Range = typeof RANGE;
 type Run = ItemSyncRun & {work_json: string | null};
 type Stored = {
-  id: number; item_no: string; name: string; base_unit: string; spec: string | null; cost:number|null;
+  id: number; item_no: string; name: string; base_unit: string; spec: string | null; cost:number|null; store_price:number|null;
   erp_profile_json: string | null; erp_missing_since: string | null;
 };
 const emptyProfile = (): ErpItemProfile => ({version: 1, fields: {}});
@@ -49,13 +49,18 @@ function compareProfile(old: Stored | undefined, incoming: ErpItemProfile) {
   return {profile, changed};
 }
 
-function scaledCost(profile: ErpItemProfile): number | null {
-  const value = erpComparable("標準進價",profile.fields.標準進價);
+function scaled4(value: string): number | null {
   if (!value || value.startsWith("-")) return null;
   const [whole,fraction=""] = value.split(".");
   const digits = fraction.padEnd(5,"0");
   const scaled = BigInt(whole) * 10000n + BigInt(digits.slice(0,4)) + (Number(digits[4]) >= 5 ? 1n : 0n);
   return scaled <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(scaled) : null;
+}
+const scaledCost = (profile: ErpItemProfile) => scaled4(erpComparable("標準進價",profile.fields.標準進價));
+/** 門市價 follows ERP 售價定價一 (ERP→POS setting); empty, 0 or negative means no 門市價. */
+function scaledStorePrice(profile: ErpItemProfile): number | null {
+  const scaled = scaled4(erpComparable("售價定價一",profile.fields.售價定價一));
+  return scaled ? scaled : null;
 }
 
 export async function itemMasterStatements(db: D1Database, profiles: readonly ErpItemProfile[], now: string) {
@@ -63,14 +68,16 @@ export async function itemMasterStatements(db: D1Database, profiles: readonly Er
   let added = 0, updated = 0, restored = 0;
   for (let i=0;i<profiles.length;i+=ITEM_SYNC_COMPARE_LIMIT) {
     const page = profiles.slice(i,i+ITEM_SYNC_COMPARE_LIMIT);
-    const stored = await db.prepare(`SELECT id,item_no,name,base_unit,spec,cost,erp_profile_json,erp_missing_since
+    const stored = await db.prepare(`SELECT id,item_no,name,base_unit,spec,cost,store_price,erp_profile_json,erp_missing_since
       FROM items WHERE item_no IN (${page.map(()=>"?").join(",")})`).bind(...page.map(codeOf)).all<Stored>();
     const byCode = new Map(stored.results.map(row=>[row.item_no,row]));
     const writes = [];
     for (const incoming of page) {
       const code = codeOf(incoming), old = byCode.get(code);
       const {profile,changed} = compareProfile(old,incoming);
-      if (!changed) continue;
+      const storePrice = Object.hasOwn(profile.fields,"售價定價一") ? scaledStorePrice(profile) : old?.store_price ?? null;
+      // Backfill 門市價 for items whose ERP profile is unchanged but whose stored 門市價 differs.
+      if (!changed && old && (old.store_price ?? null) === storePrice) continue;
       const value = (key: keyof ErpItemProfile["fields"]) => erpProfileValue(profile.fields[key]);
       const name = value("品名") || old?.name, unit = value("單位") || old?.base_unit;
       if (!name || !unit || name.length>240 || unit.length>40 || value("規格").length>500)
@@ -83,6 +90,7 @@ export async function itemMasterStatements(db: D1Database, profiles: readonly Er
         supplier:value("主供應商")||null,supplierName:value("主供應商名稱")||null,price:value("標準售價")||null,
         attribute:value("品號屬性")||null,profile,
         cost:Object.hasOwn(profile.fields,"標準進價")?scaledCost(profile):old?.cost??null,
+        storePrice,
         tax:taxCode==="1"?"exclusive":taxCode==="2"||taxCode==="3"?"no_tax":null,
       });
       if (!old) added++;
@@ -91,13 +99,13 @@ export async function itemMasterStatements(db: D1Database, profiles: readonly Er
     }
     if (!writes.length) continue;
     for(const json of jsonBatches(writes)) statements.push(db.prepare(`INSERT INTO items(item_no,name,base_unit,spec,erp_barcode,erp_category_code,erp_category_name,
-      erp_supplier_code,erp_supplier_name,erp_standard_price,erp_item_attribute,erp_profile_json,erp_synced_at,cost,cost_tax_mode,created_at,updated_at)
+      erp_supplier_code,erp_supplier_name,erp_standard_price,erp_item_attribute,erp_profile_json,erp_synced_at,cost,store_price,cost_tax_mode,created_at,updated_at)
       SELECT value->>'code',value->>'name',value->>'unit',value->>'spec',value->>'barcode',value->>'category',value->>'categoryName',
-        value->>'supplier',value->>'supplierName',value->>'price',value->>'attribute',value->'profile',?2,value->>'cost',value->>'tax',?2,?2
+        value->>'supplier',value->>'supplierName',value->>'price',value->>'attribute',value->'profile',?2,value->>'cost',value->>'storePrice',value->>'tax',?2,?2
       FROM json_each(?1) WHERE true ON CONFLICT(item_no) DO UPDATE SET name=excluded.name,base_unit=excluded.base_unit,spec=excluded.spec,
         erp_barcode=excluded.erp_barcode,erp_category_code=excluded.erp_category_code,erp_category_name=excluded.erp_category_name,
         erp_supplier_code=excluded.erp_supplier_code,erp_supplier_name=excluded.erp_supplier_name,erp_standard_price=excluded.erp_standard_price,
-        erp_item_attribute=excluded.erp_item_attribute,erp_profile_json=excluded.erp_profile_json,erp_synced_at=?2,cost=excluded.cost,
+        erp_item_attribute=excluded.erp_item_attribute,erp_profile_json=excluded.erp_profile_json,erp_synced_at=?2,cost=excluded.cost,store_price=excluded.store_price,
         cost_tax_mode=COALESCE(items.cost_tax_mode,excluded.cost_tax_mode),
         is_active=CASE WHEN items.erp_missing_since IS NULL THEN items.is_active ELSE 1 END, erp_missing_since=NULL,
         revision=items.revision+1,updated_at=?2,updated_by=NULL`).bind(json,now));

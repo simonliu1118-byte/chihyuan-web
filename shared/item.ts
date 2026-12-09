@@ -116,7 +116,7 @@ export interface UpdateItemRequest extends ItemProfileInput {
   expectedRevision: number;
 }
 export type UpdateItemWebsiteRequest = Pick<UpdateItemRequest,
-  "expectedRevision"|"costTaxMode"|"storePrice"|"clinicPrice"|"notes"|"unitConversions"|"wholesalePrices"|"onlinePrices"|"platformFeeCategories">;
+  "expectedRevision"|"costTaxMode"|"clinicPrice"|"notes"|"unitConversions"|"wholesalePrices"|"onlinePrices"|"platformFeeCategories">;
 
 export interface ChangeItemNumberRequest {
   newItemNo: string;
