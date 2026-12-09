@@ -161,6 +161,12 @@ export function ItemSheet({item,draft,editing,busy,canViewCost=false,canViewErpC
   })}
  </div>;
 
+ // 最近進價 on one line (user 2026-12-09): 「(USD) 33 = (NTD) 1,000」; local currency shows only 「(NTD) 100」.
+ const currency=erp("最近進價幣別").trim(), original=erp("最近進價原幣單價"), local=erp("最近進價本國幣");
+ const isLocal=!currency||/^(NTD|TWD|NT\$?)$/i.test(currency);
+ const recentCost=!original&&!local?"—":isLocal
+  ?<span className="cy-nowrap">(NTD) {group(local||original)}</span>
+  :<span className="cy-nowrap">({currency}) {group(original)||"—"} = (NTD) {group(local)||"—"}</span>;
  const costRows:ReactNode[]=[
   <Row key="supplier" label="主供應商">{dash(joined(erp("主供應商"),erp("主供應商名稱")))}</Row>,
   ...(canViewErpCost?[
@@ -173,9 +179,7 @@ export function ItemSheet({item,draft,editing,busy,canViewCost=false,canViewErpC
       </select></Field>
    :dash(taxLabel(source.costTaxMode))}</Row>]:[]),
   ...(canViewErpCost?[
-   <Row key="cur" label="最近進價幣別">{dash(erp("最近進價幣別"))}</Row>,
-   <Row key="orig" label="最近進價原幣單價">{dash(group(erp("最近進價原幣單價")))}</Row>,
-   <Row key="local" label="最近進價本國幣">{dash(group(erp("最近進價本國幣")))}</Row>,
+   <Row key="recent" label="最近進價">{recentCost}</Row>,
   ]:[]),
  ];
 

@@ -33,7 +33,8 @@
 .cy-margin-online col.c-group{width:5.8em}
 .cy-margin-online col.c-label{width:7.5em}
 .cy-margin-online col.c-sub{width:7em}
-.cy-margin-channel-table{min-width:36em}
+.cy-margin-channel-table{min-width:44em}
+.cy-margin-channel-table :is(th,td){white-space:nowrap}
 .cy-margin-channel-table col.c-channel{width:7.5em}
 .cy-margin-channel-table col.c-price{width:7.2em}
 
