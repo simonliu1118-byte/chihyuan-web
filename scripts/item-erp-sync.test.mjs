@@ -174,6 +174,21 @@ test("停用確認失敗時整次同步失敗，不停用任何商品",async()=>
   }finally{f.sql.close()}
 });
 
+test("商品清單依品號由小到大分頁，Z 開頭的費用代碼不顯示",async()=>{
+  const f=setup();
+  try{
+    await f.items("/erp-sync","POST");
+    await f.page(await f.claim(),[fields("A00002"),fields("A00010"),fields("B0001"),fields("Z-FHPOS001"),fields("Z999")]);
+    const first=(await f.items("?limit=2")).data;
+    assert.deepEqual(first.items.map(row=>row.itemNo),["A00002","A00010"]);
+    const second=(await f.items("?limit=2&cursor="+first.nextCursor)).data;
+    assert.deepEqual(second.items.map(row=>row.itemNo),["B0001"]);
+    assert.equal(second.nextCursor,null);
+    assert.equal((await f.items("?q=Z999")).data.items.length,0);
+    assert.equal((await f.items("?cursor=%%%")).status,200);
+  }finally{f.sql.close()}
+});
+
 test("單筆回寫、庫別輪替、排程不重複，使用者查詢優先",async()=>{
   const f=setup();
   try{
