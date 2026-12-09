@@ -55,7 +55,7 @@ test('item API reads ERP standard cost, enforces permissions and keeps website r
  assert.equal((await call('/'+id+'/margin','GET',undefined,false)).status,401);
  const before=f.sql.prepare('SELECT * FROM items').all();await call('/'+id+'/margin');assert.deepEqual(f.sql.prepare('SELECT * FROM items').all(),before);
  assert.equal((await call('/'+id,'PATCH',{costTaxMode:'no_tax',expectedRevision:1})).status,200);
- assert.equal((await call('/'+id,'PATCH',{storePrice:'225',expectedRevision:1})).status,409);
+ assert.equal((await call('/'+id,'PATCH',{clinicPrice:'225',expectedRevision:1})).status,409);
  const stale=normalizeUpdateItemRequest({...input,cost:'999',expectedRevision:1,onlinePrices:[]});
  assert.equal(await new ItemPersistence(f.db).update(id,stale,context),false);
  assert.equal(f.sql.prepare('SELECT cost FROM items').get().cost,1000000);
@@ -117,7 +117,7 @@ test('ITEMS alone masks cost on every item response, denies margin/cost writes, 
   assert.equal(f.sql.prepare('SELECT cost FROM items').get().cost,1000000);assert.equal(f.sql.prepare('SELECT cost_tax_mode FROM items').get().cost_tax_mode,'exclusive');
   assert.equal((await call('/1/number','POST',{newItemNo:'MASKED-NEW',expectedRevision:2})).status,403);
   f.sql.prepare("UPDATE items SET cost_tax_mode=NULL WHERE id=1").run();
-  assert.equal((await call('/1','PATCH',{expectedRevision:2,storePrice:'212'})).status,200);assert.equal(f.sql.prepare('SELECT cost_tax_mode FROM items').get().cost_tax_mode,null);
+  assert.equal((await call('/1','PATCH',{expectedRevision:2,clinicPrice:'212'})).status,200);assert.equal(f.sql.prepare('SELECT cost_tax_mode FROM items').get().cost_tax_mode,null);
   f.sql.prepare("INSERT INTO app_member_module_access(member_id,module_code,enabled,updated_at,updated_by) VALUES(1,'ITEMS_COST_MARGIN',1,?,1)").run(now);
   assert.equal((await call('/1/margin')).status,403);
   f.sql.prepare("INSERT INTO app_member_module_access(member_id,module_code,enabled,updated_at,updated_by) VALUES(1,'ERP_ITEM_COST',1,?,1)").run(now);

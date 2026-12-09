@@ -1,28 +1,73 @@
+import { useState, type ReactNode } from "react";
 import {ITEM_FEE_CATEGORY_PLATFORMS,type ItemPlatformFeeSelection} from '../../../../shared/item-platform-fee-categories';
 import type {ItemDetail,ItemCostTaxMode,ItemUnitConversionInput,ItemWholesalePrice,ItemOnlinePrice,ItemWebPlatform} from "../../../../shared/item";
 import { ERP_PROFILE_GROUPS, erpProfileValue } from "../../../../shared/item-erp-sync";
 import {RecordSheet,type SheetCell,type SheetRow} from "../../../ui/forms/RecordSheet";
-import {InlineGridField} from "../../../ui/forms/InlineGridField";
+import {Field} from "../../../ui/forms/Field";
 import {IconButton} from "../../../ui/actions/IconButton";
 import {Icons} from "../../../ui/actions/icons";
+import {ItemConversionDialog} from "./ItemConversionDialog";
 import "./item-sheet.css";
 
 export interface ItemSheetDraft {
  baseUnit:string;
- costTaxMode:ItemCostTaxMode|null;storePrice:string;clinicPrice:string;notes:string;
+ costTaxMode:ItemCostTaxMode|null;clinicPrice:string;notes:string;
  unitConversions:ItemUnitConversionInput[];
  wholesalePrices:ItemWholesalePrice[];
  onlinePrices:ItemOnlinePrice[];
  platformFeeCategories:ItemPlatformFeeSelection[];
 }
-const money=(value:string|null|undefined)=>value==null||value===""?"—":"$"+value;
-export function ItemSheet({item,draft,editing,busy,canViewCost=false,canViewErpCost=false,platforms,onPatch,onAddConversion,onUpdateConversion,refreshing,onRefresh}:{
+type ErpKey=keyof NonNullable<ItemDetail["erpProfile"]>["fields"];
+
+/** 12,345.5 style grouping for website prices; anything that is not a plain number is shown as stored. */
+const group=(value:string|null|undefined):string=>{
+ if(value==null||value==="")return "";
+ if(!/^-?\d+(\.\d+)?$/.test(value))return value;
+ const [whole,fraction]=value.split(".");
+ return whole.replace(/\B(?=(\d{3})+(?!\d))/g,",")+(fraction===undefined?"":"."+fraction);
+};
+const joined=(...parts:(string|null|undefined)[])=>parts.filter(Boolean).join(" ");
+const taxLabel=(mode:ItemCostTaxMode|null|undefined)=>mode==="exclusive"?"未稅（外加）":mode==="inclusive"?"含稅":mode==="no_tax"?"不計稅":"";
+
+/** One labelled cell of the 商品 sheet. `editable` draws the ▲ corner. */
+function Cell({label,tag,editable,className="",children}:{label:string;tag?:ReactNode;editable?:boolean;className?:string;children:ReactNode}){
+ return <div className={"cy-item-cell"+(editable?" cy-item-ed":"")+(className?" "+className:"")} data-label={label}>
+  <div className="cy-item-cell-head"><span>{label}</span>{tag}</div>
+  {children}
+ </div>;
+}
+const text=(value:ReactNode,mono=false)=><div className={"cy-item-cell-body"+(mono?" mono":"")}><span className="cy-item-text">{value||"—"}</span></div>;
+const wrapText=(value:ReactNode)=><div className="cy-item-cell-body wrap"><span>{value||"—"}</span></div>;
+
+/** One row of a 售價與成本 card: muted label, value; `ed` draws the ▲ corner on the value. */
+function Row({label,children,num,ed,className=""}:{label:ReactNode;children:ReactNode;num?:boolean;ed?:boolean;className?:string}){
+ return <div className={"cy-item-line"+(className?" "+className:"")}>
+  <span className="cy-item-k">{label}</span>
+  <span className={"cy-item-x"+(num?" n":"")+(ed?" cy-item-ed":"")}>{children}</span>
+ </div>;
+}
+
+/** 單位換算 cell: the text plus a ✎ button that opens the conversion dialog (editing only). */
+function ConversionCell({summary,editing,busy,baseUnit,rows,onApply}:{
+ summary:string;editing:boolean;busy:boolean;baseUnit:string;rows:readonly ItemUnitConversionInput[];
+ onApply:(rows:ItemUnitConversionInput[])=>void;
+}){
+ const [open,setOpen]=useState(false);
+ return <Cell label="單位換算" editable>
+  <div className="cy-item-cell-body spread">
+   <span className={"cy-item-text"+(editing?" cy-item-link":"")}>{summary||"—"}</span>
+   {editing?<IconButton variant="table" icon={Icons.edit} label="編輯單位換算" disabled={busy} onClick={()=>setOpen(true)}/>:null}
+  </div>
+  {open?<ItemConversionDialog baseUnit={baseUnit} rows={rows} busy={busy} onClose={()=>setOpen(false)}
+    onApply={next=>{onApply(next);setOpen(false)}}/>:null}
+ </Cell>;
+}
+
+export function ItemSheet({item,draft,editing,busy,canViewCost=false,canViewErpCost=false,platforms,onPatch,refreshing,onRefresh}:{
  item:ItemDetail|null;draft:ItemSheetDraft|null;editing:boolean;busy:boolean;
  canViewCost?:boolean;canViewErpCost?:boolean;platforms:readonly ItemWebPlatform[];
  refreshing?:boolean;onRefresh?:()=>void;
  onPatch:(partial:Partial<ItemSheetDraft>)=>void;
- onAddConversion:()=>void;
- onUpdateConversion:(index:number,field:"fromUnit"|"quantity",value:string)=>void;
 }){
  const source=editing?draft:item;
  if(!source||!item)return null;
@@ -31,9 +76,10 @@ export function ItemSheet({item,draft,editing,busy,canViewCost=false,canViewErpC
  const wholesale=source.wholesalePrices;
  const online=source.onlinePrices;
  const effectivePlatforms=platforms.filter(p=>p.isActive||online.some(v=>v.platformId===p.id));
- const input=(value:string,onChange:(value:string)=>void,aria:string,options?:{disabled?:boolean;decimal?:boolean})=>
-   <input className="cy-op-input" aria-label={aria} value={value} disabled={busy||options?.disabled}
-      inputMode={options?.decimal?"decimal":undefined} onChange={e=>onChange(e.target.value)}/>;
+ const erp=(key:ErpKey)=>erpProfileValue(item.erpProfile?.fields[key]);
+ const input=(value:string,onChange:(value:string)=>void,aria:string,options?:{decimal?:boolean})=>
+  <Field label={aria} presentation="cell"><input className={"cy-op-input"+(options?.decimal?" n":"")} value={value} disabled={busy}
+   inputMode={options?.decimal?"decimal":undefined} onChange={e=>onChange(e.target.value)}/></Field>;
  const updateOnline=(platformId:number,value:string)=>{
   if(!draft)return;
   onPatch({onlinePrices:value===""?draft.onlinePrices.filter(p=>p.platformId!==platformId):
@@ -43,87 +89,124 @@ export function ItemSheet({item,draft,editing,busy,canViewCost=false,canViewErpC
   if(!draft)return;
   onPatch({wholesalePrices:draft.wholesalePrices.map((row,i)=>i===index?{...row,...patch}:row)});
  };
- const conversionEditor=<div className="cy-item-conversion-mini">
-  {conversions.map((row,index)=><div className="cy-item-conversion-mini-row" key={index}>
-    <span>1</span>
-    {input(row.fromUnit,value=>onUpdateConversion(index,"fromUnit",value),"換算單位 "+(index+1))}
-    <span>=</span>
-    {input(row.quantity,value=>onUpdateConversion(index,"quantity",value),"換算數量 "+(index+1),{decimal:true})}
-    <span>{base}</span>
-    <IconButton variant="table" tone="danger" icon={Icons.remove} label="移除換算" disabled={busy}
-      onClick={()=>draft&&onPatch({unitConversions:draft.unitConversions.filter((_,i)=>i!==index)})}/>
-  </div>)}
-  <button className="cy-op-button compact soft" type="button" disabled={busy} onClick={onAddConversion}>＋ 換算</button>
- </div>;
- const wholesaleEditor=<div className="cy-item-wholesale-mini">
-   {wholesale.map((row,index)=><div className="cy-item-wholesale-mini-row" key={index}>
-    {input(row.unit,value=>updateWholesale(index,{unit:value}),"批發單位 "+(index+1))}
-    {input(row.price,value=>updateWholesale(index,{price:value}),"批發價格 "+(index+1),{decimal:true})}
-    <IconButton variant="table" tone="danger" icon={Icons.remove} label="移除批發價" disabled={busy}
-      onClick={()=>draft&&onPatch({wholesalePrices:draft.wholesalePrices.filter((_,i)=>i!==index).map((v,i)=>({...v,sortOrder:i}))})}/>
-   </div>)}
-   <button className="cy-op-button compact soft" type="button" disabled={busy}
-    onClick={()=>draft&&onPatch({wholesalePrices:[...draft.wholesalePrices,{unit:"",price:"",sortOrder:draft.wholesalePrices.length}]})}>＋ 批發價</button>
-  </div>;
- const erp = (key:keyof NonNullable<ItemDetail["erpProfile"]>["fields"]) => erpProfileValue(item.erpProfile?.fields[key]);
- const read = (key:keyof NonNullable<ItemDetail["erpProfile"]>["fields"]):SheetCell=>({label:key,view:erp(key)});
- const grid = (cells:SheetCell[]):SheetRow=>({columns:`repeat(${cells.length},minmax(0,1fr))`,cells});
- const stock = <div className="cy-item-inline-actions"><span className="cy-nowrap">{erp("庫存數量")||"—"}</span>
+ const dash=(value:string|null|undefined)=>value||"—";
+ const stock=<div className="cy-item-cell-body spread"><span className="cy-nowrap">{erp("庫存數量")||"—"}</span>
   {onRefresh&&!editing?<button type="button" className="cy-op-button compact" onClick={onRefresh} disabled={refreshing||busy}
     aria-busy={refreshing||undefined}>即時庫存查詢</button>:null}</div>;
- const fields:SheetRow[]=[
-  grid([{label:"品號",mono:true,view:item.itemNo},{label:"品名",view:item.name},{label:"規格",view:item.spec},{label:"單位",view:base}]),
-  grid([read("商品描述"),read("條碼編號"),{label:"庫存數量",view:stock},{label:"新品號（預定）",mono:true,view:item.plannedItemNo}]),
-  grid([read("會計分類"),read("會計分類名稱"),read("POS分類"),read("POS分類名稱"),read("商品分類"),{label:"商品分類名稱",view:erp("商品分類名稱")||item.category?.name}]),
-  grid([{label:"單位換算",editable:true,view:conversions.map(row=>row.fromUnit+"="+row.quantity+row.toUnit).join("　"),edit:editing?conversionEditor:undefined},
-    read("標準售價"),read("售價定價一"),read("零售價"),...(canViewErpCost?[read("標準進價")]:[])]),
-  grid([
-    ...(canViewCost?[{label:"成本稅別",editable:true,view:source.costTaxMode==="exclusive"?"未稅（外加）":source.costTaxMode==="inclusive"?"含稅":source.costTaxMode==="no_tax"?"不計稅":"—",
-     edit:editing&&canViewCost?<select className="cy-op-input" aria-label="成本稅別" value={draft!.costTaxMode??""} disabled={busy}
+ const categoryName=(code:string,name:string,fallback?:string|null)=>joined(code,name||fallback);
+ const conversionText=conversions.map(row=>row.fromUnit+"="+row.quantity+row.toUnit).join("　");
+
+ const master=<div className="cy-item-master">
+  <Cell label="品號" tag={item.plannedItemNo?<span className="cy-item-newno" aria-label="新品號（預定）">{"新 "+item.plannedItemNo}</span>:undefined}>
+   {text(item.itemNo,true)}</Cell>
+  <Cell label="單位">{text(base)}</Cell>
+  <ConversionCell summary={conversionText} editing={editing} busy={busy} baseUnit={base} rows={conversions}
+   onApply={next=>onPatch({unitConversions:next})}/>
+  <Cell label="庫存數量">{stock}</Cell>
+  <Cell label="商品描述" className="desc"><div className="cy-item-desc"><div className="cy-item-desc-text">{erp("商品描述")||"—"}</div></div></Cell>
+  <Cell label="品名" className="span2">{wrapText(item.name)}</Cell>
+  <Cell label="規格" className="span2">{wrapText(item.spec)}</Cell>
+  <Cell label="條碼編號">{text(erp("條碼編號"))}</Cell>
+  <Cell label="商品分類">{text(categoryName(erp("商品分類"),erp("商品分類名稱"),item.category?.name??item.erpCategoryName))}</Cell>
+  <Cell label="會計分類">{text(categoryName(erp("會計分類"),erp("會計分類名稱")))}</Cell>
+  <Cell label="POS 分類">{text(categoryName(erp("POS分類"),erp("POS分類名稱")))}</Cell>
+  <Cell label="備註" editable className="span4">
+   {editing?<div className="cy-item-cell-body edit">{input(draft!.notes,value=>onPatch({notes:value}),"備註")}</div>
+    :<div className="cy-item-cell-body"><span className="cy-item-text" title={source.notes??undefined}>{source.notes||"—"}</span></div>}
+  </Cell>
+ </div>;
+
+ const pricesLeft=<div className="cy-item-col">
+  <Row label="標準售價" num>{dash(erp("標準售價"))}</Row>
+  <Row label="定價一（門市價）" num>{dash(erp("售價定價一"))}</Row>
+  <Row label="定價二" num>{dash(erp("售價定價二"))}</Row>
+  <Row label="定價三" num>{dash(erp("售價定價三"))}</Row>
+  <Row label="定價四" num>{dash(erp("售價定價四"))}</Row>
+  <Row label="定價五" num>{dash(erp("售價定價五"))}</Row>
+  <Row label="定價六" num>{dash(erp("售價定價六"))}</Row>
+ </div>;
+ const pricesRight=<div className="cy-item-col">
+  <Row label="零售價" num>{dash(erp("零售價"))}</Row>
+  <Row label="診所價" num ed>{editing?input(draft!.clinicPrice,value=>onPatch({clinicPrice:value}),"診所價",{decimal:true}):dash(group(source.clinicPrice))}</Row>
+  {wholesale.map((row,index)=>editing
+   ?<div className="cy-item-line wholesale-edit" key={index}>
+     <span className="cy-item-k">{input(row.unit,value=>updateWholesale(index,{unit:value}),"批發單位 "+(index+1))}</span>
+     <span className="cy-item-x n cy-item-ed">{input(row.price,value=>updateWholesale(index,{price:value}),"批發價格 "+(index+1),{decimal:true})}</span>
+     <IconButton variant="table" tone="danger" icon={Icons.remove} label="移除批發價" disabled={busy}
+      onClick={()=>onPatch({wholesalePrices:draft!.wholesalePrices.filter((_,i)=>i!==index).map((v,i)=>({...v,sortOrder:i}))})}/>
+    </div>
+   :<Row key={index} label={"批發價（"+row.unit+"）"} num ed>{dash(group(row.price))}</Row>)}
+  {editing?<div className="cy-item-line footer"><button type="button" className="cy-op-button compact soft" disabled={busy}
+    onClick={()=>onPatch({wholesalePrices:[...draft!.wholesalePrices,{unit:"",price:"",sortOrder:draft!.wholesalePrices.length}]})}>＋ 批發價</button></div>:null}
+ </div>;
+
+ const net=<div className="cy-item-card net">
+  <div className="cy-item-card-head">網路價</div>
+  <div className="cy-item-line sub"><span>平台</span><span className="n">售價</span><span>品類</span></div>
+  {effectivePlatforms.map(p=>{
+   const price=online.find(row=>row.platformId===p.id)?.price??"";
+   const fee=ITEM_FEE_CATEGORY_PLATFORMS.find(f=>f.platformId===p.id);
+   const options=p.feeCategories??[];
+   const selected=(source.platformFeeCategories??[]).find(c=>c.platformId===p.id)?.categoryId??"";
+   return <div className="cy-item-line" key={p.id}>
+    <span className="cy-item-k">{p.name}</span>
+    <span className="cy-item-x n cy-item-ed">{editing?input(price,value=>updateOnline(p.id,value),p.name+"售價",{decimal:true}):dash(group(price))}</span>
+    {fee?<span className="cy-item-x cy-item-ed">{editing
+     ?<Field label={fee.label} presentation="cell"><select className="cy-op-input" value={selected} disabled={busy||!options.length}
+       onChange={e=>onPatch({platformFeeCategories:[...(draft!.platformFeeCategories??[]).filter(c=>c.platformId!==p.id),
+        ...(e.target.value?[{platformId:p.id,categoryId:e.target.value}]:[])]})}>
+        <option value="">{options.length?"未選擇":"未設定品類費率"}</option>
+        {options.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}
+       </select></Field>
+     :dash(options.find(o=>o.id===selected)?.name)}</span>
+     :<span className="cy-item-x"/>}
+   </div>;
+  })}
+ </div>;
+
+ const costRows:ReactNode[]=[
+  <Row key="supplier" label="主供應商">{dash(joined(erp("主供應商"),erp("主供應商名稱")))}</Row>,
+  ...(canViewErpCost?[
+   <Row key="std" label="標準進價">{dash(erp("標準進價"))}</Row>,
+  ]:[]),
+  ...(canViewCost?[<Row key="tax" label="成本稅別" ed>{editing
+   ?<Field label="成本稅別" presentation="cell"><select className="cy-op-input" value={draft!.costTaxMode??""} disabled={busy}
       onChange={e=>onPatch({costTaxMode:(e.target.value||null) as ItemCostTaxMode|null})}>
        <option value="" disabled>請選擇</option><option value="inclusive">含稅</option><option value="exclusive">未稅（外加）</option><option value="no_tax">不計稅</option>
-      </select>:undefined}]:[]),
-    {label:"門市價",editable:true,view:money(source.storePrice),edit:editing?input(draft!.storePrice,value=>onPatch({storePrice:value}),"門市價",{decimal:true}):undefined},
-    {label:"診所價",editable:true,view:money(source.clinicPrice),edit:editing?input(draft!.clinicPrice,value=>onPatch({clinicPrice:value}),"診所價",{decimal:true}):undefined},
-    {label:"批發價",editable:true,view:wholesale.length?wholesale.map(row=>row.unit+money(row.price)).join(" / "):"—",
-     edit:editing?wholesaleEditor:undefined},
-    {label:"網路價",editable:true,view:effectivePlatforms.filter(p=>online.some(row=>row.platformId===p.id))
-      .map(p=>p.name+money(online.find(row=>row.platformId===p.id)?.price)).join(" / ")||"—",
-     edit:editing?<InlineGridField label="網路價" disabled={busy} cells={effectivePlatforms.map(p=>({
-       id:p.id,label:p.name,value:online.find(row=>row.platformId===p.id)?.price??""
-     }))} onChange={updateOnline}/>:undefined},
-  ]),
-  // 蝦皮品類 : Mo+品類 : 備註 = 1:1:2 on one row (user 2026-12-09).
-  {columns:"minmax(0,1fr) minmax(0,1fr) minmax(0,2fr)",cells:[...ITEM_FEE_CATEGORY_PLATFORMS.map(({platformId,label})=>{
-    const options=platforms.find(p=>p.id===platformId)?.feeCategories??[];
-    const selected=(source.platformFeeCategories??[]).find(p=>p.platformId===platformId)?.categoryId??'';
-    return {label,editable:true,view:options.find(o=>o.id===selected)?.name??'—',
-      edit:editing?<select className="cy-op-input" aria-label={label} value={selected} disabled={busy||!options.length}
-        onChange={e=>onPatch({platformFeeCategories:[...(draft!.platformFeeCategories??[]).filter(c=>c.platformId!==platformId),
-          ...(e.target.value?[{platformId,categoryId:e.target.value}]:[])]})}>
-        <option value="">{options.length?'未選擇（選填）':'請先設定此平台品類費率'}</option>
-        {options.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}
-      </select>:undefined} as SheetCell;
-  }),{label:"備註",editable:true,view:source.notes,
-    edit:editing?<textarea className="cy-op-input" aria-label="備註" rows={2} disabled={busy}
-     value={draft!.notes} onChange={e=>onPatch({notes:e.target.value})}/>:undefined}]},
+      </select></Field>
+   :dash(taxLabel(source.costTaxMode))}</Row>]:[]),
+  ...(canViewErpCost?[
+   <Row key="cur" label="最近進價幣別">{dash(erp("最近進價幣別"))}</Row>,
+   <Row key="orig" label="最近進價原幣單價">{dash(erp("最近進價原幣單價"))}</Row>,
+   <Row key="local" label="最近進價本國幣">{dash(erp("最近進價本國幣"))}</Row>,
+  ]:[]),
  ];
- const costs:SheetRow[]=[];
- if(canViewErpCost) for(let i=1;i<ERP_PROFILE_GROUPS.進價與成本.length;i+=4)
-   costs.push(grid(ERP_PROFILE_GROUPS.進價與成本.slice(i,i+4).map(read)));
- const more = [
-   {label:"管理",rows:[grid(ERP_PROFILE_GROUPS.管理.map(read))]},
-   {label:"採購",rows:[grid(ERP_PROFILE_GROUPS.採購.slice(0,5).map(read)),grid(ERP_PROFILE_GROUPS.採購.slice(5).map(read))]},
-   {label:"售價",rows:[grid(ERP_PROFILE_GROUPS.售價.slice(2,7).map(read)),grid(ERP_PROFILE_GROUPS.售價.slice(8).map(read))]},
-   ...(costs.length?[{label:"進價與成本",rows:costs}]:[]),
+
+ const read=(key:ErpKey):SheetCell=>({label:key,view:erp(key)});
+ const grid=(cells:SheetCell[]):SheetRow=>({columns:`repeat(${cells.length},minmax(0,1fr))`,cells});
+ const chunk=(keys:readonly ErpKey[],size:number)=>Array.from({length:Math.ceil(keys.length/size)},(_,i)=>grid(keys.slice(i*size,i*size+size).map(read)));
+ const costDetail=ERP_PROFILE_GROUPS.進價與成本.slice(4) as readonly ErpKey[];
+ const more=[
+  {label:"管理",rows:[grid(ERP_PROFILE_GROUPS.管理.map(read))]},
+  {label:"採購",rows:chunk((ERP_PROFILE_GROUPS.採購 as readonly ErpKey[]).filter(key=>key!=="主供應商"&&key!=="主供應商名稱"),4)},
+  {label:"售價",rows:[grid((ERP_PROFILE_GROUPS.售價.slice(8) as readonly ErpKey[]).map(read))]},
+  ...(canViewErpCost?[{label:"進價與成本",rows:chunk(costDetail,4)}]:[]),
  ];
- return <div className="cy-item-erp-sheet">
-   <p className="cy-item-editable-legend">▲ 可在網站修改</p>
-   <RecordSheet label="商品資料" editing={editing} rows={fields}/>
+ return <div className={"cy-item-erp-sheet"+(editing?" is-editing":"")}>
+   {editing?null:<p className="cy-item-editable-legend">▲ 可在網站修改</p>}
+   <section aria-label="商品"><h3 className="cy-item-section-title">商品</h3>{master}</section>
+   <section aria-label="售價與成本"><h3 className="cy-item-section-title">售價與成本</h3>
+    <div className="cy-item-cards">
+     <div className="cy-item-card prices"><div className="cy-item-card-head">售價</div>
+      <div className="cy-item-card-cols">{pricesLeft}{pricesRight}</div></div>
+     {net}
+     {costRows.length?<div className="cy-item-card cost"><div className="cy-item-card-head">進價與成本</div>{costRows}</div>:null}
+    </div>
+   </section>
    <details className="cy-item-erp-more">
      <summary>更多 ERP 資料</summary>
-     {more.map(group=><section className="cy-item-erp-group" key={group.label}>
-       <h3>{group.label}</h3><RecordSheet label={group.label} editing={false} rows={group.rows}/>
+     {more.map(g=><section className="cy-item-erp-group" key={g.label}>
+       <h3>{g.label}</h3><RecordSheet label={g.label} editing={false} rows={g.rows}/>
      </section>)}
      {!!item.erpWarehouses?.length && <div className="cy-op-table-wrap"><table className="cy-op-table cy-rt">
        <thead><tr><th>庫別</th><th>庫性</th><th>儲位</th><th>安全存量</th><th>補貨點</th><th>經濟批量</th></tr></thead>

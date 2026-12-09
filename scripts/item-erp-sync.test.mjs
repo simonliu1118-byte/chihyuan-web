@@ -87,7 +87,7 @@ test("分段全量、跳過重複接續品號、只寫有變動的品號，網�
     assert.equal((await f.page(b,[one,fields("X0002",{"標準售價":"150"})])).data.status,"DONE");
     assert.equal(f.sql.prepare("SELECT read_count FROM item_erp_sync_runs").get().read_count,2);
     assert.equal(f.sql.prepare("SELECT cost_tax_mode FROM items WHERE item_no='X0001'").get().cost_tax_mode,"exclusive");
-    assert.equal((await f.items("/1","PATCH",{expectedRevision:1,storePrice:"215",notes:"網站備註",costTaxMode:"inclusive"})).status,200);
+    assert.equal((await f.items("/1","PATCH",{expectedRevision:1,notes:"網站備註",costTaxMode:"inclusive"})).status,200);
     const before=f.sql.prepare("SELECT * FROM items ORDER BY id").all();
     // ERP sync writes no 修改紀錄 at all (user 2026-12-09).
     assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM audit_events WHERE action LIKE 'item.erp.%'").get().n,0);
@@ -98,7 +98,7 @@ test("分段全量、跳過重複接續品號、只寫有變動的品號，網�
     await f.items("/erp-sync","POST");
     assert.equal((await f.page(await f.claim(),[fields("X0001",{"庫存數量":"20"}),fields("X0002")])).data.status,"DONE");
     const after=f.sql.prepare("SELECT * FROM items WHERE id=1").get();
-    assert.equal(after.store_price,2150000);
+    assert.equal(after.store_price,null);
     assert.equal(after.notes,"網站備註");
     assert.equal(after.cost_tax_mode,"inclusive");
     assert.equal(after.cost,1000000);
@@ -273,5 +273,30 @@ test("台灣 02:30 的全量排程同日只建一筆，錯誤回傳範圍會停�
     assert.equal(reply.data.status,"FAILED");
     assert.equal(f.sql.prepare("SELECT is_active FROM items").get().is_active,1);
     assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM items").get().n,1);
+  }finally{f.sql.close()}
+});
+
+test("門市價跟隨 ERP 售價定價一：0 為空、設定不同即回填、網站不可改",async()=>{
+  const f=setup();
+  try{
+    const sync=async rows=>{await f.items("/erp-sync","POST");assert.equal((await f.page(await f.claim(),rows)).data.status,"DONE")};
+    const price=()=>f.sql.prepare("SELECT store_price,revision FROM items WHERE item_no='P0001'").get();
+    await sync([fields("P0001",{"售價定價一":"120.5"})]);
+    assert.equal(price().store_price,1205000);
+    await sync([fields("P0001",{"售價定價一":"0"})]);
+    assert.equal(price().store_price,null);
+    await sync([fields("P0001",{"售價定價一":"88"})]);
+    assert.equal(price().store_price,880000);
+    // profile unchanged, stored 門市價 differs (legacy value) -> backfilled
+    f.sql.prepare("UPDATE items SET store_price=1 WHERE item_no='P0001'").run();
+    const before=price().revision;
+    await sync([fields("P0001",{"售價定價一":"88.00"})]);
+    assert.equal(price().store_price,880000);
+    assert.equal(price().revision,before+1);
+    assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM audit_events WHERE action LIKE 'item.erp.%'").get().n,0);
+    const id=f.sql.prepare("SELECT id FROM items WHERE item_no='P0001'").get().id;
+    const patch=await f.items("/"+id,"PATCH",{expectedRevision:price().revision,storePrice:"999"});
+    assert.equal(patch.status,403);
+    assert.equal(price().store_price,880000);
   }finally{f.sql.close()}
 });

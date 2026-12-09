@@ -6,15 +6,16 @@ const main=read("src/runtime/modules/ItemOperationalPage.tsx","utf8");
 const worker=read("worker/item/item-persistence.ts","utf8");
 const route=read("src/App.tsx","utf8");
 const backup=read("worker/backup/portable-backup.ts","utf8");
-test("website editing and ERP detail share one RecordSheet owner",()=>{
- assert.match(sheet,/<RecordSheet label="商品資料" editing=\{editing\} rows=\{fields\}/);
+test("website editing and ERP detail share one ItemSheet owner",()=>{
  assert.match(main,/<ItemSheet editing item=/);
  assert.match(main,/<ItemSheet editing=\{false\}/);
- assert.match(sheet,/\{label:"品號",mono:true,view:item.itemNo\}/);
- assert.doesNotMatch(sheet,/onPatch\(\{itemNo:|onPatch\(\{cost:/);
- assert.match(sheet, /label:"批發價"/);
- assert.match(sheet, /label:"網路價"/);
- assert.match(sheet, /<InlineGridField label="網路價"/);
+ assert.match(sheet,/<Cell label="品號"/);
+ assert.match(sheet,/新 "\+item.plannedItemNo/);
+ assert.doesNotMatch(sheet,/onPatch\(\{itemNo:|onPatch\(\{cost:|storePrice/);
+ assert.match(sheet, /"批發價（"\+row.unit\+"）"/);
+ assert.match(sheet, /<div className="cy-item-card-head">網路價<\/div>/);
+ assert.match(sheet, /<ItemConversionDialog/);
+ assert.doesNotMatch(main,/storePrice/);
 });
 test("item price writes stay in revision guarded mutation batches and audit each field",()=>{
  assert.match(worker,/updatePriceStatements\(this.db,itemId,input\)/);

@@ -8,11 +8,11 @@ const origin=process.env.ITEM_SYNC_VISUAL_ORIGIN??"http://127.0.0.1:4198";
 const stamp="2026-12-09T03:30:00Z";
 const run={id:"demo-full",kind:"ITEM_SYNC",trigger_type:"scheduled",started_at:"2026-12-08T18:30:00Z",completed_at:"2026-12-08T18:39:41Z",
   status:"succeeded",read_count:3000,added_count:6,updated_count:37,retired_count:1,restored_count:2,failed_count:0,error_message:null};
-const summary={id:1,itemNo:"DEMO-001",name:"示範醫療用品",spec:"標準型",baseUnit:"盒",plannedItemNo:"NEW-001",erpCategoryName:"示範分類",
-  category:null,cost:"120.25",costTaxMode:"exclusive",storePrice:"300",clinicPrice:"250",isActive:true,revision:1,updatedAt:stamp};
+const summary={id:1,itemNo:"DEMO-001",name:"示範醫療用品",spec:"標準型",baseUnit:"盒",plannedItemNo:"A00001",erpCategoryName:"示範分類",
+  category:null,cost:"120.25",costTaxMode:"exclusive",storePrice:"330",clinicPrice:"250",isActive:true,revision:1,updatedAt:stamp};
 const detail={...summary,createdAt:stamp,erpSyncedAt:stamp,erpLatestSuccessfulSyncAt:stamp,notes:"示範網站備註",
   erpProfile:{version:1,fields:{
-    品號:summary.itemNo,品名:summary.name,規格:summary.spec,單位:summary.baseUnit,商品描述:"合成商品說明",
+    品號:summary.itemNo,品名:summary.name,規格:summary.spec,單位:summary.baseUnit,商品描述:"台中 K0413020-7\n天德\n--\n衛署醫器製壹字第000292號\n成份:水針不織布30%、格拉辛離形紙45%、醫療用黏膠25%\n有效期限:3年\n一件3箱,裁片最少出貨量3箱\n--\n原$55/支(外加稅=$57.75)\n2026/04調漲為$61/支(外加稅=$64.05)\n以下為測試用的較長說明，用來確認描述過長時只在欄位內捲動而不會撐高左側列。\n第十三行\n第十四行",
     條碼編號:"000012349870",庫存數量:"182",會計分類:"A",會計分類名稱:"商品",POS分類:"P01",POS分類名稱:"零售",商品分類:"D01",商品分類名稱:"示範分類",
     庫存管理:"Y",品號屬性:{raw:"P:採購件",code:"P",label:"採購件"},批號管理:{raw:"N:不需要",code:"N",label:"不需要"},
     有效天數:"0",複檢天數:"0",應稅否:{raw:"1.應稅",code:"1",label:"應稅"},採購人員:"DE01",採購人員名稱:"示範採購",
@@ -25,11 +25,14 @@ const detail={...summary,createdAt:stamp,erpSyncedAt:stamp,erpLatestSuccessfulSy
   }},
   erpWarehouses:[{warehouse_code:"D01",warehouse_name:"示範倉",warehouse_kind:"1:存貨倉",location:"A-01",
     safety_stock:"12",reorder_point:"20",economic_quantity:"24",read_at:stamp}],
-  unitConversions:[{id:1,fromUnit:"箱",toUnit:"盒",quantity:"12",sortOrder:0}],platformFeeCategories:[],
-  wholesalePrices:[{unit:"盒",price:"220",sortOrder:0}],onlinePrices:[],
+  unitConversions:[{id:1,fromUnit:"箱",toUnit:"盒",quantity:"12",sortOrder:0}],platformFeeCategories:[{platformId:1,categoryId:"c1"}],
+  wholesalePrices:[{unit:"箱",price:"2400",sortOrder:0},{unit:"盒",price:"220",sortOrder:1}],
+  onlinePrices:[{platformId:1,price:"139"},{platformId:2,price:"145"}],
 };
 const platforms=[{id:1,name:"蝦皮",sortOrder:1,isActive:true,updatedAt:stamp,feeCategories:[{id:"c1",name:"保健"}]},
-  {id:2,name:"Mo+",sortOrder:2,isActive:true,updatedAt:stamp,feeCategories:[]}];
+  {id:2,name:"Mo+",sortOrder:2,isActive:true,updatedAt:stamp,feeCategories:[{id:"m1",name:"3C 配件"}]},
+  {id:3,name:"酷澎",sortOrder:3,isActive:true,updatedAt:stamp,feeCategories:[]},
+  {id:4,name:"露天",sortOrder:4,isActive:true,updatedAt:stamp,feeCategories:[]}];
 const margin={platformId:1,revision:3,basicFees:[{name:"成交手續費",method:"percent",value:"5.5",minimum:null,maximum:"300"}],
   categoryFees:[{id:"c1",name:"保健",method:"percent",value:"2",minimum:null,maximum:null}],
   activityFees:[{name:"金流費",method:"percent",value:"2",minimum:null,maximum:null}],shipping:{enabled:true,carrier:"7-11",amount:"60"},
@@ -88,6 +91,9 @@ try{
     catch(error) { throw new Error(JSON.stringify({caption:await page.locator("body").innerText(),errors}),{cause:error}); }
     await page.getByRole("button",{name:"立即更新",exact:true}).waitFor();
     await take("item-detail");
+    const heights=()=>page.evaluate(()=>[...document.querySelectorAll(".cy-item-master>.cy-item-cell,.cy-item-row:not(.footer)")]
+      .map(el=>Math.round(el.getBoundingClientRect().height*10)/10));
+    const viewHeights=await heights();
     await page.getByText("更多 ERP 資料",{exact:true}).click();
     await page.locator('[data-label="本階成本合計"]').waitFor();
     await take("item-detail-expanded");
@@ -95,6 +101,12 @@ try{
     assert.equal(await page.getByRole("textbox",{name:"品名",exact:true}).count(),0);
     await page.getByRole("textbox",{name:"備註",exact:true}).waitFor();
     await take("item-website-edit");
+    if(width===1440) assert.deepEqual(await heights(),viewHeights,"view/edit row heights differ");
+    await page.getByRole("button",{name:"編輯單位換算",exact:true}).click();
+    const conversion=page.getByRole("dialog",{name:"單位換算"});
+    await conversion.getByRole("button",{name:"確定",exact:true}).waitFor();
+    await take("item-conversion-dialog");
+    await conversion.getByRole("button",{name:"取消",exact:true}).click();
     await page.getByRole("button",{name:"取消",exact:true}).click();
     await page.getByRole("button",{name:"放棄修改",exact:true}).click();
     await page.getByRole("button",{name:"立即更新",exact:true}).click();
