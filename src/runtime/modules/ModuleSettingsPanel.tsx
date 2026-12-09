@@ -3,6 +3,7 @@ import {IconButton} from "../../ui/actions/IconButton";
 import {Icons} from "../../ui/actions/icons";
 import {RowActions,RowActionSlot,rowActionsWidth} from "../../ui/actions/RowActions";
 import { PlatformMarginSettings } from "./item/PlatformMarginSettings";
+import { ItemErpSyncPanel } from "./item/ItemErpSyncPanel";
 import { ModuleSettingsGear } from "../../ui/shell/ModuleSettingsGear";
 import {Field,CheckField,FormSection} from "../../ui/forms/Field";
 import { SegmentedControl } from "../../ui/primitives/SegmentedControl";
@@ -24,11 +25,12 @@ import { deleteSetting, loadSettings, saveSetting } from "../api/settings-audit-
  * A module's own settings (BD-043 authority unchanged): structural lookups are Super Admin-only,
  * WorkLog configuration is Admin or Super Admin. Each module opens only its own sections.
  */
-export type SettingsSection = "department" | "customer_category" | "customer_status" | "item_category" | "item_platform" | "item_margin" | "worklog-categories" | "worklog-platforms" | "scoring";
+export type SettingsSection = "department" | "customer_category" | "customer_status" | "item_category" | "item_erp_sync" | "item_platform" | "item_margin" | "worklog-categories" | "worklog-platforms" | "scoring";
 type Section = SettingsSection;
 const allSections: { key: Section; label: string; structural?: boolean }[] = [
   { key: "customer_category", label: "客戶分類", structural: true }, { key: "customer_status", label: "客戶狀態", structural: true },
   { key: "department", label: "負責部門", structural: true }, { key: "item_category", label: "商品分類", structural: true },
+  { key: "item_erp_sync", label: "ERP 同步" },
   { key: "item_platform", label: "網路平台", structural: true },
   { key: "item_margin", label: "平台費用與優惠", structural: true },
   { key: "worklog-categories", label: "日誌類別" }, { key: "worklog-platforms", label: "日誌平台" },
@@ -71,9 +73,10 @@ export function ModuleSettingsPanel({ role, only, onDirtyChange, footerHost }: {
   const [minimum, setMinimum] = useState("");
   const [score, setScore] = useState<Partial<WorkLogScoringRowSetting> | null>(null);
   const [marginDirty, setMarginDirty] = useState(false);
+  const [syncDirty, setSyncDirty] = useState(false);
   const [lookupDraft, setLookupDraft] = useState<LookupDraft | null>(null);
   const { confirm, confirmationDialog } = useConfirmation();
-  const dirty = marginDirty || draft !== null || lookupDraft !== null || score !== null || (!!snapshot && (target !== (snapshot.workLogScoringConfig?.targetAverageDailyScore ?? "") || minimum !== (snapshot.workLogScoringConfig?.minimumAverageDailyScore ?? "")));
+  const dirty = marginDirty || syncDirty || draft !== null || lookupDraft !== null || score !== null || (!!snapshot && (target !== (snapshot.workLogScoringConfig?.targetAverageDailyScore ?? "") || minimum !== (snapshot.workLogScoringConfig?.minimumAverageDailyScore ?? "")));
   useUnsavedChangesGuard({ active: dirty, blocked: busy });
   useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
   function install(data: SettingsSnapshot) {
@@ -145,19 +148,20 @@ export function ModuleSettingsPanel({ role, only, onDirtyChange, footerHost }: {
     {error ? <div className="cy-op-notice danger" role="alert">{error}<button className="cy-op-button" disabled={busy} onClick={() => loadSettings().then(install).then(() => setError("")).catch(e => setError(message(e)))}>重新讀取</button></div> : null}
     {notice ? <div className="cy-op-notice" role="status">{notice}</div> : null}
     <div className="cy-page-toolbar">
-      {snapshot && (section === "scoring" || editable)
+      {snapshot && section !== "item_erp_sync" && (section === "scoring" || editable)
         ? section === "scoring"
           ? <button className="cy-op-button primary" type="button" disabled={busy} onClick={() => setScore({ workLogCategoryId: null, customName: "", scoreValue: "", description: "", note: "", sortOrder: 0, isActive: true })}>＋ 新增參考列</button>
           : structural
             ? null
             : <button className="cy-op-button primary" type="button" disabled={busy} onClick={() => setDraft(blank())}>＋ 新增{sections.find(row => row.key === section)?.label}</button>
         : null}
-      {sections.length > 1 ? <SegmentedControl label="設定項目" value={section} disabled={busy || marginDirty}
+      {sections.length > 1 ? <SegmentedControl label="設定項目" value={section} disabled={busy || marginDirty || syncDirty}
         options={sections.map(row => ({ value: row.key, label: row.label }))} onChange={next => { setSection(next); setDraft(null); setScore(null); setLookupDraft(null); }} /> : null}
       {snapshot && structural && editable && section !== "item_margin" ? <button className="cy-op-button primary compact cy-settings-add" type="button" disabled={busy || lookupDraft !== null}
         onClick={() => setLookupDraft({ code: "", name: "", isActive: true, light: "GREEN", parentId: null })}>＋ 新增{sections.find(row => row.key === section)?.label}</button> : null}
     </div>
-    {!snapshot ? <section className="cy-op-panel"><Loading /></section> : section === "item_margin" ? <PlatformMarginSettings onDirtyChange={setMarginDirty}footerHost={footerHost} /> : structural ? <>
+    {!snapshot ? <section className="cy-op-panel"><Loading /></section> : section === "item_erp_sync" ? <ItemErpSyncPanel footerHost={footerHost} onDirtyChange={setSyncDirty} />
+      : section === "item_margin" ? <PlatformMarginSettings onDirtyChange={setMarginDirty}footerHost={footerHost} /> : structural ? <>
       {!editable ? <p className="cy-settings-readonly">僅超級管理員可修改</p> : null}
       <LookupSettingsTable label={sections.find(row => row.key === section)?.label ?? ""} rows={rows} editable={editable} busy={busy}
         status={status} withCode={!status && section !== "item_platform"} parents={section === "item_category" ? snapshot.itemCategories : undefined}
@@ -209,11 +213,12 @@ export function ModuleSettingsButton({ role, label, only }: {
     setOpen(false);
   }
   if (role === "USER") return null;
-  const wide = only.includes("scoring") || only.includes("item_margin");
+  // 商品設定 is medium like other dialogs (user 2026-12-09); 平台費用與優惠 is laid out to fit 560px.
+  const wide = only.includes("scoring");
   return <>
     <ModuleSettingsGear moduleLabel={label} expanded={open} onClick={() => setOpen(true)} />
     {open ? <Dialog open title={label + "設定"} size={wide ? "large" : "medium"} className="cy-module-settings-dialog" dismissible={false} showCloseButton={false} onClose={() => void close()}
-      footer={<div className="cy-dialog-action-row"><button type="button" className="cy-op-button" onClick={() => void close()}>關閉設定</button><div className="cy-dialog-action-row" ref={setFooterHost}/></div>}>
+      footer={<div className="cy-dialog-action-row"><button type="button" className="cy-op-button" onClick={() => void close()}>關閉設定</button><div className="cy-dialog-action-row cy-settings-footer-host" ref={setFooterHost}/></div>}>
       <ModuleSettingsPanel role={role} only={only} onDirtyChange={onDirtyChange} footerHost={footerHost} />
     </Dialog> : null}
     {confirmationDialog}

@@ -1,4 +1,4 @@
-import { ERP_ITEM_COST_FIELDS, type ErpField } from "../../shared/erp-item-query";
+import type { ErpField } from "../../shared/erp-item-query";
 import {
   ErpSyncInputError, ERP_WAREHOUSE_SETTING_FIELDS, ITEM_DETAIL_DEFAULT_LIMIT, ITEM_DETAIL_DEFAULT_TIME, ITEM_SYNC_COMPARE_LIMIT,
   ITEM_SYNC_FIRST_CODE, ITEM_SYNC_LAST_CODE, ITEM_SYNC_PAGE_LIMIT, erpComparable, erpProfileValue,
@@ -14,9 +14,7 @@ type Stored = {
   erp_profile_json: string | null; erp_missing_since: string | null;
 };
 const emptyProfile = (): ErpItemProfile => ({version: 1, fields: {}});
-const costs = new Set<string>(ERP_ITEM_COST_FIELDS);
 const codeOf = (profile: ErpItemProfile) => erpProfileValue(profile.fields.品號);
-type Change = { code: string; before: Record<string,string>; after: Record<string,string>; private: boolean };
 const encoder = new TextEncoder();
 
 function jsonBatches(rows: readonly unknown[]): string[] {
@@ -39,25 +37,16 @@ function jsonBatches(rows: readonly unknown[]): string[] {
 function compareProfile(old: Stored | undefined, incoming: ErpItemProfile) {
   const prior = old?.erp_profile_json ? JSON.parse(old.erp_profile_json) as ErpItemProfile : emptyProfile();
   const profile: ErpItemProfile = {version: 1, fields: {...prior.fields}};
-  const visible: Change = {code:codeOf(incoming),before:{},after:{},private:false};
-  const cost: Change = {code:visible.code,before:{},after:{},private:true};
   let changed = !old?.erp_profile_json;
   for (const key of Object.keys(incoming.fields) as (keyof ErpItemProfile["fields"])[]) {
     const before = prior.fields[key], after = incoming.fields[key];
     if (Object.hasOwn(prior.fields,key) && erpComparable(key,before) === erpComparable(key,after)) continue;
     profile.fields[key] = after;
     changed = true;
-    if (key === "庫存數量" || key === "品號" || erpComparable(key,before) === erpComparable(key,after)) continue;
-    const group = costs.has(key) ? cost : visible;
-    group.before[key] = erpProfileValue(before).slice(0,240);
-    group.after[key] = erpProfileValue(after).slice(0,240);
   }
-  if (old?.erp_missing_since) {
-    visible.before.狀態 = "ERP 已無此品號";
-    visible.after.狀態 = "使用中";
-    changed = true;
-  }
-  return {profile, changed, audit:[visible,cost].filter(change=>Object.keys(change.after).length > 0)};
+  if (old?.erp_missing_since) changed = true;
+  // ERP is the source of truth and keeps its own history: syncing writes no 修改紀錄 (user 2026-12-09).
+  return {profile, changed};
 }
 
 function scaledCost(profile: ErpItemProfile): number | null {
@@ -78,10 +67,9 @@ export async function itemMasterStatements(db: D1Database, profiles: readonly Er
       FROM items WHERE item_no IN (${page.map(()=>"?").join(",")})`).bind(...page.map(codeOf)).all<Stored>();
     const byCode = new Map(stored.results.map(row=>[row.item_no,row]));
     const writes = [];
-    const audit: Change[] = [];
     for (const incoming of page) {
       const code = codeOf(incoming), old = byCode.get(code);
-      const {profile,changed,audit:changes} = compareProfile(old,incoming);
+      const {profile,changed} = compareProfile(old,incoming);
       if (!changed) continue;
       const value = (key: keyof ErpItemProfile["fields"]) => erpProfileValue(profile.fields[key]);
       const name = value("品名") || old?.name, unit = value("單位") || old?.base_unit;
@@ -100,7 +88,6 @@ export async function itemMasterStatements(db: D1Database, profiles: readonly Er
       if (!old) added++;
       else if (old.erp_missing_since) restored++;
       else updated++;
-      audit.push(...changes);
     }
     if (!writes.length) continue;
     for(const json of jsonBatches(writes)) statements.push(db.prepare(`INSERT INTO items(item_no,name,base_unit,spec,erp_barcode,erp_category_code,erp_category_name,
@@ -119,10 +106,6 @@ export async function itemMasterStatements(db: D1Database, profiles: readonly Er
       SELECT i.id FROM json_each(?1) codes JOIN items i ON i.item_no=codes.value
       WHERE NOT EXISTS(SELECT 1 FROM item_erp_detail_checks c WHERE c.item_id=i.id)`)
       .bind(JSON.stringify(newCodes)));
-    for(const json of jsonBatches(audit)) statements.push(db.prepare(`INSERT INTO audit_events(entity_type,entity_key,action,occurred_at,before_json,after_json,metadata_json)
-      SELECT 'item',CAST(i.id AS TEXT), CASE WHEN entry.value->>'private'=1 THEN 'item.erp.cost_changed' ELSE 'item.erp.changed' END,
-        ?2,entry.value->>'before',entry.value->>'after','{"actorName":"高雄 ERP 同步"}'
-      FROM json_each(?1) entry JOIN items i ON i.item_no=entry.value->>'code'`).bind(json,now));
   }
   return {statements, added, updated, restored, read:profiles.length};
 }
@@ -282,9 +265,6 @@ export async function completeItemSyncRun(db:D1Database, id:string, type:"ITEM_S
       AND (i.erp_synced_at IS NULL OR i.erp_synced_at<=?2) AND NOT EXISTS(
         SELECT 1 FROM item_erp_detail_checks c WHERE c.item_id=i.id AND c.checked_at>?2)`;
   result.push(
-    db.prepare(`INSERT INTO audit_events(entity_type,entity_key,action,occurred_at,before_json,after_json,metadata_json)
-      SELECT 'item',CAST(id AS TEXT),'item.erp.changed',?3,'{"狀態":"使用中"}','{"狀態":"ERP 已無此品號"}','{"actorName":"高雄 ERP 同步"}'
-      FROM (${retired})`).bind(id,run.started_at,now),
     db.prepare(`UPDATE items SET erp_missing_since=?3,erp_synced_at=?3,is_active=0,revision=revision+1,updated_at=?3,updated_by=NULL
       WHERE id IN (${retired})`).bind(id,run.started_at,now),
     db.prepare(`UPDATE item_erp_sync_runs SET retired_count=changes(),status='succeeded',completed_at=?2 WHERE id=?1`).bind(id,now),

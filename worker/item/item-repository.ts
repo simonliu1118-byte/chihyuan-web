@@ -196,6 +196,11 @@ export class ItemRepository {
       params.push(categoryId);
     }
 
+    if (query.erpCategory) {
+      where.push("i.erp_category_code = ?");
+      params.push(query.erpCategory);
+    }
+
     if (typeof query.isActive === "boolean") {
       where.push("i.is_active = ?");
       params.push(query.isActive ? 1 : 0);
@@ -237,11 +242,12 @@ export class ItemRepository {
       feeCategories:JSON.parse(p.fee_categories) as {id:string;name:string}[]}));
   }
 
-  async listPriceHistory(itemId:number,showErpCost=false):Promise<readonly ItemPriceHistoryRecord[]> {
+  /** Website edits only: ERP sync keeps its history in ERP and writes no 修改紀錄 (user 2026-12-09). */
+  async listPriceHistory(itemId:number):Promise<readonly ItemPriceHistoryRecord[]> {
     const result=await this.db.prepare(`SELECT id,action,occurred_at,before_json,after_json FROM audit_events
-      WHERE entity_type='item' AND entity_key=?1 AND (action IN ('item.price.changed','item.erp.changed') OR (?2 AND action='item.erp.cost_changed'))
+      WHERE entity_type='item' AND entity_key=?1 AND action='item.price.changed'
       ORDER BY id DESC LIMIT 100`)
-      .bind(String(itemId),showErpCost?1:0).all<{id:number;action:string;occurred_at:string;before_json:string|null;after_json:string|null}>();
+      .bind(String(itemId)).all<{id:number;action:string;occurred_at:string;before_json:string|null;after_json:string|null}>();
     return (result.results??[]).map(row=>({
       id:row.id,action:row.action,occurredAt:row.occurred_at,
       before:row.before_json?JSON.parse(row.before_json) as Record<string,string|null>:{},

@@ -93,7 +93,8 @@ export function ItemSheet({item,draft,editing,busy,canViewCost=false,canViewErpC
        id:p.id,label:p.name,value:online.find(row=>row.platformId===p.id)?.price??""
      }))} onChange={updateOnline}/>:undefined},
   ]),
-  {columns:"repeat(2,minmax(0,1fr))",cells:ITEM_FEE_CATEGORY_PLATFORMS.map(({platformId,label})=>{
+  // 蝦皮品類 : Mo+品類 : 備註 = 1:1:2 on one row (user 2026-12-09).
+  {columns:"minmax(0,1fr) minmax(0,1fr) minmax(0,2fr)",cells:[...ITEM_FEE_CATEGORY_PLATFORMS.map(({platformId,label})=>{
     const options=platforms.find(p=>p.id===platformId)?.feeCategories??[];
     const selected=(source.platformFeeCategories??[]).find(p=>p.platformId===platformId)?.categoryId??'';
     return {label,editable:true,view:options.find(o=>o.id===selected)?.name??'—',
@@ -102,9 +103,8 @@ export function ItemSheet({item,draft,editing,busy,canViewCost=false,canViewErpC
           ...(e.target.value?[{platformId,categoryId:e.target.value}]:[])]})}>
         <option value="">{options.length?'未選擇（選填）':'請先設定此平台品類費率'}</option>
         {options.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}
-      </select>:undefined};
-  })},
-  {columns:"minmax(0,1fr)",cells:[{label:"備註",editable:true,view:source.notes,
+      </select>:undefined} as SheetCell;
+  }),{label:"備註",editable:true,view:source.notes,
     edit:editing?<textarea className="cy-op-input" aria-label="備註" rows={2} disabled={busy}
      value={draft!.notes} onChange={e=>onPatch({notes:e.target.value})}/>:undefined}]},
  ];

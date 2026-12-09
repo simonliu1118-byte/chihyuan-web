@@ -3,7 +3,6 @@ import { IconButton } from "../../ui/actions/IconButton";
 import { Icons } from "../../ui/actions/icons";
 import { Dialog } from "../../ui/overlays/Dialog";
 import {ItemSheet,type ItemSheetDraft} from "./item/ItemSheet";
-import {ItemErpSyncDialog} from "./item/ItemErpSyncDialog";
 import {createErpQuery,loadErpItemQuery} from "../api/erp-item-query-client";
 import { RelatedCard } from "../../ui/records/RelatedCard";
 import { EntityPicker } from "../../ui/pickers/EntityPicker";
@@ -160,7 +159,6 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
   const [categoryFilter, setCategoryFilter] = useState("");
   const [activeFilter, setActiveFilter] = useState("");
   const [editing, setEditing] = useState(false);
-  const [syncSettings,setSyncSettings] = useState(false);
   const [refreshing,setRefreshing] = useState(false);
   const [syncJob,setSyncJob] = useState<string|null>(null);
   const refreshLock = useRef(false);
@@ -272,11 +270,10 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
     let cancelled = false;
     const timer = window.setTimeout(() => {
       setLoadingList(true);
-      const itemCategoryId = categoryFilter ? Number(categoryFilter) : undefined;
       const isActive = activeFilter === "active" ? true : activeFilter === "inactive" ? false : undefined;
       const listQuery = {
         q: query.trim() || undefined,
-        itemCategoryId: Number.isSafeInteger(itemCategoryId) && (itemCategoryId ?? 0) > 0 ? itemCategoryId : undefined,
+        erpCategory: categoryFilter || undefined,
         isActive,
         limit: 100,
       };
@@ -350,10 +347,8 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
     return ()=>{current=false};
   },[historyOpen,selectedId,refreshEpoch,reportError]);
 
-  const categories = useMemo(
-    () => lookups?.itemCategories ?? [],
-    [lookups],
-  );
+  // 清單分類篩選用 ERP 商品分類 (V0.33.1): items come from ERP, the website's own categories are unused.
+  const categories = useMemo(() => lookups?.erpCategories ?? [], [lookups]);
 
   async function selectItem(id: number) {
     if (busy || !(await canLeave())) return;
@@ -483,13 +478,13 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
     timer=window.setTimeout(poll,1500);
     return ()=>{abort.abort();window.clearTimeout(timer)};
   },[syncJob,reportError]);
-  const refreshList = useCallback(()=>setRefreshEpoch(n=>n+1),[]);
 
   if (!listReady) return <Loading />;
+  const syncedAt = selected ? [selected.erpLatestSuccessfulSyncAt,selected.erpSyncedAt,selected.erpSingleCheckedAt].filter(Boolean).sort().at(-1) : undefined;
   const itemFilters = <div className="cy-md-toolbar-row">
     <select className="cy-op-input" aria-label="商品分類" value={categoryFilter} onChange={event=>setCategoryFilter(event.target.value)}>
       <option value="">全部分類</option>
-      {categories.map(row=><option key={row.id} value={row.id}>{row.isActive?row.name:`${row.name}（已停用）`}</option>)}
+      {categories.map(row=><option key={row.code} value={row.code}>{row.name||row.code}</option>)}
     </select>
     <select className="cy-op-input" aria-label="商品狀態" value={activeFilter} onChange={event=>setActiveFilter(event.target.value)}>
       <option value="">全部狀態</option><option value="active">使用中</option><option value="inactive">已停用</option>
@@ -499,7 +494,6 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
 
   return <div className="cy-item-op">
     {confirmationDialog}
-    {syncSettings?<ItemErpSyncDialog onClose={()=>setSyncSettings(false)} onUpdated={refreshList}/>:null}
     {selected && relatedDialog === "defectCreate" && canViewDefects ? <DefectForm key={selected.id} mode="create"
       fixedItem={{ id: selected.id, itemNo: selected.itemNo, name: selected.name }}
       onCancel={() => setRelatedDialog(null)}
@@ -569,10 +563,9 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
         {numberHistory.filter(row=>row.validTo).map(row=><li key={row.id}>{row.itemNo}（{formatDate(row.validTo)} 更改）</li>)}
        </ul>:<p>沒有歷史品號</p>}
        <h3>商品異動</h3>
-       {priceHistory.length?<table className="cy-op-table cy-rt"><thead><tr><th>時間</th><th>來源</th><th>修改前</th><th>修改後</th></tr></thead>
+       {priceHistory.length?<table className="cy-op-table cy-rt"><thead><tr><th>時間</th><th>修改前</th><th>修改後</th></tr></thead>
         <tbody>{priceHistory.map(row=><tr key={row.id}>
          <td data-label="時間" className="cy-nowrap">{formatDateTime(row.occurredAt)}</td>
-         <td data-label="來源">{row.action.startsWith("item.erp.")?"高雄 ERP 同步":"CY Web"}</td>
          <td data-label="修改前">{Object.entries(row.before).map(([k,v])=>k+"："+(v??"未設定")).join("、")||"—"}</td>
          <td data-label="修改後">{Object.entries(row.after).map(([k,v])=>k+"："+(v??"已刪除")).join("、")||"—"}</td>
         </tr>)}</tbody></table>:<p>沒有價格異動紀錄</p>}
@@ -585,11 +578,9 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
         {compact?<DataViewToolbar searchValue={query} onSearchChange={setQuery} searchLabel="搜尋商品"
           searchPlaceholder="搜尋現行／歷史品號、名稱、規格"
           filters={itemFilters} activeFilterCount={[categoryFilter,activeFilter].filter(Boolean).length}
-          actions={canAdminSync?<button type="button" className="cy-op-button" onClick={()=>setSyncSettings(true)}>ERP 同步設定</button>:null}
           resultSummary={loadingList?"載入中":paging.hasMore?`已載入 ${rows.length} 筆，還有更多`:`共 ${rows.length} 筆`}/>
         :<div className="cy-md-toolbar">
           <div className="cy-md-toolbar-lead">
-            {canAdminSync?<button type="button" className="cy-op-button" onClick={()=>setSyncSettings(true)}>ERP 同步設定</button>:null}
             <input className="cy-op-input" type="search" aria-label="搜尋商品" value={query} onChange={event=>setQuery(event.target.value)} placeholder="搜尋現行／歷史品號、名稱、規格"/>
           </div>
           {itemFilters}
@@ -598,12 +589,12 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
         <div className="cy-op-list">
           {!compact&&rows.some(row=>row.plannedItemNo)?<div className="cy-item-list-head"><span>商品</span><span>新品號（預定）</span></div>:null}
           {rows.map(row=>compact
-            ?<ListRow key={row.id} title={[row.itemNo,row.name].filter(Boolean).join(" ")} subtitle={[row.spec,row.plannedItemNo&&`新品號 ${row.plannedItemNo}`].filter(Boolean).join("　")}
+            ?<ListRow key={row.id} title={[row.itemNo,row.name].filter(Boolean).join(" ")} subtitle={row.plannedItemNo?`新品號 ${row.plannedItemNo}`:undefined}
                trailing={row.isActive?<small>{categoryName(row)}</small>:<StatusChip>已停用</StatusChip>}
                selected={selectedId===row.id} onClick={()=>void selectItem(row.id)}/>
             :<button key={row.id} type="button" className={`cy-op-list-row cy-item-row ${selectedId===row.id?"active":""}`}
                aria-current={selectedId===row.id?"true":undefined} onClick={()=>void selectItem(row.id)}>
-               <strong title={[row.itemNo,row.name,row.spec].filter(Boolean).join(" ")}><span className="cy-list-row-no">{row.itemNo}</span>{row.name}{row.spec?`　${row.spec}`:""}</strong>
+               <strong title={[row.itemNo,row.name].filter(Boolean).join(" ")}><span className="cy-list-row-no">{row.itemNo}</span>{row.name}</strong>
                {row.plannedItemNo?<span className="cy-nowrap" aria-label="新品號（預定）">{row.plannedItemNo}</span>:null}
                {row.isActive?<small>{categoryName(row)}</small>:<StatusChip>已停用</StatusChip>}
              </button>)}
@@ -636,11 +627,10 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
           <div>
             <div className="cy-record-header">
               <div>
-                <h2>{formatItem(selected.itemNo, selected.name)}</h2>
-                <p>{[selected.spec, selected.erpCategoryName??selected.category?.name, selected.isActive ? "使用中" : null].filter(Boolean).join("　")}
-                  {!selected.isActive ? <StatusChip>已停用</StatusChip> : null}</p>
-                <p>高雄 ERP{selected.erpLatestSuccessfulSyncAt||selected.erpSyncedAt||selected.erpSingleCheckedAt
-                  ? <>・同步於 <span className="cy-nowrap">{formatDateTime([selected.erpLatestSuccessfulSyncAt,selected.erpSyncedAt,selected.erpSingleCheckedAt].filter(Boolean).sort().at(-1))}</span></>:null}</p>
+                {/* One line (user 2026-12-09): 品號｜品名, 已停用 when retired, and only the ERP sync time. */}
+                <h2 className="cy-item-title">{[selected.itemNo,selected.name].filter(Boolean).join("｜")}
+                  {!selected.isActive ? <StatusChip>已停用</StatusChip> : null}
+                  {syncedAt ? <small className="cy-nowrap">高雄 ERP 同步 {formatDateTime(syncedAt)}</small> : null}</h2>
               </div>
               <div className="cy-record-actions">
                 <button type="button" className="cy-op-button" disabled={busy||refreshing} aria-busy={refreshing||undefined}

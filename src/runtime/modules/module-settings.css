@@ -36,3 +36,9 @@
 .cy-lookup-color.red { --pill: #d93a3a; } .cy-lookup-color.purple { --pill: #8a4fd6; } .cy-lookup-color.black { --pill: #3a3d45; }
 .cy-lookup-color.closed { --pill: #a3a8b2; }
 .cy-lookup-empty { padding: 10px; text-align: center; }
+
+/* 平台費用與優惠 in the 560px 商品設定 (V0.33.1): the 運費 row is its own block, spaced like the fee tables. */
+.cy-margin-settings .cy-entry-table { margin-block: 6px; }
+/* Footer right-aligned like every dialog: 關閉設定 sits next to the tab's own buttons (V0.33.1). */
+@media (min-width: 821px) { .cy-module-settings-dialog .cy-settings-footer-host { width: auto; } }
+.cy-module-settings-dialog .cy-settings-footer-host:empty { display: none; }

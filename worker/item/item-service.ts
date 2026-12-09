@@ -69,10 +69,10 @@ export class ItemService {
   async getMargin(itemId: number) { return this.marginFor(await this.getDetail(itemId)); }
 
   async getPlatforms():Promise<readonly ItemWebPlatform[]> {return this.repository.getPlatforms()}
-  async listPriceHistory(itemId:number,showErpCost=false):Promise<readonly ItemPriceHistoryRecord[]> {
+  async listPriceHistory(itemId:number):Promise<readonly ItemPriceHistoryRecord[]> {
     const id=normalizeItemId(itemId);
     await this.getDetail(id);
-    return this.repository.listPriceHistory(id,showErpCost);
+    return this.repository.listPriceHistory(id);
   }
   async search(query: ItemSearchQuery): Promise<ItemListResult> {
     return this.repository.search(query);

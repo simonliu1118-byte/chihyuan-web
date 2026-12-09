@@ -28,6 +28,12 @@ const detail={...summary,createdAt:stamp,erpSyncedAt:stamp,erpLatestSuccessfulSy
   unitConversions:[{id:1,fromUnit:"箱",toUnit:"盒",quantity:"12",sortOrder:0}],platformFeeCategories:[],
   wholesalePrices:[{unit:"盒",price:"220",sortOrder:0}],onlinePrices:[],
 };
+const platforms=[{id:1,name:"蝦皮",sortOrder:1,isActive:true,updatedAt:stamp,feeCategories:[{id:"c1",name:"保健"}]},
+  {id:2,name:"Mo+",sortOrder:2,isActive:true,updatedAt:stamp,feeCategories:[]}];
+const margin={platformId:1,revision:3,basicFees:[{name:"成交手續費",method:"percent",value:"5.5",minimum:null,maximum:"300"}],
+  categoryFees:[{id:"c1",name:"保健",method:"percent",value:"2",minimum:null,maximum:null}],
+  activityFees:[{name:"金流費",method:"percent",value:"2",minimum:null,maximum:null}],shipping:{enabled:true,carrier:"7-11",amount:"60"},
+  tiers:[{quantity:2,discount:"95"}],coupons:[{name:"滿額折",method:"fixed",value:"50",threshold:"600",cap:null}]};
 mkdirSync(out,{recursive:true});
 const browser=await chromium.launch(process.env.CY_CHROME?{executablePath:process.env.CY_CHROME}:{});
 try{
@@ -45,8 +51,12 @@ try{
       switch(url.pathname){
         case "/api/business/items": data={items:[summary],nextCursor:null}; break;
         case "/api/business/items/1": data=detail; break;
-        case "/api/business/items/lookups": data={itemCategories:[]}; break;
-        case "/api/business/items/platforms": data=[]; break;
+        case "/api/business/items/lookups": data={itemCategories:[],erpCategories:[{code:"D01",name:"示範分類"}]}; break;
+        case "/api/business/items/platforms": data=platforms; break;
+        case "/api/admin/settings": data={departments:[],customerCategories:[],customerStatuses:[],regions:[],itemCategories:[],
+          itemPlatforms:platforms.map(p=>({id:p.id,code:"",name:p.name,sortOrder:p.sortOrder,isActive:true,updatedAt:stamp})),appTags:[],
+          workLogCategories:[],workLogPlatforms:[],workLogScoringRows:[],workLogScoringConfig:null}; break;
+        case "/api/business/items/platform-margin-rules/1": data=margin; break;
         case "/api/business/items/erp-sync":
           if(request.method()==="POST"){started=true;data={id:"demo-running"};break;}
           data={settings:{detailLimit:300,detailTime:"03:30"},oldestCheckedAt:"2026-12-04",latestFull:run,runs:[
@@ -93,13 +103,20 @@ try{
     assert.equal(refreshes,1);
     await take("item-single-running");
     if(width===390) await page.getByRole("button",{name:/商品清單/}).click();
-    await page.getByRole("button",{name:"ERP 同步設定",exact:true}).click();
-    const dialog=page.getByRole("dialog",{name:"商品 ERP 同步設定"});
-    await dialog.getByText("庫別設定最舊為",{exact:false}).waitFor();
+    await page.getByRole("button",{name:"商品設定",exact:true}).click();
+    const dialog=page.getByRole("dialog",{name:"商品設定"});
+    await dialog.getByText("最舊資料",{exact:false}).waitFor();
     await take("item-sync-settings");
-    await dialog.getByRole("button",{name:"全系統立即同步（全部品號）"}).click();
-    await dialog.getByText("同步中",{exact:true}).waitFor();
+    await dialog.getByRole("button",{name:"全系統立即同步"}).click();
+    await dialog.getByText("同步中",{exact:true}).first().waitFor();
     await take("item-full-running");
+    await dialog.getByText(/最近紀錄/).click();
+    await take("item-sync-history");
+    await dialog.getByRole("button",{name:"網路平台",exact:true}).click();
+    await take("item-settings-platform");
+    await dialog.getByRole("button",{name:"平台費用與優惠",exact:true}).click();
+    await dialog.getByText("基本費率").first().waitFor();
+    await take("item-settings-margin");
     assert.deepEqual(errors,[]);
     await page.close();
   }
