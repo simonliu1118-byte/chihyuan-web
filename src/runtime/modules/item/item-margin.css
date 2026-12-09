@@ -50,3 +50,8 @@
 .cy-margin-detail-table tbody th{text-align:left}
 .cy-margin-detail-table td.n{text-align:right;white-space:nowrap}
 .cy-margin-detail .cy-margin-detail-table{min-width:50em}
+
+/* 毛利明細 (user 2026-12-09): rarely opened, so it gets its own wider dialog and smaller text instead of wrapping cells. */
+.cy-margin-detail-dialog.cy-dialog-large > .cy-dialog-surface{width:min(1180px,calc(100vw - 32px))}
+.cy-margin-detail-dialog .cy-margin-detail-table{font-size:var(--cy-fs-sm)}
+.cy-margin-detail-dialog .cy-margin-detail-table :is(th,td){white-space:nowrap;padding:5px 8px}
