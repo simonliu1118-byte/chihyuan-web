@@ -71,6 +71,8 @@ export interface ItemErpWarehouse {
 export interface ItemSearchQuery {
   q?: string;
   itemCategoryId?: number;
+  /** ERP 商品分類代碼（V0.33.1：清單篩選改用 ERP 分類）. */
+  erpCategory?: string;
   isActive?: boolean;
   limit?: number;
   cursor?: string;

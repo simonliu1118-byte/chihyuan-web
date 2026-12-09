@@ -346,9 +346,13 @@ export class BusinessLookupService {
     const result = await this.db.prepare(
       "SELECT id,code,name,parent_id,sort_order,is_active,updated_at FROM item_categories ORDER BY sort_order,id",
     ).all<LookupRow>();
+    const erp = await this.db.prepare(
+      "SELECT erp_category_code AS code,MAX(erp_category_name) AS name FROM items WHERE erp_category_code IS NOT NULL AND erp_category_code<>'' GROUP BY erp_category_code ORDER BY erp_category_code",
+    ).all<{ code: string; name: string | null }>();
     return {
       actor,
       itemCategories: (result.results ?? []).map(toLookup),
+      erpCategories: erp.results ?? [],
     };
   }
 }

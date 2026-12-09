@@ -11,7 +11,8 @@
 .cy-item-erp-sheet .cy-sheet-head.cy-sheet-editable{position:relative;padding-inline-end:14px}
 .cy-item-erp-sheet .cy-sheet-head.cy-sheet-editable::after{content:"";position:absolute;inset:0 0 auto auto;border-top:7px solid var(--cy-accent);border-left:7px solid transparent}
 .cy-item-editable-legend{color:var(--cy-accent);margin:0 0 6px}
-.cy-item-inline-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+/* 即時庫存查詢 sits at the right end of the 庫存數量 cell (user 2026-12-09). */
+.cy-item-inline-actions{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
 .cy-item-erp-more{margin-top:12px}
 .cy-item-erp-more>summary{cursor:pointer;padding:8px 0;font-weight:600}
 .cy-item-erp-group h3{margin:10px 0 4px;font-size:var(--cy-fs-md)}
@@ -24,3 +25,21 @@
  .cy-item-erp-sheet .cy-sheet-cell.cy-sheet-editable{position:relative}
  .cy-item-erp-sheet .cy-sheet-cell.cy-sheet-editable::after{content:"";position:absolute;inset:0 0 auto auto;border-top:7px solid var(--cy-accent);border-left:7px solid transparent;pointer-events:none}
 }
+
+/* 商品 ERP 同步（V0.33.1, user 2026-12-09）：兩張狀態卡＋可收合紀錄，取代寬表格。 */
+.cy-item-sync{display:grid;gap:10px}
+.cy-item-sync-card{border:1px solid var(--cy-border);border-radius:var(--cy-radius-md);padding:10px 12px;display:grid;gap:4px}
+.cy-item-sync-card p{margin:0;font-size:var(--cy-fs-sm)}
+.cy-item-sync-card-head{display:flex;align-items:center;gap:8px}
+.cy-item-sync-card-head h3{margin:0;font-size:var(--cy-fs-md)}
+.cy-item-sync-card-head .cy-op-button{margin-left:auto;white-space:nowrap}
+.cy-item-sync-error{color:var(--cy-danger)}
+.cy-item-sync-history>summary{cursor:pointer;font-size:var(--cy-fs-sm);padding:4px 0}
+.cy-item-sync-history ul{list-style:none;margin:4px 0 0;padding:0;display:grid}
+.cy-item-sync-history li{display:grid;grid-template-columns:auto auto auto minmax(0,1fr);gap:8px;align-items:center;padding:6px 4px;border-top:1px solid var(--cy-border);font-size:var(--cy-fs-sm)}
+.cy-item-sync-history-text{color:var(--cy-text-muted);overflow-wrap:anywhere}
+@media(max-width:820px){.cy-item-sync-history li{grid-template-columns:auto 1fr auto}.cy-item-sync-history-text{grid-column:1/-1}}
+
+/* Item header on one line: 品號｜品名 [已停用] 高雄 ERP 同步 time (user 2026-12-09: no grey sub-lines). */
+.cy-item-title{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px}
+.cy-item-title small{font-size:var(--cy-fs-sm);font-weight:400;color:var(--cy-text)}

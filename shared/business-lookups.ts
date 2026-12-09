@@ -19,6 +19,8 @@ export interface CustomerModuleLookups {
 export interface ItemModuleLookups {
   actor: BusinessActorRef;
   itemCategories: readonly LookupSetting[];
+  /** Distinct ERP 商品分類 on synced items, for the list filter. */
+  erpCategories: readonly { code: string; name: string | null }[];
 }
 
 export interface CustomerItemOption {

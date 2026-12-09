@@ -110,6 +110,7 @@ function itemSearch(url: URL): ItemSearchQuery {
   return {
     q: url.searchParams.get("q")?.trim() || undefined,
     itemCategoryId: positiveInteger(url.searchParams.get("itemCategoryId"), "itemCategoryId"),
+    erpCategory: url.searchParams.get("erpCategory")?.trim().slice(0, 40) || undefined,
     isActive: booleanQuery(url.searchParams.get("isActive"), "isActive"),
     limit: boundedLimit(url.searchParams.get("limit")),
     cursor: url.searchParams.get("cursor")?.trim() || undefined,
@@ -432,7 +433,7 @@ async function handleItems(
 
   const priceHistory=/^\/api\/business\/items\/(\d+)\/price-history$/.exec(url.pathname);
   if(priceHistory && request.method==="GET") {
-    const history = await service.listPriceHistory(routeId(priceHistory[1],"itemId"),canErpCost);
+    const history = await service.listPriceHistory(routeId(priceHistory[1],"itemId"));
     if (canCost && canErpCost) return success(history, requestId);
     const publicFields = (fields:Record<string,string|null>) => Object.fromEntries(Object.entries(fields).filter(([key])=>
       (key!=="成本"||canErpCost)&&(key!=="成本稅別"||canCost)));

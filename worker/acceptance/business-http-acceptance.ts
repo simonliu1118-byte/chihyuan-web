@@ -184,8 +184,7 @@ export async function acceptBusinessHttpAuthority(db: D1Database, componentId: n
     "ITEM_HTTP_EXACT_READBACK");
   const itemAudit = await db.prepare("SELECT action,actor_employee_id FROM audit_events WHERE entity_type='item' AND entity_key=? ORDER BY id")
     .bind(String(item.id)).all<{ action: string; actor_employee_id: number }>();
-  check(itemAudit.results.length === 2 && itemAudit.results[0]?.action === "item.erp.changed"
-    && itemAudit.results[1]?.action === "item.erp.cost_changed" && itemAudit.results.every(event=>event.actor_employee_id==null), "ITEM_HTTP_ERP_AUDIT");
+  check(!itemAudit.results.some(event=>event.action.startsWith("item.erp.")), "ITEM_HTTP_ERP_AUDIT");
   const conversionSaved = await snapshot();
   await expect(itemPath, 422, "PATCH", { expectedRevision: item.revision + 1,
     unitConversions: [{ fromUnit: "CASE", quantity: "2", toUnit: "BOX", sortOrder: 0 }] });

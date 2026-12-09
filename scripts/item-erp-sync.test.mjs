@@ -89,7 +89,8 @@ test("分段全量、跳過重複接續品號、只寫有變動的品號，網�
     assert.equal(f.sql.prepare("SELECT cost_tax_mode FROM items WHERE item_no='X0001'").get().cost_tax_mode,"exclusive");
     assert.equal((await f.items("/1","PATCH",{expectedRevision:1,storePrice:"215",notes:"網站備註",costTaxMode:"inclusive"})).status,200);
     const before=f.sql.prepare("SELECT * FROM items ORDER BY id").all();
-    const audit=f.sql.prepare("SELECT COUNT(*) n FROM audit_events WHERE action LIKE 'item.erp.%'").get().n;
+    // ERP sync writes no 修改紀錄 at all (user 2026-12-09).
+    assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM audit_events WHERE action LIKE 'item.erp.%'").get().n,0);
     await f.items("/erp-sync","POST");
     const c=await f.claim();
     assert.equal((await f.page(c,[fields("X0001",{"庫存數量":"12","標準進價":"100","應稅否":"1:應稅"}),fields("X0002",{"標準售價":"150.0"})])).data.status,"DONE");
@@ -102,7 +103,7 @@ test("分段全量、跳過重複接續品號、只寫有變動的品號，網�
     assert.equal(after.cost_tax_mode,"inclusive");
     assert.equal(after.cost,1000000);
     assert.equal(after.revision,3);
-    assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM audit_events WHERE action LIKE 'item.erp.%'").get().n,audit);
+    assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM audit_events WHERE action LIKE 'item.erp.%'").get().n,0);
     assert.deepEqual(f.sql.prepare("PRAGMA foreign_key_check").all(),[]);
     const explain=f.sql.prepare("EXPLAIN QUERY PLAN SELECT id FROM items WHERE is_active=1 AND item_no COLLATE NOCASE>=? AND item_no COLLATE NOCASE<=?").all("X0001","X0002");
     assert.match(explain[0].detail,/SEARCH.*idx_items_erp_sync_range/);
