@@ -30,7 +30,7 @@ export function onlineMargins(item:ItemDetail,platforms:readonly ItemWebPlatform
   const selected=item.platformFeeCategories?.find(c=>c.platformId===entry.platformId);
   const categoryFee=rule?.categoryFees?.find(c=>c.id===selected?.categoryId)??null;
   const missingCategory=needsFeeCategory(entry.platformId)&&categoryFee==null;
-  const output:OnlinePlatformMargin={platformId:entry.platformId,name:platforms.find(p=>p.id===entry.platformId)?.name??String(entry.platformId),price:entry.price,configured:!!rule,rules:rule,categoryFee,status:missingCategory?'請先選擇品類':cost==null?'待補成本／稅別':rule==null?'費率待設定':null,basic:null,activity:null,shipping:null,basicShipping:null,basicTiers:[],tiers:[]};
+  const output:OnlinePlatformMargin={platformId:entry.platformId,name:platforms.find(p=>p.id===entry.platformId)?.name??String(entry.platformId),price:entry.price,configured:!!rule,rules:rule,categoryFee,status:missingCategory?'請先選擇品類':cost==null?'待補成本／稅別':rule==null?'費率待設定':null,basic:null,activity:null,shipping:null,basicShipping:null,basicTiers:[],tiers:[],couponOnlyBasic:null,couponOnly:null};
   if(!cost||!rule||missingCategory)return output;
   const calculate=(price:Rational,fees:PlatformFee[],shipping:boolean)=>{
    let deductions=cost;
@@ -44,7 +44,7 @@ export function onlineMargins(item:ItemDetail,platforms:readonly ItemWebPlatform
   output.shipping=rule.shipping.enabled?calculate(price,allFees,true):null;
   output.basicShipping=rule.shipping.enabled?calculate(price,basicFees,true):null;
   const thresholds=[...new Set(rule.coupons.map(c=>Number(c.threshold)))].sort((a,b)=>a-b);
-  const tierResults=(fees:PlatformFee[])=>(rule.tiers.length?rule.tiers:[{quantity:1,discount:'10'}]).map(tier=>{
+  const tierResults=(fees:PlatformFee[],list:readonly {quantity:number;discount:string}[]=rule.tiers.length?rule.tiers:[{quantity:1,discount:'10'}])=>list.map(tier=>{
    const fold=value(tier.discount),tierPrice=multiply(price,fold.numerator,fold.denominator*10n);
    const candidates:{endpoint:CouponMarginEndpoint;ratio:Rational}[]=[];
    const endpoint=(coupon:string,orderAmount:string|null,ratio:Rational,theoretical:boolean)=>{
@@ -67,9 +67,11 @@ export function onlineMargins(item:ItemDetail,platforms:readonly ItemWebPlatform
    // Compare exact coupon ratios, not rounded display percentages or rounded money.
    let low=candidates[0],high=candidates[0];
    for(const candidate of candidates){if(cmp(candidate.ratio,low.ratio)>0n)low=candidate;if(cmp(candidate.ratio,high.ratio)<0n)high=candidate;}
-   return {...tier,minimum:low.endpoint,maximum:high.endpoint,coupons:couponRanges};
+   return {...tier,tierOnly:calculate(tierPrice,fees,true),minimum:low.endpoint,maximum:high.endpoint,coupons:couponRanges};
   });
   output.basicTiers=tierResults(basicFees);output.tiers=tierResults(allFees);
+  const couponOnly=rule.tiers.length>0&&rule.coupons.length>0;
+  output.couponOnlyBasic=couponOnly?tierResults(basicFees,[{quantity:1,discount:'10'}])[0]:null;output.couponOnly=couponOnly?tierResults(allFees,[{quantity:1,discount:'10'}])[0]:null;
   return output;
  });
 }

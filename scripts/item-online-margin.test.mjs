@@ -29,6 +29,15 @@ test('base/activity columns, shipping, every quantity tier and every coupon have
  assert.equal(p.tiers[0].minimum.result.contributionMarginPercent,'52.42');assert.equal(p.tiers[0].maximum.result.contributionMarginPercent,'53.76');
  assert.equal(p.tiers[0].coupons[2].maximum.itemDiscount,'0.00');
 });
+test('each tier also exposes a no-coupon value; a quantity-1 coupon-only entry exists only with tiers and coupons',()=>{
+ const p=run();
+ assert.equal(p.tiers[0].tierOnly.contributionAmount,'152.07');assert.equal(p.tiers[0].tierOnly.contributionMarginPercent,'53.76');
+ assert.equal(p.basicTiers[0].tierOnly.contributionAmount,'158.01');assert.equal(p.basicTiers[0].tierOnly.contributionMarginPercent,'55.86');
+ for(let i=0;i<3;i++)assert.ok(Number(p.tiers[i].tierOnly.contributionAmount)>=Number(p.tiers[i].minimum.result.contributionAmount));
+ assert.equal(p.couponOnly.quantity,1);assert.equal(p.couponOnlyBasic.quantity,1);assert.equal(p.couponOnly.coupons.length,3);
+ const noTier=config();noTier.tiers=[];const q=run(noTier);assert.equal(q.couponOnly,null);assert.equal(q.tiers.length,1);assert.equal(q.tiers[0].tierOnly.contributionAmount,q.shipping.contributionAmount);
+ const noCoupon=config();noCoupon.coupons=[];assert.equal(run(noCoupon).couponOnly,null);
+});
 test('uncapped percentage coupon does not approach zero; duplicate thresholds use next distinct threshold',()=>{
  const r=config();r.coupons=[{name:'永久9折',method:'percent',value:'9',threshold:'600',cap:null},{name:'同門檻20',method:'fixed',value:'20',threshold:'600',cap:null}];
  const p=run(r);assert.equal(p.tiers[0].coupons[0].minimum.discountRatio,'10.00');assert.equal(p.tiers[0].coupons[0].maximum.discountRatio,'10.00');assert.equal(p.tiers[0].coupons[0].maximum.itemDiscount,'29.70');

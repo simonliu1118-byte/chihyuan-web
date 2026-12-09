@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { mkdirSync } from "node:fs";
+import { build } from "esbuild";
 
 const {chromium}=createRequire(import.meta.url)(process.env.PW??"playwright");
 const out=process.argv[2]??"artifacts/item-erp-sync";
@@ -26,7 +27,7 @@ const detail={...summary,createdAt:stamp,erpSyncedAt:stamp,erpLatestSuccessfulSy
   erpWarehouses:[{warehouse_code:"D01",warehouse_name:"示範倉",warehouse_kind:"1:存貨倉",location:"A-01",
     safety_stock:"12",reorder_point:"20",economic_quantity:"24",read_at:stamp}],
   unitConversions:[{id:1,fromUnit:"箱",toUnit:"盒",quantity:"12",sortOrder:0}],platformFeeCategories:[{platformId:1,categoryId:"c1"}],
-  wholesalePrices:[{unit:"箱",price:"2400",sortOrder:0},{unit:"盒",price:"220",sortOrder:1}],
+  wholesalePrices:[{unit:"箱",price:"2400",sortOrder:0},{unit:"盒",price:"110",sortOrder:1}],
   onlinePrices:[{platformId:1,price:"139"},{platformId:2,price:"145"}],
 };
 const platforms=[{id:1,name:"蝦皮",sortOrder:1,isActive:true,updatedAt:stamp,feeCategories:[{id:"c1",name:"保健"}]},
@@ -36,7 +37,20 @@ const platforms=[{id:1,name:"蝦皮",sortOrder:1,isActive:true,updatedAt:stamp,f
 const margin={platformId:1,revision:3,basicFees:[{name:"成交手續費",method:"percent",value:"5.5",minimum:null,maximum:"300"}],
   categoryFees:[{id:"c1",name:"保健",method:"percent",value:"2",minimum:null,maximum:null}],
   activityFees:[{name:"金流費",method:"percent",value:"2",minimum:null,maximum:null}],shipping:{enabled:true,carrier:"7-11",amount:"60"},
-  tiers:[{quantity:2,discount:"95"}],coupons:[{name:"滿額折",method:"fixed",value:"50",threshold:"600",cap:null}]};
+  tiers:[{quantity:2,discount:"9.5"},{quantity:3,discount:"9"},{quantity:5,discount:"8.5"}],
+  coupons:[{name:"滿300折20",method:"fixed",value:"20",threshold:"300",cap:null},{name:"滿600折50",method:"fixed",value:"50",threshold:"600",cap:null},
+    {name:"滿800折80",method:"fixed",value:"80",threshold:"800",cap:null},{name:"滿1200折100",method:"fixed",value:"100",threshold:"1200",cap:null}]};
+const moRules={platformId:2,revision:1,basicFees:[{name:"成交手續費",method:"percent",value:"4",minimum:null,maximum:null}],
+  categoryFees:[{id:"m1",name:"3C 配件",method:"percent",value:"0",minimum:null,maximum:null}],
+  activityFees:[{name:"金流費",method:"percent",value:"1.5",minimum:null,maximum:null}],shipping:{enabled:true,carrier:"7-11",amount:"60"},tiers:[],coupons:[]};
+// Real margin output (the same calculators the worker uses) so the mock layout matches production data.
+const compiled=async path=>{const r=await build({entryPoints:[path],bundle:true,write:false,platform:"node",format:"esm"});
+  return import("data:text/javascript;base64,"+Buffer.from(r.outputFiles[0].text).toString("base64"));};
+const {calculateItemMargin}=await compiled("worker/item/item-margin-service.ts");
+const {onlineMargins}=await compiled("worker/item/item-online-margin.ts");
+detail.onlinePrices=[{platformId:1,price:"359"},{platformId:2,price:"375"},{platformId:4,price:"390"}];
+detail.platformFeeCategories=[{platformId:1,categoryId:"c1"},{platformId:2,categoryId:"m1"}];
+detail.margin={...calculateItemMargin(detail),online:onlineMargins(detail,platforms,[margin,moRules])};
 mkdirSync(out,{recursive:true});
 const browser=await chromium.launch(process.env.CY_CHROME?{executablePath:process.env.CY_CHROME}:{});
 try{
@@ -80,7 +94,8 @@ try{
       await page.evaluate(()=>document.fonts.ready);
       const dims=await page.evaluate(()=>{
         const body=document.querySelector("dialog[open] .cy-dialog-body");
-        return {page:document.documentElement.scrollWidth,dialog:body?body.scrollWidth-body.clientWidth:0};
+        const wide=[...document.querySelectorAll("body *")].filter(el=>el.getBoundingClientRect().right>innerWidth+1&&!el.closest(".cy-margin-scroll,.cy-op-table-wrap")).slice(0,4).map(el=>el.tagName+"."+el.className);
+        return {page:document.documentElement.scrollWidth,dialog:body?body.scrollWidth-body.clientWidth:0,wide};
       });
       assert.ok(dims.page<=width+1&&dims.dialog<=1,JSON.stringify(dims));
       await page.screenshot({path:`${out}/${name}-${width}.jpg`,fullPage:true,type:"jpeg",quality:87,animations:"disabled"});
@@ -91,6 +106,30 @@ try{
     catch(error) { throw new Error(JSON.stringify({caption:await page.locator("body").innerText(),errors}),{cause:error}); }
     await page.getByRole("button",{name:"立即更新",exact:true}).waitFor();
     await take("item-detail");
+    const selected=async locator=>{
+      await locator.evaluate(el=>{const range=document.createRange();range.selectNodeContents(el);const sel=getSelection();sel.removeAllRanges();sel.addRange(range);});
+      return page.evaluate(()=>getSelection().toString().replace(/\s+/g,""));
+    };
+    // Thousands separators are drawn by CSS, so copying a price yields plain digits.
+    assert.equal(await selected(page.locator(".cy-item-line",{hasText:"批發價（箱）"}).locator(".cy-item-x")),"2400");
+    const wholesaleBox=page.locator(".cy-margin-channel-table tbody tr",{hasText:"批發（箱）"}).locator("td");
+    assert.equal(await selected(wholesaleBox.nth(0)),"$2400");
+    assert.equal(await selected(wholesaleBox.nth(1)),"$1443.00");
+    assert.equal(await selected(wholesaleBox.nth(2)),"$957.00（39.88%）");
+    const area=page.locator('section[aria-label="商品毛利分析"]');
+    await area.scrollIntoViewIfNeeded();
+    await area.screenshot({path:`${out}/margin-area-${width}.png`,animations:"disabled"});
+    const overflow=await page.evaluate(()=>document.documentElement.scrollWidth);
+    assert.ok(overflow<=width+1,"page scrolls horizontally: "+overflow);
+    const closeDialog=()=>page.getByRole("dialog").getByRole("button",{name:"關閉",exact:true}).click();
+    await area.getByRole("button",{name:"毛利計算說明",exact:true}).click();
+    await take("margin-dialog-help"); await closeDialog();
+    await area.getByRole("button",{name:"蝦皮毛利明細",exact:true}).click();
+    await take("margin-dialog-detail"); await closeDialog();
+    await area.getByRole("button",{name:"蝦皮滿件折扣清單",exact:true}).click();
+    await take("margin-dialog-tiers"); await closeDialog();
+    await area.getByRole("button",{name:"蝦皮優惠券清單",exact:true}).click();
+    await take("margin-dialog-coupons"); await closeDialog();
     const heights=()=>page.evaluate(()=>[...document.querySelectorAll(".cy-item-master>.cy-item-cell,.cy-item-row:not(.footer)")]
       .map(el=>Math.round(el.getBoundingClientRect().height*10)/10));
     const viewHeights=await heights();

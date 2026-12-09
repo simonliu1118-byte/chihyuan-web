@@ -633,7 +633,7 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
                     {quoteGroupText(group)}
                   </span>)} /> : null}
               </section> : null}
-              {canViewCost && selected.margin ? <ItemMarginPanel result={selected.margin}/>:null}
+              {canViewCost && selected.margin ? <ItemMarginPanel result={selected.margin} platforms={platforms}/>:null}
             </div>
           </div>
         ) : (

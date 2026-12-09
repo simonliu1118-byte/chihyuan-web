@@ -19,13 +19,21 @@ try{
 const walk=n=>Array.isArray(n)?n.flatMap(walk):!n||typeof n!=='object'?[]:[n,...walk(n.props?.children)];
 const result=(id,revision=1)=>({itemId:id,revision,baseUnit:'個',originalCost:'100',costTaxMode:'exclusive',payment:'105.00',inputTax:'5.00',netCost:'100.00',costStatus:null,rows:[]});
 
+// Text of a rendered node; pure function components are expanded, dialog buttons stay as [label].
+const flat=n=>{if(n==null||n===false||n===true)return '';if(typeof n==='string'||typeof n==='number')return String(n);if(Array.isArray(n))return n.map(flat).join('');
+ if(typeof n.type==='function'){return n.type.name==='MarginDialogButton'?'['+n.props.label+']':flat(n.type(n.props))}return flat(n.props?.children)};
+
 test('margin panel renders the parent saved-item response without another transport or editable inputs',()=>{
  globalThis.marginLoad=()=>{throw Error('duplicate product read')};
  try {
-  const tree=ItemMarginPanel({result:{...result(2,2),netCost:'150.00'}});
-  const sheet=walk(tree).find(n=>n.props.label==='毛利成本摘要');
-  assert.equal(sheet.props.rows[1].cells[2].view,'$150.00');
+  const tree=ItemMarginPanel({result:{...result(2,2),netCost:'150.00',rows:[{channel:'wholesale',unit:'盒',price:'110',netCost:'120.25',status:null,exclusive:{netSales:'110.00',grossProfit:'-10.25',grossMarginPercent:'-9.32',negative:true},inclusive:null},{channel:'clinic',unit:'盒',price:null,netCost:'120.25',status:'未設定售價',exclusive:null,inclusive:null}]}});
+ const card=walk(tree).find(n=>n.props['aria-label']==='毛利計算成本');
+  assert.match(flat(card),/毛利計算成本\$150\.00/);assert.ok(!/原始進價|成本稅別/.test(flat(card)));
+  const text=flat(tree);
+  assert.ok(text.includes('批發（盒）'));assert.ok(text.includes('−$10.25（−9.32%）'));assert.ok(text.includes('未設定售價'));assert.ok(!text.includes('完整'));
+  assert.ok(text.includes('[毛利計算說明]'));
   assert.equal(walk(tree).filter(n=>['input','select','textarea'].includes(n.type)).length,0);
+  assert.equal(walk(tree).filter(n=>n.props?.title!=null&&typeof n.type==='string').length,0,'no hover titles');
  } finally {delete globalThis.marginLoad;}
 });
 
@@ -48,20 +56,28 @@ test('without cost permissions both master cost cells are excluded',()=>{
  }
 });
 
-test('comparison is one matrix; collapsed tiers aggregate all coupons and expanded rows label both minima/maxima',()=>{
- let expanded=false;globalThis.marginHost={useState:()=>[expanded,next=>{expanded=next(expanded)}]};
- const point=(n)=>({coupon:'合成券',orderAmount:'600',discountRatio:'3.33',itemDiscount:'10.00',theoretical:false,result:{netSales:'200.00',contributionAmount:n,contributionMarginPercent:'50.00',negative:false}});
- const range={quantity:2,discount:'9.9',minimum:point('100.00'),maximum:point('120.00'),coupons:[{name:'600折20',minimum:point('100.00'),maximum:point('120.00')},{name:'800折25',minimum:point('105.00'),maximum:point('115.00')}]};
- const p={platformId:1,name:'合成平台',price:'300',status:null,basic:point('130.00').result,activity:point('120.00').result,basicShipping:null,shipping:null,basicTiers:[range],tiers:[range],rules:{basicFees:[],activityFees:[],shipping:{enabled:false},tiers:[range],coupons:[]}};
- try{
- const tree=OnlineMarginTables({platforms:[p]});const nodes=walk(tree);const matrix=nodes.find(n=>n.type==='table'&&n.props['aria-label']==='合成平台毛利比較');assert.ok(matrix);
- assert.deepEqual(walk(matrix).filter(n=>n.type==='th').map(n=>n.props['aria-label']??n.props.children),['展開','條件','基本費率','基本＋活動費率']);
- const tier=walk(matrix).find(n=>n.type?.name==='Tier');let content=tier.type(tier.props);
- assert.equal(walk(content).filter(n=>n.props['data-label']==='各券區間'||n.props['data-label']==='逐券明細').length,0);
- const toggle=walk(content).find(n=>n.type?.name==='ExpandToggle');toggle.props.onToggle();content=tier.type(tier.props);
- const labels=walk(content).filter(n=>n.type==='th').map(n=>n.props.children);for(const name of ['基本費率－最低毛利','基本費率－最高毛利','基本＋活動－最低毛利','基本＋活動－最高毛利'])assert.ok(labels.includes(name));
- assert.equal(walk(content).filter(n=>n.props['data-label']==='優惠券').length,2);
- }finally{delete globalThis.marginHost;}
+test('comparison is one matrix with a two-level row header; tier-only and tier+coupon rows come from the worker output',()=>{
+ const pt=(amount,pct)=>({netSales:'200.00',contributionAmount:amount,contributionMarginPercent:pct,negative:amount.startsWith('-')});
+ const ep=(amount,pct)=>({coupon:'券',orderAmount:'600',discountRatio:'3.33',itemDiscount:'10.00',theoretical:false,result:pt(amount,pct)});
+ const tier=(quantity,discount,only,lo,hi)=>({quantity,discount,tierOnly:pt(...only),minimum:ep(...lo),maximum:ep(...hi),coupons:[{name:'600折20',minimum:ep(...lo),maximum:ep(...hi)}]});
+ const t2=tier(2,'9.5',['90.00','45.00'],['80.00','40.00'],['88.00','44.00']),t3=tier(3,'9',['70.00','35.00'],['-5.10','-4.20'],['60.00','30.00']);
+ const only=tier(1,'10',['100.00','50.00'],['95.00','47.00'],['0.85','0.70']);
+ const coupon={name:'600折20',method:'fixed',value:'20',threshold:'600',cap:null};
+ const rules={basicFees:[],activityFees:[],shipping:{enabled:false,carrier:'',amount:'0'},tiers:[{quantity:2,discount:'9.5'},{quantity:3,discount:'9'}],coupons:[coupon]};
+ const p={platformId:3,name:'合成平台',price:'300',status:null,categoryFee:null,rules,basic:pt('130.00','65.00'),activity:pt('120.00','60.00'),basicShipping:null,shipping:null,
+  basicTiers:[t2,t3],tiers:[t2,t3],couponOnlyBasic:only,couponOnly:only};
+ const tree=OnlineMarginTables({platforms:[p]});const matrix=walk(tree).find(n=>n.type==='table'&&n.props['aria-label']==='網路平台毛利比較');assert.ok(matrix);
+ const rows=walk(matrix).filter(n=>n.type==='tr').map(tr=>walk(tr.props.children).filter(n=>n.type==='th'||n.type==='td').map(flat));
+ const labels=rows.flat();
+ for(const l of ['商品','平台費用','折扣','毛利','售價','品類','基本費率','活動費率','賣家運費','滿件折扣','優惠券','無折扣','最大滿件折扣','滿件＋優惠券'])assert.ok(labels.includes(l),l);
+ assert.equal(labels.filter(l=>l==='扣基本').length,3);assert.equal(labels.filter(l=>l==='扣基本＋活動').length,3);
+ const groupCells=walk(matrix).filter(n=>n.type==='th'&&n.props.rowSpan);assert.deepEqual(groupCells.map(n=>[flat(n),n.props.rowSpan]),[['商品',2],['平台費用',3],['折扣',2],['毛利',6],['無折扣',2],['最大滿件折扣',2],['滿件＋優惠券',2]]);
+ const line=label=>rows.filter(r=>r.includes(label)).map(r=>r.at(-1));
+ assert.deepEqual(line('扣基本'),['$130.00（65.00%）','$70.00（35.00%）','−$5.10（−4.20%）～$88.00（44.00%）']);
+ assert.deepEqual(line('扣基本＋活動'),['$120.00（60.00%）','$70.00（35.00%）','−$5.10（−4.20%）～$88.00（44.00%）']);
+ assert.ok(flat(tree).includes('2 段（9.5 折～9 折）'));assert.ok(flat(tree).includes('滿 $600 折 $20'),'single coupon text is shown inline');
+ assert.ok(flat(tree).includes('[合成平台毛利明細]')&&flat(tree).includes('[合成平台滿件折扣清單]'));
+ assert.equal(walk(tree).filter(n=>n.props?.title!=null&&typeof n.type==='string').length,0);
 });
 
 test('Shopee and Mo+ dropdowns are optional, isolated and unavailable before category settings; one missing category hides only its platform',()=>{
@@ -76,5 +92,10 @@ test('Shopee and Mo+ dropdowns are optional, isolated and unavailable before cat
  selectOf(mo).props.onChange({target:{value:''}});assert.deepEqual(patch.platformFeeCategories,[]);
 const point={netSales:'200.00',contributionAmount:'100.00',contributionMarginPercent:'50.00',negative:false};
  const tree=OnlineMarginTables({platforms:[{platformId:1,name:'蝦皮',price:'300',status:'請先選擇品類',rules:{},tiers:[]},{platformId:2,name:'Mo+',price:'300',status:null,rules:{basicFees:[],activityFees:[],shipping:{enabled:false},tiers:[],coupons:[]},basic:point,activity:point,tiers:[]}]});
- assert.equal(walk(tree).filter(n=>n.type==='table'&&n.props['aria-label']==='蝦皮毛利比較').length,0);assert.equal(walk(tree).filter(n=>n.type==='table'&&n.props['aria-label']==='Mo+毛利比較').length,1);
+ const matrix=walk(tree).filter(n=>n.type==='table'&&n.props['aria-label']==='網路平台毛利比較');assert.equal(matrix.length,1);
+ const rows=walk(matrix[0]).filter(n=>n.type==='tr').map(tr=>walk(tr.props.children).filter(n=>n.type==='th'||n.type==='td').map(flat));
+ const rowOfLabel=l=>rows.find(r=>r.includes(l));
+ const base=rowOfLabel('扣基本'),at=base.indexOf('扣基本');
+ assert.equal(rowOfLabel('品類')[1],'請先選擇品類');assert.equal(base[at+1],'—');assert.equal(base[at+2],'$100.00（50.00%）');
+ assert.ok(!flat(tree).includes('蝦皮[')&&!flat(tree).includes('[蝦皮毛利明細]'),'unusable platform has no 明細 button');
 });

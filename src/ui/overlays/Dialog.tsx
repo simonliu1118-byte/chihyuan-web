@@ -3,7 +3,8 @@ import { useLayoutEffect, useId, useRef, type PropsWithChildren, type ReactNode,
 
 export type DialogPresentation = "modal" | "drawer" | "sheet";
 /** mini: one short choice or reason (half of small, user 2026-11-11). */
-export type DialogSize = "mini" | "small" | "medium" | "large";
+/** xlarge: wide tables that are rarely opened, e.g. 毛利明細 (user 2026-12-09). */
+export type DialogSize = "mini" | "small" | "medium" | "large" | "xlarge";
 
 export interface DialogProps {
   open: boolean;
@@ -15,7 +16,7 @@ export interface DialogProps {
   /** Hide the header X when this view already provides an explicit cancel action. */
   showCloseButton?: boolean;
   presentation?: DialogPresentation;
-  /** Required: every dialog chooses small (short form), medium (normal) or large (tables). */
+  /** Required: small (short form), medium (normal), large (tables) or xlarge (wide, rarely opened tables). */
   size: DialogSize;
   closeLabel?: string;
   className?: string;

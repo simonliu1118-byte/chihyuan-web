@@ -1,6 +1,7 @@
 /* 商品明細 (V0.33.4): 商品 sheet + 售價與成本 cards. Only ▲ values turn into inputs; rows keep their height. */
 .cy-item-erp-sheet{container:cy-item/inline-size;--cy-item-line-line:color-mix(in srgb,var(--cy-border) 70%,transparent)}
-.cy-item-editable-legend{color:var(--cy-accent);margin:0 0 6px}
+.cy-item-editable-legend{color:var(--cy-accent);font-size:var(--cy-fs-xs);white-space:nowrap}
+.cy-item-section-head{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:0 12px}
 .cy-item-erp-sheet .cy-item-section-title,section>h3.cy-item-section-title{margin:14px 0 6px;font-size:var(--cy-fs-md);font-weight:700}
 .cy-item-ed{position:relative}
 .cy-item-ed::after{content:"";position:absolute;inset:0 0 auto auto;border-top:7px solid var(--cy-accent);border-left:7px solid transparent;pointer-events:none}
