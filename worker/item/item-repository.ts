@@ -144,18 +144,20 @@ function optionalPositive(value: number | undefined): number | null {
   return value != null && Number.isInteger(value) && value > 0 ? value : null;
 }
 
-function encodeCursor(id: number): string {
-  return btoa(String(id)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+/** The list pages by 品號 ascending (V0.33.3), so the cursor is the last 品號 shown (UTF-8, base64url). */
+function encodeCursor(itemNo: string): string {
+  const bytes = new TextEncoder().encode(itemNo);
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 }
 
-function decodeCursor(cursor: string | undefined): number | null {
+function decodeCursor(cursor: string | undefined): string | null {
   if (!cursor) return null;
-  if (!/^[A-Za-z0-9_-]{1,32}$/.test(cursor)) return null;
+  if (!/^[A-Za-z0-9_-]{1,240}$/.test(cursor)) return null;
   try {
     const normalized = cursor.replace(/-/g, "+").replace(/_/g, "/");
     const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, "=");
-    const id = Number(atob(padded));
-    return Number.isSafeInteger(id) && id > 0 ? id : null;
+    const itemNo = new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(Uint8Array.from(atob(padded), c => c.charCodeAt(0)));
+    return itemNo.length > 0 && itemNo.length <= 160 ? itemNo : null;
   } catch {
     return null;
   }
@@ -206,18 +208,21 @@ export class ItemRepository {
       params.push(query.isActive ? 1 : 0);
     }
 
-    const cursorId = decodeCursor(query.cursor);
-    if (query.cursor && cursorId == null) return { items: [], nextCursor: null };
-    if (cursorId != null) {
-      where.push("i.id < ?");
-      params.push(cursorId);
+    // Z 開頭是 ERP 的費用／折讓／POS 代碼（運費、訂金、優惠券…），不是商品：清單不顯示 (user 2026-12-09).
+    where.push("i.item_no NOT LIKE 'Z%'");
+
+    const cursorNo = decodeCursor(query.cursor);
+    if (query.cursor && cursorNo == null) return { items: [], nextCursor: null };
+    if (cursorNo != null) {
+      where.push("i.item_no > ?");
+      params.push(cursorNo);
     }
 
     const limit = normalizeLimit(query.limit);
     params.push(limit + 1);
     const sql = `SELECT ${ITEM_SELECT_FIELDS} ${ITEM_FROM}
       ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
-      ORDER BY i.id DESC
+      ORDER BY i.item_no
       LIMIT ?`;
     const result = await this.db.prepare(sql).bind(...params).all<ItemSummaryRow>();
     const rows = result.results ?? [];
@@ -227,7 +232,7 @@ export class ItemRepository {
 
     return {
       items: visible.map(toSummary),
-      nextCursor: hasMore && last ? encodeCursor(last.id) : null,
+      nextCursor: hasMore && last ? encodeCursor(last.item_no) : null,
     };
   }
 

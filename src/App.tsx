@@ -482,12 +482,13 @@ function OperationalApp({
     <AppShell
       systemNotice={usageBanner || quarterlyBanner ? <>{quarterlyBanner}{usageBanner}</> : null}
       appName="CY Web"
-      pageTitle={PAGE_META[route].title}
+      // 商品 and 瑕疵 are two tabs of one module: the header stays 「商品」 with its settings gear on both (user 2026-12-09).
+      pageTitle={PAGE_META[route==="defects"?"items":route].title}
       pageTools={route === "hr" && role==='SUPER_ADMIN' ? <HrSettingsButton />
         : route === "erp-item-query"
         ? <ErpAgentCredentialControl isSuperAdmin={session.user.workspaceRole === "SUPER_ADMIN"} />
         : route === "customers" ? <ModuleSettingsButton key={route} role={role} label="客戶" only={["customer_category","customer_status","department"]} />
-        : route === "items" ? <ModuleSettingsButton key={route} role={role} label="商品" only={["item_erp_sync","item_platform",...(role==="SUPER_ADMIN"?["item_margin" as const]:[])]} />
+        : route === "items" || route === "defects" ? <ModuleSettingsButton key="items" role={role} label="商品" only={["item_erp_sync","item_platform",...(role==="SUPER_ADMIN"?["item_margin" as const]:[])]} />
         : route === "worklogs" ? <ModuleSettingsButton key={route} role={role} label="工作日誌" only={["worklog-categories","worklog-platforms","scoring"]} />
         : undefined}
       subtitle="志遠企業管理系統"
