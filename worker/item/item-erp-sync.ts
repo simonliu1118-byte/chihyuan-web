@@ -237,9 +237,28 @@ export async function completeItemSyncRun(db:D1Database, id:string, type:"ITEM_S
     return updates;
   }
   const target = parseItemSyncTarget(JSON.parse(targetJson??"{}"));
-  if ("codes" in target) throw new ErpSyncInputError("全量同步需要範圍查詢");
   if (status==="FAILED") return [db.prepare(`UPDATE item_erp_sync_runs SET status='failed',completed_at=?2,error_message=?3 WHERE id=?1`).bind(id,now,error),
     db.prepare("DELETE FROM item_erp_sync_pages WHERE run_id=?").bind(id)];
+  if ("codes" in target) {
+    // Retire check (V0.33.2): candidates the range pages did not return are asked for by 品號 before retiring.
+    // ERP's collation can order 品號 with symbols differently from ours, so a page seam may skip one.
+    const page = readSyncPage(body,target);
+    const changes = await itemMasterStatements(db,page.profiles,now);
+    const returned = new Set(page.codes.map(code=>code.toUpperCase()));
+    const absent = target.codes.filter(code=>!returned.has(code.toUpperCase()));
+    return [...changes.statements,
+      db.prepare(`UPDATE item_erp_sync_runs SET read_count=read_count+?2,added_count=added_count+?3,
+        updated_count=updated_count+?4,restored_count=restored_count+?5 WHERE id=?1`)
+        .bind(id,changes.read,changes.added,changes.updated,changes.restored),
+      db.prepare(`UPDATE items SET erp_missing_since=?3,erp_synced_at=?3,is_active=0,revision=revision+1,updated_at=?3,updated_by=NULL
+        WHERE item_no IN (SELECT value FROM json_each(?4)) AND id IN (SELECT id FROM (${CANDIDATES}))`)
+        .bind(id,run.started_at,now,JSON.stringify(absent)),
+      db.prepare("UPDATE item_erp_sync_runs SET retired_count=retired_count+changes() WHERE id=?1").bind(id),
+      db.prepare(`UPDATE item_erp_sync_pages SET codes_json=(SELECT json_group_array(c.value) FROM json_each(item_erp_sync_pages.codes_json) c
+        WHERE c.value NOT IN (SELECT id FROM items WHERE item_no IN (SELECT value FROM json_each(?2)))) WHERE run_id=?1`)
+        .bind(id,JSON.stringify(target.codes)),
+      ...verifyOrFinish(db,id,run.started_at,now)];
+  }
   const page = readSyncPage(body,target), last = page.codes.at(-1);
   if (page.truncated && (!last || last.toUpperCase()<=target.codeFrom.toUpperCase() || last.toUpperCase()>=target.codeTo.toUpperCase()
     || page.codes.at(-2)?.toUpperCase()===last.toUpperCase())) throw new ErpSyncInputError("ERP 同步接續品號無法前進");
@@ -260,17 +279,31 @@ export async function completeItemSyncRun(db:D1Database, id:string, type:"ITEM_S
       .bind(id,changes.read,changes.added,changes.updated,changes.restored),
   ];
   if (page.truncated) return [...result,queue(db,id,"ITEM_SYNC",now,null,{codeFrom:last!,codeTo:target.codeTo})];
-  const retired = `SELECT i.id FROM item_erp_sync_pages p CROSS JOIN json_each(p.codes_json) candidates
-    JOIN items i ON i.id=candidates.value WHERE p.run_id=?1 AND i.is_active=1
-      AND (i.erp_synced_at IS NULL OR i.erp_synced_at<=?2) AND NOT EXISTS(
-        SELECT 1 FROM item_erp_detail_checks c WHERE c.item_id=i.id AND c.checked_at>?2)`;
-  result.push(
-    db.prepare(`UPDATE items SET erp_missing_since=?3,erp_synced_at=?3,is_active=0,revision=revision+1,updated_at=?3,updated_by=NULL
-      WHERE id IN (${retired})`).bind(id,run.started_at,now),
-    db.prepare(`UPDATE item_erp_sync_runs SET retired_count=changes(),status='succeeded',completed_at=?2 WHERE id=?1`).bind(id,now),
-    db.prepare("DELETE FROM item_erp_sync_pages WHERE run_id=?").bind(id),
-  );
-  return result;
+  return [...result,...verifyOrFinish(db,id,run.started_at,now)];
+}
+
+/** Active items a range page did not return (?1 run, ?2 run start): retire candidates still to confirm. */
+const CANDIDATES = `SELECT i.id,i.item_no FROM item_erp_sync_pages p CROSS JOIN json_each(p.codes_json) candidates
+  JOIN items i ON i.id=candidates.value WHERE p.run_id=?1 AND i.is_active=1
+    AND (i.erp_synced_at IS NULL OR i.erp_synced_at<=?2) AND NOT EXISTS(
+      SELECT 1 FROM item_erp_detail_checks c WHERE c.item_id=i.id AND c.checked_at>?2)`;
+
+/**
+ * Nothing is retired from a range sweep alone: up to 100 remaining candidates are queued as one
+ * ITEM_SYNC by 品號, and only those ERP then does not return are retired. With none left the run ends.
+ */
+function verifyOrFinish(db:D1Database, id:string, startedAt:string, now:string) {
+  const job = crypto.randomUUID(), expires = new Date(Date.parse(now)+60*60000).toISOString();
+  return [
+    db.prepare(`INSERT INTO erp_item_queries(id,owner_member_id,item_no,query_type,keyword,status,created_at,expires_at,include_cost,item_sync_run_id)
+      SELECT ?3,NULL,json_extract(codes,'$[0]'),'ITEM_SYNC',json_object('codes',json(codes)),'QUEUED',?4,?5,1,?1
+      FROM (SELECT json_group_array(item_no) codes,count(*) n FROM (SELECT DISTINCT item_no FROM (${CANDIDATES})
+        ORDER BY upper(item_no) LIMIT ${ITEM_SYNC_COMPARE_LIMIT}))
+      WHERE n>0 AND EXISTS(SELECT 1 FROM item_erp_sync_runs WHERE id=?1 AND status='running')`).bind(id,startedAt,job,now,expires),
+    db.prepare(`UPDATE item_erp_sync_runs SET status='succeeded',completed_at=?2 WHERE id=?1 AND status='running'
+      AND NOT EXISTS(SELECT 1 FROM erp_item_queries WHERE id=?3)`).bind(id,now,job),
+    db.prepare("DELETE FROM item_erp_sync_pages WHERE run_id=?1 AND NOT EXISTS(SELECT 1 FROM erp_item_queries WHERE id=?2)").bind(id,job),
+  ];
 }
 
 export async function singleItemSyncStatements(db:D1Database, code:string, fields:ErpField[], warehouses:ErpField[][], now:string) {

@@ -40,7 +40,7 @@ function setup(role="SUPER_ADMIN") {
   const claim = async (queryTypes=["ITEM_NO","ITEM_SYNC"])=>(await agent("claim",{queryTypes,agentVersion:"1.4.0",erpState:"BROWSE"})).data.job;
   const complete = (job,body)=>agent(job.id+"/complete",{elapsedMs:1000,...body});
   const page = (job,rows,truncated=false)=>complete(job,{
-    outcome:rows.length?"FOUND":"NOT_FOUND",fields:[],warehouses:[],codeFrom:job.codeFrom,codeTo:job.codeTo,
+    outcome:rows.length?"FOUND":"NOT_FOUND",fields:[],warehouses:[],...(job.codes?{codes:job.codes}:{codeFrom:job.codeFrom,codeTo:job.codeTo}),
     total:rows.length,truncated,items:rows.map(fields=>({fields})),
   });
   const grant = module=>f.sql.prepare("INSERT INTO app_member_module_access(member_id,module_code,enabled,updated_at,updated_by) VALUES(1,?,1,?,1)").run(module,at);
@@ -125,10 +125,52 @@ test("中途失敗保留先前批次，不停用；完整查無才停用，再�
     assert.equal(JSON.parse(f.sql.prepare("SELECT erp_profile_json FROM items WHERE item_no='X0002'").get().erp_profile_json).fields.商品描述,"新欄位");
     await f.items("/erp-sync","POST");
     assert.equal((await f.page(await f.claim(),[fields("X0002")])).data.status,"DONE");
+    // V0.33.2: a range sweep alone retires nothing; the missing 品號 is asked for once more by code.
+    assert.equal(f.sql.prepare("SELECT is_active FROM items WHERE id=?").get(keep).is_active,1);
+    const verify=await f.claim();
+    assert.deepEqual(verify.codes,["X0001"]);
+    assert.equal((await f.page(verify,[])).data.status,"NOT_FOUND");
     assert.equal(f.sql.prepare("SELECT is_active FROM items WHERE id=?").get(keep).is_active,0);
+    assert.deepEqual({...f.sql.prepare("SELECT status,retired_count FROM item_erp_sync_runs ORDER BY started_at DESC LIMIT 1").get()},{status:"succeeded",retired_count:1});
+    assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM item_erp_sync_pages").get().n,0);
     await f.items("/erp-sync","POST");
     await f.page(await f.claim(),[fields("X0001"),fields("X0002")]);
     assert.deepEqual({...f.sql.prepare("SELECT id,is_active,erp_missing_since FROM items WHERE item_no='X0001'").get()},{id:keep,is_active:1,erp_missing_since:null});
+  }finally{f.sql.close()}
+});
+
+test("頁縫漏掉的品號：停用前以品號再查一次，ERP 仍有就保留",async()=>{
+  const f=setup();
+  try{
+    await f.items("/erp-sync","POST");
+    await f.page(await f.claim(),[fields("A00183"),fields("A00183-1"),fields("A001831")]);
+    assert.equal(f.sql.prepare("SELECT status FROM item_erp_sync_runs").get().status,"succeeded");
+    await f.items("/erp-sync","POST");
+    // ERP's collation put A00183-1 on another page than ours: the range sweep never returned it.
+    await f.page(await f.claim(),[fields("A00183"),fields("A001831",{"商品描述":"改"})]);
+    const verify=await f.claim();
+    assert.deepEqual(verify.codes,["A00183-1"]);
+    assert.equal(f.sql.prepare("SELECT status FROM item_erp_sync_runs ORDER BY started_at DESC LIMIT 1").get().status,"running");
+    assert.equal((await f.page(verify,[fields("A00183-1")])).data.status,"DONE");
+    assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM items WHERE is_active=1").get().n,3);
+    const run=f.sql.prepare("SELECT status,retired_count FROM item_erp_sync_runs ORDER BY started_at DESC LIMIT 1").get();
+    assert.deepEqual({...run},{status:"succeeded",retired_count:0});
+    assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM erp_item_queries WHERE status='QUEUED'").get().n,0);
+    assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM item_erp_sync_pages").get().n,0);
+  }finally{f.sql.close()}
+});
+
+test("停用確認失敗時整次同步失敗，不停用任何商品",async()=>{
+  const f=setup();
+  try{
+    await f.items("/erp-sync","POST");
+    await f.page(await f.claim(),[fields("X0001"),fields("X0002")]);
+    await f.items("/erp-sync","POST");
+    await f.page(await f.claim(),[fields("X0002")]);
+    const verify=await f.claim();
+    await f.complete(verify,{outcome:"FAILED",errorCode:"EXPORT_FAILED",fields:[],warehouses:[]});
+    assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM items WHERE is_active=1").get().n,2);
+    assert.equal(f.sql.prepare("SELECT status FROM item_erp_sync_runs ORDER BY started_at DESC LIMIT 1").get().status,"failed");
   }finally{f.sql.close()}
 });
 
