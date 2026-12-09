@@ -24,17 +24,25 @@ type ItemSummaryRow = {
   category_name: string | null;
   category_parent_id: number | null;
   cost: number | null;
+  has_erp_cost: number;
   cost_tax_mode: "no_tax" | "inclusive" | "exclusive" | null;
   store_price: number | null;
   clinic_price: number | null;
   is_active: number;
   revision: number;
   updated_at: string;
+  planned_item_no: string | null;
+  erp_category_name: string | null;
 };
 
 type ItemDetailRow = ItemSummaryRow & {
   notes: string | null;
   created_at: string;
+  erp_profile_json: string | null;
+  erp_synced_at: string | null;
+  warehouse_checked_at: string | null;
+  header_checked_at: string | null;
+  latest_sync_at: string | null;
 };
 
 type ItemUnitConversionRow = {
@@ -75,12 +83,13 @@ const ITEM_SELECT_FIELDS = `
   c.name AS category_name,
   c.parent_id AS category_parent_id,
   i.cost,
+  COALESCE(json_extract(i.erp_profile_json,'$.fields."標準進價"'),'')<>'' AS has_erp_cost,
   i.cost_tax_mode,
   i.store_price,
   i.clinic_price,
   i.is_active,
   i.revision,
-  i.updated_at
+  i.updated_at, i.planned_item_no, i.erp_category_name
 `;
 
 const ITEM_FROM = `
@@ -110,13 +119,15 @@ function toSummary(row: ItemSummaryRow): ItemSummary {
     spec: row.spec,
     baseUnit: row.base_unit,
     category: toCategory(row),
-    cost: formatOptionalScaled4(row.cost),
+    cost: row.has_erp_cost ? formatOptionalScaled4(row.cost) : null,
     costTaxMode: row.cost_tax_mode,
     storePrice: formatOptionalScaled4(row.store_price),
     clinicPrice: formatOptionalScaled4(row.clinic_price),
     isActive: row.is_active === 1,
     revision: row.revision,
     updatedAt: row.updated_at,
+    plannedItemNo: row.planned_item_no,
+    erpCategoryName: row.erp_category_name,
   };
 }
 
@@ -164,6 +175,9 @@ export class ItemRepository {
         i.item_no LIKE ? ESCAPE '\\'
         OR i.name LIKE ? ESCAPE '\\'
         OR i.spec LIKE ? ESCAPE '\\'
+        OR i.erp_category_name LIKE ? ESCAPE '\\'
+        OR i.erp_barcode LIKE ? ESCAPE '\\'
+        OR i.planned_item_no LIKE ? ESCAPE '\\'
         OR c.name LIKE ? ESCAPE '\\'
         OR EXISTS (
           SELECT 1
@@ -173,7 +187,7 @@ export class ItemRepository {
              AND inh.item_no LIKE ? ESCAPE '\\'
         )
       )`);
-      params.push(like, like, like, like, like);
+      params.push(like, like, like, like, like, like, like, like);
     }
 
     const categoryId = optionalPositive(query.itemCategoryId);
@@ -223,9 +237,11 @@ export class ItemRepository {
       feeCategories:JSON.parse(p.fee_categories) as {id:string;name:string}[]}));
   }
 
-  async listPriceHistory(itemId:number):Promise<readonly ItemPriceHistoryRecord[]> {
-    const result=await this.db.prepare("SELECT id,action,occurred_at,before_json,after_json FROM audit_events WHERE entity_type='item' AND entity_key=? AND action='item.price.changed' ORDER BY id DESC LIMIT 100")
-      .bind(String(itemId)).all<{id:number;action:string;occurred_at:string;before_json:string|null;after_json:string|null}>();
+  async listPriceHistory(itemId:number,showErpCost=false):Promise<readonly ItemPriceHistoryRecord[]> {
+    const result=await this.db.prepare(`SELECT id,action,occurred_at,before_json,after_json FROM audit_events
+      WHERE entity_type='item' AND entity_key=?1 AND (action IN ('item.price.changed','item.erp.changed') OR (?2 AND action='item.erp.cost_changed'))
+      ORDER BY id DESC LIMIT 100`)
+      .bind(String(itemId),showErpCost?1:0).all<{id:number;action:string;occurred_at:string;before_json:string|null;after_json:string|null}>();
     return (result.results??[]).map(row=>({
       id:row.id,action:row.action,occurredAt:row.occurred_at,
       before:row.before_json?JSON.parse(row.before_json) as Record<string,string|null>:{},
@@ -235,7 +251,10 @@ export class ItemRepository {
 
   async getDetail(itemId: number): Promise<ItemDetail | null> {
     const results = await this.db.batch([
-      this.db.prepare(`SELECT ${ITEM_SELECT_FIELDS}, i.notes, i.created_at ${ITEM_FROM} WHERE i.id = ? LIMIT 1`).bind(itemId),
+      this.db.prepare(`SELECT ${ITEM_SELECT_FIELDS}, i.notes, i.created_at,i.erp_profile_json,i.erp_synced_at,
+        checks.checked_at AS warehouse_checked_at,checks.header_checked_at,
+        (SELECT completed_at FROM item_erp_sync_runs WHERE kind='ITEM_SYNC' AND status='succeeded' ORDER BY completed_at DESC LIMIT 1) AS latest_sync_at
+        ${ITEM_FROM} LEFT JOIN item_erp_detail_checks checks ON checks.item_id=i.id WHERE i.id = ? LIMIT 1`).bind(itemId),
       this.db.prepare(`
         SELECT id, from_unit, quantity, to_unit, sort_order
           FROM item_unit_conversions
@@ -245,6 +264,8 @@ export class ItemRepository {
       this.db.prepare("SELECT unit,price,sort_order FROM item_wholesale_prices WHERE item_id=? ORDER BY sort_order,id").bind(itemId),
       this.db.prepare("SELECT platform_id,price FROM item_online_prices WHERE item_id=? ORDER BY platform_id").bind(itemId),
       this.db.prepare("SELECT platform_id,category_id FROM item_platform_fee_selections WHERE item_id=? ORDER BY platform_id").bind(itemId),
+      this.db.prepare(`SELECT warehouse_code,warehouse_name,warehouse_kind,location,safety_stock,reorder_point,economic_quantity,read_at
+        FROM item_erp_warehouses WHERE item_id=? ORDER BY warehouse_code`).bind(itemId),
     ]);
 
     const master = (results[0]?.results?.[0] ?? null) as ItemDetailRow | null;
@@ -254,6 +275,12 @@ export class ItemRepository {
       ...toSummary(master),
       platformFeeCategories: ((results[4]?.results??[]) as {platform_id:number;category_id:string}[]).map(row=>({platformId:row.platform_id,categoryId:row.category_id})),
       notes: master.notes,
+      erpProfile: master.erp_profile_json?JSON.parse(master.erp_profile_json):null,
+      erpSyncedAt: master.erp_synced_at,
+      erpSingleCheckedAt: master.header_checked_at||null,
+      erpWarehouseCheckedAt:master.warehouse_checked_at||null,
+      erpLatestSuccessfulSyncAt:master.latest_sync_at,
+      erpWarehouses:(results[5]?.results??[]) as unknown as NonNullable<ItemDetail["erpWarehouses"]>,
       createdAt: master.created_at,
       wholesalePrices: ((results[2]?.results??[]) as {unit:string;price:number;sort_order:number}[]).map(row=>({unit:row.unit,price:formatScaled4(row.price),sortOrder:row.sort_order})),
       onlinePrices: ((results[3]?.results??[]) as {platform_id:number;price:number}[]).map(row=>({platformId:row.platform_id,price:formatScaled4(row.price)})),

@@ -13,6 +13,7 @@ import type {
 import { FieldValidationError } from "../validation/fields";
 import { ItemPersistence, type ItemMutationContext } from "./item-persistence";
 import { ItemRepository } from "./item-repository";
+import { erpProfileValue } from "../../shared/item-erp-sync";
 import {
   normalizeChangeItemNumberRequest,
   normalizeCreateItemRequest,
@@ -62,15 +63,16 @@ export class ItemService {
 
   async marginFor(item: ItemDetail) {
     const rules = await new ItemPlatformMarginRulesService(this.db).list(item.onlinePrices.map(row=>row.platformId));
-    return {...calculateItemMargin(item),online:onlineMargins(item,await this.repository.getPlatforms(),rules)};
+    const source = erpProfileValue(item.erpProfile?.fields.標準進價) ? item : {...item,cost:null};
+    return {...calculateItemMargin(source),online:onlineMargins(source,await this.repository.getPlatforms(),rules)};
   }
   async getMargin(itemId: number) { return this.marginFor(await this.getDetail(itemId)); }
 
   async getPlatforms():Promise<readonly ItemWebPlatform[]> {return this.repository.getPlatforms()}
-  async listPriceHistory(itemId:number):Promise<readonly ItemPriceHistoryRecord[]> {
+  async listPriceHistory(itemId:number,showErpCost=false):Promise<readonly ItemPriceHistoryRecord[]> {
     const id=normalizeItemId(itemId);
     await this.getDetail(id);
-    return this.repository.listPriceHistory(id);
+    return this.repository.listPriceHistory(id,showErpCost);
   }
   async search(query: ItemSearchQuery): Promise<ItemListResult> {
     return this.repository.search(query);
@@ -105,11 +107,22 @@ export class ItemService {
     return this.getDetail(itemId);
   }
 
-  async update(itemId: number, raw: unknown, context: ItemMutationContext, preserveCost = false): Promise<ItemDetail> {
+  async updateWebsite(itemId:number, raw:Record<string,unknown>, context:ItemMutationContext):Promise<ItemDetail> {
+    const current = await this.getDetail(itemId);
+    const input = {
+      storePrice: current.storePrice, clinicPrice: current.clinicPrice, notes: current.notes,
+      cost: current.cost, ...raw, name:current.name, spec:current.spec, baseUnit:current.baseUnit,
+      itemCategoryId:current.category?.id??null, isActive:current.isActive,
+    };
+    return this.update(itemId,input,context,!Object.hasOwn(raw,"costTaxMode"),current,!Object.hasOwn(raw,"unitConversions"));
+  }
+
+  async update(itemId: number, raw: unknown, context: ItemMutationContext, preserveCost = false,
+    existing?:ItemDetail,preserveConversions=false): Promise<ItemDetail> {
     const id = normalizeItemId(itemId);
-    const input = await this.preflightUpdate(id, raw, preserveCost);
+    const input = await this.preflightUpdate(id, raw, preserveCost,existing);
     let updated:boolean;
-    try {updated=await this.persistence.update(id,input,context)} catch(error){
+    try {updated=await this.persistence.update(id,input,context,preserveConversions,!!existing)} catch(error){
       if(input.platformFeeCategories?.length&&error instanceof Error&&/FOREIGN KEY constraint/i.test(error.message))throw new FieldValidationError({platformFeeCategories:'品類設定已變更，請重新選擇'});
       throw error;
     }
@@ -182,9 +195,9 @@ export class ItemService {
       throw new FieldValidationError({onlinePrices:"網路平台不存在或已停用"});
   }
 
-  async preflightUpdate(itemId: number, raw: unknown, preserveCost = false): Promise<NormalizedUpdateItemRequest> {
+  async preflightUpdate(itemId: number, raw: unknown, preserveCost = false, existing?:ItemDetail): Promise<NormalizedUpdateItemRequest> {
     const id = normalizeItemId(itemId);
-    const current = await this.repository.getDetail(id);
+    const current = existing ?? await this.repository.getDetail(id);
     if (!current) throw new ItemServiceError("ITEM_NOT_FOUND", 404, "Item not found");
     const input = normalizeUpdateItemRequest(raw, preserveCost ? {
       costScaled4: current.cost == null ? null : parseScaled4(current.cost), costTaxMode: current.costTaxMode,

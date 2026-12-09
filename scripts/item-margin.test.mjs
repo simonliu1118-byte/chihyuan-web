@@ -41,22 +41,24 @@ test('missing data is local to the row, legacy chained conversions work, zero an
  assert.equal(calculateItemMargin({...item,storePrice:'52.5'}).rows[0].inclusive.grossMarginPercent,'-100.00');
 });
 
-test('item API requires tax, reads only saved prices, enforces permissions and keeps atomic revision/audit',async()=>{
+test('item API reads ERP standard cost, enforces permissions and keeps website revision and audit atomic',async()=>{
  const f=botCenterFixture();try{
  const call=async(path,method='GET',json,cookie=true)=>{
   const response=await handleBusinessApiRoute(new Request('https://test.invalid/api/business/items'+path,{method,headers:{...(cookie?{cookie:'cyweb_identity_session=cyid_'+'a'.repeat(64)}:{}),'content-type':'application/json'},body:json===undefined?undefined:JSON.stringify(json)}),f.env,'margin-test');
   return {status:response.status,body:await response.json()};
  };
- for(const mode of [undefined,null,'none',''])assert.equal((await call('','POST',{...input,costTaxMode:mode})).status,422);
- const create=await call('','POST',input);assert.equal(create.status,201);const id=create.body.data.id;
+ assert.equal((await call('','POST',input)).status,403);
+ const {id}=await new ItemService(f.db).create(input,context);
+ f.sql.prepare("UPDATE items SET erp_profile_json=? WHERE id=?").run(JSON.stringify({version:1,fields:{"標準進價":"100"}}),id);
+ for(const mode of [null,'none',''])assert.equal((await call('/'+id,'PATCH',{costTaxMode:mode,expectedRevision:1})).status,422);
  const r=await call('/'+id+'/margin?cost=0&storePrice=999');assert.equal(r.status,200);assert.equal(r.body.data.rows[0].inclusive.grossMarginPercent,'50.00');
  assert.equal((await call('/'+id+'/margin','GET',undefined,false)).status,401);
  const before=f.sql.prepare('SELECT * FROM items').all();await call('/'+id+'/margin');assert.deepEqual(f.sql.prepare('SELECT * FROM items').all(),before);
- assert.equal((await call('/'+id,'PATCH',{...input,costTaxMode:'no_tax',cost:'105',expectedRevision:1})).status,200);
- assert.equal((await call('/'+id,'PATCH',{...input,expectedRevision:1})).status,409);
+ assert.equal((await call('/'+id,'PATCH',{costTaxMode:'no_tax',expectedRevision:1})).status,200);
+ assert.equal((await call('/'+id,'PATCH',{storePrice:'225',expectedRevision:1})).status,409);
  const stale=normalizeUpdateItemRequest({...input,cost:'999',expectedRevision:1,onlinePrices:[]});
  assert.equal(await new ItemPersistence(f.db).update(id,stale,context),false);
- assert.equal(f.sql.prepare('SELECT cost FROM items').get().cost,1050000);
+ assert.equal(f.sql.prepare('SELECT cost FROM items').get().cost,1000000);
  assert.equal(f.sql.prepare('SELECT price FROM item_online_prices').get().price,2200000);
  assert.ok(f.sql.prepare("SELECT before_json,after_json FROM audit_events WHERE after_json LIKE '%no_tax%'").get());
  }finally{f.sql.close()}
@@ -110,21 +112,24 @@ test('ITEMS alone masks cost on every item response, denies margin/cost writes, 
   for(const path of ['', '/1']) {const r=await call(path);assert.equal(r.status,200);const item=path?r.body.data:r.body.data.items[0];assert.equal(item.cost,null);assert.equal(item.costTaxMode,null);}
   assert.equal((await call('/1/margin')).status,403);
   assert.equal((await call('/1','PATCH',{...input,expectedRevision:1})).status,403);
-  const {cost,costTaxMode,...profile}=input;
-  const updated=await call('/1','PATCH',{...profile,name:'只改名稱',expectedRevision:1});assert.equal(updated.status,200);assert.equal(updated.body.data.cost,null);
+  f.sql.prepare("UPDATE items SET erp_profile_json=? WHERE id=1").run(JSON.stringify({version:1,fields:{"標準進價":"100"}}));
+  const updated=await call('/1','PATCH',{notes:'只改備註',expectedRevision:1});assert.equal(updated.status,200);assert.equal(updated.body.data.cost,null);
   assert.equal(f.sql.prepare('SELECT cost FROM items').get().cost,1000000);assert.equal(f.sql.prepare('SELECT cost_tax_mode FROM items').get().cost_tax_mode,'exclusive');
-  const renamed=await call('/1/number','POST',{newItemNo:'MASKED-NEW',expectedRevision:2});assert.equal(renamed.status,200);assert.equal(renamed.body.data.cost,null);
+  assert.equal((await call('/1/number','POST',{newItemNo:'MASKED-NEW',expectedRevision:2})).status,403);
   f.sql.prepare("UPDATE items SET cost_tax_mode=NULL WHERE id=1").run();
-  assert.equal((await call('/1','PATCH',{...profile,expectedRevision:3})).status,200);assert.equal(f.sql.prepare('SELECT cost_tax_mode FROM items').get().cost_tax_mode,null);
+  assert.equal((await call('/1','PATCH',{expectedRevision:2,storePrice:'212'})).status,200);assert.equal(f.sql.prepare('SELECT cost_tax_mode FROM items').get().cost_tax_mode,null);
   f.sql.prepare("INSERT INTO app_member_module_access(member_id,module_code,enabled,updated_at,updated_by) VALUES(1,'ITEMS_COST_MARGIN',1,?,1)").run(now);
+  assert.equal((await call('/1/margin')).status,403);
+  f.sql.prepare("INSERT INTO app_member_module_access(member_id,module_code,enabled,updated_at,updated_by) VALUES(1,'ERP_ITEM_COST',1,?,1)").run(now);
   assert.equal((await call('/1/margin')).status,200);assert.equal((await call('/1')).body.data.cost,'100');
-  assert.equal((await call('/1','PATCH',{...input,cost:'111',costTaxMode:'no_tax',expectedRevision:4})).status,200);
+  assert.equal((await call('/1','PATCH',{costTaxMode:'no_tax',expectedRevision:3})).status,200);
   assert.ok((await call('/1/price-history')).body.data.some(row=>row.after['成本稅別']==='no_tax'));
   f.sql.prepare("UPDATE app_member_module_access SET enabled=0 WHERE module_code='ITEMS_COST_MARGIN'").run();
+  f.sql.prepare("UPDATE app_member_module_access SET enabled=0 WHERE module_code='ERP_ITEM_COST'").run();
   for(const row of (await call('/1/price-history')).body.data) for(const fields of [row.before,row.after]) {assert.equal(fields['成本'],undefined);assert.equal(fields['成本稅別'],undefined);}assert.equal((await call('/1/margin')).status,403);
   const {AuditService}=await compiled('worker/audit/audit-service.ts');
-  assert.equal((await new AuditService(f.db).listDetailedPage({entityType:'item',q:'111',includeItemCosts:false})).events.length,0);
-  assert.ok((await new AuditService(f.db).listDetailedPage({entityType:'item',q:'111',includeItemCosts:true})).events.length);
+  assert.equal((await new AuditService(f.db).listDetailedPage({entityType:'item',q:'no_tax',includeItemCosts:false})).events.length,0);
+  assert.ok((await new AuditService(f.db).listDetailedPage({entityType:'item',q:'no_tax',includeItemCosts:true})).events.length);
   f.sql.prepare("UPDATE app_member_module_access SET enabled=1 WHERE module_code='ITEMS_COST_MARGIN'").run();
   f.sql.prepare("UPDATE app_member_module_access SET enabled=0 WHERE module_code='ITEMS'").run();
   assert.equal((await call('/1/margin')).status,403);

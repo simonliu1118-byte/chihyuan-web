@@ -85,7 +85,8 @@ export async function handleSettingsAuditRoute(request: Request, env: IdentityRu
       // Client flag can never elevate ADMIN or USER to query-visibility.
       query.includeErpQueries = role === "SUPER_ADMIN" && query.includeErpQueries === true;
       query.includeHrEvents = role === "SUPER_ADMIN";
-      query.includeItemCosts = (await checkModuleAccess(env.DB, gate.principal, "ITEMS_COST_MARGIN")).allowed;
+      query.includeErpItemCosts = (await checkModuleAccess(env.DB, gate.principal, "ERP_ITEM_COST")).allowed;
+      query.includeItemCosts = query.includeErpItemCosts && (await checkModuleAccess(env.DB, gate.principal, "ITEMS_COST_MARGIN")).allowed;
       const result = await audit.listDetailedPage(query);
       return success({ ...result, actors: await audit.listActors() }, requestId);
     }

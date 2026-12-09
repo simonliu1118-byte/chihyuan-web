@@ -1,0 +1,106 @@
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { mkdirSync } from "node:fs";
+
+const {chromium}=createRequire(import.meta.url)(process.env.PW??"playwright");
+const out=process.argv[2]??"artifacts/item-erp-sync";
+const origin=process.env.ITEM_SYNC_VISUAL_ORIGIN??"http://127.0.0.1:4198";
+const stamp="2026-12-09T03:30:00Z";
+const run={id:"demo-full",kind:"ITEM_SYNC",trigger_type:"scheduled",started_at:"2026-12-08T18:30:00Z",completed_at:"2026-12-08T18:39:41Z",
+  status:"succeeded",read_count:3000,added_count:6,updated_count:37,retired_count:1,restored_count:2,failed_count:0,error_message:null};
+const summary={id:1,itemNo:"DEMO-001",name:"示範醫療用品",spec:"標準型",baseUnit:"盒",plannedItemNo:"NEW-001",erpCategoryName:"示範分類",
+  category:null,cost:"120.25",costTaxMode:"exclusive",storePrice:"300",clinicPrice:"250",isActive:true,revision:1,updatedAt:stamp};
+const detail={...summary,createdAt:stamp,erpSyncedAt:stamp,erpLatestSuccessfulSyncAt:stamp,notes:"示範網站備註",
+  erpProfile:{version:1,fields:{
+    品號:summary.itemNo,品名:summary.name,規格:summary.spec,單位:summary.baseUnit,商品描述:"合成商品說明",
+    條碼編號:"000012349870",庫存數量:"182",會計分類:"A",會計分類名稱:"商品",POS分類:"P01",POS分類名稱:"零售",商品分類:"D01",商品分類名稱:"示範分類",
+    庫存管理:"Y",品號屬性:{raw:"P:採購件",code:"P",label:"採購件"},批號管理:{raw:"N:不需要",code:"N",label:"不需要"},
+    有效天數:"0",複檢天數:"0",應稅否:{raw:"1.應稅",code:"1",label:"應稅"},採購人員:"DE01",採購人員名稱:"示範採購",
+    主供應商:"D0007",主供應商名稱:"示範廠商",補貨政策:{raw:"R:依補貨點",code:"R",label:"依補貨點"},最低補量:"10",
+    補貨倍量:"5",領料碼:"1:逐批領料",檢驗方式:"0:免檢",標準售價:"350",售價定價一:"330",售價定價二:"320",售價定價三:"315",
+    售價定價四:"310",售價定價五:"300",售價定價六:"290",零售價:"350",零售價含稅:"Y",關稅率:"0.00%",貨物稅率:"0.00%",
+    標準進價:"120.2500",最近進價幣別:"TWD",最近進價原幣單價:"120.25",最近進價本國幣:"120.25",單位標準材料成本:"120",
+    單位標準人工成本:"0",單位標準製造費用:"0",單位標準加工費用:"0",標準成本合計:"120",本階人工:"0",本階製費:"0",
+    本階加工:"0",本階成本合計:"120",
+  }},
+  erpWarehouses:[{warehouse_code:"D01",warehouse_name:"示範倉",warehouse_kind:"1:存貨倉",location:"A-01",
+    safety_stock:"12",reorder_point:"20",economic_quantity:"24",read_at:stamp}],
+  unitConversions:[{id:1,fromUnit:"箱",toUnit:"盒",quantity:"12",sortOrder:0}],platformFeeCategories:[],
+  wholesalePrices:[{unit:"盒",price:"220",sortOrder:0}],onlinePrices:[],
+};
+mkdirSync(out,{recursive:true});
+const browser=await chromium.launch(process.env.CY_CHROME?{executablePath:process.env.CY_CHROME}:{});
+try{
+  for(const width of [1440,390]){
+    let started=false, refreshes=0;
+    const page=await browser.newPage({viewport:{width,height:width===1440?1000:844},locale:"zh-TW",timezoneId:"Asia/Taipei"});
+    page.setDefaultTimeout(7000);
+    const errors=[];
+    page.on("pageerror",error=>errors.push(error.message));
+    await page.route("**/*",async route=>{
+      const request=route.request(), url=new URL(request.url());
+      if(url.origin!==origin)return route.abort();
+      if(!url.pathname.startsWith("/api/"))return route.continue();
+      let data;
+      switch(url.pathname){
+        case "/api/business/items": data={items:[summary],nextCursor:null}; break;
+        case "/api/business/items/1": data=detail; break;
+        case "/api/business/items/lookups": data={itemCategories:[]}; break;
+        case "/api/business/items/platforms": data=[]; break;
+        case "/api/business/items/erp-sync":
+          if(request.method()==="POST"){started=true;data={id:"demo-running"};break;}
+          data={settings:{detailLimit:300,detailTime:"03:30"},oldestCheckedAt:"2026-12-04",latestFull:run,runs:[
+            ...(started?[{...run,id:"demo-running",trigger_type:"manual",started_at:stamp,completed_at:null,status:"running",read_count:2000}]:[]),
+            run,{...run,id:"demo-warehouse",kind:"ITEM_DETAIL_SYNC",read_count:300,added_count:0,retired_count:0,restored_count:0},
+          ]};
+          break;
+        case "/api/erp/item-queries":
+          assert.equal(request.postDataJSON().refreshItemMaster,true);
+          refreshes++;
+          data={id:"demo-single",status:"QUEUED"};break;
+        case "/api/erp/item-queries/demo-single": data={id:"demo-single",status:"RUNNING"};break;
+        default: throw new Error("示範路由缺漏 "+url.pathname);
+      }
+      return route.fulfill({json:{ok:true,data,requestId:"synthetic"}});
+    });
+    const take=async name=>{
+      await page.evaluate(()=>document.fonts.ready);
+      const dims=await page.evaluate(()=>{
+        const body=document.querySelector("dialog[open] .cy-dialog-body");
+        return {page:document.documentElement.scrollWidth,dialog:body?body.scrollWidth-body.clientWidth:0};
+      });
+      assert.ok(dims.page<=width+1&&dims.dialog<=1,JSON.stringify(dims));
+      await page.screenshot({path:`${out}/${name}-${width}.jpg`,fullPage:true,type:"jpeg",quality:87,animations:"disabled"});
+      console.log(width,name);
+    };
+    await page.goto(origin+"/scripts/visual/item-erp-sync.html");
+    try { await page.getByRole("button",{name:/DEMO-001.*示範醫療用品/}).click(); }
+    catch(error) { throw new Error(JSON.stringify({caption:await page.locator("body").innerText(),errors}),{cause:error}); }
+    await page.getByRole("button",{name:"立即更新",exact:true}).waitFor();
+    await take("item-detail");
+    await page.getByText("更多 ERP 資料",{exact:true}).click();
+    await page.locator('[data-label="本階成本合計"]').waitFor();
+    await take("item-detail-expanded");
+    await page.getByRole("button",{name:"修改網站欄位",exact:true}).click();
+    assert.equal(await page.getByRole("textbox",{name:"品名",exact:true}).count(),0);
+    await page.getByRole("textbox",{name:"備註",exact:true}).waitFor();
+    await take("item-website-edit");
+    await page.getByRole("button",{name:"取消",exact:true}).click();
+    await page.getByRole("button",{name:"放棄修改",exact:true}).click();
+    await page.getByRole("button",{name:"立即更新",exact:true}).click();
+    const stock=page.getByRole("button",{name:"即時庫存查詢",exact:true});
+    assert.equal(await stock.isDisabled(),true);
+    assert.equal(refreshes,1);
+    await take("item-single-running");
+    if(width===390) await page.getByRole("button",{name:/商品清單/}).click();
+    await page.getByRole("button",{name:"ERP 同步設定",exact:true}).click();
+    const dialog=page.getByRole("dialog",{name:"商品 ERP 同步設定"});
+    await dialog.getByText("庫別設定最舊為",{exact:false}).waitFor();
+    await take("item-sync-settings");
+    await dialog.getByRole("button",{name:"全系統立即同步（全部品號）"}).click();
+    await dialog.getByText("同步中",{exact:true}).waitFor();
+    await take("item-full-running");
+    assert.deepEqual(errors,[]);
+    await page.close();
+  }
+}finally{await browser.close();}

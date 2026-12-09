@@ -26,9 +26,9 @@
 
 - 已登入並擁有 `ERP_ITEM_QUERY` Module Access 的使用者可送出 **單筆** ERP 品號查詢。
 - 公司 Windows 電腦上的 CYERPAutoQuery 以 outbound HTTPS 主動 claim；ERP 只讀、畫面查詢／轉出 Excel／本機過濾／回報。
-- CY Web 只存短期結果，不會寫入 ERP、改寫 Item 主檔或同步 ERP 資料庫。
+- 一般 ERP 查詢結果短期保存。V0.33.0 起，商品單頭與庫別設定回寫 CY Web 商品主檔，ERP 仍由 Agent 唯讀查詢。
 - BD-002、BD-004 的 ERP 主檔權威不變；BD-003 長期最小權限 DB 讀取是獨立演進方向，畫面匯出方案只是過渡 Bridge。
-- 暫不實作批次查詢、主檔同步、Item 欄位自動帶入，也不需要公司端開放入站連接埠。
+- 公司端維持 outbound HTTPS。
 
 ## Agent V1.4.0 相容（CY Web V0.32.1，2026-12-09）
 - 單頭白名單擴為 52 個回傳 name（39 欄一律送、13 個成本欄只在 includeCost 送），單身擴為 10 欄（新增庫性、補貨點）；清單以 `shared/erp-item-query.ts` 為準，ERP 欄名→回傳 name 對照見 CYapps PR #665。
@@ -48,6 +48,21 @@ CYapps `apps/CYERPAutoQuery/ItemFieldCatalog.cs`：
 `庫別、庫別名稱、儲位、安全存量、經濟批量、上次盤點日、最近入庫日、最近出庫日`。
 
 兩者皆為 `{name:string,value:string}` 陣列；庫別型態為二維陣列。服務端拒收未知或重複欄名，單個 value 最大 4,096 字，最多 100 庫別；一般 complete JSON 不超過 96 KiB，含歷史異動工作不超過 256 KiB。成本、庫存金額等其他 ERP 欄位禁止傳送。所有日期、數字、代碼由 Agent 按 ERP 顯示語意轉成字串，服務端不做價格或庫存計算；商品描述可包含換行。
+
+## 商品 ERP 同步（V0.33.0）
+
+[商品同步設計](ITEM_ERP_SYNC_DESIGN.md) 定義正式欄位與排程。Agent V1.4.0 宣告 `ITEM_SYNC` 後才會領到單頭全量工作。
+
+| 介面 | 內容 |
+| --- | --- |
+| Claim | `{id,queryType:"ITEM_SYNC",codeFrom,codeTo,includeCost:true,expiresAt}`。Agent 也支援用 `codes` 取代起訖，1–100 個精確品號。品號為不含空白、控制字元與單引號的 ASCII，最多 40 字。 |
+| Progress | 既有 `/progress`，`{stage:"STOCK",done:0,total:1}`，完成時 `done:1`。 |
+| Complete | `{outcome,codeFrom,codeTo,fields:[],warehouses:[],items:[{fields:[{name,value}]}],total,truncated,elapsedMs,agentVersion}`。照原工作回傳起訖或 `codes`。單頭欄名用 `ERP_ITEM_FIELDS`，品號依不分大小寫順序排列。範圍每頁最多 500 筆，完整回應上限 6 MiB。 |
+| 接續 | `truncated:true` 時用最後一筆品號作為下一次含頭起點，原本重複的邊界筆略過。只在最後一頁完整結束後才套用缺漏停用。無法可靠前進時整次記為失敗，先前已提交的更新保留。 |
+| 庫別輪替 | 網站排程叫做 `ITEM_DETAIL_SYNC`，Agent 收到相同的 `ITEM_NO` 查詢，每次處理一個品號。網站把背景工作排在同一佇列的使用者查詢之後。 |
+| 商品立即更新 | 瀏覽器以 `POST /api/erp/item-queries` 傳 `{queryType:"ITEM_NO",itemNo,refreshItemMaster:true}`。需商品權限、限已建檔品號，完成時由商品 API 讀取有權限的欄位。這種工作的查詢回應只提供狀態以供輪詢。一般 ERP 即時查詢入口維持原結果與授權，成功時也回寫有回傳的商品欄位。 |
+
+全量起訖採工單約定的數字到英數上限，起點 `0`、終點為連續 40 個 `z`。服務端使用相同掃描區間判斷缺漏。成本與進價只由有 `ERP_ITEM_COST` 的使用者讀取，毛利另需 `ITEMS_COST_MARGIN`。Agent 失敗原因採固定訊息。全量原始回報不放進短期工作結果或通用稽核欄位。
 
 ## 使用者 API
 

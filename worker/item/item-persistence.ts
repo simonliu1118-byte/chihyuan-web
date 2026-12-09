@@ -150,6 +150,8 @@ export class ItemPersistence {
     itemId: number,
     input: NormalizedUpdateItemRequest,
     context: ItemMutationContext,
+    preserveConversions = false,
+    websiteOnly = false,
   ): Promise<boolean> {
     assertContext(context);
     const events:D1PreparedStatement[]=[];
@@ -181,7 +183,7 @@ export class ItemPersistence {
     const previous = await this.db.prepare("SELECT cost,cost_tax_mode FROM items WHERE id=?").bind(itemId)
       .first<{cost:number|null;cost_tax_mode:string|null}>();
     if (previous) {
-      auditValue("成本", previous.cost, input.costScaled4);
+      if(!websiteOnly)auditValue("成本", previous.cost, input.costScaled4);
       if (previous.cost_tax_mode !== input.costTaxMode) events.push(this.audit.prepareRecord({
         entityType:"item",entityKey:String(itemId),action:"item.price.changed",
         actorEmployeeId:context.actorMemberId,occurredAt:context.now,requestId:context.requestId,
@@ -191,16 +193,16 @@ export class ItemPersistence {
     const statements = [
       this.db.prepare(`
         UPDATE items
-           SET name = ?1,
+           SET ${websiteOnly ? "" : `name = ?1,
                spec = ?2,
                base_unit = ?3,
                item_category_id = ?4,
-               cost = ?5,
+               cost = ?5,`}
                cost_tax_mode = ?6,
                store_price = ?7,
                clinic_price = ?8,
                notes = ?9,
-               is_active = ?10,
+               ${websiteOnly ? "" : "is_active = ?10,"}
                updated_at = ?11,
                updated_by = ?12,
                revision = revision + 1
@@ -224,7 +226,7 @@ export class ItemPersistence {
       ),
       // Abort the transaction before touching children if another writer won the revision.
       this.db.prepare("SELECT CASE WHEN changes()=1 THEN 1 ELSE json('ITEM_REVISION_CONFLICT') END"),
-      ...updateConversionStatements(this.db, itemId, input),
+      ...(preserveConversions?[]:updateConversionStatements(this.db, itemId, input)),
       ...updatePriceStatements(this.db,itemId,input),
       ...feeSelectionStatements(this.db,itemId,input),
       ...events,

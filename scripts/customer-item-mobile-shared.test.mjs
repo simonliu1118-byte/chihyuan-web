@@ -27,7 +27,9 @@ test("item phone list and actions share owners without changing desktop behavior
  assert.match(item,/rows.map\(row=>compact/);
  assert.match(item,/<ListRow key=\{row.id\}/);
  assert.match(item,/\{compact\?<OverflowMenu items=/);
- assert.match(item,/track\("toggleActive",toggleActive\(\)\)/);
+ assert.match(item,/修改網站欄位/);
+ assert.match(item,/立即更新/);
+ assert.doesNotMatch(item,/toggleActive|changeItemNumberRequest|新增商品/);
  assert.match(item,/<ActionBar><button type="button" className="cy-op-button primary"/);
  assert.match(item,/:<div className="cy-md-toolbar">/);
 });

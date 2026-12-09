@@ -1,5 +1,5 @@
 .cy-item-unit-cell{display:grid;gap:6px;min-width:0}
-.cy-item-conversion-mini,.cy-item-wholesale-mini{display:grid;gap:4px;min-width:0}
+.cy-item-conversion-mini,.cy-item-wholesale-mini{display:grid;gap:4px;min-width:0;padding-inline:6px}
 .cy-item-conversion-mini-row{display:grid;grid-template-columns:auto minmax(38px,1fr) auto minmax(42px,1fr) auto auto;gap:3px;align-items:center}
 .cy-item-wholesale-mini-row{display:grid;grid-template-columns:minmax(48px,1fr) minmax(60px,1fr) auto;gap:4px;align-items:center}
 .cy-item-conversion-mini-row .cy-op-input,.cy-item-wholesale-mini-row .cy-op-input{width:100%;min-width:0;box-sizing:border-box;padding-inline:3px}
@@ -8,3 +8,19 @@
 .cy-item-conversion-mini>.cy-op-button,.cy-item-wholesale-mini>.cy-op-button{justify-self:start}
 /* Inline mini rows (換算、批發價) inside a sheet cell: underline each borderless input so the entry spots stay visible. */
 .cy-sheet .cy-item-conversion-mini-row input.cy-op-input,.cy-sheet .cy-item-wholesale-mini-row input.cy-op-input,.cy-sheet .cy-item-unit-cell>input.cy-op-input{height:28px;padding:3px 6px;border-bottom:1px solid var(--cy-border-strong)}
+.cy-item-erp-sheet .cy-sheet-head.cy-sheet-editable{position:relative;padding-inline-end:14px}
+.cy-item-erp-sheet .cy-sheet-head.cy-sheet-editable::after{content:"";position:absolute;inset:0 0 auto auto;border-top:7px solid var(--cy-accent);border-left:7px solid transparent}
+.cy-item-editable-legend{color:var(--cy-accent);margin:0 0 6px}
+.cy-item-inline-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.cy-item-erp-more{margin-top:12px}
+.cy-item-erp-more>summary{cursor:pointer;padding:8px 0;font-weight:600}
+.cy-item-erp-group h3{margin:10px 0 4px;font-size:var(--cy-fs-md)}
+.cy-item-erp-more>.cy-op-table-wrap{margin-top:8px}
+.cy-item-sync-toolbar{flex-wrap:wrap;align-items:center;margin-block:12px}
+@media(max-width:820px){
+ .cy-dialog-footer .cy-item-sync-actions{flex-direction:row;justify-content:flex-end;width:100%}
+ .cy-dialog-footer .cy-item-sync-actions .cy-op-button{width:auto;flex:0 0 auto}
+ .cy-item-detail-body{padding-bottom:calc(72px + env(safe-area-inset-bottom))}
+ .cy-item-erp-sheet .cy-sheet-cell.cy-sheet-editable{position:relative}
+ .cy-item-erp-sheet .cy-sheet-cell.cy-sheet-editable::after{content:"";position:absolute;inset:0 0 auto auto;border-top:7px solid var(--cy-accent);border-left:7px solid transparent;pointer-events:none}
+}

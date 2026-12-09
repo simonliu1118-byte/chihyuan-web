@@ -1,9 +1,10 @@
 import { ItemMarginPanel } from "./item/ItemMarginPanel";
 import { IconButton } from "../../ui/actions/IconButton";
 import { Icons } from "../../ui/actions/icons";
-import {Field,CheckField,FormSection} from "../../ui/forms/Field";
 import { Dialog } from "../../ui/overlays/Dialog";
 import {ItemSheet,type ItemSheetDraft} from "./item/ItemSheet";
+import {ItemErpSyncDialog} from "./item/ItemErpSyncDialog";
+import {createErpQuery,loadErpItemQuery} from "../api/erp-item-query-client";
 import { RelatedCard } from "../../ui/records/RelatedCard";
 import { EntityPicker } from "../../ui/pickers/EntityPicker";
 import { DefectForm } from "./defect/DefectForm";
@@ -20,13 +21,11 @@ import { formatDate, formatItem } from "../../ui/foundation/format";
 import { unitFactorToBase } from "../../../shared/unit-conversion";
 import { parseScaled4, formatScaled4 } from "../../../shared/fixed-point";
 import { StatusChip } from "../../ui/primitives/StatusChip";
-import { usePendingAction } from "../../ui/feedback/usePendingAction";
 import { Loading } from "../../ui/feedback/Loading";
 import { enterAdvancesFields } from "../../ui/foundation/enter-advance";
 import { LoadMoreRow, useLoadMore } from "../../ui/data/useLoadMore";
 import { formatDateTime } from "../../ui/foundation/format";
 import { useConfirmation } from "../../ui/overlays/useConfirmation";
-import { useFormPrompt } from "../../ui/overlays/useFormPrompt";
 import { MasterDetailBack, MasterDetailEmpty, useMasterDetailPane } from "../../ui/layout/MasterDetail";
 import { useCompactLayout } from "../../ui/foundation/useCompactLayout";
 import { DataViewToolbar } from "../../ui/data/DataViewToolbar";
@@ -35,19 +34,17 @@ import { ActionBar } from "../../ui/mobile/ActionBar";
 import { OverflowMenu } from "../../ui/mobile/OverflowMenu";
 import { FeedbackBanner, useFeedbackMessage } from "../../ui/feedback/FeedbackProvider";
 import { useUnsavedChangesGuard } from "../../ui/foundation/useUnsavedChangesGuard";
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSettingsSaved } from "./settings-events";
 import type { ItemModuleLookups } from "../../../shared/business-lookups";
 import type {
   ItemDetail,
-  ItemProfileInput,
+  UpdateItemWebsiteRequest,
   ItemSummary,
   ItemUnitConversionInput,
 } from "../../../shared/item";
 import { ApiClientError } from "../../api/client";
 import {
-  changeItemNumber as changeItemNumberRequest,
-  createItem,
   loadItemDetail,
   loadItemLookups,
   loadItemNumberHistory,
@@ -59,30 +56,6 @@ import {
 import "./item-operational.css";
 
 type ItemDraft=ItemSheetDraft;
-
-function activeCategoryId(lookups: ItemModuleLookups | null): number | null {
-  return lookups?.itemCategories.find((row) => row.isActive)?.id ?? null;
-}
-
-function newDraft(lookups: ItemModuleLookups | null): ItemDraft {
-  return {
-    itemNo: "",
-    name: "",
-    spec: "",
-    itemCategoryId: activeCategoryId(lookups),
-    baseUnit: "個",
-    isActive: true,
-    cost: "",
-    costTaxMode: null,
-    storePrice: "",
-    clinicPrice: "",
-    notes: "",
-    unitConversions: [],
-    wholesalePrices: [],
-    onlinePrices: [],
-    platformFeeCategories: [],
-  };
-}
 
 /** Legacy chained conversions are flattened using the canonical rational calculator. */
 function baseConversions(item: ItemDetail): ItemUnitConversionInput[] {
@@ -103,37 +76,28 @@ function baseConversions(item: ItemDetail): ItemUnitConversionInput[] {
 }
 
 function draftFromDetail(item: ItemDetail): ItemDraft {
+  let conversions:ItemUnitConversionInput[];
+  try { conversions=baseConversions(item); }
+  catch { conversions=item.unitConversions.map(({fromUnit,quantity,toUnit,sortOrder})=>({fromUnit,quantity,toUnit,sortOrder})); }
   return {
-    itemNo: item.itemNo,
-    name: item.name,
-    spec: item.spec ?? "",
-    itemCategoryId: item.category?.id ?? null,
     baseUnit: item.baseUnit,
-    isActive: item.isActive,
-    cost: item.cost ?? "",
     costTaxMode: item.costTaxMode,
     storePrice: item.storePrice ?? "",
     clinicPrice: item.clinicPrice ?? "",
     notes: item.notes ?? "",
-    unitConversions: baseConversions(item),
+    unitConversions: conversions,
     wholesalePrices:[...item.wholesalePrices],
     onlinePrices:[...item.onlinePrices],
     platformFeeCategories:[...item.platformFeeCategories],
   };
 }
 
-function profileFromDraft(draft: ItemDraft): ItemProfileInput {
+function profileFromDraft(draft: ItemDraft): Omit<UpdateItemWebsiteRequest,"expectedRevision"> {
   return {
-    name: draft.name.trim(),
-    spec: draft.spec.trim() || null,
-    baseUnit: draft.baseUnit.trim(),
-    itemCategoryId: draft.itemCategoryId,
-    cost: draft.cost.trim() || null,
     costTaxMode: draft.costTaxMode,
     storePrice: draft.storePrice.trim() || null,
     clinicPrice: draft.clinicPrice.trim() || null,
     notes: draft.notes.trim() || null,
-    isActive: draft.isActive,
     wholesalePrices: draft.wholesalePrices.map((row,index)=>({unit:row.unit.trim(),price:row.price.trim(),sortOrder:index})),
     onlinePrices: draft.onlinePrices.map(row=>({platformId:row.platformId,price:row.price.trim()})),
     platformFeeCategories: draft.platformFeeCategories,
@@ -143,22 +107,6 @@ function profileFromDraft(draft: ItemDraft): ItemProfileInput {
       toUnit: draft.baseUnit.trim(),
       sortOrder: row.sortOrder ?? index,
     })),
-  };
-}
-
-function profileFromDetail(item: ItemDetail, isActive = item.isActive): ItemProfileInput {
-  return {
-    name: item.name,
-    spec: item.spec,
-    baseUnit: item.baseUnit,
-    itemCategoryId: item.category?.id ?? null,
-    cost: item.cost,
-    costTaxMode: item.costTaxMode,
-    storePrice: item.storePrice,
-    clinicPrice: item.clinicPrice,
-    notes: item.notes,
-    isActive,
-    unitConversions: baseConversions(item),
   };
 }
 
@@ -194,10 +142,12 @@ function quoteGroupText(group: ItemQuoteSummary["groups"][number]): string {
 }
 
 function categoryName(item: ItemSummary): string {
-  return item.category?.name ?? "未分類";
+  return item.erpCategoryName ?? item.category?.name ?? "未分類";
 }
 
-export function ItemOperationalPage({ canViewDefects = false, canViewCustomers = false, canViewCost = false }: { canViewDefects?: boolean; canViewCustomers?: boolean; canViewCost?: boolean }) {
+export function ItemOperationalPage({ canViewDefects = false, canViewCustomers = false, canViewCost = false,canViewErpCost=false,canAdminSync=false }: {
+  canViewDefects?:boolean;canViewCustomers?:boolean;canViewCost?:boolean;canViewErpCost?:boolean;canAdminSync?:boolean;
+}) {
   const [lookups, setLookups] = useState<ItemModuleLookups | null>(null);
   const [rows, setRows] = useState<readonly ItemSummary[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -210,15 +160,18 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
   const [categoryFilter, setCategoryFilter] = useState("");
   const [activeFilter, setActiveFilter] = useState("");
   const [editing, setEditing] = useState(false);
-  const [creating, setCreating] = useState(false);
+  const [syncSettings,setSyncSettings] = useState(false);
+  const [refreshing,setRefreshing] = useState(false);
+  const [syncJob,setSyncJob] = useState<string|null>(null);
+  const refreshLock = useRef(false);
+  const originalConversions = useRef("");
   const [draft, setDraft] = useState<ItemDraft | null>(null);
+  const [draftRevision,setDraftRevision] = useState<number|null>(null);
   const [busy, setBusy] = useState(false);
-  const { pending, track } = usePendingAction();
   const unsavedGuard = useUnsavedChangesGuard({ active: editing, blocked: busy, message: "目前有尚未儲存的商品修改，確定放棄？" });
   const pane = useMasterDetailPane();
   const compact = useCompactLayout();
   const { confirm, confirmationDialog } = useConfirmation();
-  const { ask, promptDialog } = useFormPrompt();
   const canLeave = async () => (await unsavedGuard.confirmNavigationAsync(description => confirm({
     title: "放棄尚未儲存的修改", description, confirmLabel: "放棄修改", cancelLabel: "繼續編輯", confirmTone: "danger",
   }))).allowed;
@@ -332,7 +285,7 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
           if (cancelled) return;
           setRows(result.items);
           paging.reset(listQuery, result.nextCursor);
-          if (!editing && !creating) {
+          if (!editing) {
             setSelectedId((current) => (
               current != null && result.items.some((row) => row.id === current)
                 ? current
@@ -352,10 +305,10 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [query, categoryFilter, activeFilter, refreshEpoch, editing, creating]);
+  }, [query, categoryFilter, activeFilter, refreshEpoch, editing]);
 
   useEffect(() => {
-    if (selectedId == null || creating) {
+    if (selectedId == null) {
       setSelected(null);
       setNumberHistory([]);
       setPriceHistory([]);
@@ -364,16 +317,10 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
 
     let cancelled = false;
     setLoadingDetail(true);
-    void Promise.all([
-      loadItemDetail(selectedId),
-      loadItemNumberHistory(selectedId, 100),
-      loadItemPriceHistory(selectedId),
-    ])
-      .then(([detail, history, prices]) => {
+    void loadItemDetail(selectedId)
+      .then(detail => {
         if (cancelled) return;
         setSelected(detail);
-        setNumberHistory(history);
-        setPriceHistory(prices);
       })
       .catch((error) => {
         if (!cancelled) {
@@ -390,7 +337,18 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
     return () => {
       cancelled = true;
     };
-  }, [selectedId, creating, refreshEpoch]);
+  }, [selectedId, refreshEpoch]);
+
+  useEffect(()=>{
+    if (!historyOpen || selectedId==null) return;
+    let current=true;
+    setNumberHistory([]);
+    setPriceHistory([]);
+    void Promise.all([loadItemNumberHistory(selectedId,100),loadItemPriceHistory(selectedId)])
+      .then(([numbers,prices])=>{if(current){setNumberHistory(numbers);setPriceHistory(prices)}})
+      .catch(error=>{if(current)reportError(errorMessage(error))});
+    return ()=>{current=false};
+  },[historyOpen,selectedId,refreshEpoch,reportError]);
 
   const categories = useMemo(
     () => lookups?.itemCategories ?? [],
@@ -404,28 +362,17 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
     setRelatedDialog(null);
     setHistoryOpen(false);
     setEditing(false);
-    setCreating(false);
     setDraft(null);
     setMessage(null);
   }
 
-  async function startCreate() {
-    if (!canViewCost) return;
-    if (busy || !(await canLeave())) return;
-    pane.open();
-    setSelectedId(null);
-    setSelected(null);
-    setCreating(true);
-    setEditing(true);
-    setDraft(newDraft(lookups));
-    setMessage(null);
-  }
-
   function startEdit() {
-    if (!selected) return;
-    setCreating(false);
+    if (!selected || refreshing) return;
+    setDraftRevision(selected.revision);
     setEditing(true);
-    setDraft(draftFromDetail(selected));
+    const next=draftFromDetail(selected);
+    originalConversions.current=JSON.stringify(next.unitConversions);
+    setDraft(next);
     setMessage(null);
   }
 
@@ -435,9 +382,8 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
 
   async function cancelEdit() {
     if (busy || !(await canLeave())) return;
-    if (creating) pane.close();
+
     setEditing(false);
-    setCreating(false);
     setDraft(null);
     setSelectedId((current) => current ?? rows[0]?.id ?? null);
     setMessage(null);
@@ -445,12 +391,13 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
 
   async function save(event: FormEvent) {
     event.preventDefault();
-    if (!draft?.itemNo.trim() || !draft.name.trim() || !draft.baseUnit.trim()) return;
+    if (!draft || !selected || draftRevision===null) return;
 
     const conversions = draft.unitConversions.filter((row) => (
       row.fromUnit.trim() || row.quantity.trim()
     ));
-    const conversionError = validateConversions(draft.baseUnit, conversions);
+    const conversionsChanged = originalConversions.current!==JSON.stringify(draft.unitConversions);
+    const conversionError = conversionsChanged ? validateConversions(draft.baseUnit, conversions) : null;
     if (conversionError) {
       reportError(conversionError);
       return;
@@ -460,19 +407,14 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
     setMessage(null);
     try {
       const profile = { ...profileFromDraft({ ...draft, unitConversions: conversions }) };
-      if (!canViewCost) { delete profile.cost; delete profile.costTaxMode; }
-      const saved = creating
-        ? await createItem({ itemNo: draft.itemNo.trim(), ...profile })
-        : selected
-          ? await updateItem(selected.id, { ...profile, expectedRevision: selected.revision })
-          : null;
-      if (!saved) return;
+      if (!canViewCost || profile.costTaxMode == null) delete profile.costTaxMode;
+      if (!conversionsChanged) delete profile.unitConversions;
+      const saved = await updateItem(selected.id, { ...profile, expectedRevision: draftRevision });
       setSelectedId(saved.id);
       setSelected(saved);
       setEditing(false);
-      setCreating(false);
       setDraft(null);
-      setMessage(creating ? "商品已新增。" : "商品已儲存。");
+      setMessage("商品已儲存。");
       setRefreshEpoch((value) => value + 1);
     } catch (error) {
       reportError(errorMessage(error));
@@ -504,67 +446,44 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
     });
   }
 
-  async function changeItemNumber() {
-    if (!selected || busy) return;
-    const answer = await ask({
-      title: "更改品號",
-      description: `目前品號 ${selected.itemNo}。舊品號會保留在歷史品號中，仍可搜尋。`,
-      fields: [
-        { name: "itemNo", label: "新的 SMART ERP 品號", defaultValue: selected.itemNo, required: true },
-        { name: "reason", label: "變更原因", defaultValue: "SMART ERP 品號更正" },
-      ],
-      confirmLabel: "更改品號",
-    });
-    if (!answer) return;
-    const next = answer.itemNo;
-    const reason = answer.reason;
-    if (!next || next === selected.itemNo) return;
-
-    setBusy(true);
+  async function refreshErp() {
+    if (!selected || refreshLock.current) return;
+    refreshLock.current = true;
+    setRefreshing(true);
     setMessage(null);
     try {
-      const saved = await changeItemNumberRequest(selected.id, {
-        newItemNo: next,
-        expectedRevision: selected.revision,
-        changeSource: reason.trim() || null,
-      });
-      setSelected(saved);
-      setMessage("品號已更新，舊品號已保留於歷史。");
-      setRefreshEpoch((value) => value + 1);
+      const job = await createErpQuery({queryType:"ITEM_NO",itemNo:selected.itemNo,includeHistory:false,historyFrom:null,historyTo:null,refreshItemMaster:true});
+      setSyncJob(job.id);
     } catch (error) {
+      refreshLock.current=false;
+      setRefreshing(false);
       reportError(errorMessage(error));
-      if (error instanceof ApiClientError && error.status === 409) setRefreshEpoch((value) => value + 1);
-    } finally {
-      setBusy(false);
     }
   }
-
-  async function toggleActive() {
-    if (!selected || busy) return;
-    if (canViewCost && !selected.costTaxMode) { startEdit(); reportError("請先補填成本稅別，再變更啟用狀態。"); return; }
-    const action = selected.isActive ? "停用" : "啟用";
-    if (!(await confirm({
-      title: `${action}商品`,
-      description: `確定${action}「${formatItem(selected.itemNo, selected.name)}」？${selected.isActive ? "停用後不會出現在新單據的商品選單，既有紀錄不受影響。" : ""}`,
-      confirmLabel: action, confirmTone: selected.isActive ? "danger" : "primary",
-    }))) return;
-
-    setBusy(true);
-    setMessage(null);
-    try {
-      const profile = profileFromDetail(selected, !selected.isActive);
-      if (!canViewCost) { delete profile.cost; delete profile.costTaxMode; }
-      const saved = await updateItem(selected.id, { ...profile, expectedRevision: selected.revision });
-      setSelected(saved);
-      setMessage(`商品已${action}。`);
-      setRefreshEpoch((value) => value + 1);
-    } catch (error) {
-      reportError(errorMessage(error));
-      if (error instanceof ApiClientError && error.status === 409) setRefreshEpoch((value) => value + 1);
-    } finally {
-      setBusy(false);
+  useEffect(()=>{
+    if (!syncJob) return;
+    const abort = new AbortController();
+    let timer:number|undefined;
+    function finish() {refreshLock.current=false;setRefreshing(false);setSyncJob(null)}
+    async function poll() {
+      try {
+        const job = await loadErpItemQuery(syncJob!,abort.signal);
+        if (abort.signal.aborted) return;
+        if (job.status==="QUEUED"||job.status==="RUNNING") {
+          timer=window.setTimeout(poll,2500);
+          return;
+        }
+        finish();
+        if (job.status==="DONE") {setRefreshEpoch(n=>n+1);setMessage("ERP 商品資料已更新。")}
+        else reportError(job.errorMessage??(job.status==="NOT_FOUND"?"ERP 查無此品號。":"ERP 更新未完成。"));
+      } catch (error) {
+        if (!abort.signal.aborted) {finish();reportError(errorMessage(error))}
+      }
     }
-  }
+    timer=window.setTimeout(poll,1500);
+    return ()=>{abort.abort();window.clearTimeout(timer)};
+  },[syncJob,reportError]);
+  const refreshList = useCallback(()=>setRefreshEpoch(n=>n+1),[]);
 
   if (!listReady) return <Loading />;
   const itemFilters = <div className="cy-md-toolbar-row">
@@ -580,7 +499,7 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
 
   return <div className="cy-item-op">
     {confirmationDialog}
-    {promptDialog}
+    {syncSettings?<ItemErpSyncDialog onClose={()=>setSyncSettings(false)} onUpdated={refreshList}/>:null}
     {selected && relatedDialog === "defectCreate" && canViewDefects ? <DefectForm key={selected.id} mode="create"
       fixedItem={{ id: selected.id, itemNo: selected.itemNo, name: selected.name }}
       onCancel={() => setRelatedDialog(null)}
@@ -649,10 +568,11 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
        {numberHistory.filter(row=>row.validTo).length?<ul>
         {numberHistory.filter(row=>row.validTo).map(row=><li key={row.id}>{row.itemNo}（{formatDate(row.validTo)} 更改）</li>)}
        </ul>:<p>沒有歷史品號</p>}
-       <h3>批發價與網路價異動</h3>
-       {priceHistory.length?<table className="cy-op-table cy-rt"><thead><tr><th>時間</th><th>修改前</th><th>修改後</th></tr></thead>
+       <h3>商品異動</h3>
+       {priceHistory.length?<table className="cy-op-table cy-rt"><thead><tr><th>時間</th><th>來源</th><th>修改前</th><th>修改後</th></tr></thead>
         <tbody>{priceHistory.map(row=><tr key={row.id}>
          <td data-label="時間" className="cy-nowrap">{formatDateTime(row.occurredAt)}</td>
+         <td data-label="來源">{row.action.startsWith("item.erp.")?"高雄 ERP 同步":"CY Web"}</td>
          <td data-label="修改前">{Object.entries(row.before).map(([k,v])=>k+"："+(v??"未設定")).join("、")||"—"}</td>
          <td data-label="修改後">{Object.entries(row.after).map(([k,v])=>k+"："+(v??"已刪除")).join("、")||"—"}</td>
         </tr>)}</tbody></table>:<p>沒有價格異動紀錄</p>}
@@ -665,24 +585,26 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
         {compact?<DataViewToolbar searchValue={query} onSearchChange={setQuery} searchLabel="搜尋商品"
           searchPlaceholder="搜尋現行／歷史品號、名稱、規格"
           filters={itemFilters} activeFilterCount={[categoryFilter,activeFilter].filter(Boolean).length}
-          actions={<button type="button" className="cy-op-button primary" disabled={busy || !canViewCost} title={!canViewCost?"新增商品需填成本稅別，請由具成本權限者建立":undefined} onClick={()=>void startCreate()}>＋ 新增商品</button>}
+          actions={canAdminSync?<button type="button" className="cy-op-button" onClick={()=>setSyncSettings(true)}>ERP 同步設定</button>:null}
           resultSummary={loadingList?"載入中":paging.hasMore?`已載入 ${rows.length} 筆，還有更多`:`共 ${rows.length} 筆`}/>
         :<div className="cy-md-toolbar">
           <div className="cy-md-toolbar-lead">
-            <button type="button" className="cy-op-button primary" disabled={busy || !canViewCost} title={!canViewCost?"新增商品需填成本稅別，請由具成本權限者建立":undefined} onClick={()=>void startCreate()}>＋ 新增商品</button>
+            {canAdminSync?<button type="button" className="cy-op-button" onClick={()=>setSyncSettings(true)}>ERP 同步設定</button>:null}
             <input className="cy-op-input" type="search" aria-label="搜尋商品" value={query} onChange={event=>setQuery(event.target.value)} placeholder="搜尋現行／歷史品號、名稱、規格"/>
           </div>
           {itemFilters}
           <div className="cy-md-count">{loadingList?<Loading inline/>:paging.hasMore?`已載入 ${rows.length} 筆，還有更多`:`共 ${rows.length} 筆`}</div>
         </div>}
         <div className="cy-op-list">
+          {!compact&&rows.some(row=>row.plannedItemNo)?<div className="cy-item-list-head"><span>商品</span><span>新品號（預定）</span></div>:null}
           {rows.map(row=>compact
-            ?<ListRow key={row.id} title={[row.itemNo,row.name].filter(Boolean).join(" ")} subtitle={row.spec||""}
+            ?<ListRow key={row.id} title={[row.itemNo,row.name].filter(Boolean).join(" ")} subtitle={[row.spec,row.plannedItemNo&&`新品號 ${row.plannedItemNo}`].filter(Boolean).join("　")}
                trailing={row.isActive?<small>{categoryName(row)}</small>:<StatusChip>已停用</StatusChip>}
                selected={selectedId===row.id} onClick={()=>void selectItem(row.id)}/>
             :<button key={row.id} type="button" className={`cy-op-list-row cy-item-row ${selectedId===row.id?"active":""}`}
                aria-current={selectedId===row.id?"true":undefined} onClick={()=>void selectItem(row.id)}>
                <strong title={[row.itemNo,row.name,row.spec].filter(Boolean).join(" ")}><span className="cy-list-row-no">{row.itemNo}</span>{row.name}{row.spec?`　${row.spec}`:""}</strong>
+               {row.plannedItemNo?<span className="cy-nowrap" aria-label="新品號（預定）">{row.plannedItemNo}</span>:null}
                {row.isActive?<small>{categoryName(row)}</small>:<StatusChip>已停用</StatusChip>}
              </button>)}
           {loadingList && rows.length === 0 ? <Loading /> : null}
@@ -692,20 +614,19 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
       </section>
 
       <section className="cy-op-panel cy-md-detail">
-        <MasterDetailBack label="商品清單" disabled={busy} onBack={async () => { if (editing) { if (!(await canLeave())) return; setEditing(false); setCreating(false); setDraft(null); } pane.close(); }} />
+        <MasterDetailBack label="商品清單" disabled={busy} onBack={async () => { if (editing) { if (!(await canLeave())) return; setEditing(false); setDraft(null); } pane.close(); }} />
         {editing && draft ? (
           <form onKeyDown={enterAdvancesFields} className="cy-op-form" onSubmit={(event) => void save(event)}>
             <div className="cy-record-header cy-edit-header">
               <div>
-                <h2>{creating ? "新增商品" : `修改 ${selected?.itemNo ?? "商品"}`}</h2>
-                {creating ? <p>品號必須是 SMART ERP 中已存在的品號。</p> : null}
+                <h2>修改網站欄位</h2>
               </div>
             {compact?<ActionBar><button type="button" className="cy-op-button" disabled={busy} onClick={()=>void cancelEdit()}>取消</button>
-              <button className="cy-op-button primary" disabled={busy} aria-busy={busy||undefined}>{creating?"建立商品":"儲存修改"}</button></ActionBar>
+              <button className="cy-op-button primary" disabled={busy} aria-busy={busy||undefined}>儲存修改</button></ActionBar>
              :<div className="cy-record-actions"><button type="button" className="cy-op-button" disabled={busy} onClick={()=>void cancelEdit()}>取消</button>
-              <button className="cy-op-button primary" disabled={busy} aria-busy={busy||undefined}>{creating?"建立商品":"儲存修改"}</button></div>}</div>
-            <ItemSheet editing creating={creating} item={selected} draft={draft}
-              busy={busy} canViewCost={canViewCost} categories={categories} platforms={platforms}
+              <button className="cy-op-button primary" disabled={busy} aria-busy={busy||undefined}>儲存修改</button></div>}</div>
+            <ItemSheet editing item={selected} draft={draft}
+              busy={busy} canViewCost={canViewCost} canViewErpCost={canViewErpCost} platforms={platforms}
               onPatch={patch} onAddConversion={addConversion} onUpdateConversion={updateConversion}/>
 
   </form>
@@ -716,28 +637,25 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
             <div className="cy-record-header">
               <div>
                 <h2>{formatItem(selected.itemNo, selected.name)}</h2>
-                <p>{[selected.spec, selected.category?.name, selected.isActive ? "使用中" : null].filter(Boolean).join("　")}
+                <p>{[selected.spec, selected.erpCategoryName??selected.category?.name, selected.isActive ? "使用中" : null].filter(Boolean).join("　")}
                   {!selected.isActive ? <StatusChip>已停用</StatusChip> : null}</p>
+                <p>高雄 ERP{selected.erpLatestSuccessfulSyncAt||selected.erpSyncedAt||selected.erpSingleCheckedAt
+                  ? <>・同步於 <span className="cy-nowrap">{formatDateTime([selected.erpLatestSuccessfulSyncAt,selected.erpSyncedAt,selected.erpSingleCheckedAt].filter(Boolean).sort().at(-1))}</span></>:null}</p>
               </div>
-              {compact?<OverflowMenu items={[
-                {label:"修改紀錄",onClick:()=>setHistoryOpen(true)},
-                {label:"更改品號",disabled:busy,onClick:()=>track("changeItemNumber",changeItemNumber())},
-                {label:selected.isActive?"停用":"啟用",disabled:busy,danger:selected.isActive,onClick:()=>track("toggleActive",toggleActive())}
-               ]}/>
-              :<div className="cy-record-actions">
-                <button type="button" className="cy-op-button" disabled={busy} onClick={startEdit}>修改</button>
-                <button type="button" className="cy-op-button" disabled={busy} onClick={()=>setHistoryOpen(true)}>修改紀錄</button>
-                <button type="button" className="cy-op-button" disabled={busy} aria-busy={(busy && pending === "changeItemNumber") || undefined}
-                  onClick={() => track("changeItemNumber", changeItemNumber())}>更改品號</button>
-                <button type="button" className={`cy-op-button ${selected.isActive ? "danger" : ""}`} disabled={busy}
-                  aria-busy={(busy && pending === "toggleActive") || undefined} onClick={() => track("toggleActive", toggleActive())}>
-                  {selected.isActive ? "停用" : "啟用"}</button>
-               </div>}
+              <div className="cy-record-actions">
+                <button type="button" className="cy-op-button" disabled={busy||refreshing} aria-busy={refreshing||undefined}
+                  onClick={()=>void refreshErp()}>立即更新</button>
+                {compact?<OverflowMenu items={[{label:"修改紀錄",onClick:()=>setHistoryOpen(true)}]}/>:<>
+                  <button type="button" className="cy-op-button" disabled={busy||refreshing} onClick={startEdit}>修改網站欄位</button>
+                  <button type="button" className="cy-op-button" disabled={busy} onClick={()=>setHistoryOpen(true)}>修改紀錄</button>
+                </>}
+              </div>
             </div>
-            {compact?<ActionBar><button type="button" className="cy-op-button primary" disabled={busy} onClick={startEdit}>修改</button></ActionBar>:null}
+            {compact?<ActionBar><button type="button" className="cy-op-button primary" disabled={busy||refreshing} onClick={startEdit}>修改網站欄位</button></ActionBar>:null}
             <div className="cy-item-detail-body">
-              <ItemSheet editing={false} creating={false} item={selected} draft={null}
-                busy={busy} canViewCost={canViewCost} categories={categories} platforms={platforms}
+              <ItemSheet editing={false} item={selected} draft={null}
+                busy={busy} canViewCost={canViewCost} canViewErpCost={canViewErpCost} platforms={platforms}
+                refreshing={refreshing} onRefresh={()=>void refreshErp()}
                 onPatch={patch} onAddConversion={addConversion} onUpdateConversion={updateConversion}/>
               {canViewDefects || canViewCustomers ? <section className="cy-customer-cards" aria-label="商品相關紀錄">
                 {canViewDefects ? <RelatedCard title="瑕疵紀錄"

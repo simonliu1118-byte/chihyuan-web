@@ -47,6 +47,7 @@ test('fee caps, no coupons/tiers, missing rules/cost, zero price, negative profi
 test('manual rule API is privileged, revisions atomic, detail response includes margin once, history/backup preserve settings',async()=>{
  const f=botCenterFixture();try{
  const service=new ItemService(f.db);await service.create(input,ctx);
+ f.sql.prepare("UPDATE items SET erp_profile_json=? WHERE id=1").run(JSON.stringify({version:1,fields:{"標準進價":"100"}}));
  const call=async(path,method='GET',json)=>{const r=await handleBusinessApiRoute(new Request('https://test.invalid/api/business/items'+path,{method,headers:{cookie:'cyweb_identity_session=cyid_'+'a'.repeat(64),'content-type':'application/json'},body:json===undefined?undefined:JSON.stringify(json)}),f.env,'online-test');return {status:r.status,body:await r.json()}};
  const before=f.sql.prepare('SELECT cost,store_price FROM items').get();
  assert.equal((await call('/platform-margin-rules/1')).body.data.revision,0);
@@ -127,6 +128,7 @@ test('separate configured category catalogs gate item writes, preserve identity,
  const renamed=await rules.save(1,{...shopee,revision:1,categoryFees:[{...shopee.categoryFees[0],name:'合成更名',value:'4'}]},ctx);
  assert.equal(renamed.revision,2);assert.equal((await items.getPlatforms())[0].feeCategories[0].name,'合成更名');
  assert.equal((await items.getDetail(saved.id)).platformFeeCategories[0].categoryId,'shopee-health');
+ f.sql.prepare("UPDATE items SET erp_profile_json=? WHERE id=?").run(JSON.stringify({version:1,fields:{"標準進價":"100"}}),saved.id);
  const clearOne=await items.update(saved.id,{...input,onlinePrices:saved.onlinePrices,expectedRevision:2,platformFeeCategories:[{platformId:2,categoryId:'mo-health'}]},ctx);
  const margins=await items.marginFor(clearOne);assert.equal(margins.online[0].status,'請先選擇品類');assert.equal(margins.online[1].status,null);assert.ok(margins.rows[0].inclusive);
  const target=botCenterFixture('SUPER_ADMIN',false,{seedMember:false});try{
@@ -144,12 +146,11 @@ test('ITEMS-only may select platform categories without seeing costs or fee amou
  const call=async(path,method='GET',body)=>{const r=await handleBusinessApiRoute(new Request('https://test.invalid/api/business/items'+path,{method,headers:{cookie:'cyweb_identity_session=cyid_'+'a'.repeat(64),'content-type':'application/json'},body:body?JSON.stringify(body):undefined}),f.env,'category-test');return {status:r.status,body:await r.json()}};
  const options=await call('/platforms');assert.equal(options.status,200);assert.deepEqual(options.body.data[0].feeCategories,[{id:'default-category',name:'合成品類'}]);
  assert.equal((await call('/platform-margin-rules/1')).status,403);
- const {cost,costTaxMode,...profile}=input;
  const selection={platformId:1,categoryId:'default-category'};
- const r=await call('/1','PATCH',{...profile,expectedRevision:1,platformFeeCategories:[selection]});assert.equal(r.status,200);assert.equal(r.body.data.cost,null);assert.equal(r.body.data.costTaxMode,null);assert.equal(r.body.data.margin,undefined);assert.deepEqual(r.body.data.platformFeeCategories,[selection]);
- assert.equal((await call('/1','PATCH',{...profile,expectedRevision:1,platformFeeCategories:[]})).status,409);
- assert.deepEqual((await items.getDetail(1)).platformFeeCategories,[selection]);assert.equal((await items.getDetail(1)).cost,'100');
- const absent=await call('/1','PATCH',{...profile,expectedRevision:2,platformFeeCategories:[{platformId:1,categoryId:'absent'}]});assert.equal(absent.status,422);
+ const r=await call('/1','PATCH',{expectedRevision:1,platformFeeCategories:[selection]});assert.equal(r.status,200);assert.equal(r.body.data.cost,null);assert.equal(r.body.data.costTaxMode,null);assert.equal(r.body.data.margin,undefined);assert.deepEqual(r.body.data.platformFeeCategories,[selection]);
+ assert.equal((await call('/1','PATCH',{expectedRevision:1,platformFeeCategories:[]})).status,409);
+ assert.deepEqual((await items.getDetail(1)).platformFeeCategories,[selection]);assert.equal(f.sql.prepare('SELECT cost FROM items WHERE id=1').get().cost,1000000);
+ const absent=await call('/1','PATCH',{expectedRevision:2,platformFeeCategories:[{platformId:1,categoryId:'absent'}]});assert.equal(absent.status,422);
  assert.deepEqual((await items.getDetail(1)).platformFeeCategories,[selection]);
  }finally{f.sql.close()}
 });
