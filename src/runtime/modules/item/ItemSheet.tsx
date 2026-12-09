@@ -78,7 +78,7 @@ export function ItemSheet({item,draft,editing,busy,canViewCost=false,canViewErpC
  const effectivePlatforms=platforms.filter(p=>p.isActive||online.some(v=>v.platformId===p.id));
  const erp=(key:ErpKey)=>erpProfileValue(item.erpProfile?.fields[key]);
  const input=(value:string,onChange:(value:string)=>void,aria:string,options?:{decimal?:boolean})=>
-  <Field label={aria} presentation="cell"><input className={"cy-op-input"+(options?.decimal?" n":"")} value={value} disabled={busy}
+  <Field label={aria} presentation="cell"><input className={"cy-sheet-input"+(options?.decimal?" n":"")} value={value} disabled={busy}
    inputMode={options?.decimal?"decimal":undefined} onChange={e=>onChange(e.target.value)}/></Field>;
  const updateOnline=(platformId:number,value:string)=>{
   if(!draft)return;
@@ -136,6 +136,7 @@ export function ItemSheet({item,draft,editing,busy,canViewCost=false,canViewErpC
       onClick={()=>onPatch({wholesalePrices:draft!.wholesalePrices.filter((_,i)=>i!==index).map((v,i)=>({...v,sortOrder:i}))})}/>
     </div>
    :<Row key={index} label={"批發價（"+row.unit+"）"} num ed>{dash(group(row.price))}</Row>)}
+  {!editing&&!wholesale.length?<Row label="批發價" num ed>—</Row>:null}
   {editing?<div className="cy-item-line footer"><button type="button" className="cy-op-button compact soft" disabled={busy}
     onClick={()=>onPatch({wholesalePrices:[...draft!.wholesalePrices,{unit:"",price:"",sortOrder:draft!.wholesalePrices.length}]})}>＋ 批發價</button></div>:null}
  </div>;
@@ -152,7 +153,7 @@ export function ItemSheet({item,draft,editing,busy,canViewCost=false,canViewErpC
     <span className="cy-item-k">{p.name}</span>
     <span className="cy-item-x n cy-item-ed">{editing?input(price,value=>updateOnline(p.id,value),p.name+"售價",{decimal:true}):dash(group(price))}</span>
     {fee?<span className="cy-item-x cy-item-ed">{editing
-     ?<Field label={fee.label} presentation="cell"><select className="cy-op-input" value={selected} disabled={busy||!options.length}
+     ?<Field label={fee.label} presentation="cell"><select className="cy-sheet-input" value={selected} disabled={busy||!options.length}
        onChange={e=>onPatch({platformFeeCategories:[...(draft!.platformFeeCategories??[]).filter(c=>c.platformId!==p.id),
         ...(e.target.value?[{platformId:p.id,categoryId:e.target.value}]:[])]})}>
         <option value="">{options.length?"未選擇":"未設定品類費率"}</option>
@@ -170,7 +171,7 @@ export function ItemSheet({item,draft,editing,busy,canViewCost=false,canViewErpC
    <Row key="std" label="標準進價">{dash(erp("標準進價"))}</Row>,
   ]:[]),
   ...(canViewCost?[<Row key="tax" label="成本稅別" ed>{editing
-   ?<Field label="成本稅別" presentation="cell"><select className="cy-op-input" value={draft!.costTaxMode??""} disabled={busy}
+   ?<Field label="成本稅別" presentation="cell"><select className="cy-sheet-input" value={draft!.costTaxMode??""} disabled={busy}
       onChange={e=>onPatch({costTaxMode:(e.target.value||null) as ItemCostTaxMode|null})}>
        <option value="" disabled>請選擇</option><option value="inclusive">含稅</option><option value="exclusive">未稅（外加）</option><option value="no_tax">不計稅</option>
       </select></Field>

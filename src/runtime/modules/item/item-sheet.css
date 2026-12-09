@@ -1,13 +1,13 @@
 /* 商品明細 (V0.33.4): 商品 sheet + 售價與成本 cards. Only ▲ values turn into inputs; rows keep their height. */
 .cy-item-erp-sheet{container:cy-item/inline-size;--cy-item-line-line:color-mix(in srgb,var(--cy-border) 70%,transparent)}
 .cy-item-editable-legend{color:var(--cy-accent);margin:0 0 6px}
-.cy-item-erp-sheet .cy-item-section-title{margin:14px 0 6px;font-size:var(--cy-fs-md);font-weight:700}
+.cy-item-erp-sheet .cy-item-section-title,section>h3.cy-item-section-title{margin:14px 0 6px;font-size:var(--cy-fs-md);font-weight:700}
 .cy-item-ed{position:relative}
 .cy-item-ed::after{content:"";position:absolute;inset:0 0 auto auto;border-top:7px solid var(--cy-accent);border-left:7px solid transparent;pointer-events:none}
 .cy-item-erp-sheet .cy-f-cell{display:block;position:relative;margin:0;width:100%;min-width:0;max-width:none}
-.cy-item-erp-sheet :is(input,select).cy-op-input{display:block;height:28px;min-height:0;padding:2px 7px;border-radius:5px;border-color:var(--cy-border-strong)}
-.cy-item-erp-sheet select.cy-op-input{padding-right:22px}
-.cy-item-erp-sheet input.cy-op-input.n{text-align:right}
+/* Table input (user 2026-12-09): the cell itself is the input — no boxed field inside a cell. */
+.cy-item-erp-sheet .cy-sheet-input{height:100%;min-height:30px;padding:4px 10px}
+.cy-item-erp-sheet input.cy-sheet-input.n{text-align:right;font-variant-numeric:tabular-nums}
 
 /* 商品: four equal columns plus a 30-character description column spanning all four rows. */
 .cy-item-master{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) calc(30em + 20px);border-top:1px solid var(--cy-border);border-left:1px solid var(--cy-border);border-radius:var(--cy-radius-md);overflow:hidden;background:var(--cy-surface);font-size:var(--cy-fs-md)}
@@ -19,7 +19,7 @@
 .cy-item-newno{font-family:var(--cy-font-mono);font-size:var(--cy-fs-xs);font-weight:500;color:var(--cy-text);padding:0 6px;line-height:18px;border:1px solid var(--cy-border);border-radius:5px;background:var(--cy-surface)}
 .cy-item-cell-body{display:flex;align-items:center;gap:6px;height:36px;box-sizing:border-box;padding:0 9px;min-width:0;overflow:hidden;white-space:nowrap}
 .cy-item-cell-body.spread{justify-content:space-between}
-.cy-item-cell-body.edit{padding:0 4px}
+.cy-item-cell-body.edit{padding:0}
 .cy-item-cell-body.mono{font-family:var(--cy-font-mono);font-size:var(--cy-fs-sm)}
 .cy-item-cell-body.wrap{height:auto;min-height:36px;padding-block:6px;white-space:normal;overflow-wrap:anywhere}
 .cy-item-text{min-width:0;overflow:hidden;text-overflow:ellipsis}
@@ -37,15 +37,18 @@
 .cy-item-card-head{padding:6px 10px;background:var(--cy-surface-muted);font-size:var(--cy-fs-sm);font-weight:700;border-bottom:1px solid var(--cy-border)}
 .cy-item-card-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 .cy-item-card-cols>.cy-item-col+.cy-item-col{border-left:1px solid var(--cy-border)}
-.cy-item-line{display:grid;grid-template-columns:minmax(0,1fr) 96px;align-items:center;height:32px;box-sizing:border-box;border-bottom:1px solid var(--cy-item-line-line)}
-.cy-item-line:last-child{border-bottom:0}
+.cy-item-line{display:grid;grid-template-columns:minmax(0,1fr) 96px;align-items:center;height:32px;box-sizing:border-box;border-bottom:1px solid var(--cy-border)}
+/* Every row keeps its bottom line (user 2026-12-09: 診所價 had none); the card frame hides the last one of the longest column. */
+.cy-item-card-cols,.cy-item-card>.cy-item-line:last-child{margin-bottom:-1px}
+/* Column lines between label and value(s), like a table (user 2026-12-09). */
+.cy-item-line>span+span{border-left:1px solid var(--cy-border)}
 .cy-item-line>span{display:flex;align-items:center;height:100%;min-width:0;padding:0 10px;white-space:nowrap;overflow:hidden}
 .cy-item-line .cy-item-k{color:var(--cy-text-muted);font-size:var(--cy-fs-sm)}
 .cy-item-line .cy-item-x{font-variant-numeric:tabular-nums}
 .cy-item-line .cy-item-x.n{justify-content:flex-end}
-.cy-item-erp-sheet.is-editing .cy-item-line .cy-item-x.cy-item-ed,.cy-item-erp-sheet.is-editing .cy-item-line.wholesale-edit>span{padding:0 4px}
-.cy-item-line.wholesale-edit{grid-template-columns:5em minmax(0,1fr) 26px;gap:0 2px;padding-right:2px}
-.cy-item-line.wholesale-edit>.cy-item-k{padding:0 4px}
+.cy-item-erp-sheet.is-editing .cy-item-line .cy-item-x.cy-item-ed,.cy-item-erp-sheet.is-editing .cy-item-line.wholesale-edit>span{padding:0}
+.cy-item-line.wholesale-edit{grid-template-columns:5em minmax(0,1fr) 30px;gap:0}
+.cy-item-line.wholesale-edit>span:last-child{display:flex;align-items:center;justify-content:center}
 .cy-item-line.footer{display:flex;padding:0 6px}
 .cy-item-line.footer .cy-op-button{height:24px;min-height:0}
 .cy-item-card.net .cy-item-line{grid-template-columns:4.5em 7.5em minmax(0,1fr)}
@@ -104,7 +107,7 @@
  .cy-item-master>.cy-item-cell.desc{order:1}
  .cy-item-cell-head{height:auto;min-height:36px;flex-wrap:wrap;align-content:center;padding:4px 8px;border-bottom:0;border-right:1px solid var(--cy-border)}
  .cy-item-cell-body{min-height:36px;height:auto;padding:4px 8px}
- .cy-item-cell-body.edit{padding:4px}
+ .cy-item-cell-body.edit{padding:0}
  .cy-item-cell-body.wrap{white-space:normal}
  .cy-item-desc{position:static}
  .cy-item-desc-text{position:static;max-height:240px;padding:8px}
