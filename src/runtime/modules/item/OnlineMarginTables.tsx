@@ -161,7 +161,7 @@ export function PlatformDetail({ p }: { p: OnlinePlatformMargin }) {
 function Header({ col, state }: { col: Column; state: State }) {
   return <th scope="col" className="cy-margin-platform">
     <span>{col.name}</span>
-    {state.hasDetail && col.p ? <MarginDialogButton label={col.name + "毛利明細"} buttonText="明細" title={col.name + "・毛利明細"} size="large" dialogClassName="cy-margin-detail-dialog"><PlatformDetail p={col.p} /></MarginDialogButton> : null}
+    {state.hasDetail && col.p ? <MarginDialogButton label={col.name + "毛利明細"} buttonText="明細" title={col.name + "・毛利明細"} size="xlarge" dialogClassName="cy-margin-detail-dialog"><PlatformDetail p={col.p} /></MarginDialogButton> : null}
   </th>;
 }
 
