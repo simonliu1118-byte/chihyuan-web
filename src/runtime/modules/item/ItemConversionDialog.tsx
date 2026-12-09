@@ -41,7 +41,7 @@ export function ItemConversionDialog({ baseUnit, rows, busy, onClose, onApply }:
     if (problem) { setError(problem); return; }
     onApply(local.map((row, index) => ({ ...row, toUnit: baseUnit, sortOrder: index })));
   };
-  return createPortal(<Dialog open size="small" title="單位換算" onClose={onClose}
+  return createPortal(<Dialog open size="small" title="單位換算" showCloseButton={false} onClose={onClose}
     footer={<>
       <button type="button" className="cy-op-button" onClick={onClose}>取消</button>
       <button type="button" className="cy-op-button primary" disabled={busy} onClick={apply}>確定</button>

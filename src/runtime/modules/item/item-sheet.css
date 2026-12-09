@@ -30,7 +30,9 @@
 .cy-item-desc-text{position:absolute;inset:0;overflow:auto;padding:6px 4px 6px 8px;white-space:pre-wrap;line-height:1.55;scrollbar-width:thin}
 
 /* 售價與成本: three cards. */
-.cy-item-cards{display:grid;grid-template-columns:minmax(430px,470px) minmax(280px,330px) minmax(0,1fr);gap:12px;align-items:start}
+/* Fixed-width cards (user 2026-12-09: prices never need more than six digits): wrap instead of stretching. */
+.cy-item-cards{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start}
+.cy-item-card.prices{flex:0 0 420px}.cy-item-card.net,.cy-item-card.cost{flex:0 0 290px}
 .cy-item-card{min-width:0;border:1px solid var(--cy-border);border-radius:var(--cy-radius-md);overflow:hidden;background:var(--cy-surface);font-size:var(--cy-fs-md)}
 .cy-item-card-head{padding:6px 10px;background:var(--cy-surface-muted);font-size:var(--cy-fs-sm);font-weight:700;border-bottom:1px solid var(--cy-border)}
 .cy-item-card-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
@@ -94,10 +96,6 @@
  .cy-item-master{grid-template-columns:repeat(4,minmax(0,1fr))}
  .cy-item-cell.desc{grid-column:1/-1;grid-row:auto;order:1;height:200px}
 }
-@container cy-item (max-width:1160px){
- .cy-item-cards{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
- .cy-item-card.prices{grid-column:1/-1}
-}
 /* Phones: sheet and cards stack; each cell is label | value like the other record sheets. */
 @media(max-width:820px){
  .cy-item-master{grid-template-columns:minmax(0,1fr);border-right:1px solid var(--cy-border)}
@@ -110,7 +108,7 @@
  .cy-item-cell-body.wrap{white-space:normal}
  .cy-item-desc{position:static}
  .cy-item-desc-text{position:static;max-height:240px;padding:8px}
- .cy-item-cards{grid-template-columns:minmax(0,1fr)}
+ .cy-item-card.prices,.cy-item-card.net,.cy-item-card.cost{flex:1 1 100%}
  .cy-item-card-cols{grid-template-columns:minmax(0,1fr)}
  .cy-item-card-cols>.cy-item-col+.cy-item-col{border-left:0;border-top:1px solid var(--cy-border)}
  .cy-item-card.cost .cy-item-line{grid-template-columns:8.5em minmax(0,1fr)}

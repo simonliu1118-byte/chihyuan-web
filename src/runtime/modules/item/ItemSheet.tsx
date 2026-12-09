@@ -155,7 +155,7 @@ export function ItemSheet({item,draft,editing,busy,canViewCost=false,canViewErpC
      ?<Field label={fee.label} presentation="cell"><select className="cy-op-input" value={selected} disabled={busy||!options.length}
        onChange={e=>onPatch({platformFeeCategories:[...(draft!.platformFeeCategories??[]).filter(c=>c.platformId!==p.id),
         ...(e.target.value?[{platformId:p.id,categoryId:e.target.value}]:[])]})}>
-        <option value="">{options.length?"未選擇（選填）":"請先設定此平台品類費率"}</option>
+        <option value="">{options.length?"未選擇":"未設定品類費率"}</option>
         {options.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}
        </select></Field>
      :dash(options.find(o=>o.id===selected)?.name)}</span>
