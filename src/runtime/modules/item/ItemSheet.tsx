@@ -7,6 +7,7 @@ import {Field} from "../../../ui/forms/Field";
 import {IconButton} from "../../../ui/actions/IconButton";
 import {Icons} from "../../../ui/actions/icons";
 import {ItemConversionDialog} from "./ItemConversionDialog";
+import {GroupedNumber} from "../../../ui/primitives/GroupedNumber";
 import "./item-sheet.css";
 
 export interface ItemSheetDraft {
@@ -19,13 +20,8 @@ export interface ItemSheetDraft {
 }
 type ErpKey=keyof NonNullable<ItemDetail["erpProfile"]>["fields"];
 
-/** 12,345.5 style grouping for website prices; anything that is not a plain number is shown as stored. */
-const group=(value:string|null|undefined):string=>{
- if(value==null||value==="")return "";
- if(!/^-?\d+(\.\d+)?$/.test(value))return value;
- const [whole,fraction]=value.split(".");
- return whole.replace(/\B(?=(\d{3})+(?!\d))/g,",")+(fraction===undefined?"":"."+fraction);
-};
+/** 12,345.5 style grouping for prices and stock: the commas are drawn by CSS and never copied. */
+const group=(value:string|null|undefined):ReactNode=>value==null||value===""?"":<GroupedNumber value={value}/>;
 const joined=(...parts:(string|null|undefined)[])=>parts.filter(Boolean).join(" ");
 const taxLabel=(mode:ItemCostTaxMode|null|undefined)=>mode==="exclusive"?"未稅（外加）":mode==="inclusive"?"含稅":mode==="no_tax"?"不計稅":"";
 
@@ -89,8 +85,8 @@ export function ItemSheet({item,draft,editing,busy,canViewCost=false,canViewErpC
   if(!draft)return;
   onPatch({wholesalePrices:draft.wholesalePrices.map((row,i)=>i===index?{...row,...patch}:row)});
  };
- const dash=(value:string|null|undefined)=>value||"—";
- const stock=<div className="cy-item-cell-body spread"><span className="cy-nowrap">{erp("庫存數量")||"—"}</span>
+ const dash=(value:ReactNode)=>value||"—";
+ const stock=<div className="cy-item-cell-body spread"><span className="cy-nowrap">{dash(group(erp("庫存數量")))}</span>
   {onRefresh&&!editing?<button type="button" className="cy-op-button compact" onClick={onRefresh} disabled={refreshing||busy}
     aria-busy={refreshing||undefined}>即時庫存查詢</button>:null}</div>;
  const categoryName=(code:string,name:string,fallback?:string|null)=>joined(code,name||fallback);
@@ -117,16 +113,16 @@ export function ItemSheet({item,draft,editing,busy,canViewCost=false,canViewErpC
  </div>;
 
  const pricesLeft=<div className="cy-item-col">
-  <Row label="標準售價" num>{dash(erp("標準售價"))}</Row>
-  <Row label="定價一（門市價）" num>{dash(erp("售價定價一"))}</Row>
-  <Row label="定價二" num>{dash(erp("售價定價二"))}</Row>
-  <Row label="定價三" num>{dash(erp("售價定價三"))}</Row>
-  <Row label="定價四" num>{dash(erp("售價定價四"))}</Row>
-  <Row label="定價五" num>{dash(erp("售價定價五"))}</Row>
-  <Row label="定價六" num>{dash(erp("售價定價六"))}</Row>
+  <Row label="標準售價" num>{dash(group(erp("標準售價")))}</Row>
+  <Row label="定價一（門市價）" num>{dash(group(erp("售價定價一")))}</Row>
+  <Row label="定價二" num>{dash(group(erp("售價定價二")))}</Row>
+  <Row label="定價三" num>{dash(group(erp("售價定價三")))}</Row>
+  <Row label="定價四" num>{dash(group(erp("售價定價四")))}</Row>
+  <Row label="定價五" num>{dash(group(erp("售價定價五")))}</Row>
+  <Row label="定價六" num>{dash(group(erp("售價定價六")))}</Row>
  </div>;
  const pricesRight=<div className="cy-item-col">
-  <Row label="零售價" num>{dash(erp("零售價"))}</Row>
+  <Row label="零售價" num>{dash(group(erp("零售價")))}</Row>
   <Row label="診所價" num ed>{editing?input(draft!.clinicPrice,value=>onPatch({clinicPrice:value}),"診所價",{decimal:true}):dash(group(source.clinicPrice))}</Row>
   {wholesale.map((row,index)=>editing
    ?<div className="cy-item-line wholesale-edit" key={index}>
@@ -168,7 +164,7 @@ export function ItemSheet({item,draft,editing,busy,canViewCost=false,canViewErpC
  const costRows:ReactNode[]=[
   <Row key="supplier" label="主供應商">{dash(joined(erp("主供應商"),erp("主供應商名稱")))}</Row>,
   ...(canViewErpCost?[
-   <Row key="std" label="標準進價">{dash(erp("標準進價"))}</Row>,
+   <Row key="std" label="標準進價">{dash(group(erp("標準進價")))}</Row>,
   ]:[]),
   ...(canViewCost?[<Row key="tax" label="成本稅別" ed>{editing
    ?<Field label="成本稅別" presentation="cell"><select className="cy-sheet-input" value={draft!.costTaxMode??""} disabled={busy}
@@ -178,12 +174,13 @@ export function ItemSheet({item,draft,editing,busy,canViewCost=false,canViewErpC
    :dash(taxLabel(source.costTaxMode))}</Row>]:[]),
   ...(canViewErpCost?[
    <Row key="cur" label="最近進價幣別">{dash(erp("最近進價幣別"))}</Row>,
-   <Row key="orig" label="最近進價原幣單價">{dash(erp("最近進價原幣單價"))}</Row>,
-   <Row key="local" label="最近進價本國幣">{dash(erp("最近進價本國幣"))}</Row>,
+   <Row key="orig" label="最近進價原幣單價">{dash(group(erp("最近進價原幣單價")))}</Row>,
+   <Row key="local" label="最近進價本國幣">{dash(group(erp("最近進價本國幣")))}</Row>,
   ]:[]),
  ];
 
- const read=(key:ErpKey):SheetCell=>({label:key,view:erp(key)});
+ const moneyKeys=new Set<string>([...ERP_PROFILE_GROUPS.售價,...ERP_PROFILE_GROUPS.進價與成本]);
+ const read=(key:ErpKey):SheetCell=>({label:key,view:moneyKeys.has(key)?group(erp(key)):erp(key)});
  const grid=(cells:SheetCell[]):SheetRow=>({columns:`repeat(${cells.length},minmax(0,1fr))`,cells});
  const chunk=(keys:readonly ErpKey[],size:number)=>Array.from({length:Math.ceil(keys.length/size)},(_,i)=>grid(keys.slice(i*size,i*size+size).map(read)));
  const costDetail=ERP_PROFILE_GROUPS.進價與成本.slice(4) as readonly ErpKey[];
@@ -194,8 +191,7 @@ export function ItemSheet({item,draft,editing,busy,canViewCost=false,canViewErpC
   ...(canViewErpCost?[{label:"進價與成本",rows:chunk(costDetail,4)}]:[]),
  ];
  return <div className={"cy-item-erp-sheet"+(editing?" is-editing":"")}>
-   {editing?null:<p className="cy-item-editable-legend">▲ 可在網站修改</p>}
-   <section aria-label="商品"><h3 className="cy-item-section-title">商品</h3>{master}</section>
+   <section aria-label="商品"><div className="cy-item-section-head"><h3 className="cy-item-section-title">商品</h3>{editing?null:<span className="cy-item-editable-legend">▲ 可在網站修改</span>}</div>{master}</section>
    <section aria-label="售價與成本"><h3 className="cy-item-section-title">售價與成本</h3>
     <div className="cy-item-cards">
      <div className="cy-item-card prices"><div className="cy-item-card-head">售價</div>

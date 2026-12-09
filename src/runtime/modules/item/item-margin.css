@@ -1,0 +1,51 @@
+/* 商品毛利區 (V0.33.6, user 2026-12-09): cost card + 實體通路 table + one 網路平台 comparison table. No tooltips, no grey helper text. */
+.cy-margin-top{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start;margin-bottom:12px}
+.cy-margin-top>.cy-margin-channels{flex:1 1 520px;min-width:0}
+.cy-margin-info{margin-left:6px;vertical-align:middle;min-height:24px;padding:0 8px;font-weight:400}
+.cy-margin-warn{color:var(--cy-warning)}
+.cy-margin-neg{color:var(--cy-danger)}
+.cy-item-card.cost .cy-item-line.cy-margin-status{display:flex}
+.cy-item-card.cost .cy-item-line.cy-margin-status>span{border-left:0}
+
+/* Scroll inside the card, never the page. The last row's bottom line is hidden by the card frame. */
+.cy-margin-scroll{overflow-x:auto;overflow-y:hidden;contain:inline-size}
+.cy-margin-online{margin-top:0}
+.cy-margin-empty{margin:0;padding:8px 10px}
+.cy-margin-grid{width:100%;border-collapse:collapse;table-layout:fixed;margin-bottom:-1px;font-variant-numeric:tabular-nums}
+.cy-margin-grid th,.cy-margin-grid td{padding:5px 10px;border-right:1px solid var(--cy-border);border-bottom:1px solid var(--cy-border);vertical-align:middle;text-align:left;font-size:var(--cy-fs-md);font-weight:400;background:var(--cy-surface);overflow-wrap:anywhere}
+.cy-margin-grid tr>*:last-child{border-right:0}
+.cy-margin-grid th{background:var(--cy-surface-muted);color:var(--cy-text);font-weight:600;font-size:var(--cy-fs-sm)}
+.cy-margin-grid thead th{text-align:center;color:var(--cy-text-muted)}
+.cy-margin-grid td.n,.cy-margin-grid th.n{text-align:right}
+.cy-margin-grid th.g{text-align:center}
+.cy-margin-grid th.s{font-weight:400;white-space:nowrap}
+.cy-margin-grid td.n{white-space:normal}
+.cy-margin-range{display:inline-block}
+.cy-margin-range .nw{white-space:nowrap}
+.cy-margin-grid thead th.cy-margin-platform{color:var(--cy-text);font-size:var(--cy-fs-md)}
+.cy-margin-platform>span{margin-right:6px;font-weight:400}
+.cy-margin-platform .cy-op-button{min-height:22px;padding:0 8px;vertical-align:middle}
+.cy-margin-summary{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+.cy-margin-summary .cy-op-button{min-height:22px;padding:0 8px}
+
+/* Online table: three header columns (group / condition / fee level) then one column per platform. */
+.cy-margin-online .cy-margin-grid{min-width:calc(20.3em + var(--cols,4) * 10.5em)}
+.cy-margin-online col.c-group{width:5.8em}
+.cy-margin-online col.c-label{width:7.5em}
+.cy-margin-online col.c-sub{width:7em}
+.cy-margin-channel-table{min-width:36em}
+.cy-margin-channel-table col.c-channel{width:7.5em}
+.cy-margin-channel-table col.c-price{width:7.2em}
+
+.cy-margin-help p{margin:0 0 10px}
+.cy-margin-help p:last-child{margin-bottom:0}
+.cy-margin-detail{display:grid;gap:14px}
+.cy-margin-detail,.cy-margin-help{text-align:left}
+.cy-margin-detail h4{margin:0 0 6px;font-size:var(--cy-fs-md);text-align:left}
+.cy-margin-detail-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:var(--cy-fs-md)}
+.cy-margin-detail-table th,.cy-margin-detail-table td{padding:6px 10px;border:1px solid var(--cy-border);text-align:left;vertical-align:middle;font-weight:400}
+.cy-margin-detail-table thead th,.cy-margin-detail-table tbody th{background:var(--cy-surface-muted);font-weight:600;font-size:var(--cy-fs-sm)}
+.cy-margin-detail-table thead th{text-align:center}
+.cy-margin-detail-table tbody th{text-align:left}
+.cy-margin-detail-table td.n{text-align:right;white-space:nowrap}
+.cy-margin-detail .cy-margin-detail-table{min-width:50em}
