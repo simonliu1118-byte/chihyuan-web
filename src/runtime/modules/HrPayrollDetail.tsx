@@ -1,3 +1,4 @@
+import {NHI_SUPPLEMENT_REVIEW} from '../../../shared/hr-payroll-supplement';
 import {RowActions,rowActionsWidth} from "../../ui/actions/RowActions";
 import {IconButton} from "../../ui/actions/IconButton";
 import {Icons} from "../../ui/actions/icons";
@@ -132,7 +133,7 @@ export function HrPayrollDetail(props:PayrollDetailProps){
    <h4>先處理這些，才能確認</h4>
    <ol>{issues.map((text,i)=>{const info=classifyIssue(text);return <li key={i} className="cy-pay-issue">
     <span className="cy-pay-issue-no" aria-hidden="true">{i+1}</span>
-    <div className="cy-pay-issue-body"><span>{shortIssue(text)}</span>
+    <div className="cy-pay-issue-body"><span className={text.startsWith(NHI_SUPPLEMENT_REVIEW)?'cy-pay-supplement-review':undefined}>{shortIssue(text)}</span>
      {info.actions.length?<div className="cy-pay-issue-actions">{info.actions.map(a=>a.type==='days'?<span key={a.type}>{daysControl}</span>:
       <button key={a.label} type="button" className="cy-op-button compact" disabled={disabled} onClick={()=>act(a,info.date)}>{a.label}</button>)}</div>:null}
     </div></li>;})}</ol>

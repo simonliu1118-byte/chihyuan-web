@@ -139,6 +139,27 @@ test('full official-shaped discovery/import is idempotent, prefills next-year mi
  const taxSource='https://www.etax.nat.gov.tw/etwmain/tax-info/understanding/tax-q-and-a/national/individual-income-tax/withheld-rule/rule/NM11BZY';sources.bodies.set(taxSource,sources.bodies.get(taxSource).replace('扣繳5%','扣繳7%'));await syncPayrollRules(f.db,'2026-11-18T10:00:00Z',sources.fetcher);assert.equal(f.sql.prepare("SELECT blocking FROM hr_payroll_sync_state WHERE kind='tax'").get().blocking,1);
  }finally{f.sql.close();}
 });
+test('health imports independently when supplement is challenged and a later supplement success clears its own error',async()=>{
+ const f=botCenterFixture(),sources=payrollSources();
+ try{
+  const rate=[...sources.bodies.keys()].find(url=>url.includes('service.mohw.gov.tw')),body=sources.bodies.get(rate);
+  for(const [time,status] of [['2026-12-10T10:00:00Z',403],['2026-12-11T10:00:00Z',520]]){
+   const results=await syncPayrollRules(f.db,time,(url,init)=>url===rate?Promise.resolve(new Response('',{status})):sources.fetcher(url,init));
+   assert.equal(results.find(r=>r.kind==='health').ok,true);
+   assert.equal(results.find(r=>r.kind==='health_supplement').ok,false);
+   assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM hr_payroll_rule_versions WHERE kind='health'").get().n,1);
+   assert.equal(f.sql.prepare('SELECT COUNT(*) n FROM hr_payroll_supplement_versions').get().n,0);
+   assert.equal(f.sql.prepare("SELECT success_at FROM hr_payroll_sync_state WHERE kind='health'").get().success_at,time);
+   assert.match(f.sql.prepare("SELECT error FROM hr_payroll_sync_state WHERE kind='health_supplement'").get().error,new RegExp(String(status)));
+  }
+  sources.bodies.set(rate,body);
+  const results=await syncPayrollRules(f.db,'2026-12-12T10:00:00Z',sources.fetcher);
+  assert.equal(results.find(r=>r.kind==='health_supplement').ok,true);
+  const row=f.sql.prepare('SELECT source_url,payload_json FROM hr_payroll_supplement_versions').get();
+  assert.equal(row.source_url,rate);
+  assert.equal(JSON.parse(row.payload_json).validUntil,'2026-12-31');
+ }finally{f.sql.close()}
+});
 test('midmonth wage changes use the original daily rate for lateness and hourly work',()=>{
  const p={...profile,attendanceEnabled:false};const salaries=[...salary,{...salary[0],id:2,effective_date:'2026-11-16',base_amount:36000}];
  const r=calculatePayroll({employeeId:1,month:'2026-11',payDate:'2026-12-05',paidDays:30},{hireDate:'2025-01-01',terminationDate:null},p,salaries,[day({lateMinutes:6}),day({date:'2026-11-18',lateMinutes:6})],[],rules);
@@ -240,13 +261,34 @@ test('secondary salary has its own withholding threshold and supplemental health
  const low=paymentTaxes('2026-12-05',20000,0,p,rules[0].data,ctx,s=>issues.push(s));assert.equal(low.nhiPremium,0);assert.equal(low.taxRegular,0);
  const next=paymentTaxes('2026-12-05',70000,0,p,rules[0].data,{...ctx,paidIncome:[{date:'2026-12-05',regular:20000,bonus:0,taxRegular:0,taxBonus:0,nhiIncome:20000,nhiPremium:0}]},s=>issues.push(s));assert.equal(next.taxRegular,4500);assert.equal(next.nhiPremium,1899);assert.deepEqual(issues,[]);
 });
+test('missing supplement policy flags only a bonus excess or outside-unit pay reaching the minimum',()=>{
+ const review=(regular,bonus,person,options={},at='2026-12-05')=>{
+  const issues=[];
+  paymentTaxes(at,regular,bonus,person,undefined,{paymentMinimum:29500,...options},issue=>issues.push(issue));
+  return issues.filter(issue=>issue.startsWith('補充保費待核對'));
+ };
+ assert.deepEqual(review(33000,0,ownerBonus),[]);
+ assert.deepEqual(review(33000,121200,ownerBonus),[]);
+ assert.equal(review(33000,121201,ownerBonus).length,1);
+ const outside={...ownerBonus,nhiSupplementCategory:'other'};
+ assert.deepEqual(review(29499,0,outside),[]);
+ assert.equal(review(29500,0,outside).length,1);
+ assert.deepEqual(review(29500,0,outside,{policy:supplementPolicy}),[]);
+ assert.equal(review(29500,0,outside,{policy:supplementPolicy},'2027-01-05').length,1);
+ assert.deepEqual(review(30000,0,profile),[]);
+});
 test('employer supplemental premium is one payer-month statement, never an employee deduction',async()=>{
  const f=botCenterFixture();try{seed(f);const s=new HrPayrollService(f.db);const p={...ownerBonus,healthEnabled:true,healthAtMonthEnd:true,healthFrom:'2025-01-01',healthTo:null};await s.saveProfile(1,{settings:p,effectiveDate:'2026-01-01',reason:'合成',expectedId:0},ctx);
  f.sql.prepare("INSERT INTO hr_payroll_rule_versions(kind,effective_date,valid_until,source_url,source_hash,payload_json,source_text,created_at) VALUES('health','2026-01-01','9999-12-31','https://info.nhi.gov.tw/synthetic','synthetic',?,'synthetic',?)").run(JSON.stringify({rows:[{basis:30300,worker:[470,940,1410,1880],employer:1466}]}),ctx.now);
  f.sql.prepare("INSERT INTO hr_payroll_supplement_versions(effective_date,payload_json,source_url,source_hash,content_hash,source_text,created_at) VALUES('2021-01-01',?,'https://www.nhi.gov.tw/synthetic','synthetic','synthetic','synthetic',?)").run(JSON.stringify({rate:2.11,cap:10000000,multiple:4}),ctx.now);
+ f.sql.prepare("INSERT INTO hr_payroll_sync_state(kind,checked_at,error,blocking) VALUES('health_supplement',?,'官方來源內容待核對',1)").run(ctx.now);
  let r=await s.calculate({employeeId:1,month:'2026-11',payDate:'2026-12-05'},ctx);assert.deepEqual(r.result.issues,[]);assert.equal(r.result.net,32530);assert.equal(r.result.nhiPremium,0);
  r=await s.transition(r.id,{action:'confirm',revision:r.revision,reason:'合成核對'},ctx);await s.transition(r.id,{action:'pay',revision:r.revision,reason:'合成已發'},ctx);
  const bonuses=new HrBonusService(f.db);let bonus=await bonuses.save({requestKey:'synthetic-separate-bonus',payDate:'2026-12-05',category:'年終獎金',payments:[{employeeId:1,amount:100000,note:''}]},ctx);assert.deepEqual(bonus.payments[0].result.issues,[]);bonus=await bonuses.transition(bonus.id,{action:'pay',revision:bonus.revision},ctx);assert.equal(bonus.payments[0].result.net,95000);
+ const withheld=await bonuses.save({requestKey:'synthetic-review-bonus',payDate:'2026-12-05',category:'中秋禮金',payments:[{employeeId:1,amount:50000,note:''}]},ctx);
+ assert.ok(withheld.payments[0].result.issues.some(issue=>issue.startsWith('補充保費待核對')));
+ const pending=await employerSupplement(f.db,'2026-12','合成投保單位');assert.equal(pending.statement.premium,null);
+ f.sql.prepare("UPDATE hr_payroll_sync_state SET blocking=0 WHERE kind='health_supplement'").run();
  const statement=await employerSupplement(f.db,'2026-12','合成投保單位');assert.deepEqual(statement.statement.issues,[]);assert.equal(statement.statement.premium,2167);assert.equal(statement.statement.income,133000);assert.equal(statement.statement.basis,30300);assert.equal((await s.get(r.id)).result.net,32530);
  }finally{f.sql.close();}
 });

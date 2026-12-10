@@ -18,7 +18,9 @@ export function payrollSources(){
  bodies.set('https://www.ntbt.gov.tw/tax',tax);
  bodies.set('https://www.etax.nat.gov.tw/etwmain/tax-info/understanding/tax-q-and-a/national/individual-income-tax/withheld-rule/rule/NM11BZY','115年度為90,501元，按照全月給付總額扣繳5%，每月應扣繳稅額不超過2,000元者，免予扣繳；非居住者按照全月給付總額扣繳18%，最低工資之1.5倍以下扣繳6%。');
  bodies.set('https://www.mol.gov.tw/1607/28162/28166/28180/99861/28184/29016/','民國114年10月21日發布，自115年1月1日起實施，訂定每月最低工資為29,500元，每小時最低工資為196元。民國115年10月16日發布，自116年1月1日起實施，訂定每月最低工資為30,900元，每小時最低工資為205元。');
- bodies.set('https://www.nhi.gov.tw/ch/cp-4516-74b0f-2613-1.html','最新110.01.01更新。費率2.11%，投保金額4倍，單次以1,000萬元為限。兼職薪資所得達基本工資；雇主薪資總額減投保金額總額。');
+ bodies.set('https://service.mohw.gov.tw/ebook/nhic/%E5%B9%B4%E5%A0%B1/114/ebook/2025/files/basic-html/page117.html','行政院核定。102年度起補充保險費率：102∼104年度為2%、105∼109年度為1.91%、110∼115年度為2.11%，歷年補充保險費率如表。');
+ bodies.set('https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=L0060001','全年累計逾當月投保金額四倍部分之獎金。單次給付金額逾新臺幣一千萬元。薪資所得總額逾其受僱者當月投保金額總額。');
+ bodies.set('https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=L0060027','逾當月投保金額四倍部分之獎金。非所屬投保單位給付且未達中央勞動主管機關公告基本工資之薪資收入。');
  const calls=[];
  const fetcher=async(url,options)=>{calls.push(String(url));const body=bodies.get(String(url));return new Response(body??'not found',{status:body==null?404:200,headers:{'content-type':'text/plain;charset=utf-8'}});};
  return {bodies,calls,fetcher};

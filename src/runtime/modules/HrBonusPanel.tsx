@@ -1,3 +1,4 @@
+import {NHI_SUPPLEMENT_REVIEW} from '../../../shared/hr-payroll-supplement';
 import {MonthPicker} from "../../ui/forms/MonthPicker";
 import {useEffect,useId,useRef,useState,type FormEvent} from 'react';
 import {apiRequest} from '../../api/client';
@@ -72,7 +73,7 @@ function BonusEditor({initial,employee,onSaved,onClose}:{initial:BonusBatch|null
      <td><Field label={`${p.employee_no}備註`} presentation="cell"><input className="cy-sheet-input" disabled={busy||!editable||!row} maxLength={1000} value={row?.note??''} onChange={e=>patch(p.id,'note',e.target.value)}/></Field></td></tr>;})}
    </tbody></EntryTable>}
    {employee?null:<strong>共 {rows.length} 人，應發合計 {money(total)}</strong>}
-   {batch?<div className="cy-op-table-wrap"><table className="cy-op-table cy-rt" aria-label="獎金計算結果"><thead><tr><th>員工</th><th>應發</th><th>所得稅</th><th>補充保費</th><th>實領</th><th>待補事項</th></tr></thead><tbody>{batch.payments.map(p=><tr key={p.id}><td data-label="員工">{p.employee_no} {p.name}</td><td data-label="應發">{money(p.amount)}</td><td data-label="所得稅">{money(p.result.taxRegular+p.result.taxBonus)}</td><td data-label="補充保費">{money(p.result.nhiPremium)}</td><td data-label="實領">{p.result.issues.length?'待確認':money(p.result.net)}</td><td data-label="待補事項">{p.result.issues.join('；')||'—'}</td></tr>)}</tbody></table></div>:null}
+   {batch?<div className="cy-op-table-wrap"><table className="cy-op-table cy-rt" aria-label="獎金計算結果"><thead><tr><th>員工</th><th>應發</th><th>所得稅</th><th>補充保費</th><th>實領</th><th>待補事項</th></tr></thead><tbody>{batch.payments.map(p=><tr key={p.id}><td data-label="員工">{p.employee_no} {p.name}</td><td data-label="應發">{money(p.amount)}</td><td data-label="所得稅">{money(p.result.taxRegular+p.result.taxBonus)}</td><td data-label="補充保費">{p.result.issues.some(issue=>issue.startsWith(NHI_SUPPLEMENT_REVIEW))?<span className="cy-pay-supplement-review">待核對</span>:money(p.result.nhiPremium)}</td><td data-label="實領">{p.result.issues.length?'待確認':money(p.result.net)}</td><td data-label="待補事項">{p.result.issues.length?p.result.issues.map(issue=><div key={issue} className={issue.startsWith(NHI_SUPPLEMENT_REVIEW)?'cy-pay-supplement-review':undefined}>{issue}</div>):'—'}</td></tr>)}</tbody></table></div>:null}
    {voiding?<Field label="作廢原因" required size="l"><input className="cy-op-input" disabled={busy} value={reason} maxLength={1000} onChange={e=>setReason(e.target.value)}/></Field>:null}
    {batch?.void_reason?<p>作廢原因：{batch.void_reason}</p>:null}
   </form>
