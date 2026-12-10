@@ -32,6 +32,7 @@ EXPECTED_MIGRATIONS = {
     "0011_erp_item_name_search.sql",
     "0092_item_erp_sync.sql",
     "0093_hr_employee_profile.sql",
+    "0094_hr_split_health_sync.sql",
 }
 
 

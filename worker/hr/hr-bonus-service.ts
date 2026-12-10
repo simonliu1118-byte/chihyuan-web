@@ -58,9 +58,9 @@ export class HrBonusService {
   if(s.employee!.hire_date>payDate)issues.push('發放日期早於到職日');
   if(s.paid.some(r=>r.date>payDate))issues.push('已有較晚給付的已發薪／獎金，請先核對給付順序');
   if(s.paid.some(r=>r.result.regularTaxable==null||r.result.bonusGross==null))issues.push('年度已發薪資料缺少所得累計基準，須先核對');
-  if(s.blocks.length)issues.push('官方資料驗證異常，須先處理更新狀態');
+  if(s.blocks.some(kind=>kind!=='health_supplement'))issues.push('官方資料驗證異常，須先處理更新狀態');
   const paid:PayrollPaidIncome[]=s.paid.filter(r=>r.date<=payDate).map(r=>({date:r.date,regular:r.result.regularTaxable??0,bonus:r.result.bonusGross??0,taxRegular:r.result.taxRegular??0,taxBonus:r.result.taxBonus??0,nhiPremium:r.result.nhiPremium??0,nhiIncome:r.result.nhiIncome??0}));
-  const payment=p?paymentTaxes(payDate,0,amount,p,s.tax&&s.tax.validUntil>=payDate?s.tax.data:undefined,{requirePaymentFacts:true,policy:s.policy?{...s.policy,...s.policy.data}:null,paidIncome:paid,paymentMinimum:s.minimum??undefined},x=>issues.push(x)):{taxRegular:0,taxBonus:0,nhiPremium:0,nhiIncome:amount,bonusGross:amount,regularTaxable:0};
+  const payment=p?paymentTaxes(payDate,0,amount,p,s.tax&&s.tax.validUntil>=payDate?s.tax.data:undefined,{requirePaymentFacts:true,policy:s.policy&&!s.blocks.includes('health_supplement')?{...s.policy,...s.policy.data}:null,paidIncome:paid,paymentMinimum:s.minimum??undefined},x=>issues.push(x)):{taxRegular:0,taxBonus:0,nhiPremium:0,nhiIncome:amount,bonusGross:amount,regularTaxable:0};
   const deductions=payment.taxRegular+payment.taxBonus+payment.nhiPremium;
   return {...payment,gross:amount,deductions,net:amount-deductions,nhiUnitKey:p?.nhiUnitKey??'',issues:[...new Set(issues)],profileId:s.profile?.id??null,taxRuleId:s.tax?.id??null,policyId:s.policy?.id??null};
  }

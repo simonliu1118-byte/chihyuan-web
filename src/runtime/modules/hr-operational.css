@@ -132,3 +132,5 @@
 .cy-hr-change-cell{min-height:40px}
 }
 .cy-hr-change-table :is(th,td){vertical-align:middle}
+
+.cy-pay-supplement-review{color:var(--cy-danger);font-weight:600}
