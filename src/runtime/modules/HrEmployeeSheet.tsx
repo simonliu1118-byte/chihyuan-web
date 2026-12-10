@@ -79,9 +79,8 @@ export function HrEmployeeSheet({value,detail,editing,creating,busy,members,stor
     cell("姓名",value.name,input("name"),true),
     cell("身分證字號",nationalView,value.changeNationalId?input("nationalId"):idCell,value.changeNationalId),
     cell("性別",value.gender,option("性別",value.gender,["男","女","其他"],gender=>patch({gender,profileDetails:gender==="女"?{...profile,military:""}:profile})),true),
-    // One column next to 綁定使用者 (user 2026-12-10): while editing the age moves into the header so the date fits.
-    {...cell("出生日期",value.birthDate?formatDate(value.birthDate)+(age!==null?" ("+age+"歲)":""):"",day("birthDate"),true),
-     headExtra:editing&&age!==null?<span>（{age}歲）</span>:undefined},
+    // One column next to 綁定使用者 (user 2026-12-10): the age does not fit beside the date picker, so it shows in view only.
+    cell("出生日期",value.birthDate?formatDate(value.birthDate)+(age!==null?" ("+age+"歲)":""):"",day("birthDate"),true),
     cell("綁定使用者",value.memberLabel||"不綁定",<span className="cy-hr-picker">
       <input className="cy-sheet-input" readOnly aria-label="綁定使用者" value={value.memberLabel||"不綁定"}/>
       <button type="button" className="cy-op-button compact soft" disabled={busy} onClick={()=>setPicking(true)}>選擇</button>
