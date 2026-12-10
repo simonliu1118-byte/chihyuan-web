@@ -14,8 +14,9 @@ type Stored = {
   erp_profile_json: string | null; erp_missing_since: string | null;
 };
 const emptyProfile = (): ErpItemProfile => ({version: 1, fields: {}});
-/** 庫別輪替 keeps retrying a stuck ERP screen for this long after it starts (03:30 → 07:30 Taipei). */
-export const ITEM_DETAIL_RETRY_WINDOW_MS = 4*3600000;
+/** 庫別輪替: a stuck ERP screen (ERP_STATE) is tried this many times in all, this far apart. */
+export const ITEM_DETAIL_STUCK_ATTEMPTS = 3;
+export const ITEM_DETAIL_RETRY_WAIT_MS = 10*60000;
 const codeOf = (profile: ErpItemProfile) => erpProfileValue(profile.fields.品號);
 const encoder = new TextEncoder();
 
@@ -235,22 +236,19 @@ export async function completeItemSyncRun(db:D1Database, id:string, type:"ITEM_S
     const hasWarehouseWrite = status==="DONE" && warehouses.length>0;
     const updates = hasWarehouseWrite ? [warehouseUpdates[0]] : [];
     const targets = JSON.parse(run.work_json??"[]") as string[];
-    // ERP screen stuck (2026-12-10, user): the 品號 is not consumed; it is retried until the rotation's window ends.
-    // Two quick retries, then every 10 minutes so an Agent restart or a person closing the dialog lets it resume.
+    // ERP screen stuck (2026-12-10, user): the same 品號 is tried three times in all, ten minutes apart;
+    // a third ERP_STATE stops the rotation with an error.
     let stuck = false;
     if (status==="FAILED" && errorCode==="ERP_STATE") {
-      const deadline = Date.parse(run.started_at) + ITEM_DETAIL_RETRY_WINDOW_MS;
-      if (Date.parse(now) < deadline) {
-        const recent = await db.prepare(`SELECT error_code FROM erp_item_queries WHERE item_sync_run_id=?1 AND query_type='ITEM_NO'
-          AND status IN ('DONE','NOT_FOUND','FAILED') ORDER BY completed_at DESC LIMIT 20`).bind(id).all<{error_code:string|null}>();
-        let streak = 1;
-        for (const row of recent.results) { if (row.error_code!=="ERP_STATE") break; streak++; }
-        const wait = streak < 3 ? 0 : 10*60000;
-        return [queue(db,id,"ITEM_NO",now,null,code,wait ? new Date(Date.parse(now)+wait).toISOString() : null)];
-      }
+      const recent = await db.prepare(`SELECT error_code FROM erp_item_queries WHERE item_sync_run_id=?1 AND query_type='ITEM_NO'
+        AND status IN ('DONE','NOT_FOUND','FAILED') ORDER BY completed_at DESC LIMIT 3`).bind(id).all<{error_code:string|null}>();
+      let streak = 1;
+      for (const row of recent.results) { if (row.error_code!=="ERP_STATE") break; streak++; }
+      if (streak < ITEM_DETAIL_STUCK_ATTEMPTS)
+        return [queue(db,id,"ITEM_NO",now,null,code,new Date(Date.parse(now)+ITEM_DETAIL_RETRY_WAIT_MS).toISOString())];
       stuck = true;
     }
-    if (stuck) error = "ERP 畫面狀態不符，到截止時間仍未恢復，已停止本次輪替";
+    if (stuck) error = "ERP 畫面狀態不符，同一品號試了 3 次（間隔 10 分鐘）仍失敗，已停止本次輪替";
     const next = stuck ? undefined : targets[run.read_count+run.failed_count+1];
     updates.push(db.prepare(`UPDATE item_erp_sync_runs SET read_count=read_count+?2,failed_count=failed_count+?3,
       updated_count=updated_count+CASE WHEN ?7 AND changes()>0 THEN 1 ELSE 0 END,
