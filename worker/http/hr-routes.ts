@@ -87,7 +87,9 @@ export async function handleHrRoute(request:Request,env:IdentityRuntimeEnv & HrF
     const local=new Map(((await env.DB.prepare("SELECT id,identity_employee_id FROM app_members").all<{id:number;identity_employee_id:string}>()).results??[]).map(x=>[x.identity_employee_id,x.id]));
     const items=(snapshot.employees as Record<string,unknown>[])
       .filter(x=>x&&typeof x.employee_id==="string"&&typeof x.employee_no==="string"&&x.enabled!==0)
-      .map(x=>({employeeId:x.employee_id as string,employeeNo:x.employee_no as string,name:typeof x.name==="string"?x.name:"",memberId:local.get(x.employee_id as string)??null}))
+      .map(x=>({employeeId:x.employee_id as string,employeeNo:x.employee_no as string,name:typeof x.name==="string"?x.name:"",memberId:local.get(x.employee_id as string)??null,
+        // Only a verified account Email fills 人事資料 (user 2026-12-10).
+        verifiedEmail:x.email_verified_at&&typeof x.email_normalized==="string"?x.email_normalized:null}))
       .sort((a,b)=>a.employeeNo.localeCompare(b.employeeNo));
     return success(items,requestId);
   }

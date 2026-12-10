@@ -75,7 +75,7 @@ export interface EmployeeDetail extends EmployeeRow {
   statusChanges: StatusChangeRow[]; assignmentChanges: AssignmentChangeRow[]; salaryRecords: SalaryRow[]; seniorityExclusions: ExclusionRow[];
 }
 /** A live CYID account; memberId is the local CY Web record when one exists. */
-export interface MemberOption { employeeId: string; employeeNo: string; name: string; memberId: number | null }
+export interface MemberOption { employeeId: string; employeeNo: string; name: string; memberId: number | null; verifiedEmail?: string | null }
 interface SalaryItem { id: number; name: string; is_active: number }
 
 export interface Draft {

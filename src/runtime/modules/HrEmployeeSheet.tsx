@@ -1,4 +1,4 @@
-import {useState, type ReactNode, type ReactElement} from "react";
+import {useEffect, useState, type ReactNode, type ReactElement} from "react";
 import {RecordSheet,RecordRows,type SheetRow,type RowColumn} from "../../ui/forms/RecordSheet";
 import {DateInput} from "../../ui/forms/DateInput";
 import {CheckField} from "../../ui/forms/Field";
@@ -36,6 +36,12 @@ export function HrEmployeeSheet({value,detail,editing,creating,busy,members,stor
  const age=completedYears(value.birthDate,taipeiToday());
  const militaryLocked=isFemaleGender(value.gender);
  const patchProfile=(changes:Partial<HrEmployeeProfile>)=>patch({profileDetails:{...profile,...changes}});
+ // 電子信箱 follows the bound account's verified Email (user 2026-12-10); unbound or unverified stays a manual entry.
+ const boundMember=value.memberIdentityId!==undefined
+  ?members.find(m=>m.employeeId===value.memberIdentityId)
+  :detail?.member_id!=null?members.find(m=>m.memberId===detail.member_id):undefined;
+ const accountEmail=boundMember?.verifiedEmail??null;
+ useEffect(()=>{if(editing&&accountEmail&&profile.email!==accountEmail)patchProfile({email:accountEmail});},[editing,accountEmail]);
  const portrait=<HrProfileFileField key={creating?"new":detail?.id} kind="portrait"
   employeeId={creating?undefined:detail?.id} current={creating?undefined:detail?.files?.portrait} pending={value.pendingFiles.portrait}
   canUpload={editing} busy={busy||fileBusy} onPreparing={onPreparingFile??(()=>{})}
@@ -120,7 +126,9 @@ export function HrEmployeeSheet({value,detail,editing,creating,busy,members,stor
     ]:[]),
     cell("手機",value.mobile?<PhoneText value={value.mobile} kind="mobile"/>:"",<PhoneInput className="cy-sheet-input" kind="mobile" aria-label="手機" disabled={busy} value={value.mobile} onChange={v=>patch({mobile:v})}/>,phoneRequired),
     cell("市話",value.phone?<PhoneText value={value.phone}/>:"",<PhoneInput className="cy-sheet-input" kind="phone" aria-label="市話" disabled={busy} value={value.phone} onChange={v=>patch({phone:v})}/>,phoneRequired),
-    cell("電子信箱",profile.email,profileInput("email","電子信箱",254,{type:"email"}),false,hasDisability?1:3),
+    cell("電子信箱",profile.email,accountEmail
+      ?<input className="cy-sheet-input" aria-label="電子信箱" readOnly title="綁定帳號的已驗證 Email" value={accountEmail}/>
+      :profileInput("email","電子信箱",254,{type:"email"}),false,hasDisability?1:3),
   ]},
   {columns:grid,cells:[
     cell("戶籍地址",value.registeredAddress,<input className="cy-sheet-input" disabled={busy} value={value.registeredAddress}
