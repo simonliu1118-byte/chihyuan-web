@@ -1,19 +1,19 @@
 import {useEffect,useId,useLayoutEffect,useRef,useState,type InputHTMLAttributes} from "react";
-import {dateValue,monthDays,parseDateInput,parseMonthInput,shiftDate,shiftMonthInput,taipeiToday,dateInputDisplay,monthInputDisplay} from "../../../shared/date-input";
+import {dateValue,monthDays,parseDateInput,parseMonthInput,parseYearOrMonthInput,shiftDate,shiftMonthInput,taipeiToday,dateInputDisplay,monthInputDisplay} from "../../../shared/date-input";
 import {digitsOnly,digitOffset,digitCaret,deleteDigit} from "../../../shared/digit-input";
 import "./date-input.css";
-type Props=Omit<InputHTMLAttributes<HTMLInputElement>,"type"|"value"|"onChange"|"min"|"max">&{value:string;onChange:(iso:string)=>void;min?:string;max?:string;density?:"compact"|"regular";precision?:"day"|"month"|"month-or-day"};
+type Props=Omit<InputHTMLAttributes<HTMLInputElement>,"type"|"value"|"onChange"|"min"|"max">&{value:string;onChange:(iso:string)=>void;min?:string;max?:string;density?:"compact"|"regular";precision?:"day"|"month"|"month-or-day"|"year-or-month"};
 /** CYACCWEB interaction model, adapted to CYWEB controlled fields, bounds and keyboard flow. */
 export function DateInput({value,onChange,min="0001-01-01",max="9999-12-31",disabled,required,className="",density="compact",precision="day",...props}:Props){
- const monthOnly=precision==="month",dual=precision==="month-or-day";
- const parse=(raw:string)=>dual?(digitsOnly(raw).length<=6?parseMonthInput(raw):parseDateInput(raw)):monthOnly?parseMonthInput(raw):parseDateInput(raw);
+ const yearOk=precision==="year-or-month",monthOnly=precision==="month"||yearOk,dual=precision==="month-or-day";
+ const parse=(raw:string)=>yearOk?parseYearOrMonthInput(raw):dual?(digitsOnly(raw).length<=6?parseMonthInput(raw):parseDateInput(raw)):monthOnly?parseMonthInput(raw):parseDateInput(raw);
  const [draft,setDraft]=useState(value.replaceAll("-","/")),[open,setOpen]=useState(false),[view,setView]=useState<"days"|"months"|"years">("days");
  const [month,setMonth]=useState((value||taipeiToday()).slice(0,7)),[yearStart,setYearStart]=useState(2020);
  const root=useRef<HTMLDivElement>(null),field=useRef<HTMLInputElement>(null),trigger=useRef<HTMLButtonElement>(null),panel=useRef<HTMLDivElement>(null),id=useId(),typing=useRef(false);
  const y=Number(month.slice(0,4)),m=Number(month.slice(5)),selected=parse(value),today=taipeiToday(),todayValue=monthOnly?today.slice(0,7):today;
  const caret=useRef<number|null>(null),[invalidShown,setInvalidShown]=useState(false);
  const allowed=(iso:string)=>!!iso&&iso>=min.slice(0,iso.length)&&iso<=max.slice(0,iso.length);
- function validity(text:string){const iso=parse(text);return text&&!iso?(monthOnly?"請輸入有效年月（YYYY/MM）":"請輸入有效日期（YYYY/MM/DD、四碼月日或八碼日期）"):iso&&!allowed(iso)?"日期超出允許範圍":""}
+ function validity(text:string){const iso=parse(text);return text&&!iso?(yearOk?"請輸入有效年份或年月（YYYY 或 YYYY/MM）":monthOnly?"請輸入有效年月（YYYY/MM）":"請輸入有效日期（YYYY/MM/DD、四碼月日或八碼日期）"):iso&&!allowed(iso)?"日期超出允許範圍":""}
  useEffect(()=>{if(!typing.current)setDraft(value.replaceAll("-","/"))},[value]);
  useLayoutEffect(()=>{field.current?.setCustomValidity(disabled?"":validity(draft))},[draft,min,max,disabled,monthOnly]);
  useLayoutEffect(()=>{if(caret.current!==null&&field.current){const at=digitCaret(draft,caret.current);field.current.setSelectionRange(at,at);caret.current=null}},[draft]);

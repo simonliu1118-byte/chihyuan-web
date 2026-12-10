@@ -164,13 +164,13 @@ export function HrEmployeeSheet({value,detail,editing,creating,busy,members,stor
   patch({[field]:(value[field] as Draft[T][number][]).filter((_,i)=>i!==index)} as Partial<Draft>);
  };
  const entry=(v:string,label:string,onChange:(next:string)=>void,type="text",maxLength?:number)=>type==="month"?
-  <DateInput precision="month" max="9999-12" className="cy-sheet-input" value={v} disabled={busy} onChange={onChange}/>:
+  <DateInput precision="year-or-month" max="9999-12" className="cy-sheet-input" value={v} disabled={busy} onChange={onChange}/>:
   <input className="cy-sheet-input" aria-label={label} type={type} maxLength={maxLength} disabled={busy} value={v} onChange={e=>onChange(e.target.value)}/>;
  const period=(start:string,end:string)=>start||end?(start?start.replace("-","/"):"")+"～"+(end?end.replace("-","/"):""):"";
  const periodEdit=(start:string,end:string,label:string,setStart:(v:string)=>void,setEnd:(v:string)=>void)=><span className="cy-hr-period">
-  <DateInput precision="month" max="9999-12" className="cy-sheet-input" aria-label={label+"起年月"} value={start} disabled={busy} onChange={setStart}/>
+  <DateInput precision="year-or-month" max="9999-12" className="cy-sheet-input" aria-label={label+"起年月"} value={start} disabled={busy} onChange={setStart}/>
   <span aria-hidden="true">～</span>
-  <DateInput precision="month" max="9999-12" className="cy-sheet-input" aria-label={label+"迄年月"} value={end} disabled={busy} onChange={setEnd}/></span>;
+  <DateInput precision="year-or-month" max="9999-12" className="cy-sheet-input" aria-label={label+"迄年月"} value={end} disabled={busy} onChange={setEnd}/></span>;
  const educationColumns:RowColumn<Draft["education"][number]>[]=[
   {label:"學校",required:true,view:r=>r.school,edit:(r,i)=>entry(r.school,"學校",v=>change("education",i,"school",v))},
   {label:"科系",view:r=>r.department,edit:(r,i)=>entry(r.department,"科系",v=>change("education",i,"department",v))},
@@ -208,8 +208,7 @@ export function HrEmployeeSheet({value,detail,editing,creating,busy,members,stor
     <div className="cy-sheet-rows-heading"><h3 className="cy-sheet-rows-title">專長</h3></div>
     <RecordSheet label="專長" editing={editing} mobileColumns={2} rows={[
       {columns:grid,cells:[cell("專長",profile.expertise,profileInput("expertise","專長",500),false,3),cell("證照",profile.certificates,profileInput("certificates","證照",500),false,3)]},
-      {columns:grid,cells:[skill("licence",3),skill("vehicle",3)]},
-      {columns:grid,cells:[skill("language",6)]},
+      {columns:grid,cells:[skill("licence",2),skill("vehicle",2),skill("language",2)]},
     ]}/>
   </section>
   {editing&&picking?<MemberPicker members={members} currentEmployeeId={detail?.id??null} selectedId={value.memberIdentityId} onClose={()=>setPicking(false)}

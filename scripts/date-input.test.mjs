@@ -39,3 +39,7 @@ test('shared year/month DateInput displays YYYY/MM and emits normalized calendar
  input.props.onChange({currentTarget:{value:'2024/13',selectionStart:7},nativeEvent:{inputType:'insertText'}});
  assert.equal(changes.at(-1),'');
 });
+test('year-or-month accepts a bare year for 學歷／工作經歷 periods',()=>{
+ assert.equal(dates.parseYearOrMonthInput('2020'),'2020');assert.equal(dates.parseYearOrMonthInput('2020/05'),'2020-05');
+ assert.equal(dates.parseYearOrMonthInput('2020/13'),'');assert.equal(dates.parseYearOrMonthInput('202'),'');
+});
