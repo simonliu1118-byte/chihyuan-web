@@ -1,6 +1,7 @@
 import type {HealthTable,LaborTable,PayrollRule,PensionTable,RuleKind,TaxTable} from '../../shared/hr-payroll';
 import {AuditService} from '../audit/audit-service';
 import {HrValidationError} from './hr-validation';
+import {healthPremiumSnapshot} from './hr-health-premium-snapshot';
 
 const HOSTS=new Set(['data.gov.tw','apiservice.mol.gov.tw','info.nhi.gov.tw','www.ntbt.gov.tw','www.etax.nat.gov.tw','www.mol.gov.tw','www.nhi.gov.tw','www.dgpa.gov.tw','law.moj.gov.tw','laws.mol.gov.tw','service.mohw.gov.tw']);
 const datasets={labor:6259,pension:6274,health:20246,tax:25627} as const;
@@ -116,7 +117,18 @@ export async function downloadRule(kind:RuleKind,transport:typeof fetch=fetch){
  const dated=page.links.flatMap(l=>{try{return [{l,at:headingDate(l.context)}];}catch{return [];}});
  const selected=kind==='health'?dated.sort((a,b)=>b.at.localeCompare(a.at))[0]?.l:page.links[0];
  if(!selected)throw Error('官方資源未標示可驗證的生效日期');
- const raw=await officialText(selected.url,transport);let normalized:{effective:string;data:PayrollRule['data']},evidence='';
+ let raw:string,evidence='';
+ try{
+  raw=await officialText(selected.url,transport);
+ }catch(error){
+  const reason=error instanceof Error?error.message:'';
+  const unavailable=/^官方來源HTTP (?:403|429|5\d\d)（info\.nhi\.gov\.tw）$|abort|timeout|fetch failed|network|failed to fetch|timed out/i.test(reason);
+  if(kind!=='health'||!unavailable||selected.url!==healthPremiumSnapshot.url||headingDate(selected.context)!==healthPremiumSnapshot.effectiveDate)throw error;
+  raw=healthPremiumSnapshot.csv;
+  if(await sha256(raw)!==healthPremiumSnapshot.sha256)throw Error('健保署官方備援 CSV 雜湊不一致');
+  evidence=JSON.stringify({downloadError:reason,snapshotDownloadedOn:healthPremiumSnapshot.downloadedOn});
+ }
+ let normalized:{effective:string;data:PayrollRule['data']};
  let minimumWages:ReturnType<typeof normalizeMinimum>=[];
  if(kind==='labor'){
   normalized=normalizeLabor(JSON.parse(raw),page.html);

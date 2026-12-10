@@ -62,7 +62,7 @@
 | --- | --- |
 | 勞保／就保 | [資料集6259](https://data.gov.tw/dataset/6259)分擔表＋[6258](https://data.gov.tw/dataset/6258)一般勞工級距／生效日交叉核對 |
 | 勞退 | [6274](https://data.gov.tw/dataset/6274)，JSON全級數及各列生效日 |
-| 健保 | [20246](https://data.gov.tw/dataset/20246)，探索健保署CSV，取最新標明年月的一般受僱者表 |
+| 健保 | [20246](https://data.gov.tw/dataset/20246)，探索健保署 CSV，取最新標明年月的一般受僱者表。下載暫時失敗時，只有官方目錄的最新下載網址及生效日都與已封存的官方 CSV 一致，才可核對雜湊並使用封存檔 |
 | 健保補充保費 | [衛福部健保會年報](https://service.mohw.gov.tw/ebook/nhic/%E5%B9%B4%E5%A0%B1/114/ebook/2025/files/basic-html/page117.html)核對費率與年度，再以[健保法](https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=L0060001)與[扣取辦法](https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=L0060027)核對上限、獎金及兼職門檻。與一般健保共用排程入口，各自保存版本與錯誤。領薪日超出已核對期間時，只有應計的給付標為待核對。 |
 | 薪資扣繳 | [25627](https://data.gov.tw/dataset/25627) CSV＋[財政部1505](https://www.etax.nat.gov.tw/etwmain/tax-info/understanding/tax-q-and-a/national/individual-income-tax/withheld-rule/rule/NM11BZY)年度起扣點／現行扣繳規則 |
 | 最低工資 | [勞動部歷年公告](https://www.mol.gov.tw/1607/28162/28166/28180/99861/28184/29016/)，僅發布實施金額，自動追加目前／未來生效日，不採審議提案值 |

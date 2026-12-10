@@ -139,6 +139,36 @@ test('full official-shaped discovery/import is idempotent, prefills next-year mi
  const taxSource='https://www.etax.nat.gov.tw/etwmain/tax-info/understanding/tax-q-and-a/national/individual-income-tax/withheld-rule/rule/NM11BZY';sources.bodies.set(taxSource,sources.bodies.get(taxSource).replace('扣繳5%','扣繳7%'));await syncPayrollRules(f.db,'2026-11-18T10:00:00Z',sources.fetcher);assert.equal(f.sql.prepare("SELECT blocking FROM hr_payroll_sync_state WHERE kind='tax'").get().blocking,1);
  }finally{f.sql.close();}
 });
+test('the verified official health snapshot imports on 520 only for the matching current resource',async()=>{
+ const f=botCenterFixture(),sources=payrollSources();
+ const dataset='https://data.gov.tw/dataset/20246';
+ const resource='https://info.nhi.gov.tw/api/iode0000s01/Dataset?rId=A21030000I-B10006-00V';
+ const newer='https://info.nhi.gov.tw/api/iode0000s01/Dataset?rId=A21030000I-B10006-00W';
+ const transport=(url,init)=>[resource,newer].includes(url)?Promise.resolve(new Response('',{status:520})):sources.fetcher(url,init);
+ try{
+  sources.bodies.set(dataset,'<a href="'+resource+'">CSV</a>115年1月受僱者健保費負擔金額表');
+  const first=await syncPayrollRules(f.db,'2026-12-10T16:56:23Z',transport);
+  assert.ok(first.every(r=>r.ok),JSON.stringify(first));
+  const row=f.sql.prepare("SELECT * FROM hr_payroll_rule_versions WHERE kind='health'").get();
+  assert.equal(row.effective_date,'2026-01-01');
+  assert.equal(row.source_url,resource);
+  assert.equal(row.source_hash,'1673b43be97399e0d5af4b7d66f90fd6d43d6bb97ad66dc9224a191085870772');
+  const payload=JSON.parse(row.payload_json);
+  assert.equal(payload.rows.length,58);
+  assert.deepEqual(payload.rows[0],{basis:29500,worker:[458,916,1374,1832],employer:1428});
+  assert.deepEqual(payload.rows.at(-1),{basis:313000,worker:[4855,9710,14565,19420],employer:15146});
+  const archive=JSON.parse(row.source_text);
+  assert.match(JSON.parse(archive.evidence).downloadError,/520/);
+  sources.bodies.set(resource,archive.raw);
+  const recovered=await syncPayrollRules(f.db,'2026-12-10T17:00:00Z',sources.fetcher);
+  assert.equal(recovered.find(r=>r.kind==='health').message,'官方內容未變');
+  sources.bodies.set(dataset,sources.bodies.get(dataset)+'<a href="'+newer+'">CSV</a>116年1月受僱者健保費負擔金額表');
+  const next=await syncPayrollRules(f.db,'2026-12-10T17:05:00Z',transport);
+  assert.match(next.find(r=>r.kind==='health').message,/520/);
+  assert.equal(next.find(r=>r.kind==='health').ok,false);
+  assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM hr_payroll_rule_versions WHERE kind='health'").get().n,1);
+ }finally{f.sql.close();}
+});
 test('health imports independently when supplement is challenged and a later supplement success clears its own error',async()=>{
  const f=botCenterFixture(),sources=payrollSources();
  try{
