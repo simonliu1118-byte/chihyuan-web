@@ -4,6 +4,7 @@ import {botCenterFixture} from './test-support/bot-center-fixture.mjs';
 import {compiled,Host,walk,plugin} from './test-support/hr-ui-fixture.mjs';
 const {HrService}=await compiled('worker/hr/hr-service.ts');
 const {HrRosterService}=await compiled('worker/hr/hr-roster-service.ts');
+const {emptyHrEmployeeProfile}=await compiled('shared/hr-employee-profile.ts');
 const {HrEmployeeSheet}=await compiled('src/runtime/modules/HrEmployeeSheet.tsx',[plugin]);
 const {exportPortableBackup,restoreIntoEmptyDatabase}=await compiled('worker/backup/portable-backup.ts');
 const ctx={actor:1,now:new Date().toISOString(),requestId:'synthetic-personnel'};
@@ -288,7 +289,7 @@ test('a pristine mistaken employee can still be removed from the base table',asy
  assert.equal(f.sql.prepare('SELECT count(*) n FROM hr_employees WHERE id=?').get(f.id).n,0);
 });
 test('employee sheet retains status and exposes assignment selectors only at creation',()=>{
- const host=new Host();const value={employeeNo:'SYNTHETIC',name:'合成員工',status:'leave',storeId:'1',jobTitleId:'1',employmentType:'full',scheduleMode:'shift',contacts:[],education:[],workHistory:[],mobile:'',phone:'',mailingAddress:'',registeredAddress:'',nationalId:'',hireDate:'',seniorityStartDate:'',note:''};
+ const host=new Host();const value={profileDetails:emptyHrEmployeeProfile(),pendingFiles:{},employeeNo:'SYNTHETIC',name:'合成員工',status:'leave',storeId:'1',jobTitleId:'1',employmentType:'full',scheduleMode:'shift',contacts:[],education:[],workHistory:[],mobile:'',phone:'',mailingAddress:'',registeredAddress:'',nationalId:'',hireDate:'',seniorityStartDate:'',note:''};
  const props={value,detail:null,editing:true,creating:false,busy:false,members:[],stores:[{id:1,name:'合成門市'}],jobTitles:[{id:1,name:'合成職稱'}],patch(){},onReveal(){}};
  const cells=tree=>walk(tree).find(n=>n.type?.name==='RecordSheet').props.rows.flatMap(row=>row.cells);
  try{
