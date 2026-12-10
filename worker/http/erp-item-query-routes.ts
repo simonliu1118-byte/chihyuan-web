@@ -1038,7 +1038,7 @@ async function agentRoutes(request: Request, env: ErpBridgeEnv, requestId: strin
       if (row.item_sync_run_id) {
         try {
           itemSync = await completeItemSyncRun(env.DB,row.item_sync_run_id,row.query_type,row.item_no,row.keyword,
-            result.status,result.errorMessage,body,completedAt,fields,warehouses);
+            result.status,result.errorMessage,body,completedAt,fields,warehouses,result.errorCode??null);
         } catch (error) {
           if (!(error instanceof ErpSyncInputError)) throw error;
           result.status = "FAILED"; result.errorCode = "DATA_INVALID"; result.errorMessage = error.message;

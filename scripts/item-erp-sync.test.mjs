@@ -227,6 +227,44 @@ test("單筆回寫、庫別輪替、排程不重複，使用者查詢優先",asy
   }finally{f.sql.close()}
 });
 
+test("庫別輪替：沒有庫別算完成；ERP 畫面卡住時重試同一筆直到截止時間",async()=>{
+  const f=setup();
+  try{
+    await f.items("/erp-sync","POST");
+    await f.page(await f.claim(),["X0001","X0002","X0003","X0004","X0005","X0006"].map(id=>fields(id)));
+    const t=Date.now();
+    await code.scheduleItemSync(f.db,Date.parse(new Date(t-24*3600000).toISOString().slice(0,10)+"T19:30:00Z"));
+    f.sql.prepare("UPDATE erp_item_queries SET expires_at='2999-01-01T00:00:00Z' WHERE status='QUEUED'").run();
+    f.sql.prepare("UPDATE item_erp_sync_runs SET started_at=? WHERE kind='ITEM_DETAIL_SYNC'").run(new Date().toISOString());
+    const first=await f.claim();
+    // V1.4.3 Agent: an item without any 庫別 answers DONE with no warehouses; that is a checked item, not an error.
+    assert.equal((await f.complete(first,{outcome:"FOUND",fields:fields(first.itemNo),warehouses:[]})).data.status,"DONE");
+    assert.notEqual(f.sql.prepare("SELECT checked_at FROM item_erp_detail_checks c JOIN items i ON i.id=c.item_id WHERE i.item_no=?").get(first.itemNo).checked_at,"");
+    const stuckState={outcome:"FAILED",errorCode:"ERP_STATE",errorMessage:"ERP 畫面狀態不符",fields:[],warehouses:[]};
+    // A stuck ERP screen does not consume the 品號: two quick retries, then every 10 minutes.
+    const stuck=await f.claim();
+    await f.complete(stuck,stuckState);
+    const retry1=await f.claim(); assert.equal(retry1.itemNo,stuck.itemNo); await f.complete(retry1,stuckState);
+    const retry2=await f.claim(); assert.equal(retry2.itemNo,stuck.itemNo); await f.complete(retry2,stuckState);
+    const waiting=f.sql.prepare("SELECT item_no,not_before FROM erp_item_queries WHERE status='QUEUED'").get();
+    assert.equal(waiting.item_no,stuck.itemNo);
+    assert.ok(Date.parse(waiting.not_before)-Date.now()>9*60000);
+    let run=f.sql.prepare("SELECT status,read_count,failed_count FROM item_erp_sync_runs WHERE kind='ITEM_DETAIL_SYNC'").get();
+    assert.deepEqual({...run},{status:"running",read_count:1,failed_count:0});
+    // ERP recovered: the same 品號 succeeds and the rotation carries on with the next one.
+    f.sql.prepare("UPDATE erp_item_queries SET not_before=NULL WHERE status='QUEUED'").run();
+    const recovered=await f.claim(); assert.equal(recovered.itemNo,stuck.itemNo);
+    await f.complete(recovered,{outcome:"FOUND",fields:fields(recovered.itemNo),warehouses:[]});
+    const following=await f.claim(); assert.notEqual(following.itemNo,stuck.itemNo);
+    // Past the retry window the run stops instead of waiting forever.
+    f.sql.prepare("UPDATE item_erp_sync_runs SET started_at=? WHERE kind='ITEM_DETAIL_SYNC'").run(new Date(Date.now()-5*3600000).toISOString());
+    await f.complete(following,stuckState);
+    assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM erp_item_queries WHERE status='QUEUED'").get().n,0);
+    run=f.sql.prepare("SELECT status,read_count,failed_count,error_message FROM item_erp_sync_runs WHERE kind='ITEM_DETAIL_SYNC'").get();
+    assert.deepEqual({...run},{status:"failed",read_count:2,failed_count:1,error_message:"ERP 畫面狀態不符，到截止時間仍未恢復，已停止本次輪替"});
+  }finally{f.sql.close()}
+});
+
 test("超級管理員也不能改 ERP 欄位，成本及異動內容在伺服器依權限過濾",async()=>{
   const admin=setup(),user=setup("USER");
   try{
