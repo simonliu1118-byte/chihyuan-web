@@ -1,3 +1,6 @@
+import { employeeFiles } from "./hr-employee-files";
+import { HR_PROFILE_OPTIONS } from "../../shared/hr-employee-profile";
+import { decodeEmployeeProfile, normalizeEmployeeProfile, profileOption } from "./hr-employee-profile";
 import { annualLeaveSchedule } from "../../shared/hr-annual-leave";
 import { maskTaiwanId } from "../../shared/national-id";
 import { AuditService } from "../audit/audit-service";
@@ -6,11 +9,11 @@ import { date, employeeNumber, HrValidationError, integer, month, nationalId, nu
 export interface HrContext { actor: number; requestId: string; now: string }
 const CHILDREN = [
   { field: "contacts", table: "hr_emergency_contacts", columns: ["name","relationship","phone"], names: ["name","relationship","phone"] },
-  { field: "education", table: "hr_education", columns: ["school","department","start_month","end_month","note"], names: ["school","department","startMonth","endMonth","note"] },
+  { field: "education", table: "hr_education", columns: ["school","department","start_month","end_month","note","graduation"], names: ["school","department","startMonth","endMonth","note","graduation"] },
   { field: "workHistory", table: "hr_work_history", columns: ["company","job_title","start_month","end_month","salary","leave_reason"], names: ["company","jobTitle","startMonth","endMonth","salary","leaveReason"] },
 ] as const;
-const fields = ["employee_no","name","member_id","national_id","birth_date","gender","mobile","phone","mailing_address","registered_address","hire_date","seniority_start_date","note","store_id","job_title_id","roster_sort","employment_type","skip_roster_checks","schedule_mode"] as const;
-const bodyFields = ["employeeNo","name","memberId","nationalId","birthDate","gender","mobile","phone","mailingAddress","registeredAddress","hireDate","seniorityStartDate","note","storeId","jobTitleId","rosterSort","employmentType","skipRosterChecks","scheduleMode"] as const;
+const fields = ["employee_no","name","member_id","national_id","birth_date","gender","mobile","phone","mailing_address","registered_address","hire_date","seniority_start_date","note","store_id","job_title_id","roster_sort","employment_type","skip_roster_checks","schedule_mode","profile_details"] as const;
+const bodyFields = ["employeeNo","name","memberId","nationalId","birthDate","gender","mobile","phone","mailingAddress","registeredAddress","hireDate","seniorityStartDate","note","storeId","jobTitleId","rosterSort","employmentType","skipRosterChecks","scheduleMode","profileDetails"] as const;
 type Scalar = string | number | null;
 function requiredNationalId(value: unknown): string {
   const id = nationalId(value);
@@ -34,6 +37,7 @@ function normalizeProfile(raw: unknown) {
     String(v.employmentType??"full"),
     v.skipRosterChecks===true||v.skipRosterChecks===1?1:0,
     String(v.scheduleMode??"shift"),
+    v.profileDetails == null ? null : JSON.stringify(normalizeEmployeeProfile(v.profileDetails,String(v.gender))),
   ];
   if(!["full","half","casual"].includes(String(vals[16])))throw new HrValidationError("employmentType","僱用型態錯誤");
   const employment=String(vals[16]),mode=String(vals[18]);
@@ -42,6 +46,7 @@ function normalizeProfile(raw: unknown) {
     const record: Scalar[] = g.names.map((key)=>{
       const value = row[key]; if (key === "startMonth" || key === "endMonth") return month(value,key);
       if (key==="name" || key==="phone" && g.field==="contacts" || key==="school" || key==="company") return required(value,key,150);
+      if (key==="graduation") return profileOption(value,"graduation",HR_PROFILE_OPTIONS.graduation)||null;
       return g.field==="education"&&key==="note"?optional(value,"educationNote",200):optional(value,key,1000);
     });
     if (index>49) throw new HrValidationError(g.field,"過多子表紀錄");
@@ -52,7 +57,7 @@ function normalizeProfile(raw: unknown) {
   return { vals, children };
 }
 function sanitized(row: Record<string, unknown>) {
-  const { national_id, ...rest } = row;
+  const { national_id, profile_details: _privateProfile, ...rest } = row;
   return { ...rest, nationalIdMasked: maskTaiwanId(typeof national_id==="string" ? national_id : null) };
 }
 function audit(db:D1Database, ctx:HrContext, type:string, key:string, action:string, before: Record<string, unknown> | null, after:Record<string,unknown>|null) {
@@ -60,7 +65,7 @@ function audit(db:D1Database, ctx:HrContext, type:string, key:string, action:str
 }
 // Anything done for an employee after the record was created. Profile rows (contacts, education, work
 // history), the 建檔 status change and the leave entitlement derived on viewing do not count.
-const ACTIVITY_TABLES=["hr_salary_records","hr_bonus_payments","hr_leave_records","hr_overtime_days","hr_comp_time_grants","hr_comp_time_settlements","hr_seniority_exclusions","hr_schedule_days","hr_roster_approvals","hr_attendance_days"];
+const ACTIVITY_TABLES=["hr_employee_files","hr_salary_records","hr_bonus_payments","hr_leave_records","hr_overtime_days","hr_comp_time_grants","hr_comp_time_settlements","hr_seniority_exclusions","hr_schedule_days","hr_roster_approvals","hr_attendance_days"];
 // The 建檔 records (one status record, one assignment record per field) are written with the employee and do not count; any other record does.
 const HAS_ACTIVITY="("+ACTIVITY_TABLES.map(t=>`EXISTS(SELECT 1 FROM ${t} WHERE employee_id=?1)`).join(" OR ")+" OR (SELECT COUNT(*) FROM hr_status_changes WHERE employee_id=?1)>1 OR EXISTS(SELECT 1 FROM hr_assignment_changes WHERE employee_id=?1 AND (previous_value IS NOT NULL OR reason<>'建檔')))";
 const ASSIGNMENT_FIELDS=[["storeId","store_id"],["jobTitleId","job_title_id"],["employmentType","employment_type"],["scheduleMode","schedule_mode"]] as const;
@@ -101,7 +106,7 @@ function walkLedger<T extends {id:number;effective_date:string}>(records:T[],bas
 }
 export class HrService {
   constructor(private db:D1Database) {}
-  private employeeRow(id:number) { return this.db.prepare("SELECT e.* FROM hr_employee_current e WHERE e.id=?").bind(id).first<Record<string,unknown>>(); }
+  private employeeRow(id:number) { return this.db.prepare("SELECT e.*,p.profile_details FROM hr_employee_current e JOIN hr_employees p ON p.id=e.id WHERE e.id=?").bind(id).first<Record<string,unknown>>(); }
   /** Filters match the current projection (today's effective status, store and employment type). */
   async list(q:string,statusFilter:string|undefined,cursor:number,limit=40,filters:{storeId?:number;employmentType?:string}={}) {
     const terms=["e.id>?"],values:(string|number)[]=[cursor];
@@ -118,7 +123,7 @@ export class HrService {
   async get(id:number) {
     const employee=await this.employeeRow(id);
     if(!employee) throw new HrValidationError("id","人事資料不存在",404);
-    const result:Record<string,unknown>={...sanitized(employee)};
+    const result:Record<string,unknown>={...sanitized(employee),profileDetails:decodeEmployeeProfile(employee.profile_details),files:await employeeFiles(this.db,id)};
     if(employee.member_id){const m=await this.db.prepare("SELECT employee_no,display_name FROM app_members WHERE id=?").bind(employee.member_id).first<{employee_no:string|null;display_name:string|null}>();
       result.memberLabel=m?[m.employee_no,m.display_name].filter(Boolean).join(" ")||null:null;}
     for(const child of CHILDREN){const data=await this.db.prepare("SELECT * FROM "+child.table+" WHERE employee_id=? ORDER BY sort_order,id").bind(id).all();result[child.field]=data.results??[];}
@@ -221,7 +226,7 @@ export class HrService {
     for(const [key,column] of [["storeId","store_id"],["jobTitleId","job_title_id"],["employmentType","employment_type"],["scheduleMode","schedule_mode"]]){
       if(v[key]!==undefined&&v[key]!==before[column])throw new HrValidationError(key,"此欄位請透過狀態異動變更");
     }
-    const profile=normalizeProfile({...v,status:before.status,nationalId:v.nationalId===undefined?before.national_id:v.nationalId,
+    const profile=normalizeProfile({...v,profileDetails:v.profileDetails===undefined?(before.profile_details==null?null:decodeEmployeeProfile(before.profile_details)):v.profileDetails,status:before.status,nationalId:v.nationalId===undefined?before.national_id:v.nationalId,
     storeId:v.storeId===undefined?before.store_id:v.storeId,jobTitleId:v.jobTitleId===undefined?before.job_title_id:v.jobTitleId,
     rosterSort:v.rosterSort===undefined?before.roster_sort:v.rosterSort,employmentType:v.employmentType===undefined?before.employment_type:v.employmentType,
     skipRosterChecks:v.skipRosterChecks===undefined?before.skip_roster_checks:v.skipRosterChecks,scheduleMode:v.scheduleMode===undefined?before.schedule_mode:v.scheduleMode});
@@ -240,6 +245,12 @@ export class HrService {
     const beforeAudit:Record<string,unknown>={revision}, afterAudit:Record<string,unknown>={revision:revision+1};
     for(let i=0;i<fields.length;i++){
       const key=bodyFields[i],col=fields[i];
+      if(col==="profile_details"){
+        const oldDetails=decodeEmployeeProfile(before[col]), newDetails=decodeEmployeeProfile(profile.vals[i]);
+        const changed=Object.keys(newDetails).filter(key=>JSON.stringify(oldDetails[key as keyof typeof oldDetails])!==JSON.stringify(newDetails[key as keyof typeof newDetails]));
+        if(changed.length)afterAudit.profileDetails=changed;
+        continue;
+      }
       const previous=col==="national_id"?maskTaiwanId(before[col] as string|null):before[col]??null;
       const updated=col==="national_id"?maskTaiwanId(profile.vals[i] as string|null):profile.vals[i];
       if(previous!==updated){beforeAudit[key]=previous;afterAudit[key]=updated;}

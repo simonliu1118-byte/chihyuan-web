@@ -88,3 +88,20 @@ textarea.cy-sheet-input{height:auto;min-height:64px;resize:none}
 .cy-id-reveal-btn{flex:none;box-sizing:border-box;width:34px;padding:0;text-align:center}
 .cy-id-reveal-hint{color:var(--cy-text-muted);font-size:var(--cy-fs-xs);white-space:nowrap}
 .cy-id-reveal-hint.danger{color:var(--cy-danger)}
+
+/* A side field can span several record rows (such as a portrait). */
+.cy-sheet-side-layout{display:grid;grid-template-columns:minmax(0,1fr) 116px;min-width:0}
+.cy-sheet-side-rows{min-width:0}
+.cy-sheet-side{border-left:1px solid var(--cy-border);display:flex;flex-direction:column;min-width:0}
+.cy-sheet-side-layout+.cy-sheet-row{border-top:1px solid var(--cy-border)}
+@media(max-width:820px){
+ .cy-sheet-side-layout{display:flex;flex-direction:column-reverse}
+ .cy-sheet-side{border-left:0;border-bottom:1px solid var(--cy-border)}
+ .cy-sheet-mobile-pairs .cy-sheet-row{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ .cy-sheet-mobile-pairs .cy-sheet-cell{display:flex;flex-direction:column;align-items:stretch;border-right:1px solid var(--cy-border)}
+ .cy-sheet-mobile-pairs .cy-sheet-cell.last{border-right:0}
+ .cy-sheet-mobile-pairs .cy-sheet-cell[data-wide]{grid-column:1/-1!important;border-right:0}
+ .cy-sheet-mobile-pairs .cy-sheet-cell::before{padding:4px 8px}
+ .cy-sheet-mobile-pairs .cy-sheet-cell:last-child{border-bottom:1px solid var(--cy-border)}
+ .cy-sheet-mobile-pairs .cy-sheet-row+.cy-sheet-row,.cy-sheet-mobile-pairs .cy-sheet-side-layout+.cy-sheet-row{border-top:0}
+}

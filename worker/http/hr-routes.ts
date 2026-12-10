@@ -2,6 +2,7 @@ import { requireIdentity } from "../auth/guard";
 import { ensureAppMemberProjection, resolveAppMember } from "../auth/app-access";
 import { identitySnapshot, identityTarget } from "./module-access-routes";
 import { identityClient, type IdentityRuntimeEnv } from "./auth-routes";
+import { handleEmployeeFile } from "../hr/hr-employee-files";
 import { HrService } from "../hr/hr-service";
 import { HrSelfService, selfYear } from "../hr/hr-self-service";
 import { handleHrPhase2aRoute } from "./hr-phase2a-routes";
@@ -107,6 +108,8 @@ export async function handleHrRoute(request:Request,env:IdentityRuntimeEnv & HrF
   }
   if(employeeId && Number.isSafeInteger(employeeId)){
     const path=idPath?.[2]??"";
+    const file = await handleEmployeeFile(request,env.DB,env.HR_FILES,employeeId,path??"",ctx);
+    if(file)return file;
     if(!path && request.method==="GET")return success(await service.get(employeeId),requestId);
     if(!path && request.method==="DELETE"){await service.remove(employeeId,await body(),ctx,env.HR_FILES);return success({deleted:true},requestId);}
     if(!path && request.method==="PATCH")return success(await service.update(employeeId,await withMember(await body()),ctx),requestId);

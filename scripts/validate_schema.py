@@ -86,6 +86,7 @@ EXPECTED_TABLES = {
     "hr_employees",
     "hr_emergency_contacts",
     "hr_education",
+    "hr_employee_files",
     "hr_work_history",
     "hr_status_changes",
     "hr_assignment_changes",

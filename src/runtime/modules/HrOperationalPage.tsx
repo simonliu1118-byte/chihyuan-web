@@ -33,6 +33,8 @@ import {HrRosterPanel} from "./HrRosterPanel";
 import {HrAttendancePanel} from "./HrAttendancePanel";
 import {HrLeavePanel} from "./HrLeavePanel";
 import {HrEmployeeLeaveOverview} from "./HrEmployeeLeaveOverview";
+import {emptyHrEmployeeProfile,type HrEmployeeProfile,type HrProfileFile,type HrProfileFileKind} from "../../../shared/hr-employee-profile";
+import {HR_FILE_KINDS,HR_FILE_LABELS,saveHrFile,type PendingHrFiles} from "./HrProfileFileField";
 import {HrEmployeeSheet} from "./HrEmployeeSheet";
 import {EntryTable,EntryHeading} from "../../ui/forms/EntryTable";
 import {EntryFields} from "../../ui/forms/EntryFields";
@@ -47,7 +49,7 @@ const statusTone = (status: HrStatus) => status === "active" ? "success" as cons
 // Rows come back from the HR API as stored (snake_case); only the fields this page reads are typed.
 interface EmployeeRow { id: number; employee_no: string; name: string; status: HrStatus; store_name?: string | null }
 interface ContactRow { name: string; relationship: string | null; phone: string }
-interface EducationRow { school: string; department: string | null; start_month: string | null; end_month: string | null; note?: string | null }
+interface EducationRow { school: string; department: string | null; start_month: string | null; end_month: string | null; note?: string | null; graduation?:string|null }
 interface WorkRow { company: string; job_title: string | null; start_month: string | null; end_month: string | null; salary: string | null; leave_reason: string | null }
 // previous_* is computed by the server from the preceding record of the same field; no_effect marks a record whose value equals the one already in force.
 interface StatusChangeRow { id: number; effective_date: string; next_status: HrStatus; previous_status: HrStatus; reason: string; created_at: string; recorded_date: string; no_effect?: boolean; is_creation?: boolean }
@@ -68,6 +70,7 @@ export interface EmployeeDetail extends EmployeeRow {
   hire_date: string; seniority_start_date: string; termination_date: string | null; termination_reason: string | null;
   note: string | null; revision: number;
   store_id:number|null;job_title_id:number|null;roster_sort:number;employment_type:"full"|"half"|"casual";skip_roster_checks:number;schedule_mode:"shift"|"hours"|"none";
+  profileDetails?:HrEmployeeProfile; files?:Partial<Record<HrProfileFileKind,HrProfileFile>>;
   contacts: ContactRow[]; education: EducationRow[]; workHistory: WorkRow[];
   statusChanges: StatusChangeRow[]; assignmentChanges: AssignmentChangeRow[]; salaryRecords: SalaryRow[]; seniorityExclusions: ExclusionRow[];
 }
@@ -82,8 +85,9 @@ export interface Draft {
   mobile: string; phone: string; mailingAddress: string; registeredAddress: string;
   hireDate: string; seniorityStartDate: string; note: string; status: HrStatus;
   storeId:string;jobTitleId:string;rosterSort:string;employmentType:"full"|"half"|"casual";skipRosterChecks:boolean;scheduleMode:"shift"|"hours"|"none";
+  profileDetails:HrEmployeeProfile; pendingFiles:PendingHrFiles;
   contacts: { name: string; relationship: string; phone: string }[];
-  education: { school: string; department: string; startMonth: string; endMonth: string; note: string }[];
+  education: { school: string; department: string; startMonth: string; endMonth: string; note: string; graduation:string }[];
   workHistory: { company: string; jobTitle: string; startMonth: string; endMonth: string; salary: string; leaveReason: string }[];
 }
 const STATUS_KEYS = ["nextStatus", "storeId", "jobTitleId", "employmentType", "scheduleMode"] as const;
@@ -113,6 +117,7 @@ function emptyDraft(): Draft {
   return { employeeNo: "", name: "", memberLabel: "", changeNationalId: true, nationalId: "", gender: "", birthDate: "", mobile: "", phone: "",
     mailingAddress: "", registeredAddress: "", hireDate: taipeiToday(), seniorityStartDate: "", note: "", status: "probation",
     storeId:"",jobTitleId:"",rosterSort:"0",employmentType:"full",skipRosterChecks:false,scheduleMode:"shift",
+    profileDetails:emptyHrEmployeeProfile(),pendingFiles:{},
     contacts: [{ name: "", relationship: "", phone: "" }], education: [], workHistory: [] };
 }
 
@@ -125,10 +130,11 @@ function draftFrom(detail: EmployeeDetail): Draft {
     storeId:detail.store_id?String(detail.store_id):"",jobTitleId:detail.job_title_id?String(detail.job_title_id):"",
     rosterSort:String(detail.roster_sort??0),employmentType:detail.employment_type??"full",
     skipRosterChecks:detail.skip_roster_checks===1,scheduleMode:detail.schedule_mode??"shift",
+    profileDetails:detail.profileDetails??emptyHrEmployeeProfile(),pendingFiles:{},
     // One emergency contact, kept in the sheet (user 2026-11-10).
     contacts: [detail.contacts[0] ? { name: detail.contacts[0].name, relationship: detail.contacts[0].relationship ?? "", phone: detail.contacts[0].phone } : { name: "", relationship: "", phone: "" }],
     education: detail.education.map(row => ({ school: row.school, department: row.department ?? "",
-      startMonth: toMonthInput(row.start_month), endMonth: toMonthInput(row.end_month), note: row.note ?? "" })),
+      startMonth: toMonthInput(row.start_month), endMonth: toMonthInput(row.end_month), note: row.note ?? "", graduation:row.graduation??"" })),
     workHistory: detail.workHistory.map(row => ({ company: row.company, jobTitle: row.job_title ?? "",
       startMonth: toMonthInput(row.start_month), endMonth: toMonthInput(row.end_month), salary: row.salary ?? "", leaveReason: row.leave_reason ?? "" })),
   };
@@ -164,6 +170,8 @@ export function HrOperationalPage() {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [preparingFiles,setPreparingFiles]=useState(0);
+  const onPreparingFile=(preparing:boolean)=>setPreparingFiles(count=>count+(preparing?1:-1));
   const [action, setAction] = useState<ActionKind | null>(null);
   const [form, setForm] = useState<Record<string, string>>({});
   const [allowances, setAllowances] = useState<{ itemTypeId: string; amount: string; isRegular: boolean }[]>([]);
@@ -181,7 +189,7 @@ export function HrOperationalPage() {
   const [browse, setBrowse] = useState<BrowseKind | null>(null);
   const [deleteNo, setDeleteNo] = useState<string | null>(null);
   const editing = draft !== null;
-  const unsavedGuard = useUnsavedChangesGuard({ active: editing || action !== null, blocked: busy||actionLoading, message: "人事資料尚未儲存，確定放棄？" });
+  const unsavedGuard = useUnsavedChangesGuard({ active: editing || action !== null, blocked: busy||actionLoading||preparingFiles>0, message: "人事資料尚未儲存，確定放棄？" });
   const canLeave = async () => (await unsavedGuard.confirmNavigationAsync(description => confirm({
     title: "放棄尚未儲存的修改", description, confirmLabel: "放棄修改", cancelLabel: "繼續編輯", confirmTone: "danger",
   }))).allowed;
@@ -272,7 +280,7 @@ export function HrOperationalPage() {
 
   async function saveEmployee(event: FormEvent) {
     event.preventDefault();
-    if (!draft) return;
+    if (!draft||busy||preparingFiles>0||(!creating&&!detail)) return;
     setBusy(true); setMessage(null);
     const body: Record<string, unknown> = {
       employeeNo: draft.employeeNo, name: draft.name,
@@ -281,6 +289,7 @@ export function HrOperationalPage() {
       seniorityStartDate: draft.seniorityStartDate || draft.hireDate, note: draft.note,
       storeId:draft.storeId?Number(draft.storeId):null,jobTitleId:draft.jobTitleId?Number(draft.jobTitleId):null,
       rosterSort:Number(draft.rosterSort),employmentType:draft.employmentType,skipRosterChecks:draft.skipRosterChecks,scheduleMode:draft.scheduleMode,
+      profileDetails:draft.profileDetails,
       contacts: draft.contacts,
       education: draft.education.map(row => ({ ...row, startMonth: fromMonthInput(row.startMonth), endMonth: fromMonthInput(row.endMonth) })),
       workHistory: draft.workHistory.map(row => ({ ...row, startMonth: fromMonthInput(row.startMonth), endMonth: fromMonthInput(row.endMonth) })),
@@ -295,7 +304,22 @@ export function HrOperationalPage() {
     try {
       const saved = await apiRequest<EmployeeDetail>(creating ? `${ROOT}/employees` : `${ROOT}/employees/${detail!.id}`,
         { method: creating ? "POST" : "PATCH", json: body });
-      setDraft(null); setCreating(false); setSelectedId(saved.id);
+      const failed:PendingHrFiles={};
+      const errors:string[]=[];
+      for(const kind of HR_FILE_KINDS){
+        const pending=draft.pendingFiles[kind];
+        if(!pending)continue;
+        try{
+          const uploaded=await saveHrFile(saved.id,kind,pending,creating?undefined:detail?.files?.[kind]);
+          saved.files={...saved.files,[kind]:uploaded};
+        }catch(error){failed[kind]=pending;errors.push(HR_FILE_LABELS[kind]+"："+errorText(error));}
+      }
+      setCreating(false);setSelectedId(saved.id);
+      if(errors.length){
+        setDetail(saved);setDraft({...draftFrom(saved),pendingFiles:failed});
+        await loadList();reportError("人事資料已儲存，附件可重新儲存。"+errors.join("；"));return;
+      }
+      setDraft(null);
       await Promise.all([loadList(), loadDetail(saved.id)]);
       setMessage(creating ? "已新增員工。" : "人事資料已更新。");
     } catch (error) { reportError(errorText(error)); }
@@ -520,7 +544,7 @@ export function HrOperationalPage() {
       <section className="cy-op-panel cy-md-detail">
         <MasterDetailBack label="人事清單" disabled={busy} onBack={async () => { if (editing && !(await canLeave())) return; setDraft(null); setCreating(false); pane.close(); }} />
         {draft ? <EmployeeForm draft={draft} detail={creating?null:detail} creating={creating} busy={busy} members={members} stores={stores} jobTitles={jobTitles} patch={patch}
-          onCancel={() => void cancelEdit()} onSubmit={saveEmployee} />
+          onCancel={() => void cancelEdit()} onSubmit={saveEmployee} onPreparingFile={onPreparingFile} preparingFiles={preparingFiles>0} />
           : loadingDetail ? <Loading />
           : detail ? <div>
             <div className="cy-record-header">
@@ -577,7 +601,7 @@ export function HrOperationalPage() {
       </div>}>
       <form id={deleteFormId} onKeyDown={enterAdvancesThenSubmits} className="cy-op-form" onSubmit={event => void removeEmployee(event)}>
     <>
-        <p>這筆人事資料還沒有任何薪資、請假、班表或出勤紀錄，可以刪除（例如建錯了）。會一併刪除 {detail.employee_no} {detail.name} 的學經歷與聯絡人，無法復原。請輸入員工編號確認。</p>
+        <p>這筆人事資料還沒有附件、薪資、請假、班表或出勤紀錄，可以刪除（例如建錯了）。會一併刪除 {detail.employee_no} {detail.name} 的學經歷與聯絡人，無法復原。請輸入員工編號確認。</p>
         <EntryFields columns={2} label="確認刪除員工" rows={[{label:"員工編號",required:true,content:<input className="cy-sheet-input" autoFocus value={deleteNo} onChange={e=>setDeleteNo(e.target.value)}/>}]} />
       
     </>
@@ -658,10 +682,10 @@ function missingFields(draft: Draft): string[] {
   return missing;
 }
 
-function EmployeeForm({draft,detail,creating,busy,members,stores,jobTitles,patch,onCancel,onSubmit}:{
+function EmployeeForm({draft,detail,creating,busy,members,stores,jobTitles,patch,onCancel,onSubmit,onPreparingFile,preparingFiles}:{
  draft:Draft;detail:EmployeeDetail|null;creating:boolean;busy:boolean;members:MemberOption[];
  stores:{id:number;name:string}[];jobTitles:{id:number;name:string}[];patch:(value:Partial<Draft>)=>void;
- onCancel:()=>void;onSubmit:(event:FormEvent)=>Promise<void>;
+ onCancel:()=>void;onSubmit:(event:FormEvent)=>Promise<void>;onPreparingFile:(preparing:boolean)=>void;preparingFiles:boolean;
 }){
  const compact=useCompactLayout();
  return <form onKeyDown={enterAdvancesFields} className="cy-op-form" onSubmit={e=>void onSubmit(e)}>
@@ -669,15 +693,15 @@ function EmployeeForm({draft,detail,creating,busy,members,stores,jobTitles,patch
    <h2>{creating?"新增員工":"修改 "+draft.employeeNo+" "+draft.name}</h2>
    {compact?<ActionBar>
     <button type="button" className="cy-op-button" disabled={busy} onClick={onCancel}>取消</button>
-    <button className="cy-op-button primary" disabled={busy} aria-busy={busy||undefined}>{creating?"建立員工":"儲存修改"}</button>
+    <button className="cy-op-button primary" disabled={busy||preparingFiles} aria-busy={busy||undefined}>{creating?"建立員工":"儲存修改"}</button>
    </ActionBar>:<div className="cy-record-actions">
     <button type="button" className="cy-op-button" disabled={busy} onClick={onCancel}>取消</button>
-    <button className="cy-op-button primary" disabled={busy} aria-busy={busy||undefined}>{creating?"建立員工":"儲存修改"}</button>
+    <button className="cy-op-button primary" disabled={busy||preparingFiles} aria-busy={busy||undefined}>{creating?"建立員工":"儲存修改"}</button>
    </div>}
   </div>
   <div className="cy-hr-form-body">
    <HrEmployeeSheet value={draft} detail={detail} editing creating={creating} busy={busy}
-    members={members} stores={stores} jobTitles={jobTitles} patch={patch} loadNationalId={async()=>null}/>
+    members={members} stores={stores} jobTitles={jobTitles} patch={patch} loadNationalId={async()=>null} onPreparingFile={onPreparingFile} fileBusy={preparingFiles}/>
   </div>
  </form>;
 }

@@ -4,21 +4,43 @@ import {DateInput} from "../../ui/forms/DateInput";
 import {CheckField} from "../../ui/forms/Field";
 import {Dialog} from "../../ui/overlays/Dialog";
 import {StatusChip} from "../../ui/primitives/StatusChip";
+import {completedYears,HR_PROFILE_OPTIONS,type HrEmployeeProfile,type HrProfileFileKind,type SkillGroup} from "../../../shared/hr-employee-profile";
+import {taipeiToday} from "../../../shared/erp-query-history";
+import {HrProfileFileField,type PendingHrFile} from "./HrProfileFileField";
 import {formatDate} from "../../ui/foundation/format";
 import {NationalIdReveal} from "./NationalIdReveal";
 import {PhoneInput,PhoneText} from "../../ui/forms/PhoneInput";
 import type {Draft,EmployeeDetail,MemberOption} from "./HrOperationalPage";
 
 /** 學歷 and 工作經歷 share these five content columns, so 學校 lines up with 公司, 就讀年月 with 薪資待遇 and 備註 with 離職原因. */
-const HISTORY_GRID=["15%","11%","29%","29%","16%"];
+const HISTORY_GRID=["19%","19%","30%","12%","20%"];
+const MAIN_GRID="repeat(5,minmax(0,1fr)) minmax(0,1.15fr)";
+const SKILL_LABELS={licence:"持有駕照",vehicle:"自備交通工具",language:"語言"} as const;
 
 /** The single HR employee renderer: edit switches cells into controls, never a second layout. */
-export function HrEmployeeSheet({value,detail,editing,creating,busy,members,stores,jobTitles,patch,loadNationalId}:{
+export function HrEmployeeSheet({value,detail,editing,creating,busy,members,stores,jobTitles,patch,loadNationalId,onPreparingFile,fileBusy=false}:{
  value:Draft;detail:EmployeeDetail|null;editing:boolean;creating:boolean;busy:boolean;
  members:MemberOption[];stores:{id:number;name:string}[];jobTitles:{id:number;name:string}[];
- patch:(value:Partial<Draft>)=>void;loadNationalId:()=>Promise<string|null>;
+ patch:(value:Partial<Draft>)=>void;loadNationalId:()=>Promise<string|null>;onPreparingFile?:(preparing:boolean)=>void;fileBusy?:boolean;
 }){
  const [picking,setPicking]=useState(false);
+ const profile=value.profileDetails;
+ const age=completedYears(value.birthDate,taipeiToday());
+ const militaryLocked=value.gender==="女";
+ const patchProfile=(changes:Partial<HrEmployeeProfile>)=>patch({profileDetails:{...profile,...changes}});
+ const fileField=(kind:HrProfileFileKind)=><HrProfileFileField key={(creating?"new":detail?.id)+kind} kind={kind}
+  employeeId={creating?undefined:detail?.id} current={creating?undefined:detail?.files?.[kind]} pending={value.pendingFiles[kind]}
+  editing={editing} busy={busy||fileBusy} onPreparing={onPreparingFile??(()=>{})}
+  onPick={(file:PendingHrFile|undefined)=>patch({pendingFiles:{...value.pendingFiles,[kind]:file}})}/>;
+ const profileInput=(key:Exclude<keyof HrEmployeeProfile,SkillGroup>,label:string,maxLength:number,attributes:{required?:boolean;type?:string;inputMode?:"decimal"}={})=>
+  <input className="cy-sheet-input" aria-label={label} maxLength={maxLength} disabled={busy} value={profile[key]}
+   onChange={e=>patchProfile({[key]:e.target.value})} {...attributes}/>;
+ const option=(label:string,current:string,choices:readonly string[],onChange:(next:string)=>void,disabled=false)=>
+  <select className="cy-sheet-input" aria-label={label} disabled={busy||disabled} value={current} onChange={e=>onChange(e.target.value)}>
+   <option value="">{disabled?"不需填寫":"請選擇"}</option>{choices.map(item=><option key={item}>{item}</option>)}
+  </select>;
+ const profileOption=(key:"marital"|"military"|"blood"|"category",label:string,locked=false)=>
+  option(label,locked?"":profile[key],HR_PROFILE_OPTIONS[key],next=>patchProfile({[key]:next,...(key==="category"&&next!=="身心障礙"?{disabilityType:"",disabilityLevel:""}:{})}),locked);
  const input=(key:keyof Draft,type="text")=><input className="cy-sheet-input" type={type} disabled={busy}
    value={String(value[key]??"")} onChange={e=>patch({[key]:e.target.value} as Partial<Draft>)}/>;
  const day=(key:"birthDate"|"hireDate"|"seniorityStartDate")=><DateInput density="regular" className="cy-sheet-input"
@@ -29,7 +51,7 @@ export function HrEmployeeSheet({value,detail,editing,creating,busy,members,stor
    </select>;
  const cell=(label:string,view:ReactNode,edit?:ReactElement,required=false,span?:number)=>({label,view,edit:!creating&&["門市","職稱","僱用型態","排班方式","人事狀態"].includes(label)?undefined:edit,required,span});
  /** Every row shares one six-column grid, so the cell lines line up (user 2026-11-10). */
- const grid="minmax(0,1fr) minmax(0,1fr) minmax(0,1.4fr) repeat(3,minmax(0,1fr))";
+ const grid=MAIN_GRID;
  const contact=value.contacts[0]??{name:"",relationship:"",phone:""};
  const setContact=(key:"name"|"relationship"|"phone",next:string)=>patch({contacts:[{...contact,[key]:next}]});
  const shownContact=editing?contact:detail?.contacts[0]?{name:detail.contacts[0].name,relationship:detail.contacts[0].relationship||"",phone:detail.contacts[0].phone}:contact;
@@ -47,12 +69,9 @@ export function HrEmployeeSheet({value,detail,editing,creating,busy,members,stor
     cell("員工編號",value.employeeNo,input("employeeNo"),true),
     cell("姓名",value.name,input("name"),true),
     cell("身分證字號",nationalView,value.changeNationalId?input("nationalId"):idCell,value.changeNationalId),
-    cell("性別",value.gender,select("gender",<><option value="男">男</option><option value="女">女</option><option value="其他">其他</option></>),true),
-    cell("出生日期",value.birthDate?formatDate(value.birthDate):"",day("birthDate"),true),
-    cell("綁定使用者",value.memberLabel||"不綁定",<span className="cy-hr-picker">
-      <input className="cy-sheet-input" readOnly aria-label="綁定使用者" value={value.memberLabel||"不綁定"}/>
-      <button type="button" className="cy-op-button compact soft" disabled={busy} onClick={()=>setPicking(true)}>選擇</button>
-     </span>)
+    cell("性別",value.gender,option("性別",value.gender,["男","女","其他"],gender=>patch({gender,profileDetails:gender==="女"?{...profile,military:""}:profile})),true),
+    cell("出生日期",value.birthDate?formatDate(value.birthDate)+(age!==null?" ("+age+"歲)":""):"",
+      <span className="cy-hr-age">{day("birthDate")}{age!==null?<span>({age}歲)</span>:null}</span>,true,2),
   ]},
   {columns:grid,cells:[
     cell("門市",stores.find(x=>String(x.id)===value.storeId)?.name||"",select("storeId",stores.map(x=><option key={x.id} value={x.id}>{x.name}</option>)),true),
@@ -70,22 +89,40 @@ export function HrEmployeeSheet({value,detail,editing,creating,busy,members,stor
     cell("年資起算日",value.seniorityStartDate?formatDate(value.seniorityStartDate):"同到職日",day("seniorityStartDate")),
   ]},
   {columns:grid,cells:[
+    cell("婚姻",profile.marital,profileOption("marital","婚姻")),
+    cell("兵役狀況",militaryLocked?"不需填寫":profile.military,profileOption("military","兵役狀況",militaryLocked)),
+    cell("身高（cm）",profile.height,profileInput("height","身高",6,{inputMode:"decimal"})),
+    cell("體重（kg）",profile.weight,profileInput("weight","體重",6,{inputMode:"decimal"})),
+    cell("血型",profile.blood,profileOption("blood","血型")),
+    cell("人事狀態",({probation:"試用",active:"在職",leave:"留職停薪",terminated:"離職"})[value.status],
+      <select className="cy-sheet-input" disabled={busy} value={value.status} onChange={e=>patch({status:e.target.value as Draft["status"]})}>
+       <option value="probation">試用</option><option value="active">在職</option></select>,true),
+  ]},
+  {columns:grid,cells:[
+    cell("身分",profile.category,profileOption("category","身分")),
+    cell("綁定使用者",value.memberLabel||"不綁定",<span className="cy-hr-picker">
+      <input className="cy-sheet-input" readOnly aria-label="綁定使用者" value={value.memberLabel||"不綁定"}/>
+      <button type="button" className="cy-op-button compact soft" disabled={busy} onClick={()=>setPicking(true)}>選擇</button>
+     </span>),
     cell("手機",value.mobile?<PhoneText value={value.mobile} kind="mobile"/>:"",<PhoneInput className="cy-sheet-input" kind="mobile" aria-label="手機" disabled={busy} value={value.mobile} onChange={v=>patch({mobile:v})}/>,phoneRequired),
     cell("市話",value.phone?<PhoneText value={value.phone}/>:"",<PhoneInput className="cy-sheet-input" kind="phone" aria-label="市話" disabled={busy} value={value.phone} onChange={v=>patch({phone:v})}/>,phoneRequired),
+    cell("電子信箱",profile.email,profileInput("email","電子信箱",254,{type:"email"}),false,2),
+  ]},
+  ...(profile.category==="身心障礙"?[{columns:grid,cells:[
+    cell("身心障礙類別",profile.disabilityType,profileInput("disabilityType","身心障礙類別",120,{required:true}),true,3),
+    cell("身心障礙等級",profile.disabilityLevel,profileInput("disabilityLevel","身心障礙等級",120,{required:true}),true,3),
+  ]}]:[]),
+  {columns:grid,cells:[
     cell("戶籍地址",value.registeredAddress,<input className="cy-sheet-input" disabled={busy} value={value.registeredAddress}
-      onChange={e=>patch(sameAddress?{registeredAddress:e.target.value,mailingAddress:e.target.value}:{registeredAddress:e.target.value})}/>,true,2),
-    {...cell("通訊地址",value.mailingAddress,<input className="cy-sheet-input" disabled={busy||sameAddress} value={value.mailingAddress} onChange={e=>patch({mailingAddress:e.target.value})}/>,true,2),
+      onChange={e=>patch(sameAddress?{registeredAddress:e.target.value,mailingAddress:e.target.value}:{registeredAddress:e.target.value})}/>,true,3),
+    {...cell("通訊地址",value.mailingAddress,<input className="cy-sheet-input" disabled={busy||sameAddress} value={value.mailingAddress} onChange={e=>patch({mailingAddress:e.target.value})}/>,true,3),
      headExtra:<CheckField label="同戶籍地址" checked={sameAddress} disabled={busy||!value.registeredAddress}
        onChange={e=>patch({mailingAddress:e.target.checked?value.registeredAddress:""})}/>}
   ]},
   {columns:grid,cells:[
-    cell("緊急聯絡人姓名",shownContact.name,<input className="cy-sheet-input" aria-label="緊急聯絡人姓名" disabled={busy} value={contact.name} onChange={e=>setContact("name",e.target.value)}/>,true),
+    cell("緊急聯絡人姓名",shownContact.name,<input className="cy-sheet-input" aria-label="緊急聯絡人姓名" disabled={busy} value={contact.name} onChange={e=>setContact("name",e.target.value)}/>,true,2),
     cell("關係",shownContact.relationship,<input className="cy-sheet-input" aria-label="緊急聯絡人關係" disabled={busy} value={contact.relationship} onChange={e=>setContact("relationship",e.target.value)}/>),
     cell("緊急聯絡人電話",shownContact.phone?<PhoneText value={shownContact.phone} kind="auto"/>:"",<PhoneInput className="cy-sheet-input" kind="auto" aria-label="緊急聯絡人電話" disabled={busy} value={contact.phone} onChange={v=>setContact("phone",v)}/>,true,1),
-    // 班表排序／不檢查排班規則 live only in 排班 → 門市人員設定 (user 2026-11-09).
-    ...[cell("人事狀態",({probation:"試用",active:"在職",leave:"留職停薪",terminated:"離職"})[value.status],
-     <select className="cy-sheet-input" disabled={busy} value={value.status} onChange={e=>patch({status:e.target.value as Draft["status"]})}>
-      <option value="probation">試用</option><option value="active">在職</option></select>,true,1)],
     // 備註 sits in the last two columns, under 通訊地址 (user 2026-11-24); one line, the full text in the tooltip.
     cell("備註",value.note?<span className="cy-hr-oneline" title={value.note}>{value.note}</span>:"",<input className="cy-sheet-input" aria-label="備註" disabled={busy} value={value.note} title={value.note||undefined}
       onChange={e=>patch({note:e.target.value})}/>,false,2)
@@ -95,7 +132,7 @@ export function HrEmployeeSheet({value,detail,editing,creating,busy,members,stor
    cell("離職日",detail.termination_date?formatDate(detail.termination_date):"",undefined),
    cell("離職原因",detail.termination_reason||"",undefined,false,5)
  ]});
- const education:Draft["education"]=editing?value.education:detail?.education.map(x=>({school:x.school,department:x.department||"",startMonth:x.start_month?.replace("/","-")||"",endMonth:x.end_month?.replace("/","-")||"",note:x.note||""}))??[];
+ const education:Draft["education"]=editing?value.education:detail?.education.map(x=>({school:x.school,department:x.department||"",startMonth:x.start_month?.replace("/","-")||"",endMonth:x.end_month?.replace("/","-")||"",note:x.note||"",graduation:x.graduation||""}))??[];
  const workHistory:Draft["workHistory"]=editing?value.workHistory:detail?.workHistory.map(x=>({company:x.company,jobTitle:x.job_title||"",startMonth:x.start_month?.replace("/","-")||"",endMonth:x.end_month?.replace("/","-")||"",salary:x.salary||"",leaveReason:x.leave_reason||""}))??[];
  const change=<T extends keyof Draft>(field:T,index:number,key:string,next:string)=>{
   const data=value[field] as unknown as Record<string,string>[];
@@ -118,23 +155,47 @@ export function HrEmployeeSheet({value,detail,editing,creating,busy,members,stor
   <DateInput precision="month" max="9999-12" className="cy-sheet-input" aria-label={label+"迄年月"} value={end} disabled={busy} onChange={setEnd}/></span>;
  const educationColumns:RowColumn<Draft["education"][number]>[]=[
   {label:"學校",required:true,view:r=>r.school,edit:(r,i)=>entry(r.school,"學校",v=>change("education",i,"school",v))},
-  {label:"科系",span:2,view:r=>r.department,edit:(r,i)=>entry(r.department,"科系",v=>change("education",i,"department",v))},
-  {label:"就讀年月（起～迄）",view:r=>period(r.startMonth,r.endMonth),edit:(r,i)=>periodEdit(r.startMonth,r.endMonth,"就讀",v=>change("education",i,"startMonth",v),v=>change("education",i,"endMonth",v))},
+  {label:"科系",view:r=>r.department,edit:(r,i)=>entry(r.department,"科系",v=>change("education",i,"department",v))},
+  {label:"在校期間",view:r=>period(r.startMonth,r.endMonth),edit:(r,i)=>periodEdit(r.startMonth,r.endMonth,"就讀",v=>change("education",i,"startMonth",v),v=>change("education",i,"endMonth",v))},
+  {label:"畢肄業",view:r=>r.graduation,edit:(r,i)=>option("畢肄業",r.graduation,HR_PROFILE_OPTIONS.graduation,v=>change("education",i,"graduation",v))},
   {label:"備註",view:r=>r.note?<span className="cy-hr-oneline" title={r.note}>{r.note}</span>:"",edit:(r,i)=>entry(r.note,"學歷備註",v=>change("education",i,"note",v),"text",200)}
  ];
  const workColumns:RowColumn<Draft["workHistory"][number]>[]=[
   {label:"公司",required:true,view:r=>r.company,edit:(r,i)=>entry(r.company,"公司",v=>change("workHistory",i,"company",v))},
-  {label:"職稱",view:r=>r.jobTitle,edit:(r,i)=>entry(r.jobTitle,"經歷職稱",v=>change("workHistory",i,"jobTitle",v))},
+  {label:"單位/職稱",view:r=>r.jobTitle,edit:(r,i)=>entry(r.jobTitle,"單位/職稱",v=>change("workHistory",i,"jobTitle",v))},
   {label:"起迄年月（起～迄）",view:r=>period(r.startMonth,r.endMonth),edit:(r,i)=>periodEdit(r.startMonth,r.endMonth,"任職",v=>change("workHistory",i,"startMonth",v),v=>change("workHistory",i,"endMonth",v))},
   {label:"薪資待遇",view:r=>r.salary,edit:(r,i)=>entry(r.salary,"薪資待遇",v=>change("workHistory",i,"salary",v))},
   {label:"離職原因",view:r=>r.leaveReason,edit:(r,i)=>entry(r.leaveReason,"離職原因",v=>change("workHistory",i,"leaveReason",v))}
  ];
- return <div className="cy-hr-sheet">
-  <RecordSheet label="員工資料單" editing={editing} rows={rows}/>
+ const skill=(key:SkillGroup,span:number)=>{
+  const label=SKILL_LABELS[key],selection=profile[key],other=selection.selected.includes("其他");
+  return {...cell(label,selection.selected.map(choice=>choice==="其他"?"其他（"+selection.other+"）":choice).join("、"),undefined,false,span),
+   editGroup:<div className="cy-hr-skill" role="group" aria-label={label}>
+    <div className="cy-hr-skill-choices">{HR_PROFILE_OPTIONS[key].map(choice=><CheckField key={choice} label={choice} disabled={busy}
+      checked={selection.selected.includes(choice)} onChange={event=>{
+       const selected=event.target.checked?[...selection.selected,choice]:selection.selected.filter(item=>item!==choice);
+       patchProfile({[key]:{selected,other:selected.includes("其他")?selection.other:""}});
+      }}/>)}</div>
+    {other?<input className="cy-sheet-input" aria-label={label+"其他說明"} placeholder="其他說明（必填）" maxLength={120} required disabled={busy}
+      value={selection.other} onChange={e=>patchProfile({[key]:{...selection,other:e.target.value}})}/>:null}
+   </div>};
+ };
+ return <div className="cy-hr-sheet cy-hr-profile">
+  <RecordSheet label="員工資料單" editing={editing} rows={rows} mobileColumns={2} side={{label:"相片",rowCount:3,content:fileField("portrait")}}/>
   <RecordRows title="學歷" editing={editing} busy={busy} rows={education} columns={educationColumns} grid={HISTORY_GRID} rowKey={(_,i)=>i}
-   onInsert={i=>insert("education",i,{school:"",department:"",startMonth:"",endMonth:"",note:""})} onRemove={i=>remove("education",i)}/>
+   onInsert={i=>insert("education",i,{school:"",department:"",startMonth:"",endMonth:"",note:"",graduation:""})} onRemove={i=>remove("education",i)}/>
   <RecordRows title="工作經歷" editing={editing} busy={busy} rows={workHistory} columns={workColumns} grid={HISTORY_GRID} rowKey={(_,i)=>i}
    onInsert={i=>insert("workHistory",i,{company:"",jobTitle:"",startMonth:"",endMonth:"",salary:"",leaveReason:""})} onRemove={i=>remove("workHistory",i)}/>
+  <h3 className="cy-sheet-rows-title cy-hr-profile-title">專長</h3>
+  <RecordSheet label="專長" editing={editing} mobileColumns={2} rows={[
+    {columns:grid,cells:[cell("專長",profile.expertise,profileInput("expertise","專長",500),false,3),cell("證照",profile.certificates,profileInput("certificates","證照",500),false,3)]},
+    {columns:grid,cells:[skill("licence",3),skill("vehicle",3)]},
+    {columns:grid,cells:[skill("language",6)]},
+  ]}/>
+  <section aria-label="人事資料表">
+    <h3 className="cy-sheet-rows-title cy-hr-profile-title">人事資料表</h3>
+    {fileField("personnel-form")}
+  </section>
   {editing&&picking?<MemberPicker members={members} employeeNo={value.employeeNo} onClose={()=>setPicking(false)}
    onPick={member=>{patch(member?{memberIdentityId:member.employeeId,memberLabel:member.employeeNo+" "+member.name}:{memberIdentityId:null,memberLabel:""});setPicking(false)}}/>:null}
  </div>;
