@@ -49,11 +49,12 @@ test("人事欄位與畢肄業可讀寫，條件驗證在伺服器執行，舊�
   assert.doesNotMatch(JSON.stringify(audit),/demo@example\.invalid|示範類別|示範等級/);
 });
 
-test("附件限定超級管理員，替換保留備份所指舊物件，舊網址失效並可在隔離庫還原",async t=>{
+test("附件限定超級管理員，替換保留備份所指舊物件，舊網址失效並可在隔離庫還原，刪除員工時附件一併刪除",async t=>{
   const f=botCenterFixture(),denied=botCenterFixture("ADMIN"),restore=botCenterFixture("SUPER_ADMIN",false,{seedMember:false});
   t.after(()=>{f.sql.close();denied.sql.close();restore.sql.close();});
   const objects=new Map();
-  f.env.HR_FILES=denied.env.HR_FILES={async put(key,contents){objects.set(key,contents)},async get(key){return objects.has(key)?{body:objects.get(key)}:null},async delete(key){objects.delete(key)}};
+  f.env.HR_FILES=denied.env.HR_FILES={async put(key,contents){objects.set(key,contents)},async get(key){return objects.has(key)?{body:objects.get(key)}:null},async delete(key){for(const k of [key].flat())objects.delete(k)},
+    async list({prefix}){return {objects:[...objects.keys()].filter(k=>k.startsWith(prefix)).map(key=>({key})),truncated:false}}};
   const saved=await new HrService(f.db).create({...employee,profileDetails,education:[{school:"示範學校",graduation:"肄業"}]},ctx);
   const route="https://test.invalid/api/business/hr/employees/"+saved.id+"/files/personnel-form";
   const jpeg=Uint8Array.of(255,216,255,192,0,8,8,0,12,0,8,0,255,217);
@@ -68,7 +69,8 @@ test("附件限定超級管理員，替換保留備份所指舊物件，舊網�
   const visible=await handleHrRoute(get("/"+first.id),f.env,ctx.requestId);
   assert.equal(visible.headers.get("cache-control"),"private, no-store");
   assert.equal((await handleHrRoute(get("/"+first.id),denied.env,ctx.requestId)).status,403);
-  assert.equal((await new HrService(f.db).get(saved.id)).deletable,false);
+  // Attachments do not block deleting a mistaken employee (user 2026-12-10).
+  assert.equal((await new HrService(f.db).get(saved.id)).deletable,true);
   const bundle=await exportPortableBackup(f.db,{workspaceScope:"synthetic",appVersion:"0.33.8"});
   assert.equal((await handleHrRoute(req(),f.env,ctx.requestId)).status,409);
   const replacement=await handleHrRoute(req(first.id),f.env,ctx.requestId);
@@ -82,4 +84,9 @@ test("附件限定超級管理員，替換保留備份所指舊物件，舊網�
   assert.equal(recovered.files["personnel-form"].id,first.id);
   assert.equal(recovered.education[0].graduation,"肄業");
   assert.equal(recovered.profileDetails.email,"demo@example.invalid");
+  // Deleting the employee removes the attachment row and every stored version, including the replaced one.
+  assert.ok([...objects.keys()].every(key=>key.startsWith("hr-employee/"+saved.id+"/")));
+  await new HrService(f.db).remove(saved.id,{confirmEmployeeNo:employee.employeeNo},ctx,f.env.HR_FILES);
+  assert.equal(objects.size,0);
+  assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM hr_employee_files").get().n,0);
 });

@@ -699,16 +699,19 @@ function EmployeeForm({draft,detail,creating,busy,members,stores,jobTitles,patch
  onCancel:()=>void;onSubmit:(event:FormEvent)=>Promise<void>;onPreparingFile:(preparing:boolean)=>void;preparingFiles:boolean;
 }){
  const compact=useCompactLayout();
+ const scanField=<HrProfileFileField key={detail?.id??"new"} kind="personnel-form" employeeId={detail?.id} current={detail?.files?.["personnel-form"]}
+   pending={draft.pendingFiles["personnel-form"]} canUpload busy={busy||preparingFiles} onPreparing={onPreparingFile}
+   onPick={file=>patch({pendingFiles:{...draft.pendingFiles,"personnel-form":file}})}/>;
  return <form onKeyDown={enterAdvancesFields} className="cy-op-form" onSubmit={e=>void onSubmit(e)}>
   <div className="cy-record-header cy-edit-header">
    <h2>{creating?"新增員工":"修改 "+draft.employeeNo+" "+draft.name}</h2>
-   <HrProfileFileField key={detail?.id??"new"} kind="personnel-form" employeeId={detail?.id} current={detail?.files?.["personnel-form"]}
-     pending={draft.pendingFiles["personnel-form"]} canUpload busy={busy||preparingFiles} onPreparing={onPreparingFile}
-     onPick={file=>patch({pendingFiles:{...draft.pendingFiles,"personnel-form":file}})}/>
+   {/* 人事資料表 sits with the header actions on the right, not between title and buttons (user 2026-12-10). */}
+   {compact?scanField:null}
    {compact?<ActionBar>
     <button type="button" className="cy-op-button" disabled={busy} onClick={onCancel}>取消</button>
     <button className="cy-op-button primary" disabled={busy||preparingFiles} aria-busy={busy||undefined}>{creating?"建立員工":"儲存修改"}</button>
    </ActionBar>:<div className="cy-record-actions">
+    {scanField}
     <button type="button" className="cy-op-button" disabled={busy} onClick={onCancel}>取消</button>
     <button className="cy-op-button primary" disabled={busy||preparingFiles} aria-busy={busy||undefined}>{creating?"建立員工":"儲存修改"}</button>
    </div>}

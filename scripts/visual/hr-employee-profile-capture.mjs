@@ -100,7 +100,7 @@ try {
     };
     await shot("view");
     const header=page.locator(".cy-hr-profile-actions");
-    await header.getByRole("button",{name:"檢視人事資料表",exact:true}).click();
+    await header.getByRole("button",{name:"人事資料表",exact:true}).click();
     const dialog=page.getByRole("dialog",{name:"人事資料表",exact:true});
     await dialog.getByAltText("人事資料表掃描圖").evaluate(el=>el.decode());
     await shot("scan");
@@ -124,7 +124,7 @@ try {
     await page.getByText("待儲存",{exact:true}).waitFor();
     await page.getByRole("button",{name:"儲存修改",exact:true}).click();
     await page.getByText("人事資料已更新。",{exact:true}).waitFor();
-    await header.getByRole("button",{name:"檢視人事資料表",exact:true}).click();
+    await header.getByRole("button",{name:"人事資料表",exact:true}).click();
     await dialog.getByText("替換後.jpg",{exact:true}).waitFor();
     await dialog.getByRole("button",{name:"關閉",exact:true}).click();
     assert.equal(profileWrites,1);

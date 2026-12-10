@@ -55,9 +55,10 @@ export function HrProfileFileField({kind,employeeId,current,pending,canUpload,bu
     finally {setPreparing(false);onPreparing(false);}
   }
   const actions=<div className="cy-hr-file-actions">
-    {!portrait&&imageUrl?<button type="button" className="cy-op-button" aria-haspopup="dialog" onClick={()=>setPreview(true)}>檢視人事資料表</button>:null}
+    {/* 人事資料表 is one button (user 2026-12-10): it opens the preview, and 更換 lives in that dialog. */}
+    {!portrait&&imageUrl?<button type="button" className="cy-op-button" aria-haspopup="dialog" onClick={()=>setPreview(true)}>人事資料表</button>:null}
     {canUpload?<>
-      <button type="button" className={"cy-op-button"+(portrait?" compact":"")} disabled={busy||preparing} onClick={()=>fileInput.current?.click()}>{preparing?"處理中":portrait?(current||pending?"換相片":"上傳相片"):(current||pending?"更換人事資料表":"上傳人事資料表")}</button>
+      {portrait||!imageUrl?<button type="button" className={"cy-op-button"+(portrait?" compact":"")} disabled={busy||preparing} onClick={()=>fileInput.current?.click()}>{preparing?"處理中":portrait?(current||pending?"換相片":"上傳相片"):"上傳人事資料表"}</button>:null}
       <input ref={fileInput} type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png" hidden disabled={busy||preparing} aria-label={"選擇"+label} onChange={event=>{
         const file=event.currentTarget.files?.[0];event.currentTarget.value="";if(file)void pick(file);
       }}/>
@@ -75,6 +76,7 @@ export function HrProfileFileField({kind,employeeId,current,pending,canUpload,bu
     {error&&!preview?<FeedbackBanner tone="danger" message={error}/>:null}
     {preview&&imageUrl?<Dialog open size="medium" title="人事資料表" onClose={()=>setPreview(false)} showCloseButton={false}
       footer={<div className="cy-dialog-action-row">
+        {canUpload?<button type="button" className="cy-op-button" disabled={busy||preparing} onClick={()=>{setPreview(false);fileInput.current?.click();}}>更換</button>:null}
         {storedUrl&&!pending?<a className="cy-op-button" href={storedUrl} download={current?.name}>下載</a>:null}
         <button type="button" className="cy-op-button" onClick={()=>setPreview(false)}>關閉</button>
       </div>}>

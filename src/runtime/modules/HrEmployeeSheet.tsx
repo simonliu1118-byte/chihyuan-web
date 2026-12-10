@@ -15,6 +15,13 @@ import type {Draft,EmployeeDetail,MemberOption} from "./HrOperationalPage";
 /** 學歷 and 工作經歷 share these five content columns, so 學校 lines up with 公司, 就讀年月 with 薪資待遇 and 備註 with 離職原因. */
 const HISTORY_GRID=["19%","19%","30%","12%","20%"];
 const MAIN_GRID="repeat(5,minmax(0,1fr)) minmax(0,1.15fr)";
+/** Width of the 相片 column beside the first rows (record-sheet.css .cy-sheet-side-layout). */
+const SIDE_WIDTH="116px";
+const SIDE_ROWS=3;
+/** Rows below the photo keep the same six columns and let their last cell run on under the photo (user 2026-12-10),
+ *  so every column line lines up from top to bottom. Phones stack the sheet and ignore this. */
+const underSide=(rows:SheetRow[])=>rows.map((row,index)=>index<SIDE_ROWS?row:{columns:row.columns+" "+SIDE_WIDTH,
+  cells:row.cells.map((cell,i)=>i===row.cells.length-1?{...cell,span:(cell.span??1)+1}:cell)});
 const SKILL_LABELS={licence:"持有駕照",vehicle:"自備交通工具",language:"語言"} as const;
 
 /** The single HR employee renderer: edit switches cells into controls, never a second layout. */
@@ -181,7 +188,7 @@ export function HrEmployeeSheet({value,detail,editing,creating,busy,members,stor
    </div>};
  };
  return <div className="cy-hr-sheet cy-hr-profile">
-  <RecordSheet label="員工資料單" editing={editing} rows={rows} mobileColumns={2} side={{label:"相片",rowCount:3,content:portrait}}/>
+  <RecordSheet label="員工資料單" editing={editing} rows={underSide(rows)} mobileColumns={2} side={{label:"相片",rowCount:SIDE_ROWS,content:portrait}}/>
   <RecordRows title="學歷" editing={editing} busy={busy} rows={education} columns={educationColumns} grid={HISTORY_GRID} rowKey={(_,i)=>i}
    onInsert={i=>insert("education",i,{school:"",department:"",startMonth:"",endMonth:"",note:"",graduation:""})} onRemove={i=>remove("education",i)}/>
   <RecordRows title="工作經歷" editing={editing} busy={busy} rows={workHistory} columns={workColumns} grid={HISTORY_GRID} rowKey={(_,i)=>i}

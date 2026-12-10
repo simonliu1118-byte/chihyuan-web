@@ -1,4 +1,4 @@
-import { employeeFiles } from "./hr-employee-files";
+import { deleteEmployeeFileObjects, employeeFiles } from "./hr-employee-files";
 import { HR_PROFILE_OPTIONS } from "../../shared/hr-employee-profile";
 import { decodeEmployeeProfile, normalizeEmployeeProfile, profileOption } from "./hr-employee-profile";
 import { annualLeaveSchedule } from "../../shared/hr-annual-leave";
@@ -65,7 +65,7 @@ function audit(db:D1Database, ctx:HrContext, type:string, key:string, action:str
 }
 // Anything done for an employee after the record was created. Profile rows (contacts, education, work
 // history), the 建檔 status change and the leave entitlement derived on viewing do not count.
-const ACTIVITY_TABLES=["hr_employee_files","hr_salary_records","hr_bonus_payments","hr_leave_records","hr_overtime_days","hr_comp_time_grants","hr_comp_time_settlements","hr_seniority_exclusions","hr_schedule_days","hr_roster_approvals","hr_attendance_days"];
+const ACTIVITY_TABLES=["hr_salary_records","hr_bonus_payments","hr_leave_records","hr_overtime_days","hr_comp_time_grants","hr_comp_time_settlements","hr_seniority_exclusions","hr_schedule_days","hr_roster_approvals","hr_attendance_days"];
 // The 建檔 records (one status record, one assignment record per field) are written with the employee and do not count; any other record does.
 const HAS_ACTIVITY="("+ACTIVITY_TABLES.map(t=>`EXISTS(SELECT 1 FROM ${t} WHERE employee_id=?1)`).join(" OR ")+" OR (SELECT COUNT(*) FROM hr_status_changes WHERE employee_id=?1)>1 OR EXISTS(SELECT 1 FROM hr_assignment_changes WHERE employee_id=?1 AND (previous_value IS NOT NULL OR reason<>'建檔')))";
 const ASSIGNMENT_FIELDS=[["storeId","store_id"],["jobTitleId","job_title_id"],["employmentType","employment_type"],["scheduleMode","schedule_mode"]] as const;
@@ -434,10 +434,15 @@ export class HrService {
       del("DELETE FROM hr_comp_time_settlements WHERE employee_id=?"),
       ...["hr_leave_records","hr_annual_leave_years","hr_overtime_days","hr_comp_time_grants"].map(t=>del("DELETE FROM "+t+" WHERE employee_id=?")),
       ...["hr_salary_records","hr_emergency_contacts","hr_education","hr_work_history","hr_status_changes","hr_assignment_changes","hr_seniority_exclusions","hr_schedule_days","hr_roster_approvals","hr_attendance_days"].map(t=>del(`DELETE FROM ${t} WHERE employee_id=?`)),
+      // 相片 and 人事資料表 go with the employee (user 2026-12-10); their objects are removed after the batch.
+      del("DELETE FROM hr_employee_files WHERE employee_id=?"),
       del("DELETE FROM hr_employees WHERE id=?"),
       audit(this.db,ctx,"hr_employee",row.employee_no,"hr_employee.deleted",{employeeNo:row.employee_no,name:row.name},null),
     ]);
-    if(files)await Promise.all(filesToDelete.map(f=>files.delete(f.object_key)));
+    if(files){
+      await Promise.all(filesToDelete.map(f=>files.delete(f.object_key)));
+      await deleteEmployeeFileObjects(files,id);
+    }
   }
   async removeExclusion(id:number,exclusionId:number,ctx:HrContext) {
     const row=await this.db.prepare("SELECT * FROM hr_seniority_exclusions WHERE id=? AND employee_id=?").bind(exclusionId,id).first();

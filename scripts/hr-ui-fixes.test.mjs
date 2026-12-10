@@ -15,14 +15,18 @@ async function created(f,over={},no='SYNTH-UI'){const service=new HrService(f.db
 
 // ---- 1. profile sheet layout ----
 const sheetProps=(over={})=>({value:{profileDetails:emptyHrEmployeeProfile(),pendingFiles:{},birthDate:'1990-01-01',employeeNo:'S',name:'合成',status:'active',storeId:'1',jobTitleId:'1',employmentType:'full',scheduleMode:'shift',contacts:[{name:'甲',relationship:'乙',phone:'0900'}],education:[{school:'合成大學',department:'合成系',startMonth:'2010-09',endMonth:'2014-06',note:'學士'}],workHistory:[{company:'合成公司',jobTitle:'職',startMonth:'2015-01',endMonth:'2016-01',salary:'3',leaveReason:'因'}],mobile:'',phone:'',mailingAddress:'',registeredAddress:'',nationalId:'',hireDate:'',seniorityStartDate:'',note:'合成備註'},detail:null,editing:true,creating:false,busy:false,members:[],stores:[],jobTitles:[],patch(){},onReveal(){},...over});
-test('profile sheet: portrait spans three rows, notes stay with the emergency contact, and every row fills the grid',()=>{
+test('profile sheet: portrait spans three rows, notes stay with the emergency contact, and every row shares the column lines',()=>{
  const host=new Host();try{
   const tree=host.render(HrEmployeeSheet,sheetProps());const rows=walk(tree).find(n=>n.type?.name==='RecordSheet').props.rows;
   assert.equal(walk(tree).find(n=>n.type?.name==='RecordSheet').props.side.rowCount,3);
   const last=rows.at(-1);
   assert.deepEqual(last.cells.map(c=>c.label),['緊急聯絡人姓名','關係','緊急聯絡人電話','備註']);
-  assert.deepEqual(last.cells.map(c=>c.span??1),[2,1,1,2]);
-  for(const row of rows)assert.equal(row.cells.reduce((n,c)=>n+(c.span??1),0),6);
+  // Rows under the photo keep the six column lines and run their last cell on under the photo (user 2026-12-10).
+  assert.deepEqual(last.cells.map(c=>c.span??1),[2,1,1,3]);
+  rows.forEach((row,i)=>{
+    assert.equal(row.cells.reduce((n,c)=>n+(c.span??1),0),i<3?6:7);
+    if(i>=3)assert.ok(row.columns.startsWith(rows[0].columns+" "),"same six columns plus the photo column");
+  });
   assert.match(rows[0].cells.find(c=>c.label==='出生日期').view,/^1990\/01\/01 \(\d+歲\)$/);
   assert.equal(rows.flatMap(r=>r.cells).filter(c=>c.label==='備註').length,1);
   assert.equal(last.cells.at(-1).edit.type,'input','single-line input in edit');

@@ -7,7 +7,9 @@ import {HrValidationError} from "./hr-validation";
 
 interface FileRow { employee_id:number; kind:HrProfileFileKind; file_id:string; file_name:string; created_at:string }
 const meta = (row: FileRow): HrProfileFile => ({id:row.file_id,name:row.file_name,uploadedAt:row.created_at});
-const objectKey = (id:string) => "hr-employee/" + id + ".jpg";
+/** One prefix per employee, so deleting an employee also removes every replaced version (user 2026-12-10). */
+export const employeeFilePrefix = (employeeId:number) => "hr-employee/" + employeeId + "/";
+const objectKey = (employeeId:number, id:string) => employeeFilePrefix(employeeId) + id + ".jpg";
 
 export async function employeeFiles(db:D1Database,id:number) {
   const rows = (await db.prepare("SELECT employee_id,kind,file_id,file_name,created_at FROM hr_employee_files WHERE employee_id=?").bind(id).all<FileRow>()).results ?? [];
@@ -50,7 +52,7 @@ export async function handleEmployeeFile(request:Request, db:D1Database, bucket:
   if (request.method==="GET" && requestedId) {
     const file = await select();
     if (!file || file.file_id !== requestedId) throw new HrValidationError("file","附件不存在",404);
-    const blob = await bucket.get(objectKey(file.file_id));
+    const blob = await bucket.get(objectKey(employeeId,file.file_id));
     if (!blob) throw new HrValidationError("file","附件不存在",404);
     return new Response(blob.body,{headers:{"content-type":"image/jpeg","cache-control":"private, no-store","x-content-type-options":"nosniff"}});
   }
@@ -83,7 +85,17 @@ export async function handleEmployeeFile(request:Request, db:D1Database, bucket:
     new AuditService(db).prepareRecord({entityType:"hr_employee",entityKey:employee.employee_no,
       action:"hr_employee.attachment_saved",actorEmployeeId:ctx.actor,requestId:ctx.requestId,after:{kind,...size,bytes:bytes.length,replaced:!!before}}),
   ];
-  try { await putJpegWithRecords(bucket,db,objectKey(objectId),bytes,statements); }
+  try { await putJpegWithRecords(bucket,db,objectKey(employeeId,objectId),bytes,statements); }
   catch (error) { if (((await select())?.file_id??"")!==expected) throw conflict(); throw error; }
   return success(meta(row),ctx.requestId);
+}
+
+/** Deletes every stored 相片／人事資料表 object of an employee, including versions an upload replaced. */
+export async function deleteEmployeeFileObjects(bucket:R2Bucket, employeeId:number) {
+  let cursor: string | undefined;
+  do {
+    const page = await bucket.list({prefix:employeeFilePrefix(employeeId), cursor});
+    if (page.objects.length) await bucket.delete(page.objects.map(object=>object.key));
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor);
 }
