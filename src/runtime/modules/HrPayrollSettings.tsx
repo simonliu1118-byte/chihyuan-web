@@ -10,7 +10,7 @@ import {StatusToggle} from '../../ui/forms/StatusToggle';
 interface Version {id:number;kind:string;effective_date:string;valid_until:string;source_url:string;source_hash:string}
 interface State {kind:string;checked_at:string;success_at:string|null;error:string}
 interface Grant {id:number;member_id:number;store_id:number;is_active:number;revision:number;employee_no:string;display_name:string;store_name:string}
-const ROOT='/api/business/hr',labels:Record<string,string>={labor:'勞保／就保',pension:'勞退',health:'健保',tax:'薪資扣繳',health_supplement:'健保補充保費'};
+const ROOT='/api/business/hr',labels:Record<string,string>={labor:'勞保／就保',pension:'勞退',health:'一般健保',tax:'薪資扣繳',health_supplement:'健保補充保費'};
 const message=(e:unknown,fallback:string)=>e instanceof Error?e.message:fallback;
 
 /** 法定級距（手動更新）: refresh state and the loaded official versions. */

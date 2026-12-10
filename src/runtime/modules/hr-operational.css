@@ -109,3 +109,5 @@
 }
 /* 人事主檔: a locked field (通訊地址 同戶籍地址, 兵役狀況 不需填寫) reads in normal text, not grey (user 2026-12-10). */
 .cy-sheet[aria-label="員工資料單"] .cy-sheet-input:disabled{opacity:1;color:var(--cy-text);-webkit-text-fill-color:var(--cy-text)}
+
+.cy-pay-supplement-review{color:var(--cy-danger);font-weight:600}

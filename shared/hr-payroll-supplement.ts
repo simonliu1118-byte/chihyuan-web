@@ -1,5 +1,10 @@
 import type {PayrollProfile,TaxTable} from './hr-payroll';
-export interface NhiSupplementPolicy {id:number;effectiveDate:string;rate:number;cap:number;multiple:number;source:string}
+export interface NhiSupplementPolicy {id:number;effectiveDate:string;rate:number;cap:number;multiple:number;source:string;validUntil?:string}
+export const NHI_SUPPLEMENT_REVIEW='補充保費待核對';
+export const LEGACY_NHI_POLICY_END='2026-12-31';
+export function supplementCovers(policy:NhiSupplementPolicy,at:string){
+ return policy.effectiveDate<=at&&(policy.validUntil??LEGACY_NHI_POLICY_END)>=at;
+}
 export interface PayrollPaidIncome {date:string;regular:number;bonus:number;taxRegular:number;taxBonus:number;nhiIncome:number;nhiPremium?:number}
 export interface PaymentTaxContext {policy?:NhiSupplementPolicy|null;paymentProfile?:PayrollProfile;paidIncome?:readonly PayrollPaidIncome[];requirePaymentFacts?:boolean;paymentMinimum?:number}
 export function paymentTaxes(at:string,regular:number,bonus:number,baseProfile:PayrollProfile,table:TaxTable|undefined,ctx:PaymentTaxContext,issue:(s:string)=>void){
@@ -26,7 +31,8 @@ export function paymentTaxes(at:string,regular:number,bonus:number,baseProfile:P
   }
  }
  const income=regular+bonus;
- if((category==='own'&&bonus>0||category==='other'&&income>0)&&!ctx.policy)issue('缺少給付日有效的官方補充保費規則');
+ const policy=ctx.policy&&supplementCovers(ctx.policy,at)?ctx.policy:null;
+ const missingPolicy=()=>issue(NHI_SUPPLEMENT_REVIEW+'：缺少給付日有效的官方規則，請於發薪前核對');
  if(category==='own'&&bonus>0){
   const year=+at.slice(0,4),through=p.bonusOpeningThrough;
   if(p.bonusOpeningYear!==year||!through||(through.slice(0,4)!==String(year)&&through!==String(year-1)+'-12-31')||through>=at||p.bonusOpeningAmount==null||!p.bonusOpeningReference?.trim())issue('本年獎金需先核對系統外期初累計／截止日及來源，不預設過去獎金為0');
@@ -34,12 +40,15 @@ export function paymentTaxes(at:string,regular:number,bonus:number,baseProfile:P
    const earlier=(p.bonusOpeningAmount??0)+paid.filter(r=>r.date<at&&r.date.slice(0,4)===String(year)).reduce((n,r)=>n+r.bonus,0);
    if(bonus>0&&!p.healthBasis)issue('獎金補充保費缺少給付時（離職者為離職月）投保金額');
    const todayBonus=bonus+sameDay.reduce((n,r)=>n+r.bonus,0);
-   const basis=Math.min(todayBonus,Math.max(0,earlier+todayBonus-p.healthBasis*(ctx.policy?.multiple??4)),ctx.policy?.cap??10000000);
-   if(basis>0){if(!ctx.policy||ctx.policy.effectiveDate>at)issue('缺少給付日有效的官方補充保費規則');else nhiPremium=Math.max(0,Math.floor(basis*ctx.policy.rate/100+0.5+1e-8)-sameDay.reduce((n,r)=>n+(r.nhiPremium??0),0));}
+   const excess=earlier+todayBonus-p.healthBasis*(policy?.multiple??4);
+   if(excess>0&&p.healthBasis>0){
+    if(!policy)missingPolicy();
+    else nhiPremium=Math.max(0,Math.floor(Math.min(todayBonus,excess,policy.cap)*policy.rate/100+0.5+1e-8)-sameDay.reduce((n,r)=>n+(r.nhiPremium??0),0));
+   }
   }
  }else if(category==='other'&&income>0){
   if(!ctx.paymentMinimum)issue('缺少給付日有效的最低工資，不能判定兼職補充保費門檻');
-  else if(income+sameDay.reduce((n,r)=>n+r.regular+r.bonus,0)>=ctx.paymentMinimum){if(!ctx.policy||ctx.policy.effectiveDate>at)issue('缺少給付日有效的官方補充保費規則');else nhiPremium=Math.max(0,Math.floor(Math.min(income+sameDay.reduce((n,r)=>n+r.regular+r.bonus,0),ctx.policy.cap)*ctx.policy.rate/100+0.5+1e-8)-sameDay.reduce((n,r)=>n+(r.nhiPremium??0),0));}
+  else if(income+sameDay.reduce((n,r)=>n+r.regular+r.bonus,0)>=ctx.paymentMinimum){if(!policy)missingPolicy();else nhiPremium=Math.max(0,Math.floor(Math.min(income+sameDay.reduce((n,r)=>n+r.regular+r.bonus,0),policy.cap)*policy.rate/100+0.5+1e-8)-sameDay.reduce((n,r)=>n+(r.nhiPremium??0),0));}
  }
  return {taxRegular,taxBonus,nhiPremium,nhiIncome:income,bonusGross:bonus,regularTaxable:regular};
 }
