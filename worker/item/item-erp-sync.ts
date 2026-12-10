@@ -222,7 +222,7 @@ export function readSyncPage(body:Record<string,unknown>, expected:ItemSyncTarge
 
 export async function completeItemSyncRun(db:D1Database, id:string, type:"ITEM_SYNC"|"ITEM_NO", code:string,
   targetJson:string|null, status:string, error:string|null, body:Record<string,unknown>, now:string,
-  fields:ErpField[], warehouses:ErpField[][]) {
+  fields:ErpField[], warehouses:ErpField[][], errorCode:string|null=null) {
   const run = await db.prepare("SELECT * FROM item_erp_sync_runs WHERE id=? AND status='running'").bind(id).first<Run>();
   if (!run) throw new ErpSyncInputError("ERP 同步已結束");
   if (type==="ITEM_NO") {
@@ -233,7 +233,16 @@ export async function completeItemSyncRun(db:D1Database, id:string, type:"ITEM_S
     const hasWarehouseWrite = status==="DONE" && warehouses.length>0;
     const updates = hasWarehouseWrite ? [warehouseUpdates[0]] : [];
     const targets = JSON.parse(run.work_json??"[]") as string[];
-    const next = targets[run.read_count+run.failed_count+1];
+    // Last line of defence (2026-12-10): three ERP_STATE failures in a row mean the ERP screen is stuck,
+    // so the rotation stops instead of failing every remaining 品號.
+    let stuck = false;
+    if (status==="FAILED" && errorCode==="ERP_STATE") {
+      const previous = await db.prepare(`SELECT error_code FROM erp_item_queries WHERE item_sync_run_id=?1 AND status IN ('DONE','NOT_FOUND','FAILED')
+        AND query_type='ITEM_NO' ORDER BY completed_at DESC LIMIT 2`).bind(id).all<{error_code:string|null}>();
+      stuck = previous.results.length===2 && previous.results.every(row=>row.error_code==="ERP_STATE");
+    }
+    if (stuck) error = "ERP 畫面狀態不符，連續 3 筆失敗，已停止本次輪替";
+    const next = stuck ? undefined : targets[run.read_count+run.failed_count+1];
     updates.push(db.prepare(`UPDATE item_erp_sync_runs SET read_count=read_count+?2,failed_count=failed_count+?3,
       updated_count=updated_count+CASE WHEN ?7 AND changes()>0 THEN 1 ELSE 0 END,
       status=CASE WHEN ?4 THEN status WHEN failed_count+?3>0 THEN 'failed' ELSE 'succeeded' END,
