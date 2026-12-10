@@ -14,7 +14,8 @@ import type {Draft,EmployeeDetail,MemberOption} from "./HrOperationalPage";
 
 /** 學歷 and 工作經歷 share these five content columns, so 學校 lines up with 公司, 就讀年月 with 薪資待遇 and 備註 with 離職原因. */
 const HISTORY_GRID=["19%","19%","30%","12%","20%"];
-const MAIN_GRID="repeat(5,minmax(0,1fr)) minmax(0,1.15fr)";
+/** Six equal columns (user 2026-12-10). */
+const MAIN_GRID="repeat(6,minmax(0,1fr))";
 /** Width of the 相片 column beside the first rows (record-sheet.css .cy-sheet-side-layout). */
 const SIDE_WIDTH="116px";
 const SIDE_ROWS=3;
@@ -71,14 +72,20 @@ export function HrEmployeeSheet({value,detail,editing,creating,busy,members,stor
  const nationalView=detail?.nationalIdMasked
    ?<NationalIdReveal masked={detail.nationalIdMasked} resetKey={detail.id} load={loadNationalId}/>
    :value.nationalId||"";
+ const hasDisability=profile.category==="身心障礙";
  const rows:SheetRow[]=[
   {columns:grid,cells:[
     cell("員工編號",value.employeeNo,input("employeeNo"),true),
     cell("姓名",value.name,input("name"),true),
     cell("身分證字號",nationalView,value.changeNationalId?input("nationalId"):idCell,value.changeNationalId),
     cell("性別",value.gender,option("性別",value.gender,["男","女","其他"],gender=>patch({gender,profileDetails:gender==="女"?{...profile,military:""}:profile})),true),
-    cell("出生日期",value.birthDate?formatDate(value.birthDate)+(age!==null?" ("+age+"歲)":""):"",
-      <span className="cy-hr-age">{day("birthDate")}{age!==null?<span>({age}歲)</span>:null}</span>,true,2),
+    // One column next to 綁定使用者 (user 2026-12-10): while editing the age moves into the header so the date fits.
+    {...cell("出生日期",value.birthDate?formatDate(value.birthDate)+(age!==null?" ("+age+"歲)":""):"",day("birthDate"),true),
+     headExtra:editing&&age!==null?<span>（{age}歲）</span>:undefined},
+    cell("綁定使用者",value.memberLabel||"不綁定",<span className="cy-hr-picker">
+      <input className="cy-sheet-input" readOnly aria-label="綁定使用者" value={value.memberLabel||"不綁定"}/>
+      <button type="button" className="cy-op-button compact soft" disabled={busy} onClick={()=>setPicking(true)}>選擇</button>
+     </span>),
   ]},
   {columns:grid,cells:[
     cell("門市",stores.find(x=>String(x.id)===value.storeId)?.name||"",select("storeId",stores.map(x=><option key={x.id} value={x.id}>{x.name}</option>)),true),
@@ -107,18 +114,15 @@ export function HrEmployeeSheet({value,detail,editing,creating,busy,members,stor
   ]},
   {columns:grid,cells:[
     cell("身分",profile.category,profileOption("category","身分")),
-    cell("綁定使用者",value.memberLabel||"不綁定",<span className="cy-hr-picker">
-      <input className="cy-sheet-input" readOnly aria-label="綁定使用者" value={value.memberLabel||"不綁定"}/>
-      <button type="button" className="cy-op-button compact soft" disabled={busy} onClick={()=>setPicking(true)}>選擇</button>
-     </span>),
+    // 身心障礙類別／等級 sit beside 身分 and only for 身心障礙 (user 2026-12-10); otherwise 電子信箱 takes their place.
+    ...(hasDisability?[
+      cell("身心障礙類別",profile.disabilityType,profileInput("disabilityType","身心障礙類別",120,{required:true}),true),
+      cell("身心障礙等級",profile.disabilityLevel,profileInput("disabilityLevel","身心障礙等級",120,{required:true}),true),
+    ]:[]),
     cell("手機",value.mobile?<PhoneText value={value.mobile} kind="mobile"/>:"",<PhoneInput className="cy-sheet-input" kind="mobile" aria-label="手機" disabled={busy} value={value.mobile} onChange={v=>patch({mobile:v})}/>,phoneRequired),
     cell("市話",value.phone?<PhoneText value={value.phone}/>:"",<PhoneInput className="cy-sheet-input" kind="phone" aria-label="市話" disabled={busy} value={value.phone} onChange={v=>patch({phone:v})}/>,phoneRequired),
-    cell("電子信箱",profile.email,profileInput("email","電子信箱",254,{type:"email"}),false,2),
+    cell("電子信箱",profile.email,profileInput("email","電子信箱",254,{type:"email"}),false,hasDisability?1:3),
   ]},
-  ...(profile.category==="身心障礙"?[{columns:grid,cells:[
-    cell("身心障礙類別",profile.disabilityType,profileInput("disabilityType","身心障礙類別",120,{required:true}),true,3),
-    cell("身心障礙等級",profile.disabilityLevel,profileInput("disabilityLevel","身心障礙等級",120,{required:true}),true,3),
-  ]}]:[]),
   {columns:grid,cells:[
     cell("戶籍地址",value.registeredAddress,<input className="cy-sheet-input" disabled={busy} value={value.registeredAddress}
       onChange={e=>patch(sameAddress?{registeredAddress:e.target.value,mailingAddress:e.target.value}:{registeredAddress:e.target.value})}/>,true,3),
