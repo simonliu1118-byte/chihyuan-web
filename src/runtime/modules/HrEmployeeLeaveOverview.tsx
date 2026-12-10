@@ -9,7 +9,7 @@ interface EmployeeLeaveDetail{annual:AnnualRow[];pending:unknown[];comp:{balance
 const hrs=(m:number)=>(Math.round(m/30)/2).toFixed(1);
 const amount=(m:number,part:boolean)=>part?hrs(m)+" 小時":String(Math.round(m/240)/2)+" 天";
 /** People-page summary of annual leave and comp time; the leave tab holds the details and actions. */
-export function HrEmployeeLeaveOverview({employeeId,onManage}:{employeeId:number;onManage:()=>void}){
+export function HrEmployeeLeaveOverview({employeeId,onManage,refresh=0}:{employeeId:number;onManage:()=>void;refresh?:number}){
  const [data,setData]=useState<EmployeeLeaveDetail|null>(null),[error,setError]=useState("");
  useEffect(()=>{
   let active=true;
@@ -17,7 +17,7 @@ export function HrEmployeeLeaveOverview({employeeId,onManage}:{employeeId:number
    .then(value=>{if(active){setData(value);setError("")}})
    .catch(e=>{if(active){setData(null);setError(e instanceof Error?e.message:"無法取得特休與補休")}});
   return ()=>{active=false};
- },[employeeId]);
+ },[employeeId,refresh]);
  const current=data?.annual.at(-1),owed=data?.comp.advances.filter(a=>a.outstandingMinutes>0)??[];
  const warn=data?.comp.credits.filter(c=>c.remainingMinutes>0&&(c.expired||c.expiringSoon)).length??0;
  return <RelatedCard title="特休與補休" count={current?"本年度":"0"} empty={error||"尚未滿 6 個月，尚無特休。"}

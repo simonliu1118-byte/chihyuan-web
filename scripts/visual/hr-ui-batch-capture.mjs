@@ -27,7 +27,7 @@ try{
     const errors=[];page.on("pageerror",e=>errors.push(e.message));page.on("console",m=>{if(m.type()==="error")errors.push(m.text())});
     await page.clock.setFixedTime(new Date("2026-12-11T12:00:00+08:00"));
     const fulfill=(route,data)=>route.fulfill({json:{ok:true,requestId:"synthetic",data}});
-    const listCalls=[];let statusBody=null;
+    const listCalls=[];let statusBody=null,slow=false;
     await page.route(origin+root+"/**",async route=>{
       const request=route.request(),url=new URL(request.url()),path=url.pathname;
       if(path===root+"/employees"){
@@ -37,7 +37,7 @@ try{
       }
       if(path===root+"/members")return fulfill(route,members);
       if(path===root+"/employees/9/status-changes"){statusBody=request.postDataJSON();return fulfill(route,person);}
-      if(path===root+"/employees/9")return fulfill(route,person);
+      if(path===root+"/employees/9"){if(slow)await new Promise(r=>setTimeout(r,1200));return fulfill(route,person);}
       if(path.endsWith("/employees/9/annual-leave"))return fulfill(route,[]);
       if(path.endsWith("/employees/9/leave"))return fulfill(route,{annual:[],pending:[],comp:{balanceMinutes:0,advances:[],credits:[]}});
       if(path.endsWith("/payroll/bonuses"))return fulfill(route,{items:[],nextCursor:null});
@@ -71,8 +71,12 @@ try{
     assert.equal(await dialog.getByText("生效日期",{exact:true}).count(),0);
     await dialog.getByLabel("離職原因").fill("個人因素");
     await shot("status-dialog-terminated");
+    slow=true;
     await dialog.getByRole("button",{name:"儲存",exact:true}).click();
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(400);
+    // The detail is refreshed in the background: it stays on screen while the new data is on its way.
+    assert.equal(await page.locator(".cy-hr-status-card").count(),1,"儲存後明細不應被清空");
+    slow=false;
     assert.equal(statusBody?.terminationDate,statusBody?.effectiveDate);
     assert.equal(statusBody?.terminationReason,"個人因素");
     assert.equal(statusBody?.reason,"個人因素");

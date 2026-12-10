@@ -170,6 +170,7 @@ export function HrOperationalPage() {
   const [detail, setDetail] = useState<EmployeeDetail | null>(null);
   const [leave, setLeave] = useState<AnnualLeavePeriod[]>([]);
   const [loadingDetail, setLoadingDetail] = useState(false);
+  const [detailVersion, setDetailVersion] = useState(0);
   const [members, setMembers] = useState<MemberOption[]>([]);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [creating, setCreating] = useState(false);
@@ -223,17 +224,18 @@ export function HrOperationalPage() {
     finally { if(request.current())setLoadingList(false); }
   }
 
-  async function loadDetail(id: number) {
+  /** refresh=true re-reads the open employee in the background: the detail stays on screen and is swapped when the new data arrives. */
+  async function loadDetail(id: number, refresh = false) {
     const request=detailRequest.begin();
-    setDetail(null);setLeave([]);setLoadingDetail(true);
+    if(!refresh){setDetail(null);setLeave([]);setLoadingDetail(true);}
     try {
       const [employee, periods] = await Promise.all([
         apiRequest<EmployeeDetail>(`${ROOT}/employees/${id}`),
         apiRequest<AnnualLeavePeriod[]>(`${ROOT}/employees/${id}/annual-leave`),
       ]);
-      if(request.current()){setDetail(employee); setLeave(periods);}
+      if(request.current()){setDetail(employee); setLeave(periods); setDetailVersion(n=>n+1);}
     } catch (error) { if(request.current())reportError(errorText(error)); }
-    finally { if(request.current())setLoadingDetail(false); }
+    finally { if(request.current()&&!refresh)setLoadingDetail(false); }
   }
 
   useEffect(() => {
@@ -330,7 +332,7 @@ export function HrOperationalPage() {
         await loadList();reportError("人事資料已儲存，附件可重新儲存。"+errors.join("；"));return;
       }
       setDraft(null);
-      await Promise.all([loadList(), loadDetail(saved.id)]);
+      await Promise.all([loadList(), loadDetail(saved.id, !creating && detail?.id === saved.id)]);
       setMessage(creating ? "已新增員工。" : "人事資料已更新。");
     } catch (error) { reportError(errorText(error)); }
     finally { setBusy(false); }
@@ -457,7 +459,7 @@ export function HrOperationalPage() {
     try {
       await apiRequest(`${ROOT}/employees/${targetId}/${endpoint}`, { method: "POST", json: body });
       setAction(null);setActionEmployeeId(null);
-      await Promise.all([...(detail?.id===targetId?[loadDetail(targetId)]:[]),loadList()]);
+      await Promise.all([...(detail?.id===targetId?[loadDetail(targetId,true)]:[]),loadList()]);
       if(action==="salary")setSalaryRefresh(n=>n+1);
       setMessage(action === "status" ? "已新增狀態異動。" : action === "salary" ? "已新增薪資異動。" : "已新增年資不計期間。");
     } catch (error) {
@@ -493,7 +495,7 @@ export function HrOperationalPage() {
     setBusy(true);
     try {
       await apiRequest(`${ROOT}/employees/${detail.id}/seniority-exclusions/${row.id}`, { method: "DELETE" });
-      await loadDetail(detail.id);
+      await loadDetail(detail.id, true);
       setMessage("已刪除年資不計期間。");
     } catch (error) { reportError(errorText(error)); }
     finally { setBusy(false); }
@@ -573,7 +575,7 @@ export function HrOperationalPage() {
               <HrEmployeeSheet value={draftFrom(detail)} detail={detail} editing={false} creating={false} busy={busy}
                 members={members} stores={stores} jobTitles={jobTitles} patch={patch} loadNationalId={loadNationalId}/>
               <section className="cy-customer-cards" aria-label="人事紀錄">
-                <HrEmployeeLeaveOverview employeeId={detail.id} onManage={()=>{setInitialLeaveEmployeeId(detail.id);void switchTab("leave")}} />
+                <HrEmployeeLeaveOverview employeeId={detail.id} refresh={detailVersion} onManage={()=>{setInitialLeaveEmployeeId(detail.id);void switchTab("leave")}} />
                 <RelatedCard title="薪資" count={detail.salaryRecords.length} empty="尚無薪資異動。"
                   summary={currentSalary ? <strong>目前 {salaryText(currentSalary)}</strong> : null}
                   rows={detail.salaryRecords.slice(0, 3).map(row => <span key={row.id}>{date(row.effective_date)}　{salaryText(row)}　{row.reason}</span>)}
