@@ -1,4 +1,4 @@
-import {calculatePayroll,overtimePay,type PayrollProfile,type PayrollRule,type PayrollInput,type PayrollSalary,type PayrollLeave,type PayrollResult,type PayrollDay,type PayrollCashout} from '../../shared/hr-payroll';
+import {calculatePayroll,overtimePay,type PayrollProfile,type PayrollRule,type PayrollInput,type PayrollSalary,type PayrollLeave,type PayrollResult,type PayrollDay,type PayrollCashout,type PayrollExtraEarning} from '../../shared/hr-payroll';
 import {annualLeaveSchedule,annualLeaveLedger} from '../../shared/hr-annual-leave';
 import {evaluateAttendance,type AttendanceSchedule} from '../../shared/hr-attendance';
 import {asOfProjection} from './hr-current-values';
@@ -11,9 +11,15 @@ export function payrollMonth(v:unknown){const s=required(v,'month',7);if(!/^20\d
 function number(v:unknown,key:string,max=10_000_000){const n=integer(v,key);if(n>max)throw new HrValidationError(key,'數值超過上限');return n;}
 function hours(v:unknown,key:string,max:number){const n=Number(v??0);if(!Number.isFinite(n)||n<0||n>max||!Number.isInteger(n*2))throw new HrValidationError(key,'工時須為半小時倍數且在有效範圍');return n;}
 function flag(v:unknown,key:string){if(typeof v!=='boolean')throw new HrValidationError(key,'請明確選擇是否適用');return v;}
+/** 本月加給：最多10筆，每筆須為已存在的薪資項目與大於0的整數金額；名稱於計算時由薪資項目帶入。 */
+export function extraEarnings(raw:unknown):PayrollExtraEarning[]{
+ if(raw==null)return [];
+ if(!Array.isArray(raw)||raw.length>10)throw new HrValidationError('extraEarnings','本月加給最多10筆');
+ return raw.map(item=>{const x=object(item),itemTypeId=integer(x.itemTypeId,'extraEarnings.itemTypeId',true),amount=integer(x.amount,'extraEarnings.amount',true);
+  if(amount>10_000_000)throw new HrValidationError('extraEarnings.amount','數值超過上限');return {itemTypeId,amount};});
+}
 export function validatePayrollProfile(raw:unknown):PayrollProfile{
  const v=object(raw),p:PayrollProfile={
-  attendanceEnabled:flag(v.attendanceEnabled,'attendanceEnabled'),attendanceAmount:number(v.attendanceAmount,'attendanceAmount'),
   laborEnabled:flag(v.laborEnabled,'laborEnabled'),employmentInsurance:flag(v.employmentInsurance,'employmentInsurance'),laborBasis:number(v.laborBasis,'laborBasis'),
   healthEnabled:flag(v.healthEnabled,'healthEnabled'),healthBasis:number(v.healthBasis,'healthBasis'),dependents:number(v.dependents,'dependents',20),healthAtMonthEnd:flag(v.healthAtMonthEnd,'healthAtMonthEnd'),
   pensionEnabled:flag(v.pensionEnabled,'pensionEnabled'),pensionBasis:number(v.pensionBasis,'pensionBasis'),pensionEmployerRate:Number(v.pensionEmployerRate),pensionSelfRate:Number(v.pensionSelfRate),
@@ -42,7 +48,7 @@ const SOURCE_SQL=`WITH p AS (SELECT ?1 AS eid,?2 AS month,?3 AS last,?4 AS paid)
  SELECT json_object(
  'employee',json((SELECT json_object('id',id,'employee_no',employee_no,'name',name,'hire_date',hire_date,'seniority_start_date',seniority_start_date,'termination_date',termination_date,'employment_type',p_employment_type,'schedule_mode',p_schedule_mode,'skip_roster_checks',skip_roster_checks,'store_id',p_store_id,'job_title_id',p_job_title_id,'revision',revision) FROM (SELECT e.id,e.employee_no,e.name,e.hire_date,e.seniority_start_date,e.termination_date,e.skip_roster_checks,e.revision,${asOfProjection('e','p.last')} FROM hr_employees e,p WHERE e.id=p.eid))),
  'assignmentChanges',${array('hr_assignment_changes,p','id,field,effective_date,previous_value,next_value',"employee_id=p.eid AND effective_date>p.month||'-01' AND effective_date<=p.last AND NOT (reason='建檔' AND previous_value IS NULL)",'effective_date,id',201)},
- 'salaries',${array('hr_salary_records,p','id,effective_date,payment_type,base_amount','employee_id=p.eid AND effective_date<=p.last','effective_date,id',501)},
+ 'salaries',${array('hr_salary_records,p','id,effective_date,payment_type,base_amount,net_guaranteed,attendance_amount','employee_id=p.eid AND effective_date<=p.last','effective_date,id',501)},
  'allowances',${array('hr_salary_allowances','id,salary_record_id,item_type_id,amount,is_regular','salary_record_id IN (SELECT id FROM hr_salary_records,p WHERE employee_id=p.eid AND effective_date<=p.last)','id',2001)},
  'types',${array('hr_salary_item_types','id,name','1=1','id',201)},
  'profiles',${array('hr_payroll_profiles,p','id,effective_date,settings_json','employee_id=p.eid AND effective_date<=max(p.last,p.paid)','effective_date,id',501)},
@@ -92,14 +98,16 @@ export class HrPayrollService {
   if(reason.length>1000)throw new HrValidationError('reason','原因過長');
   if(v.bonusAmount!=null&&v.bonusAmount!==0)throw new HrValidationError('bonusAmount','獎金請改由獎金發放建立');
   // 未填原因時存預設「YYYY/MM 月薪」；撤回後重算與手動異動（指定計薪天數）的原因檢查在此與 calculate()。
-  return {employeeId:integer(v.employeeId,'employeeId',true),month,payDate,paidDays,reason:reason||defaultReason(month),bonusAmount:0};
+  return {employeeId:integer(v.employeeId,'employeeId',true),month,payDate,paidDays,reason:reason||defaultReason(month),bonusAmount:0,extraEarnings:extraEarnings(v.extraEarnings)};
  }
  private async source(input:PayrollInput){
   const args=[input.employeeId,input.month,end(input.month),input.payDate] as const;
   const row=await this.db.prepare(SOURCE_SQL).bind(...args).first<{body:string}>();if(!row?.body||row.body.length>700000)throw new HrValidationError('source','計薪來源超過安全上限');
   const data=JSON.parse(row.body) as Snapshot;if(!data.employee)throw new HrValidationError('employeeId','員工不存在',404);
   for(const [key,max] of Object.entries({assignmentChanges:200,salaries:500,allowances:2000,profiles:500,status:500,types:200,leaveTypes:200,shifts:200,leaves:3000,rules:200,settlements:500,annualYears:100,exclusions:100,annualUses:5000,history:500,consumed:1000,wages:100,legalCases:500,paidIncome:500,corrections:200}))if((data[key as keyof Snapshot] as Row[]).length>max)throw new HrValidationError('limit','計薪來源 '+key+' 超過單次安全上限');
-  return {json:row.body,data,args,hash:await sha256(row.body)};
+  // 本月加給來自輸入而非資料庫，須納入來源雜湊，並確認薪資項目仍存在。
+  const extras=(input.extraEarnings??[]).map(x=>{const t=data.types.find(r=>Number(r.id)===x.itemTypeId);if(!t)throw new HrValidationError('extraEarnings','本月加給的薪資項目不存在');return {...x,label:String(t.name)};});
+  return {json:row.body,data,args,extras,hash:await sha256(extras.length?row.body+'|'+JSON.stringify(extras):row.body)};
  }
  private compute(input:PayrollInput,s:Snapshot):PayrollResult{
   const e=s.employee!,types=new Map(s.leaveTypes.map(r=>[Number(r.id),r])),punches=new Map(s.punches.map(r=>[String(r.work_date),r])),shifts=new Map(s.shifts.map(r=>[Number(r.id),r])),ot=new Map(s.overtime.map(r=>[String(r.work_date),r])),review=new Map(s.reviews.map(r=>[String(r.work_date),r]));
@@ -107,7 +115,7 @@ export class HrPayrollService {
   const leaves:PayrollLeave[]=s.leaves.map(r=>({...r,id:Number(r.id),work_date:String(r.work_date),minutes:Number(r.minutes),whole_day:Number(r.whole_day),code:String(types.get(Number(r.leave_type_id))?.code??''),pay_ratio:types.get(Number(r.leave_type_id))?.pay_ratio as number|null,payroll_protection:r.payroll_protection as string|null,event_date:r.event_date as string|null,event_quota_days:r.event_quota_days as number|null,cancelled_at:r.cancelled_at as string|null}));
   const firstEligible=String(e.hire_date)>input.month+'-01'?String(e.hire_date):input.month+'-01';
   const profiles=s.profiles.filter(r=>String(r.effective_date)<=firstEligible);const profile=profiles.at(-1);const settings=profile?JSON.parse(String(profile.settings_json)) as PayrollProfile:null;
-  const salaries:PayrollSalary[]=s.salaries.map(r=>({id:Number(r.id),effective_date:String(r.effective_date),payment_type:r.payment_type as 'monthly'|'hourly',base_amount:Number(r.base_amount),allowances:s.allowances.filter(a=>a.salary_record_id===r.id).map(a=>({amount:Number(a.amount),is_regular:Number(a.is_regular),item_name:String(s.types.find(t=>t.id===a.item_type_id)?.name??'津貼')}))}));
+  const salaries:PayrollSalary[]=s.salaries.map(r=>({id:Number(r.id),effective_date:String(r.effective_date),payment_type:r.payment_type as 'monthly'|'hourly',base_amount:Number(r.base_amount),net_guaranteed:Number(r.net_guaranteed??0),attendance_amount:Number(r.attendance_amount??0),allowances:s.allowances.filter(a=>a.salary_record_id===r.id).map(a=>({amount:Number(a.amount),is_regular:Number(a.is_regular),item_name:String(s.types.find(t=>t.id===a.item_type_id)?.name??'津貼')}))}));
   const first=Date.parse(input.month+'-01T00:00:00Z'),length=+end(input.month).slice(8),days:PayrollDay[]=[];
   for(let i=0;i<length;i++){
    const at=new Date(first+i*86400000).toISOString().slice(0,10),r=schedules.get(at),p=punches.get(at),shift=shifts.get(Number(r?.shift_type_id)),dayLeaves=s.leaves.filter(l=>l.work_date===at&&!l.cancelled_at);
@@ -173,7 +181,7 @@ export class HrPayrollService {
    if(d.schedule?.rest_label==='regular'&&review.get(d.date)?.kind==='regular_emergency')result.issues=result.issues.filter(x=>x!==d.date+' 例假出勤須另確認法定緊急事由及補假');
   }
   if(e.skip_roster_checks!==1&&e.employment_type!=='casual'&&!s.schedules.some(r=>String(r.work_date).startsWith(input.month)))result.issues.push('本月尚無班表資料');
-  if(s.profiles.some(r=>String(r.effective_date)>firstEligible&&String(r.effective_date)<=end(input.month)&&['attendanceEnabled','attendanceAmount','weeklyHours','hourlyAllowanceHours'].some(k=>JSON.parse(String(r.settings_json))[k]!==JSON.parse(String(profile?.settings_json??'{}'))[k])))result.issues.push('月中全勤／約定工時異動須分段核對；投保項目已依生效日自動分段');
+  if(s.profiles.some(r=>String(r.effective_date)>firstEligible&&String(r.effective_date)<=end(input.month)&&['weeklyHours','hourlyAllowanceHours'].some(k=>JSON.parse(String(r.settings_json))[k]!==JSON.parse(String(profile?.settings_json??'{}'))[k])))result.issues.push('月中約定工時異動須分段核對；投保項目已依生效日自動分段');
   if(hasUnpaidPeriod&&input.paidDays==null)result.issues.push('本月含留職停薪：請確認30天制實際計薪天數及原因，不能預設發整月');
   return result;
  }
@@ -182,7 +190,7 @@ export class HrPayrollService {
   const explicit=typeof (raw as {reason?:unknown}).reason==='string'&&(raw as {reason:string}).reason.trim()!=='';
   const history=await this.db.prepare("SELECT COUNT(*) AS n FROM hr_payroll_runs WHERE employee_id=? AND month=? AND status='void'").bind(input.employeeId,input.month).first<{n:number}>();
   if(Number(history?.n??0)>0&&!explicit)throw new HrValidationError('reason','此月份已有撤回的歷史快照，重算須填原因');
-  const source=await this.source(input),result=this.compute(input,source.data);
+  const source=await this.source(input),result=this.compute({...input,extraEarnings:source.extras},source.data);
   const existing=await this.db.prepare("SELECT id,status,revision FROM hr_payroll_runs WHERE employee_id=? AND month=? AND status!='void'").bind(input.employeeId,input.month).first<{id:number;status:string;revision:number}>();
   if(existing&&existing.status!=='draft')throw new HrValidationError('status','已確認／已發薪紀錄不可直接重算；須先撤回確認',409);
   const stmt=existing?this.db.prepare("UPDATE hr_payroll_runs SET pay_date=?,source_hash=?,source_json=?,input_json=?,result_json=?,revision=revision+1,updated_at=?,updated_by=? WHERE id=? AND revision=? AND status='draft'")

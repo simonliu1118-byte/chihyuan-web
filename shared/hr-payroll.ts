@@ -4,7 +4,6 @@ import {payrollInsurance,type EffectivePayrollProfile} from './hr-payroll-insura
 /** Payroll values are computed by the Worker. UI imports types only. */
 export type RuleKind='labor'|'pension'|'health'|'tax';
 export interface PayrollProfile {
- attendanceEnabled:boolean;attendanceAmount:number;
  laborEnabled:boolean;employmentInsurance:boolean;laborBasis:number;
  healthEnabled:boolean;healthBasis:number;dependents:number;healthAtMonthEnd:boolean;
  pensionEnabled:boolean;pensionBasis:number;pensionEmployerRate:number;pensionSelfRate:number;
@@ -24,7 +23,7 @@ export interface LaborTable {rows:{basis:number;laborRate:number;employmentRate:
 export interface PensionTable {amounts:number[]}
 export interface HealthTable {rows:{basis:number;worker:number[];employer:number}[]}
 export interface TaxTable {rows:{from:number;to:number;amounts:number[]}[];nonresidentThreshold:number;nonMonthlyThreshold?:number}
-export interface PayrollSalary {id:number;effective_date:string;payment_type:'monthly'|'hourly';base_amount:number;allowances:{amount:number;item_name:string;is_regular:number}[]}
+export interface PayrollSalary {id:number;effective_date:string;payment_type:'monthly'|'hourly';base_amount:number;net_guaranteed?:number;attendance_amount?:number;allowances:{amount:number;item_name:string;is_regular:number}[]}
 export interface PayrollLeave {id:number;work_date:string;code:string;minutes:number;whole_day:number;pay_ratio:number|null;payroll_protection:string|null;event_date:string|null;event_quota_days:number|null;cancelled_at:string|null}
 export interface PayrollDay {
  date:string;workedMinutes:number;lateMinutes:number;earlyMinutes:number;anomalies:string[];
@@ -34,7 +33,11 @@ export interface PayrollDay {
 }
 export interface PayrollCorrection {id:number;sourceRunId:number;kind:string;amount:number;reason:string;reference:string}
 export interface PayrollContext extends PaymentTaxContext {profiles?:readonly EffectivePayrollProfile[];legalCases?:readonly PayrollLegalCase[];corrections?:readonly PayrollCorrection[]}
-export interface PayrollInput {employeeId:number;month:string;payDate:string;paidDays?:number;reason?:string;bonusAmount?:number}
+export interface PayrollExtraEarning {itemTypeId:number;amount:number;label?:string}
+export interface PayrollInput {employeeId:number;month:string;payDate:string;paidDays?:number;reason?:string;bonusAmount?:number;extraEarnings?:PayrollExtraEarning[]}
+/** 勞健保自付額補貼：約定實領的福利給付，不是工資。 */
+export const NET_SUBSIDY_LABEL='勞健保自付額補貼（福利）';
+export const EXTRA_EARNING_DETAIL='本月加給';
 export interface PayrollCashout {key:string;date:string;label:string;minutes:number;amount:number;taxExempt:number;detail:string}
 export interface PayrollLine {date:string;label:string;amount:number;minutes?:number;detail:string;kind:'earning'|'deduction'|'employer'}
 export interface PayrollResult {
@@ -109,12 +112,15 @@ export function calculatePayroll(input:PayrollInput,employee:{hireDate:string;te
   if(d.anomalies.includes('缺卡'))issues.push(d.date+' 缺卡須先補正出勤');
   if(d.schedule?.kind==='leave'&&!['國','颱'].includes(d.schedule.code??'')&&!inMonth.some(l=>l.work_date===d.date))issues.push(d.date+' 排班假尚未完成正式假單');
  }
- const attendance=profile.attendanceEnabled?(attendanceZero?0:Math.max(0,profile.attendanceAmount*factor-profile.attendanceAmount*sickMinutes/14400)):0;
+ // 全勤獎金由月薪／時薪設定（薪資紀錄）決定：金額大於0即適用。
+ const attendanceBase=current.attendance_amount??0,attendanceEnabled=attendanceBase>0;
+ const attendance=attendanceEnabled?(attendanceZero?0:Math.max(0,attendanceBase*factor-attendanceBase*sickMinutes/14400)):0;
  if(attendance>0)add('earning','全勤',attendance,`30天基準；普通病假 ${sickMinutes} 分鐘按比例，生理／法定保護假不扣`);
- else if(profile.attendanceEnabled)lines.push({date:'',kind:'earning',label:'全勤',amount:0,detail:attendanceZero?'遲到達6分鐘／早退／一般事假／曠班，當月全勤不發':'本月無全勤金額'});
+ else if(attendanceEnabled)lines.push({date:'',kind:'earning',label:'全勤',amount:0,detail:attendanceZero?'遲到達6分鐘／早退／一般事假／曠班，當月全勤不發':'本月無全勤金額'});
  // A partial month's paid allowance is prorated; its contractual monthly wage component is not halved a second time for hourly rates.
- const rateAttendance=profile.attendanceEnabled&&!attendanceZero?Math.max(0,profile.attendanceAmount-profile.attendanceAmount*sickMinutes/14400):0;
- if(salaries.some(s=>s.allowances.some(a=>a.item_name==='全勤')))issues.push('薪資主檔已有同名全勤津貼，請先核對與本頁全勤設定，避免重複發給或跳過扣發規則');
+ const rateAttendanceOf=(amount:number)=>amount>0&&!attendanceZero?Math.max(0,amount-amount*sickMinutes/14400):0;
+ const rateAttendance=rateAttendanceOf(attendanceBase);
+ if(salaries.some(s=>s.allowances.some(a=>a.item_name==='全勤')))issues.push('薪資主檔已有同名全勤津貼，請先核對與薪資設定的全勤獎金，避免重複發給或跳過扣發規則');
  const regularAllowances=current.allowances.reduce((n,a)=>n+a.amount,0);
  const weeklyRatio=employee.employmentType&&employee.employmentType!=='full'?Math.min(1,(profile.weeklyHours??0)/40):1;
  if(current.payment_type==='monthly'&&weeklyRatio===0)issues.push('半職／兼職月薪需填約定每週正常工時');
@@ -127,7 +133,7 @@ export function calculatePayroll(input:PayrollInput,employee:{hireDate:string;te
  const monthlyWage=Math.max(current.base_amount+regularAllowances+up(rateAttendance),minimum*weeklyRatio);
  const divisor=240*(weeklyRatio||1);
  const rateAt=(date:string)=>{const s=salaryAt(date);if(!s)return 0;
-  return s.payment_type==='monthly'?Math.max(s.base_amount+s.allowances.reduce((n,a)=>n+a.amount,0)+up(rateAttendance),minimum*weeklyRatio)/divisor:s.base_amount+(profile.hourlyAllowanceHours?(s.allowances.reduce((n,a)=>n+a.amount,0)+up(attendance))/profile.hourlyAllowanceHours:0);
+  return s.payment_type==='monthly'?Math.max(s.base_amount+s.allowances.reduce((n,a)=>n+a.amount,0)+up(rateAttendanceOf(s.attendance_amount??0)),minimum*weeklyRatio)/divisor:s.base_amount+(profile.hourlyAllowanceHours?(s.allowances.reduce((n,a)=>n+a.amount,0)+up(attendance))/profile.hourlyAllowanceHours:0);
  };
 
  const baseByDate=new Map<string,number>();
@@ -168,7 +174,7 @@ export function calculatePayroll(input:PayrollInput,employee:{hireDate:string;te
   }
   if(holidayPay)add('earning','國定假日工資',holidayPay,'原應工作日照給當日工資；出勤另依加班加倍','',holidayMinutes);
   for(const a of current.allowances)add('earning',a.item_name,a.amount*factor,'主檔本期月額津貼，未滿月按已確認30天制天數折算；不是每小時重複乘上津貼');
-  if((regularAllowances||profile.attendanceEnabled)&&!profile.hourlyAllowanceHours)issues.push('時薪津貼／全勤須填約定月正常工時，作為加班工資分攤基礎');
+  if((regularAllowances||attendanceEnabled)&&!profile.hourlyAllowanceHours)issues.push('時薪津貼／全勤須填約定月正常工時，作為加班工資分攤基礎');
  }
  let wageLoss=0,sickYtd=0,physYtd=0;
  for(const l of actualLeaves){
@@ -244,6 +250,14 @@ export function calculatePayroll(input:PayrollInput,employee:{hireDate:string;te
  for(const c of cashouts)add('earning',c.label,c.amount,c.detail,c.date,c.minutes);
  const exemptOvertime=Math.min(up(otTotal),up(taxExemptOvertime))+cashouts.reduce((n,c)=>n+Math.min(up(c.amount),up(c.taxExempt)),0);
  for(const c of context.corrections??[])if(c.kind==='salary_topup')add('earning','前期工資補發',c.amount,`原已發薪#${c.sourceRunId}；${c.reason}；${c.reference}`);
+ // 約定實領：公司負擔的勞保、就保、健保自付額，屬恩惠性福利給付，併入應稅薪資所得（只計入一次）；
+ // 不進加班時薪基礎、最低工資比較、投保金額（這些都在此行之前計算完畢）。
+ if(current.net_guaranteed&&current.payment_type==='monthly'){
+  const subsidy=lines.filter(l=>l.kind==='deduction'&&['勞保','就保','健保'].includes(l.label)).reduce((n,l)=>n+l.amount,0);
+  if(subsidy>0)add('earning',NET_SUBSIDY_LABEL,subsidy,'約定實領：勞保、就保、健保（含眷屬）員工自付額由公司負擔；福利給付不列入加班、最低工資及投保薪資計算，仍併入薪資所得扣繳');
+ }
+ // 本月加給：當月一次性加給，與當月經常薪資一併扣繳；不進加班時薪基礎與最低工資比較。
+ for(const x of input.extraEarnings??[])add('earning',x.label||'本月加給',x.amount,EXTRA_EARNING_DETAIL);
  const bonus=input.bonusAmount??0;if(bonus)add('earning','非每月給付獎金',bonus,'本次實際發放獎金，與固定月額津貼分開');
  const taxable=Math.max(0,earned()-bonus-deducted()+lines.filter(l=>l.kind==='deduction'&&['勞保','就保','健保'].includes(l.label)).reduce((n,l)=>n+l.amount,0)-exemptOvertime-Math.floor(calendar.exemptCompensation+1e-8));
  const taxRule=need('tax',input.payDate);

@@ -126,16 +126,15 @@ export function classifyIssue(text: string): IssueInfo {
 
 export interface ProfileSettings {
   laborEnabled?: boolean; employmentInsurance?: boolean; laborBasis?: number; healthEnabled?: boolean; healthBasis?: number; dependents?: number;
-  pensionEnabled?: boolean; pensionEmployerRate?: number; pensionSelfRate?: number; attendanceEnabled?: boolean; attendanceAmount?: number;
+  pensionEnabled?: boolean; pensionEmployerRate?: number; pensionSelfRate?: number;
 }
 const num = (v: number | undefined) => (v ?? 0).toLocaleString("zh-TW");
-/** 薪資設定展開列右欄：勞保／就保、健保、勞退、全勤的一行摘要。 */
+/** 薪資設定展開列右欄：勞保／就保、健保、勞退的一行摘要。 */
 export function profileSummary(p: ProfileSettings): { label: string; value: string }[] {
   return [
     { label: "勞保／就保", value: p.laborEnabled ? "本單位・" + num(p.laborBasis) + (p.employmentInsurance ? "・含就保" : "") : "未由本單位投保" },
     { label: "健保", value: p.healthEnabled ? "本單位・" + num(p.healthBasis) + "・眷口 " + (p.dependents ?? 0) : "未由本單位投保" },
     { label: "勞退", value: p.pensionEnabled ? "雇主 " + (p.pensionEmployerRate ?? 0) + "%・自提 " + (p.pensionSelfRate ?? 0) + "%" : "未提繳" },
-    { label: "全勤", value: p.attendanceEnabled ? "每月・$" + num(p.attendanceAmount) : "不適用" },
   ];
 }
 export const proposedPayday = (month: string) => new Date(Date.UTC(+month.slice(0, 4), +month.slice(5), 5)).toISOString().slice(0, 10);

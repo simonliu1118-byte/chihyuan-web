@@ -124,6 +124,9 @@ export async function handleHrRoute(request:Request,env:IdentityRuntimeEnv & HrF
     const exclusion=/^seniority-exclusions\/(\d+)$/.exec(path);
     if(exclusion && request.method==="DELETE"){await service.removeExclusion(employeeId,Number(exclusion[1]),ctx);return success({deleted:true},requestId);}
     if(path==="salary-records" && request.method==="POST")return success(await service.salary(employeeId,await body(),ctx),requestId);
+    const salaryRecord=/^salary-records\/(\d+)$/.exec(path);
+    if(salaryRecord && request.method==="PATCH")return success(await service.updateSalary(employeeId,Number(salaryRecord[1]),await body(),ctx),requestId);
+    if(salaryRecord && request.method==="DELETE")return success(await service.deleteSalary(employeeId,Number(salaryRecord[1]),ctx),requestId);
     if(path==="annual-leave" && request.method==="GET"){
       const asOf=url.searchParams.get("asOf")??ctx.now.slice(0,10);
       return success(await service.leave(employeeId,date(asOf,"asOf")),requestId);

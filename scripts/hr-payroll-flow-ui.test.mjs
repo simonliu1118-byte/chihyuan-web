@@ -72,8 +72,8 @@ test('summaries: insurance and withholding are grouped, the rest of the deductio
  const result={gross:52000,deductions:5500,net:46500,employer:2651,issues:[],lines:[{label:'本薪',amount:45000,kind:'earning'},{label:'職務津貼',amount:7000,kind:'earning'},{label:'勞保',amount:758,kind:'deduction'},{label:'健保',amount:1400,kind:'deduction'},{label:'所得稅扣繳',amount:1500,kind:'deduction'},{label:'遲到未給工資',amount:1842,kind:'deduction'},{label:'雇主勞保',amount:2651,kind:'employer'}]};
  assert.deepEqual(monthSummary(result),{base:45000,allowances:7000,insurance:2158,withheld:1500,otherDeductions:1842,gross:52000,net:46500,netPending:false,employer:2651});
  assert.equal(monthSummary({...result,issues:['x']}).netPending,true);
- assert.deepEqual(profileSummary({laborEnabled:true,employmentInsurance:true,laborBasis:45800,healthEnabled:true,healthBasis:45800,dependents:1,pensionEnabled:true,pensionEmployerRate:6,pensionSelfRate:0,attendanceEnabled:true,attendanceAmount:1000}).map(x=>x.value),['本單位・45,800・含就保','本單位・45,800・眷口 1','雇主 6%・自提 0%','每月・$1,000']);
- assert.deepEqual(profileSummary({}).map(x=>x.value),['未由本單位投保','未由本單位投保','未提繳','不適用']);
+ assert.deepEqual(profileSummary({laborEnabled:true,employmentInsurance:true,laborBasis:45800,healthEnabled:true,healthBasis:45800,dependents:1,pensionEnabled:true,pensionEmployerRate:6,pensionSelfRate:0}).map(x=>x.value),['本單位・45,800・含就保','本單位・45,800・眷口 1','雇主 6%・自提 0%']);
+ assert.deepEqual(profileSummary({}).map(x=>x.value),['未由本單位投保','未由本單位投保','未提繳']);
 });
 
 const cleanup=h=>{h.close();delete globalThis.hrHost;delete globalThis.hrTransport;delete globalThis.payrollGuard;delete globalThis.payrollCanLeave;};
