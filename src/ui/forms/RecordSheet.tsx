@@ -17,6 +17,8 @@ export interface SheetCell {
   mono?: boolean;
   view: ReactNode;
   edit?: ReactElement;
+  /** A labelled group of controls, each with its own field label. */
+  editGroup?: ReactNode;
   editable?: boolean;
   /** Grid columns this cell spans, so rows can share one column grid and their lines line up. */
   span?: number;
@@ -25,21 +27,31 @@ export interface SheetCell {
 }
 export interface SheetRow { columns: string; cells: SheetCell[] }
 
-export function RecordSheet({ label, editing, rows }: { label: string; editing: boolean; rows: SheetRow[] }) {
-  return <div className={"cy-sheet" + (editing ? " editing" : "")} role="group" aria-label={label}>
-    {rows.map((row, index) => <div key={index} className="cy-sheet-row" style={{ gridTemplateColumns: row.columns }}>
+export function RecordSheet({ label, editing, rows, side, mobileColumns }: {
+  label: string; editing: boolean; rows: SheetRow[];
+  side?: { label:string; content:ReactNode; rowCount:number }; mobileColumns?: 2;
+}) {
+  const renderRow = (row:SheetRow, index:number) => <div key={index} className="cy-sheet-row" style={{ gridTemplateColumns: row.columns }}>
       {row.cells.map((cell, i) => <div key={"h" + cell.label} style={cell.span ? { gridColumn: "span " + cell.span } : undefined}
         className={"cy-sheet-head" + (cell.editable ? " cy-sheet-editable" : "") + (i === row.cells.length - 1 ? " last" : "") + (editing && cell.headExtra ? " has-extra" : "")}>{cell.label}
         {editing && cell.required ? <span className="cy-field-required" aria-hidden="true">＊</span> : null}
         {editing && cell.headExtra ? <span className="cy-sheet-head-extra">{cell.headExtra}</span> : null}</div>)}
-      {row.cells.map((cell, i) => <div key={"v" + cell.label} data-label={cell.label} style={cell.span ? { gridColumn: "span " + cell.span } : undefined}
+      {row.cells.map((cell, i) => <div key={"v" + cell.label} data-label={cell.label} data-wide={cell.span && cell.span>1 ? "" : undefined} style={cell.span ? { gridColumn: "span " + cell.span } : undefined}
         className={"cy-sheet-cell" + (cell.editable ? " cy-sheet-editable" : "") + (cell.mono ? " mono" : "") + (i === row.cells.length - 1 ? " last" : "")}>
-        {editing && cell.edit ? <Field label={cell.label} required={cell.required} presentation="cell">{cell.edit}</Field>
+        {editing && cell.editGroup ? cell.editGroup : editing && cell.edit ? <Field label={cell.label} required={cell.required} presentation="cell">{cell.edit}</Field>
           : <span className="cy-sheet-value">{isEmpty(cell.view) ? "—" : cell.view}</span>}
         {/* Phones hide the header row, so the header control moves into the cell there. */}
         {editing && cell.headExtra ? <span className="cy-sheet-cell-extra">{cell.headExtra}</span> : null}
       </div>)}
-    </div>)}
+    </div>;
+  return <div className={"cy-sheet" + (editing ? " editing" : "") + (mobileColumns===2 ? " cy-sheet-mobile-pairs" : "")} role="group" aria-label={label}>
+    {side ? <div className="cy-sheet-side-layout">
+      <div className="cy-sheet-side-rows">{rows.slice(0,side.rowCount).map(renderRow)}</div>
+      <div className="cy-sheet-side" role="group" aria-label={side.label}>
+        <div className="cy-sheet-head last">{side.label}</div>{side.content}
+      </div>
+    </div> : null}
+    {rows.slice(side?.rowCount??0).map((row,index)=>renderRow(row,index+(side?.rowCount??0)))}
   </div>;
 }
 

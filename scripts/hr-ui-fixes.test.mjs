@@ -2,6 +2,7 @@ import test from 'node:test';import assert from 'node:assert/strict';
 import {readFileSync,readdirSync} from 'node:fs';import {createHash} from 'node:crypto';
 import {botCenterFixture} from './test-support/bot-center-fixture.mjs';
 import {compiled,Host,walk,plugin} from './test-support/hr-ui-fixture.mjs';
+const {emptyHrEmployeeProfile}=await compiled('shared/hr-employee-profile.ts');
 const {HrService}=await compiled('worker/hr/hr-service.ts');
 const {HrSelfService}=await compiled('worker/hr/hr-self-service.ts');
 const {HrEmployeeSheet}=await compiled('src/runtime/modules/HrEmployeeSheet.tsx',[plugin]);
@@ -13,35 +14,39 @@ const profile=(no,over={})=>({employeeNo:no,name:'合成員工'+no,nationalId:'A
 async function created(f,over={},no='SYNTH-UI'){const service=new HrService(f.db);const e=await service.create(profile(no,over),ctx);return {service,id:e.id,e};}
 
 // ---- 1. profile sheet layout ----
-const sheetProps=(over={})=>({value:{employeeNo:'S',name:'合成',status:'active',storeId:'1',jobTitleId:'1',employmentType:'full',scheduleMode:'shift',contacts:[{name:'甲',relationship:'乙',phone:'0900'}],education:[{school:'合成大學',department:'合成系',startMonth:'2010-09',endMonth:'2014-06',note:'學士'}],workHistory:[{company:'合成公司',jobTitle:'職',startMonth:'2015-01',endMonth:'2016-01',salary:'3',leaveReason:'因'}],mobile:'',phone:'',mailingAddress:'',registeredAddress:'',nationalId:'',hireDate:'',seniorityStartDate:'',note:'合成備註'},detail:null,editing:true,creating:false,busy:false,members:[],stores:[],jobTitles:[],patch(){},onReveal(){},...over});
-test('profile sheet: 備註 sits in row 4 beside 人事狀態 under 通訊地址, one line, no separate row',()=>{
+const sheetProps=(over={})=>({value:{profileDetails:emptyHrEmployeeProfile(),pendingFiles:{},birthDate:'1990-01-01',employeeNo:'S',name:'合成',status:'active',storeId:'1',jobTitleId:'1',employmentType:'full',scheduleMode:'shift',contacts:[{name:'甲',relationship:'乙',phone:'0900'}],education:[{school:'合成大學',department:'合成系',startMonth:'2010-09',endMonth:'2014-06',note:'學士'}],workHistory:[{company:'合成公司',jobTitle:'職',startMonth:'2015-01',endMonth:'2016-01',salary:'3',leaveReason:'因'}],mobile:'',phone:'',mailingAddress:'',registeredAddress:'',nationalId:'',hireDate:'',seniorityStartDate:'',note:'合成備註'},detail:null,editing:true,creating:false,busy:false,members:[],stores:[],jobTitles:[],patch(){},onReveal(){},...over});
+test('profile sheet: portrait spans three rows, notes stay with the emergency contact, and every row shares the column lines',()=>{
  const host=new Host();try{
   const tree=host.render(HrEmployeeSheet,sheetProps());const rows=walk(tree).find(n=>n.type?.name==='RecordSheet').props.rows;
-  assert.equal(rows.length,4,'no fifth full-width 備註 row');
-  assert.deepEqual(rows[3].cells.map(c=>c.label),['緊急聯絡人姓名','關係','緊急聯絡人電話','人事狀態','備註']);
-  assert.deepEqual(rows[3].cells.map(c=>c.span??1),[1,1,1,1,2]);
-  assert.equal(rows[3].cells.reduce((n,c)=>n+(c.span??1),0),6,'row 4 fills the six-column grid');
-  // Same columns as 通訊地址 in row 3 (columns 5-6).
-  const start=(row,label)=>{let at=0;for(const c of row.cells){if(c.label===label)return at;at+=c.span??1}};
-  assert.equal(start(rows[3],'備註'),start(rows[2],'通訊地址'));
+  assert.equal(walk(tree).find(n=>n.type?.name==='RecordSheet').props.side.rowCount,3);
+  const last=rows.at(-1);
+  assert.deepEqual(last.cells.map(c=>c.label),['緊急聯絡人姓名','關係','緊急聯絡人電話','備註']);
+  // Rows under the photo keep the six column lines and run their last cell on under the photo (user 2026-12-10).
+  assert.deepEqual(last.cells.map(c=>c.span??1),[2,1,1,3]);
+  rows.forEach((row,i)=>{
+    assert.equal(row.cells.reduce((n,c)=>n+(c.span??1),0),i<3?6:7);
+    if(i>=3)assert.ok(row.columns.startsWith(rows[0].columns+" "),"same six columns plus the photo column");
+  });
+  assert.match(rows[0].cells.find(c=>c.label==='出生日期').view,/^1990\/01\/01 \(\d+歲\)$/);
   assert.equal(rows.flatMap(r=>r.cells).filter(c=>c.label==='備註').length,1);
-  assert.equal(rows[3].cells[4].edit.type,'input','single-line input in edit');
+  assert.equal(last.cells.at(-1).edit.type,'input','single-line input in edit');
   const viewTree=host.render(HrEmployeeSheet,sheetProps({editing:false}));
-  const view=walk(viewTree).find(n=>n.type?.name==='RecordSheet').props.rows[3].cells[4].view;
+  const view=walk(viewTree).find(n=>n.type?.name==='RecordSheet').props.rows.at(-1).cells.at(-1).view;
   assert.equal(view.props.className,'cy-hr-oneline');assert.equal(view.props.title,'合成備註');
  }finally{host.close();delete globalThis.hrHost}
 });
-test('學歷 and 工作經歷 share one column grid: 學校=公司, 科系=職稱+起迄, 就讀年月=薪資待遇, 備註=離職原因',()=>{
+test('學歷 and 工作經歷 align school, department, period, graduation and notes across the shared widths',()=>{
  const host=new Host();try{
   const tables=walk(host.render(HrEmployeeSheet,sheetProps())).filter(n=>n.type?.name==='RecordRows');
   const edu=tables.find(n=>n.props.title==='學歷').props,work=tables.find(n=>n.props.title==='工作經歷').props;
   assert.ok(edu.grid&&edu.grid===work.grid||JSON.stringify(edu.grid)===JSON.stringify(work.grid),'same colgroup widths');
   const starts=cols=>{let at=0;return Object.fromEntries(cols.map(c=>{const s=at;at+=c.span??1;return [c.label,[s,at]]}))};
   const e=starts(edu.columns),w=starts(work.columns);
-  assert.deepEqual(edu.columns.map(c=>c.label),['學校','科系','就讀年月（起～迄）','備註']);
+  assert.deepEqual(edu.columns.map(c=>c.label),['學校','科系','在校期間','畢肄業','備註']);
   assert.deepEqual(e['學校'],w['公司']);
-  assert.deepEqual(e['科系'],[w['職稱'][0],w['起迄年月（起～迄）'][1]]);
-  assert.deepEqual(e['就讀年月（起～迄）'],w['薪資待遇']);assert.deepEqual(e['備註'],w['離職原因']);
+  assert.deepEqual(e['科系'],w['單位/職稱']);
+  assert.deepEqual(e['在校期間'],w['在職期間']);
+  assert.deepEqual(e['畢肄業'],w['薪資待遇']);assert.deepEqual(e['備註'],w['離職原因']);
   assert.equal(edu.grid.length,5);
  }finally{host.close();delete globalThis.hrHost}
 });
@@ -54,7 +59,7 @@ test('RecordRows honours the shared grid and column spans',()=>{
 test('education 備註: migration 0084, saved and returned, 200-character limit, optional',async t=>{
  const names=readdirSync(new URL('../migrations/',import.meta.url));assert.ok(names.includes('0084_hr_education_note.sql'));
  assert.match(read('migrations/0084_hr_education_note.sql'),/ALTER TABLE hr_education ADD COLUMN note TEXT;/);
- assert.equal(CURRENT_MIGRATION,'0092_item_erp_sync');
+ assert.equal(CURRENT_MIGRATION,'0093_hr_employee_profile');
  const f=botCenterFixture();t.after(()=>f.sql.close());
  assert.ok(f.sql.prepare('PRAGMA table_info(hr_education)').all().some(c=>c.name==='note'&&c.notnull===0));
  const edu=[{school:'合成大學',department:'合成系',startMonth:'2010/09',endMonth:'2014/06',note:'學士，輔系'},{school:'合成高中',department:'',startMonth:'',endMonth:''}];
@@ -70,7 +75,7 @@ test('education 備註 survives backup and restore; a pre-0084 backup (no note c
  const f=botCenterFixture(),target=botCenterFixture('SUPER_ADMIN',false,{seedMember:false}),older=botCenterFixture('SUPER_ADMIN',false,{seedMember:false});t.after(()=>{f.sql.close();target.sql.close();older.sql.close()});
  const {id}=await created(f,{education:[{school:'合成大學',department:'合成系',startMonth:'2010/09',endMonth:'2014/06',note:'學士'}]});
  const bundle=await exportPortableBackup(f.db,{workspaceScope:'synthetic',appVersion:'0.29.2'});
- assert.equal(JSON.parse(new TextDecoder().decode(bundle.manifestBytes)).schemaMigration,'0092_item_erp_sync');
+ assert.equal(JSON.parse(new TextDecoder().decode(bundle.manifestBytes)).schemaMigration,'0093_hr_employee_profile');
  await restoreIntoEmptyDatabase(target.db,bundle,'synthetic');
  assert.deepEqual(target.sql.prepare('SELECT * FROM hr_education').all(),f.sql.prepare('SELECT * FROM hr_education').all());
  assert.equal(target.sql.prepare('SELECT note FROM hr_education WHERE employee_id=?').get(id).note,'學士');

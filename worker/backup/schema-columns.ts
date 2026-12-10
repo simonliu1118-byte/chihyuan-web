@@ -389,6 +389,7 @@ export const BACKUP_COLUMNS: Record<string, string[]> = {
     "department",
     "employee_id",
     "end_month",
+    "graduation",
     "id",
     "note",
     "school",
@@ -403,6 +404,7 @@ export const BACKUP_COLUMNS: Record<string, string[]> = {
     "relationship",
     "sort_order"
   ],
+  "hr_employee_files": ["created_at","created_by","employee_id","file_id","file_name","kind"],
   "hr_employees": [
     "birth_date",
     "created_at",
@@ -420,6 +422,7 @@ export const BACKUP_COLUMNS: Record<string, string[]> = {
     "national_id",
     "note",
     "phone",
+    "profile_details",
     "registered_address",
     "revision",
     "roster_sort",
