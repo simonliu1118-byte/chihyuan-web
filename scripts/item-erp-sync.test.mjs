@@ -227,7 +227,7 @@ test("單筆回寫、庫別輪替、排程不重複，使用者查詢優先",asy
   }finally{f.sql.close()}
 });
 
-test("庫別輪替：沒有庫別算完成；ERP 畫面卡住時重試同一筆直到截止時間",async()=>{
+test("庫別輪替：沒有庫別算完成；ERP 畫面卡住時同一筆試 3 次、間隔 10 分鐘",async()=>{
   const f=setup();
   try{
     await f.items("/erp-sync","POST");
@@ -241,27 +241,26 @@ test("庫別輪替：沒有庫別算完成；ERP 畫面卡住時重試同一筆�
     assert.equal((await f.complete(first,{outcome:"FOUND",fields:fields(first.itemNo),warehouses:[]})).data.status,"DONE");
     assert.notEqual(f.sql.prepare("SELECT checked_at FROM item_erp_detail_checks c JOIN items i ON i.id=c.item_id WHERE i.item_no=?").get(first.itemNo).checked_at,"");
     const stuckState={outcome:"FAILED",errorCode:"ERP_STATE",errorMessage:"ERP 畫面狀態不符",fields:[],warehouses:[]};
-    // A stuck ERP screen does not consume the 品號: two quick retries, then every 10 minutes.
+    // A stuck ERP screen: the same 品號 is tried three times in all, ten minutes apart.
+    const release=()=>f.sql.prepare("UPDATE erp_item_queries SET not_before=NULL WHERE status='QUEUED'").run();
+    const waitingFor=code=>{const q=f.sql.prepare("SELECT item_no,not_before FROM erp_item_queries WHERE status='QUEUED'").get();
+      assert.equal(q.item_no,code);assert.ok(Date.parse(q.not_before)-Date.now()>9*60000);};
     const stuck=await f.claim();
     await f.complete(stuck,stuckState);
-    const retry1=await f.claim(); assert.equal(retry1.itemNo,stuck.itemNo); await f.complete(retry1,stuckState);
-    const retry2=await f.claim(); assert.equal(retry2.itemNo,stuck.itemNo); await f.complete(retry2,stuckState);
-    const waiting=f.sql.prepare("SELECT item_no,not_before FROM erp_item_queries WHERE status='QUEUED'").get();
-    assert.equal(waiting.item_no,stuck.itemNo);
-    assert.ok(Date.parse(waiting.not_before)-Date.now()>9*60000);
+    waitingFor(stuck.itemNo);release();
+    const retry=await f.claim(); assert.equal(retry.itemNo,stuck.itemNo);
+    // ERP recovered on the second try: the rotation carries on with the next 品號.
+    await f.complete(retry,{outcome:"FOUND",fields:fields(retry.itemNo),warehouses:[]});
     let run=f.sql.prepare("SELECT status,read_count,failed_count FROM item_erp_sync_runs WHERE kind='ITEM_DETAIL_SYNC'").get();
-    assert.deepEqual({...run},{status:"running",read_count:1,failed_count:0});
-    // ERP recovered: the same 品號 succeeds and the rotation carries on with the next one.
-    f.sql.prepare("UPDATE erp_item_queries SET not_before=NULL WHERE status='QUEUED'").run();
-    const recovered=await f.claim(); assert.equal(recovered.itemNo,stuck.itemNo);
-    await f.complete(recovered,{outcome:"FOUND",fields:fields(recovered.itemNo),warehouses:[]});
-    const following=await f.claim(); assert.notEqual(following.itemNo,stuck.itemNo);
-    // Past the retry window the run stops instead of waiting forever.
-    f.sql.prepare("UPDATE item_erp_sync_runs SET started_at=? WHERE kind='ITEM_DETAIL_SYNC'").run(new Date(Date.now()-5*3600000).toISOString());
-    await f.complete(following,stuckState);
+    assert.deepEqual({...run},{status:"running",read_count:2,failed_count:0});
+    const next=await f.claim(); assert.notEqual(next.itemNo,stuck.itemNo);
+    // Three failures in a row on one 品號 stop the run with an error.
+    await f.complete(next,stuckState); waitingFor(next.itemNo); release();
+    await f.complete(await f.claim(),stuckState); waitingFor(next.itemNo); release();
+    await f.complete(await f.claim(),stuckState);
     assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM erp_item_queries WHERE status='QUEUED'").get().n,0);
     run=f.sql.prepare("SELECT status,read_count,failed_count,error_message FROM item_erp_sync_runs WHERE kind='ITEM_DETAIL_SYNC'").get();
-    assert.deepEqual({...run},{status:"failed",read_count:2,failed_count:1,error_message:"ERP 畫面狀態不符，到截止時間仍未恢復，已停止本次輪替"});
+    assert.deepEqual({...run},{status:"failed",read_count:2,failed_count:1,error_message:"ERP 畫面狀態不符，同一品號試了 3 次（間隔 10 分鐘）仍失敗，已停止本次輪替"});
   }finally{f.sql.close()}
 });
 
