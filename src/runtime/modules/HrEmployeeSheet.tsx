@@ -212,27 +212,32 @@ export function HrEmployeeSheet({value,detail,editing,creating,busy,members,stor
       {columns:grid,cells:[skill("language",6)]},
     ]}/>
   </section>
-  {editing&&picking?<MemberPicker members={members} employeeNo={value.employeeNo} onClose={()=>setPicking(false)}
+  {editing&&picking?<MemberPicker members={members} currentEmployeeId={detail?.id??null} selectedId={value.memberIdentityId} onClose={()=>setPicking(false)}
    onPick={member=>{patch(member?{memberIdentityId:member.employeeId,memberLabel:member.employeeNo+" "+member.name}:{memberIdentityId:null,memberLabel:""});setPicking(false)}}/>:null}
  </div>;
 }
 
-function MemberPicker({members,employeeNo,onPick,onClose}:{
- members:MemberOption[];employeeNo:string;onPick:(member:MemberOption|null)=>void;onClose:()=>void;
+function MemberPicker({members,currentEmployeeId,selectedId,onPick,onClose}:{
+ members:MemberOption[];currentEmployeeId:number|null;selectedId:string|null|undefined;onPick:(member:MemberOption|null)=>void;onClose:()=>void;
 }){
  const [query,setQuery]=useState("");
  const q=query.toLowerCase().trim();
- const found=members.filter(row=>!q||(row.employeeNo+" "+row.name).toLowerCase().includes(q))
-  .sort((a,b)=>Number(b.employeeNo===employeeNo)-Number(a.employeeNo===employeeNo)||a.employeeNo.localeCompare(b.employeeNo));
+ const found=members.filter(row=>!q||(row.employeeNo+" "+row.name).toLowerCase().includes(q));
+ /** Bound to another 人事資料: shown but not selectable. The employee being edited keeps its own account. */
+ const takenBy=(row:MemberOption)=>row.boundEmployee&&row.boundEmployee.id!==currentEmployeeId?row.boundEmployee:null;
+ const first=found.find(row=>!takenBy(row));
  return <Dialog open size="small" title="選擇綁定使用者" onClose={onClose}>
   <input className="cy-op-input" type="search" autoFocus aria-label="搜尋使用者" placeholder="搜尋員工編號、姓名"
-   value={query} onChange={e=>setQuery(e.target.value)}/>
+   value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();e.stopPropagation();if(q&&first)onPick(first);}}}/>
   <div className="cy-hr-member-list">
-   <button type="button" className="cy-op-list-row" onClick={()=>onPick(null)}><strong>不綁定</strong></button>
-   {found.map(row=><button type="button" key={row.employeeId} className="cy-op-list-row" onClick={()=>onPick(row)}>
-    <span className="cy-mono">{row.employeeNo}</span><strong>{row.name||"（未命名）"}</strong>
-    {row.employeeNo===employeeNo?<StatusChip tone="info">員工編號相同</StatusChip>:null}
-   </button>)}
+   <button type="button" className="cy-hr-member-row" onClick={()=>onPick(null)}><span className="cy-hr-member-name">不綁定</span></button>
+   {found.map(row=>{
+    const taken=takenBy(row),current=selectedId!==undefined?row.employeeId===selectedId:currentEmployeeId!==null&&row.boundEmployee?.id===currentEmployeeId;
+    return <button type="button" key={row.employeeId} className="cy-hr-member-row" disabled={!!taken} aria-current={current||undefined} onClick={()=>onPick(row)}>
+     <span className="cy-hr-member-name">{row.employeeNo} {row.name||"（未命名）"}</span>
+     {taken?<span className="cy-hr-member-note">已綁定 {taken.employeeNo} {taken.name}</span>:current?<StatusChip tone="info">目前綁定</StatusChip>:null}
+    </button>;
+   })}
    {!found.length?<p className="cy-op-empty">沒有符合的使用者。</p>:null}
   </div>
  </Dialog>;

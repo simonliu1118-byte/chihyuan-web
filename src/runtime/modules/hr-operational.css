@@ -109,3 +109,26 @@
 }
 /* 人事主檔: a locked field (通訊地址 同戶籍地址, 兵役狀況 不需填寫) reads in normal text, not grey (user 2026-12-10). */
 .cy-sheet[aria-label="員工資料單"] .cy-sheet-input:disabled{opacity:1;color:var(--cy-text);-webkit-text-fill-color:var(--cy-text)}
+/* 新增員工 sits at the right end of the tab bar; .cy-op-tabs button would otherwise flatten it into a tab. */
+.cy-op-tabs.cy-hr-top-tabs{align-items:center}
+.cy-op-tabs.cy-hr-top-tabs button.cy-hr-tab-action{margin-left:auto;min-height:var(--cy-control-h);padding:4px 12px;border:1px solid var(--cy-accent);border-radius:8px;background:var(--cy-accent);color:var(--cy-on-accent);font-weight:600;margin-bottom:4px}
+.cy-op-tabs.cy-hr-top-tabs button.cy-hr-tab-action:hover:not(:disabled){background:var(--cy-accent-hover);border-color:var(--cy-accent-hover);color:var(--cy-on-accent)}
+/* 選擇綁定使用者: one line per account, scrolls inside the dialog. */
+.cy-hr-member-list{margin-top:8px;max-height:50vh;overflow-y:auto;border:1px solid var(--cy-border);border-radius:8px}
+.cy-hr-member-row{appearance:none;display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:36px;padding:6px 12px;border:0;background:transparent;color:var(--cy-text);font:inherit;text-align:left;cursor:pointer}
+.cy-hr-member-row+.cy-hr-member-row{border-top:1px solid var(--cy-border)}
+.cy-hr-member-row:hover:not(:disabled){background:var(--cy-surface-muted)}
+.cy-hr-member-row:focus-visible{outline:2px solid var(--cy-accent);outline-offset:-2px}
+.cy-hr-member-row[aria-current=true]{background:var(--cy-accent-soft)}
+.cy-hr-member-row:disabled{cursor:not-allowed}
+.cy-hr-member-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cy-hr-member-note{flex:none;font-size:var(--cy-fs-sm);white-space:nowrap}
+.cy-hr-member-row:disabled .cy-hr-member-name{opacity:.55}
+/* 新增狀態異動: every control in the right column is vertically centred in its row. */
+@media (min-width:821px){
+.cy-hr-change-table td{height:40px}
+.cy-hr-change-table .cy-f-cell{display:flex;align-items:center}
+.cy-hr-change-table .cy-f-cell>:is(select,input,.cy-sheet-input){height:40px;line-height:normal}
+.cy-hr-change-cell{min-height:40px}
+}
+.cy-hr-change-table :is(th,td){vertical-align:middle}

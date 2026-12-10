@@ -111,7 +111,10 @@ export class HrService {
   async list(q:string,statusFilter:string|undefined,cursor:number,limit=40,filters:{storeId?:number;employmentType?:string}={}) {
     const terms=["e.id>?"],values:(string|number)[]=[cursor];
     if(q){terms.push("(e.employee_no LIKE ? OR e.name LIKE ?)");values.push("%"+q.slice(0,80)+"%","%"+q.slice(0,80)+"%");}
-    if(statusFilter){status(statusFilter);terms.push("e.status=?");values.push(statusFilter);}
+    if(statusFilter){
+      const codes=[...new Set(statusFilter.split(",").map(code=>status(code.trim())))];
+      terms.push(codes.length===1?"e.status=?":"e.status IN ("+codes.map(()=>"?").join(",")+")");values.push(...codes);
+    }
     if(filters.storeId!==undefined){terms.push("e.store_id=?");values.push(integer(filters.storeId,"storeId",true));}
     if(filters.employmentType!==undefined){
       if(!["full","half","casual"].includes(filters.employmentType))throw new HrValidationError("employmentType","僱用型態錯誤");
@@ -198,8 +201,15 @@ export class HrService {
     return result;
   }
 
+  /** hr_employees.member_id is UNIQUE: say who holds the account instead of surfacing the raw constraint error. */
+  private async assertMemberFree(memberId:Scalar,selfId:number|null){
+    if(memberId===null||memberId===undefined)return;
+    const holder=await this.db.prepare("SELECT id,employee_no,name FROM hr_employees WHERE member_id=? AND id<>?").bind(memberId,selfId??0).first<{employee_no:string;name:string}>();
+    if(holder)throw new HrValidationError("memberId","此帳號已綁定 "+holder.employee_no+" "+holder.name,409);
+  }
   async create(raw:unknown,ctx:HrContext) {
     const v=object(raw);const profile=normalizeProfile(raw);
+    await this.assertMemberFree(profile.vals[2],null);
     const initial=status(v.status??"probation");
     if(initial==="terminated")throw new HrValidationError("status","離職須透過狀態異動記錄離職日與原因");
     const no=String(profile.vals[0]);
@@ -230,6 +240,7 @@ export class HrService {
     storeId:v.storeId===undefined?before.store_id:v.storeId,jobTitleId:v.jobTitleId===undefined?before.job_title_id:v.jobTitleId,
     rosterSort:v.rosterSort===undefined?before.roster_sort:v.rosterSort,employmentType:v.employmentType===undefined?before.employment_type:v.employmentType,
     skipRosterChecks:v.skipRosterChecks===undefined?before.skip_roster_checks:v.skipRosterChecks,scheduleMode:v.scheduleMode===undefined?before.schedule_mode:v.scheduleMode});
+    await this.assertMemberFree(profile.vals[2],id);
     const editable=fields.map((field,index)=>({field,index})).filter(x=>!["store_id","job_title_id","employment_type","schedule_mode"].includes(x.field));
     const assignments=editable.map(x=>x.field+"=?").join(",");
     const stmts:D1PreparedStatement[]=[this.db.prepare("UPDATE hr_employees SET "+assignments+",revision=revision+1,updated_at=?,updated_by=? WHERE id=? AND revision=?").bind(...editable.map(x=>profile.vals[x.index]),ctx.now,ctx.actor,id,revision)];

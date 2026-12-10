@@ -90,3 +90,49 @@ test("附件限定超級管理員，替換保留備份所指舊物件，舊網�
   assert.equal(objects.size,0);
   assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM hr_employee_files").get().n,0);
 });
+
+test("帳號清單回傳已綁定的人事資料；同一帳號不可綁定兩位員工（409）；清單可一次篩多個狀態",async t=>{
+  const f=botCenterFixture();t.after(()=>f.sql.close());const service=new HrService(f.db);
+  const insert=f.sql.prepare("INSERT INTO app_members(identity_employee_id,employee_no,display_name,is_active,created_at,updated_at) VALUES(?,?,?,1,?,?)");
+  const idOf=key=>{insert.run(key,"X"+key,"合成"+key,ctx.now,ctx.now);return f.sql.prepare("SELECT id FROM app_members WHERE identity_employee_id=?").get(key).id;};
+  const bound=idOf("acct-bound"),free=idOf("acct-free");
+  const holder=await service.create({...employee,employeeNo:"DEMO9101",name:"示範甲",memberId:bound},ctx);
+  // Members route: the live CYID accounts with the 人事資料 each is bound to.
+  const original=f.env.IDENTITY.fetch;
+  f.env.IDENTITY={async fetch(request,...rest){
+    if(String(request.url??request).includes("/identity/snapshot"))return Response.json({ok:true,employees:[
+      {employee_id:"acct-bound",employee_no:"3001",name:"甲",enabled:1},{employee_id:"acct-free",employee_no:"3002",name:"乙",enabled:1}]});
+    return original(request,...rest);
+  }};
+  const cookie="cyweb_identity_session=cyid_"+"a".repeat(64);
+  const response=await handleHrRoute(new Request("https://test.invalid/api/business/hr/members",{headers:{cookie}}),f.env,ctx.requestId);
+  assert.equal(response.status,200);
+  const items=(await response.json()).data;
+  assert.deepEqual(items.find(x=>x.employeeId==="acct-bound").boundEmployee,{id:holder.id,employeeNo:"DEMO9101",name:"示範甲"});
+  assert.equal(items.find(x=>x.employeeId==="acct-free").boundEmployee,null);
+  // Binding the same account to another employee is a readable 409, on create and on update.
+  await assert.rejects(service.create({...employee,employeeNo:"DEMO9102",name:"示範乙",memberId:bound},ctx),
+    e=>e.status===409&&e.message==="此帳號已綁定 DEMO9101 示範甲");
+  const other=await service.create({...employee,employeeNo:"DEMO9103",name:"示範丙",memberId:free},ctx);
+  await assert.rejects(service.update(other.id,{...employee,employeeNo:"DEMO9103",name:"示範丙",memberId:bound,revision:other.revision},ctx),
+    e=>e.status===409&&e.message==="此帳號已綁定 DEMO9101 示範甲");
+  // Keeping its own account is not a conflict.
+  await service.update(holder.id,{...employee,employeeNo:"DEMO9101",name:"示範甲",memberId:bound,revision:holder.revision},ctx);
+  // 人員 default view: several statuses in one filter.
+  await service.statusChange(other.id,{effectiveDate:"2026-01-01",nextStatus:"active",reason:"轉正"},ctx);
+  const names=async status=>(await service.list("",status,0,40)).items.map(x=>x.employee_no).sort();
+  assert.deepEqual(await names("probation,active"),["DEMO9101","DEMO9103"]);
+  assert.deepEqual(await names("active"),["DEMO9103"]);
+  assert.equal((await names(undefined)).length,2);
+  await assert.rejects(service.list("","active,bogus",0,40),e=>e.status===422);
+});
+
+test("離職異動只有一個日期與一個原因：離職日即生效日期，離職原因即原因",async t=>{
+  const f=botCenterFixture();t.after(()=>f.sql.close());const service=new HrService(f.db);
+  const saved=await service.create({...employee,employeeNo:"DEMO9201",name:"示範離職"},ctx);
+  // What the dialog sends when 離職 is ticked: one date and one reason, repeated into the two server fields.
+  await service.statusChange(saved.id,{effectiveDate:"2026-12-01",nextStatus:"terminated",terminationDate:"2026-12-01",terminationReason:"個人因素",reason:"個人因素"},ctx);
+  const row=f.sql.prepare("SELECT termination_date,termination_reason FROM hr_employees WHERE id=?").get(saved.id);
+  const change=f.sql.prepare("SELECT effective_date,reason FROM hr_status_changes WHERE employee_id=? AND next_status='terminated'").get(saved.id);
+  assert.deepEqual({...row},{termination_date:change.effective_date,termination_reason:change.reason});
+});
