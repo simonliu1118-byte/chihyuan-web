@@ -233,14 +233,21 @@ export class HrService {
     const editable=fields.map((field,index)=>({field,index})).filter(x=>!["store_id","job_title_id","employment_type","schedule_mode"].includes(x.field));
     const assignments=editable.map(x=>x.field+"=?").join(",");
     const stmts:D1PreparedStatement[]=[this.db.prepare("UPDATE hr_employees SET "+assignments+",revision=revision+1,updated_at=?,updated_by=? WHERE id=? AND revision=?").bind(...editable.map(x=>profile.vals[x.index]),ctx.now,ctx.actor,id,revision)];
-    for(const g of profile.children){
-      stmts.push(this.db.prepare("DELETE FROM "+g.table+" WHERE employee_id=? AND EXISTS(SELECT 1 FROM hr_employees WHERE id=? AND revision=? AND updated_at=? AND updated_by=?)").bind(id,id,revision+1,ctx.now,ctx.actor));
-      for(const [index,values] of g.values.entries())stmts.push(this.db.prepare("INSERT INTO "+g.table+" (employee_id,"+g.columns.join(",")+",sort_order) SELECT id,"+g.columns.map(()=>"?").join(",")+",? FROM hr_employee_current WHERE id=? AND revision=? AND updated_at=? AND updated_by=?").bind(...values,index,id,revision+1,ctx.now,ctx.actor));
-    }
     const previousChildren: Record<string, Scalar[][]> = {};
     for(const g of profile.children){
       const saved=await this.db.prepare("SELECT "+g.columns.join(",")+" FROM "+g.table+" WHERE employee_id=? ORDER BY sort_order,id").bind(id).all<Record<string,Scalar>>();
       previousChildren[g.field]=(saved.results??[]).map(row=>g.columns.map(c=>row[c]??null));
+      if(g.field==="education"&&Array.isArray(v.education)){
+        const previous=previousChildren[g.field].slice();
+        for(const [index,values] of g.values.entries()){
+          const match=previous.findIndex(row=>row.slice(0,4).every((cell,i)=>cell===values[i]));
+          if(match<0)continue;
+          const [old]=previous.splice(match,1);
+          if(object(v.education[index]).graduation===undefined)values[5]=old[5];
+        }
+      }
+      stmts.push(this.db.prepare("DELETE FROM "+g.table+" WHERE employee_id=? AND EXISTS(SELECT 1 FROM hr_employees WHERE id=? AND revision=? AND updated_at=? AND updated_by=?)").bind(id,id,revision+1,ctx.now,ctx.actor));
+      for(const [index,values] of g.values.entries())stmts.push(this.db.prepare("INSERT INTO "+g.table+" (employee_id,"+g.columns.join(",")+",sort_order) SELECT id,"+g.columns.map(()=>"?").join(",")+",? FROM hr_employee_current WHERE id=? AND revision=? AND updated_at=? AND updated_by=?").bind(...values,index,id,revision+1,ctx.now,ctx.actor));
     }
     const beforeAudit:Record<string,unknown>={revision}, afterAudit:Record<string,unknown>={revision:revision+1};
     for(let i=0;i<fields.length;i++){

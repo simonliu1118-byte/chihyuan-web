@@ -10,5 +10,5 @@ import "../../src/ui/mobile/mobile.css";
 import.meta.glob(["../../src/**/*.css","!../../src/**/print*.css"],{eager:true});
 
 createRoot(document.getElementById("root")!).render(<FeedbackProvider><UnsavedChangesBoundary>
-  <main style={{maxWidth:1440,margin:"auto",padding:12}}><HrOperationalPage/></main>
+  <main className="cy-shell-main" style={{maxWidth:1440,margin:"auto",paddingInline:12,paddingTop:12}}><HrOperationalPage/></main>
 </UnsavedChangesBoundary></FeedbackProvider>);

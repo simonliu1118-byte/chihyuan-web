@@ -39,8 +39,9 @@ test("人事欄位與畢肄業可讀寫，條件驗證在伺服器執行，舊�
   assert.deepEqual(saved.profileDetails.licence,{selected:["機車","其他"],other:"示範駕照"});
   assert.equal(saved.profileDetails.vehicle.other,"");
   assert.equal(saved.education[0].graduation,"畢業");
-  const oldClient=await service.update(legacy.id,{...employee,gender:"女",revision:saved.revision},ctx);
+  const oldClient=await service.update(legacy.id,{...employee,gender:"F",revision:saved.revision},ctx);
   assert.equal(oldClient.profileDetails.military,"");
+  assert.equal(oldClient.education[0].graduation,"畢業");
   assert.equal(oldClient.profileDetails.disabilityLevel,"示範等級");
   assert.equal((await service.list("",undefined,0)).items[0].profileDetails,undefined);
   const audit=f.sql.prepare("SELECT * FROM audit_events WHERE action='hr_employee.updated'").all();

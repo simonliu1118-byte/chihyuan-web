@@ -2,7 +2,7 @@
 
 ## V0.33.8 人事主檔與附件
 
-- 人員詳情回傳 `profileDetails` 與兩類附件的中繼資料 `files`。新增／修改可傳 `profileDetails`，缺省沿用舊附加欄位，所有新欄位選填。女性兵役欄鎖定並保存為空；身心障礙需類別與等級；任一複選的「其他」需說明。學歷列的 `graduation` 可為畢業／肄業或空值。實歲以台北當日和出生日期計算。
+- 人員詳情回傳 `profileDetails` 與兩類附件的中繼資料 `files`。新增／修改可傳 `profileDetails`，缺省沿用舊附加欄位，所有新欄位選填。女性兵役欄鎖定並保存為空；身心障礙需類別與等級；任一複選的「其他」需說明。學歷列的 `graduation` 可為畢業／肄業或空值，學歷期間顯示「在校期間」、工作經歷期間顯示「在職期間」。實歲以台北當日和出生日期計算。
 - 私有附件使用 `POST /employees/:id/files/:kind`，附件類型為 `portrait` 或 `personnel-form`，每類一個有效檔案。請求使用 JPEG、編碼檔名及上一版 ID；換檔衝突回 409。讀取 `GET /employees/:id/files/:kind/:fileId` 只允許超級管理員取得該員工該類的目前檔案。
 - Migration 0093 新增可空的 `hr_employees.profile_details`、`hr_education.graduation` 及 `hr_employee_files`。D1 備份保留附件中繼資料；不可變 JPEG 存於既有私有 HR_FILES。
 

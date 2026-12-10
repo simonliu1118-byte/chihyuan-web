@@ -28,8 +28,7 @@ try {
   for(const width of [1440,390]){
     const page=await browser.newPage({viewport:{width,height:width===1440?1000:844},acceptDownloads:true});
     const errors=[];
-     page.on("requestfailed",r=>console.log(r.failure(),r.url()));
-    page.on("pageerror",error=>errors.push(error.message));
+     page.on("pageerror",error=>errors.push(error.message));
     await page.clock.setFixedTime(new Date("2026-12-10T12:00:00+08:00"));
     const images=await page.evaluate(()=>{
       const drawing=(w,h,paint)=>{
@@ -86,6 +85,12 @@ try {
       throw error;
     });
     await page.getByText("1995/04/18 (31歲)",{exact:true}).waitFor();
+    assert.ok(await page.getByRole("columnheader",{name:"在職期間",includeHidden:true}).count() || await page.getByText("在職期間",{exact:true}).count());
+    assert.equal(await page.evaluate(()=>{
+      const sections=[...document.querySelectorAll(".cy-hr-profile > .cy-sheet-rows")];
+      const [education,career,skills]=sections.map(section=>parseFloat(getComputedStyle(section).marginTop));
+      return education>0&&education===career&&career===skills;
+    }),true);
     assert.equal(await page.locator(".cy-hr-portrait img").evaluate(el=>el.decode().then(()=>true),undefined,{timeout:5000}).catch(async error=>{
       console.error("Portrait",errors,await page.evaluate(()=>document.body.innerText));throw error;
     }),true);
@@ -94,18 +99,23 @@ try {
       await page.screenshot({path:output+"/"+name+"-"+width+".jpg",type:"jpeg",quality:88,fullPage:true});
     };
     await shot("view");
-    const download=page.waitForEvent("download");
-    await page.getByRole("link",{name:"下載",exact:true}).click();
-    assert.equal((await download).suggestedFilename(),"人事資料表.jpg");
-    await page.getByRole("button",{name:"預覽",exact:true}).click();
-    await page.getByAltText("人事資料表掃描圖").evaluate(el=>el.decode());
+    const header=page.locator(".cy-hr-profile-actions");
+    await header.getByRole("button",{name:"檢視人事資料表",exact:true}).click();
+    const dialog=page.getByRole("dialog",{name:"人事資料表",exact:true});
+    await dialog.getByAltText("人事資料表掃描圖").evaluate(el=>el.decode());
     await shot("scan");
+    const download=page.waitForEvent("download");
+    await dialog.getByRole("link",{name:"下載",exact:true}).click();
+    assert.equal((await download).suggestedFilename(),"人事資料表.jpg");
+    await dialog.getByRole("button",{name:"關閉",exact:true}).click();
     await page.getByRole("button",{name:"修改",exact:true}).click();
     assert.equal(await page.getByLabel("兵役狀況",{exact:true}).isDisabled(),true);
     await page.getByLabel("身分",{exact:true}).selectOption("身心障礙");
     await page.getByLabel("身心障礙類別",{exact:true}).fill("示範類別");
     await page.getByLabel("身心障礙等級",{exact:true}).fill("示範等級");
-    await page.getByRole("group",{name:"語言",exact:true}).getByLabel("其他",{exact:true}).check();
+    const otherLanguage=page.getByRole("group",{name:"語言",exact:true}).getByLabel("其他",{exact:true});
+    await otherLanguage.evaluate(input=>input.scrollIntoView({block:"center"}));
+    await otherLanguage.check();
     await page.getByLabel("語言其他說明",{exact:true}).fill("西班牙語");
     await shot("edit");
     await page.locator('input[aria-label="選擇人事資料表"]').setInputFiles({
@@ -113,11 +123,19 @@ try {
     });
     await page.getByText("待儲存",{exact:true}).waitFor();
     await page.getByRole("button",{name:"儲存修改",exact:true}).click();
-    await page.getByText("替換後.jpg",{exact:true}).waitFor();
     await page.getByText("人事資料已更新。",{exact:true}).waitFor();
+    await header.getByRole("button",{name:"檢視人事資料表",exact:true}).click();
+    await dialog.getByText("替換後.jpg",{exact:true}).waitFor();
+    await dialog.getByRole("button",{name:"關閉",exact:true}).click();
     assert.equal(profileWrites,1);
     assert.equal(attachmentWrites,1);
     assert.equal(saved.profileDetails.language.other,"西班牙語");
+    await header.locator('input[aria-label="選擇人事資料表"]').setInputFiles({
+      name:"頁首換檔.jpg",mimeType:"image/jpeg",buffer:Buffer.from(images.scan,"base64"),
+    });
+    await page.getByText("人事資料表已上傳。",{exact:true}).waitFor();
+    assert.equal(profileWrites,1);
+    assert.equal(attachmentWrites,2);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     assert.deepEqual(errors,[]);
     console.log(width+"px: 名單檢視、掃描預覽／下載、條件編輯與換檔驗收通過");

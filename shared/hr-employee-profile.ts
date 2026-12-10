@@ -25,6 +25,10 @@ export function emptyHrEmployeeProfile(): HrEmployeeProfile {
   };
 }
 
+export function isFemaleGender(value:string|null|undefined):boolean {
+  return ["女","女性","f","female"].includes(value?.trim().toLowerCase()??"");
+}
+
 export function completedYears(birth: string, today: string): number | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(birth) || birth.startsWith("0000") || birth > today) return null;
   const parsed = new Date(birth + "T00:00:00Z");

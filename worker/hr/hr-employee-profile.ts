@@ -1,4 +1,4 @@
-import {emptyHrEmployeeProfile, HR_PROFILE_OPTIONS, type HrEmployeeProfile, type SkillGroup} from "../../shared/hr-employee-profile";
+import {emptyHrEmployeeProfile, HR_PROFILE_OPTIONS, isFemaleGender, type HrEmployeeProfile, type SkillGroup} from "../../shared/hr-employee-profile";
 import {HrValidationError, object, optional, required} from "./hr-validation";
 
 export function profileOption(value: unknown, field: string, options: readonly string[]) {
@@ -34,7 +34,7 @@ export function normalizeEmployeeProfile(value: unknown, gender: string): HrEmpl
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(email)) throw new HrValidationError("email", "電子信箱格式不正確");
   return {
     marital: profileOption(input.marital, "marital", HR_PROFILE_OPTIONS.marital),
-    military: gender === "女" ? "" : profileOption(input.military, "military", HR_PROFILE_OPTIONS.military),
+    military: isFemaleGender(gender) ? "" : profileOption(input.military, "military", HR_PROFILE_OPTIONS.military),
     height: measurement(input.height, "height", 300),
     weight: measurement(input.weight, "weight", 999),
     blood: profileOption(input.blood, "blood", HR_PROFILE_OPTIONS.blood),

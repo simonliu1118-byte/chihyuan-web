@@ -4,9 +4,9 @@ import {DateInput} from "../../ui/forms/DateInput";
 import {CheckField} from "../../ui/forms/Field";
 import {Dialog} from "../../ui/overlays/Dialog";
 import {StatusChip} from "../../ui/primitives/StatusChip";
-import {completedYears,HR_PROFILE_OPTIONS,type HrEmployeeProfile,type HrProfileFileKind,type SkillGroup} from "../../../shared/hr-employee-profile";
+import {completedYears,HR_PROFILE_OPTIONS,isFemaleGender,type HrEmployeeProfile,type SkillGroup} from "../../../shared/hr-employee-profile";
 import {taipeiToday} from "../../../shared/erp-query-history";
-import {HrProfileFileField,type PendingHrFile} from "./HrProfileFileField";
+import {HrProfileFileField} from "./HrProfileFileField";
 import {formatDate} from "../../ui/foundation/format";
 import {NationalIdReveal} from "./NationalIdReveal";
 import {PhoneInput,PhoneText} from "../../ui/forms/PhoneInput";
@@ -26,12 +26,12 @@ export function HrEmployeeSheet({value,detail,editing,creating,busy,members,stor
  const [picking,setPicking]=useState(false);
  const profile=value.profileDetails;
  const age=completedYears(value.birthDate,taipeiToday());
- const militaryLocked=value.gender==="女";
+ const militaryLocked=isFemaleGender(value.gender);
  const patchProfile=(changes:Partial<HrEmployeeProfile>)=>patch({profileDetails:{...profile,...changes}});
- const fileField=(kind:HrProfileFileKind)=><HrProfileFileField key={(creating?"new":detail?.id)+kind} kind={kind}
-  employeeId={creating?undefined:detail?.id} current={creating?undefined:detail?.files?.[kind]} pending={value.pendingFiles[kind]}
-  editing={editing} busy={busy||fileBusy} onPreparing={onPreparingFile??(()=>{})}
-  onPick={(file:PendingHrFile|undefined)=>patch({pendingFiles:{...value.pendingFiles,[kind]:file}})}/>;
+ const portrait=<HrProfileFileField key={creating?"new":detail?.id} kind="portrait"
+  employeeId={creating?undefined:detail?.id} current={creating?undefined:detail?.files?.portrait} pending={value.pendingFiles.portrait}
+  canUpload={editing} busy={busy||fileBusy} onPreparing={onPreparingFile??(()=>{})}
+  onPick={file=>patch({pendingFiles:{...value.pendingFiles,portrait:file}})}/>;
  const profileInput=(key:Exclude<keyof HrEmployeeProfile,SkillGroup>,label:string,maxLength:number,attributes:{required?:boolean;type?:string;inputMode?:"decimal"}={})=>
   <input className="cy-sheet-input" aria-label={label} maxLength={maxLength} disabled={busy} value={profile[key]}
    onChange={e=>patchProfile({[key]:e.target.value})} {...attributes}/>;
@@ -163,7 +163,7 @@ export function HrEmployeeSheet({value,detail,editing,creating,busy,members,stor
  const workColumns:RowColumn<Draft["workHistory"][number]>[]=[
   {label:"公司",required:true,view:r=>r.company,edit:(r,i)=>entry(r.company,"公司",v=>change("workHistory",i,"company",v))},
   {label:"單位/職稱",view:r=>r.jobTitle,edit:(r,i)=>entry(r.jobTitle,"單位/職稱",v=>change("workHistory",i,"jobTitle",v))},
-  {label:"起迄年月（起～迄）",view:r=>period(r.startMonth,r.endMonth),edit:(r,i)=>periodEdit(r.startMonth,r.endMonth,"任職",v=>change("workHistory",i,"startMonth",v),v=>change("workHistory",i,"endMonth",v))},
+  {label:"在職期間",view:r=>period(r.startMonth,r.endMonth),edit:(r,i)=>periodEdit(r.startMonth,r.endMonth,"任職",v=>change("workHistory",i,"startMonth",v),v=>change("workHistory",i,"endMonth",v))},
   {label:"薪資待遇",view:r=>r.salary,edit:(r,i)=>entry(r.salary,"薪資待遇",v=>change("workHistory",i,"salary",v))},
   {label:"離職原因",view:r=>r.leaveReason,edit:(r,i)=>entry(r.leaveReason,"離職原因",v=>change("workHistory",i,"leaveReason",v))}
  ];
@@ -181,20 +181,18 @@ export function HrEmployeeSheet({value,detail,editing,creating,busy,members,stor
    </div>};
  };
  return <div className="cy-hr-sheet cy-hr-profile">
-  <RecordSheet label="員工資料單" editing={editing} rows={rows} mobileColumns={2} side={{label:"相片",rowCount:3,content:fileField("portrait")}}/>
+  <RecordSheet label="員工資料單" editing={editing} rows={rows} mobileColumns={2} side={{label:"相片",rowCount:3,content:portrait}}/>
   <RecordRows title="學歷" editing={editing} busy={busy} rows={education} columns={educationColumns} grid={HISTORY_GRID} rowKey={(_,i)=>i}
    onInsert={i=>insert("education",i,{school:"",department:"",startMonth:"",endMonth:"",note:"",graduation:""})} onRemove={i=>remove("education",i)}/>
   <RecordRows title="工作經歷" editing={editing} busy={busy} rows={workHistory} columns={workColumns} grid={HISTORY_GRID} rowKey={(_,i)=>i}
    onInsert={i=>insert("workHistory",i,{company:"",jobTitle:"",startMonth:"",endMonth:"",salary:"",leaveReason:""})} onRemove={i=>remove("workHistory",i)}/>
-  <h3 className="cy-sheet-rows-title cy-hr-profile-title">專長</h3>
-  <RecordSheet label="專長" editing={editing} mobileColumns={2} rows={[
-    {columns:grid,cells:[cell("專長",profile.expertise,profileInput("expertise","專長",500),false,3),cell("證照",profile.certificates,profileInput("certificates","證照",500),false,3)]},
-    {columns:grid,cells:[skill("licence",3),skill("vehicle",3)]},
-    {columns:grid,cells:[skill("language",6)]},
-  ]}/>
-  <section aria-label="人事資料表">
-    <h3 className="cy-sheet-rows-title cy-hr-profile-title">人事資料表</h3>
-    {fileField("personnel-form")}
+  <section className="cy-sheet-rows" aria-label="專長資料">
+    <div className="cy-sheet-rows-heading"><h3 className="cy-sheet-rows-title">專長</h3></div>
+    <RecordSheet label="專長" editing={editing} mobileColumns={2} rows={[
+      {columns:grid,cells:[cell("專長",profile.expertise,profileInput("expertise","專長",500),false,3),cell("證照",profile.certificates,profileInput("certificates","證照",500),false,3)]},
+      {columns:grid,cells:[skill("licence",3),skill("vehicle",3)]},
+      {columns:grid,cells:[skill("language",6)]},
+    ]}/>
   </section>
   {editing&&picking?<MemberPicker members={members} employeeNo={value.employeeNo} onClose={()=>setPicking(false)}
    onPick={member=>{patch(member?{memberIdentityId:member.employeeId,memberLabel:member.employeeNo+" "+member.name}:{memberIdentityId:null,memberLabel:""});setPicking(false)}}/>:null}

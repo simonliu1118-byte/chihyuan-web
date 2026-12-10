@@ -41,7 +41,7 @@ test('學歷 and 工作經歷 align school, department, period, graduation and n
   assert.deepEqual(edu.columns.map(c=>c.label),['學校','科系','在校期間','畢肄業','備註']);
   assert.deepEqual(e['學校'],w['公司']);
   assert.deepEqual(e['科系'],w['單位/職稱']);
-  assert.deepEqual(e['在校期間'],w['起迄年月（起～迄）']);
+  assert.deepEqual(e['在校期間'],w['在職期間']);
   assert.deepEqual(e['畢肄業'],w['薪資待遇']);assert.deepEqual(e['備註'],w['離職原因']);
   assert.equal(edu.grid.length,5);
  }finally{host.close();delete globalThis.hrHost}

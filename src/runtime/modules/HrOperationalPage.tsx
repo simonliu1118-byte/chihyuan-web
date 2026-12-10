@@ -34,7 +34,7 @@ import {HrAttendancePanel} from "./HrAttendancePanel";
 import {HrLeavePanel} from "./HrLeavePanel";
 import {HrEmployeeLeaveOverview} from "./HrEmployeeLeaveOverview";
 import {emptyHrEmployeeProfile,type HrEmployeeProfile,type HrProfileFile,type HrProfileFileKind} from "../../../shared/hr-employee-profile";
-import {HR_FILE_KINDS,HR_FILE_LABELS,saveHrFile,type PendingHrFiles} from "./HrProfileFileField";
+import {HR_FILE_KINDS,HR_FILE_LABELS,HrProfileFileField,saveHrFile,type PendingHrFile,type PendingHrFiles} from "./HrProfileFileField";
 import {HrEmployeeSheet} from "./HrEmployeeSheet";
 import {EntryTable,EntryHeading} from "../../ui/forms/EntryTable";
 import {EntryFields} from "../../ui/forms/EntryFields";
@@ -277,6 +277,16 @@ export function HrOperationalPage() {
   }
 
   function patch(value: Partial<Draft>) { setDraft(current => current ? { ...current, ...value } : current); }
+
+  async function savePersonnelForm(employee:EmployeeDetail,file:PendingHrFile|undefined) {
+    if(!file)return;
+    setBusy(true);setMessage(null);
+    try{
+      const uploaded=await saveHrFile(employee.id,"personnel-form",file,employee.files?.["personnel-form"]);
+      setDetail(current=>current?.id===employee.id?{...current,deletable:false,files:{...current.files,"personnel-form":uploaded}}:current);
+      setMessage("人事資料表已上傳。");
+    }finally{setBusy(false);}
+  }
 
   async function saveEmployee(event: FormEvent) {
     event.preventDefault();
@@ -551,13 +561,14 @@ export function HrOperationalPage() {
               <div>
                 <h2>{detail.employee_no} {detail.name} <StatusChip tone={statusTone(detail.status)}>{statusLabels[detail.status]}</StatusChip></h2>
               </div>
-              {compact?<OverflowMenu items={detail.deletable?[{label:"刪除",danger:true,disabled:busy,onClick:()=>setDeleteNo("")}]:[]}/>
-              :<div className="cy-record-actions">
-                <button type="button" className="cy-op-button" disabled={busy} onClick={() => {setCreating(false);setDraft(draftFrom(detail))}}>修改</button>
-                {detail.deletable?<button type="button" className="cy-op-button danger" disabled={busy} onClick={()=>setDeleteNo("")}>刪除</button>:null}
-              </div>}
+              <div className="cy-record-actions cy-hr-profile-actions">
+                <button type="button" className="cy-op-button" disabled={busy||preparingFiles>0} onClick={() => {setCreating(false);setDraft(draftFrom(detail))}}>修改</button>
+                <HrProfileFileField key={detail.id} kind="personnel-form" employeeId={detail.id} current={detail.files?.["personnel-form"]}
+                  canUpload busy={busy||preparingFiles>0} onPreparing={onPreparingFile} onPick={file=>savePersonnelForm(detail,file)}/>
+                {compact?<OverflowMenu items={detail.deletable?[{label:"刪除",danger:true,disabled:busy,onClick:()=>setDeleteNo("")}]:[]}/>
+                  :detail.deletable?<button type="button" className="cy-op-button danger" disabled={busy} onClick={()=>setDeleteNo("")}>刪除</button>:null}
+              </div>
             </div>
-            {compact?<ActionBar><button type="button" className="cy-op-button primary" disabled={busy} onClick={()=>{setCreating(false);setDraft(draftFrom(detail))}}>修改</button></ActionBar>:null}
             <div className="cy-hr-detail-body">
               <HrEmployeeSheet value={draftFrom(detail)} detail={detail} editing={false} creating={false} busy={busy}
                 members={members} stores={stores} jobTitles={jobTitles} patch={patch} loadNationalId={loadNationalId}/>
@@ -691,6 +702,9 @@ function EmployeeForm({draft,detail,creating,busy,members,stores,jobTitles,patch
  return <form onKeyDown={enterAdvancesFields} className="cy-op-form" onSubmit={e=>void onSubmit(e)}>
   <div className="cy-record-header cy-edit-header">
    <h2>{creating?"新增員工":"修改 "+draft.employeeNo+" "+draft.name}</h2>
+   <HrProfileFileField key={detail?.id??"new"} kind="personnel-form" employeeId={detail?.id} current={detail?.files?.["personnel-form"]}
+     pending={draft.pendingFiles["personnel-form"]} canUpload busy={busy||preparingFiles} onPreparing={onPreparingFile}
+     onPick={file=>patch({pendingFiles:{...draft.pendingFiles,"personnel-form":file}})}/>
    {compact?<ActionBar>
     <button type="button" className="cy-op-button" disabled={busy} onClick={onCancel}>取消</button>
     <button className="cy-op-button primary" disabled={busy||preparingFiles} aria-busy={busy||undefined}>{creating?"建立員工":"儲存修改"}</button>
