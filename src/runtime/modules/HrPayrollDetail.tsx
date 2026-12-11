@@ -11,6 +11,7 @@ import type {FormPromptRequest} from '../../ui/overlays/useFormPrompt';
 import {HrPayrollCorrections} from './HrPayrollCorrections';
 import {HrPayrollLegalCases} from './HrPayrollLegalCases';
 import {ProfileEditor} from './HrPayrollProfileEditor';
+import {HrPayrollExtras,extraPayload,extraRowsFrom,type ExtraRow} from './HrPayrollExtras';
 import {FLOW_LABEL,FLOW_TONE,calcPayload,classifyIssue,issueNavDate,flowStatus,monthLabel,monthSummary,needsRecalc,rowIssues,shortIssue,slashDate,type IssueAction,type MonthRow,type ReviewKind} from './hr-payroll-flow';
 
 const ROOT='/api/business/hr';
@@ -39,6 +40,7 @@ export function HrPayrollDetail(props:PayrollDetailProps){
  const [full,setFull]=useState<RunFull|null>(null),[loadError,setLoadError]=useState('');
  const [reviews,setReviews]=useState<DayReview[]>([]),[history,setHistory]=useState<Snapshot[]|null>(null),[historyOpen,setHistoryOpen]=useState(false);
  const [days,setDays]=useState(''),[profileOpen,setProfileOpen]=useState(false);
+ const [extras,setExtras]=useState<ExtraRow[]>(()=>extraRowsFrom(row.run?.extraEarnings));
  const alive=useRef(0);
  const runId=row.run?.id??0,revision=row.run?.revision??0;
  useEffect(()=>{
@@ -55,7 +57,9 @@ export function HrPayrollDetail(props:PayrollDetailProps){
   apiRequest<Snapshot[]>(ROOT+'/payroll/runs?month='+month+'&employeeId='+row.employeeId).then(rows=>{if(live)setHistory(rows.filter(r=>r.status==='void'))}).catch(()=>{if(live)setHistory([])});
   return()=>{live=false};
  },[historyOpen,row.employeeId,month,row.voidCount,revision]);
- useEffect(()=>{props.onDirtyChange(days!=='');return()=>props.onDirtyChange(false);},[days]);
+ useEffect(()=>{setExtras(extraRowsFrom(row.run?.extraEarnings));},[row.employeeId,month,runId,revision]);
+ const saved=JSON.stringify(row.run?.extraEarnings??[]),parsed=extraPayload(extras),extrasDirty=parsed===null||JSON.stringify(parsed)!==saved;
+ useEffect(()=>{props.onDirtyChange(days!==''||extrasDirty);return()=>props.onDirtyChange(false);},[days,extrasDirty]);
  // 外部（薪資視窗）存檔後，父層送來訊號：自動重算這位員工（需要原因時改提示，不替使用者編原因）。
  const firstSignal=useRef(props.recalcSignal);
  useEffect(()=>{if(props.recalcSignal!==firstSignal.current){firstSignal.current=props.recalcSignal;void calculate({auto:true});}},[props.recalcSignal]);
@@ -69,8 +73,9 @@ export function HrPayrollDetail(props:PayrollDetailProps){
    const v=await ask({title:'重新計算：'+row.name+' '+monthLabel(month),description:'此月份曾撤回確認，重算須留下原因。',fields:[{name:'reason',label:'原因',required:true,defaultValue:previous,placeholder:'例：11/12 補打卡後重算'}],confirmLabel:'重新計算',size:'small'});
    if(!v)return;reason=v.reason;
   }
+  if(parsed===null){notify('本月加給須選擇項目並填入大於 0 的整數金額');return;}
   await run(async()=>{
-   const r=await apiRequest<RunFull>(ROOT+'/payroll/calculate',{method:'POST',json:calcPayload(row,month,payDate,{paidDays:extra.paidDays,reason})});
+   const r=await apiRequest<RunFull>(ROOT+'/payroll/calculate',{method:'POST',json:calcPayload(row,month,payDate,{paidDays:extra.paidDays,reason,extraEarnings:parsed})});
    setFull(r);onFresh(row.employeeId);await onChanged();
    notify(r.result.issues.length?'已儲存草稿，請先處理待補事項':'已計算，請核對明細再確認');
   });
@@ -159,6 +164,7 @@ export function HrPayrollDetail(props:PayrollDetailProps){
      {result.nhiPolicyVersion?<p>補充保費版本 {result.nhiPolicyVersion.id}，生效 {result.nhiPolicyVersion.effectiveDate}；<a href={result.nhiPolicyVersion.source} target="_blank" rel="noreferrer">官方來源</a></p>:null}
     </details>
    </>}
+   {editable&&row.hasSalary?<HrPayrollExtras rows={extras} onChange={setExtras} disabled={busy}/>:null}
    {editable?<details className="cy-pay-more"><summary>調整計薪天數（月中到職、離職、留職停薪才需要）</summary>
     <p className="cy-pay-muted">{row.run?.paidDays!=null?'目前手動計薪 '+row.run.paidDays+' 天。':'目前依整月計算。'}</p>
     <div className="cy-pay-days-row">{daysControl}{row.run?.paidDays!=null?<button type="button" className="cy-op-button compact" disabled={disabled} onClick={()=>void adjustDays(true)}>恢復整月計算</button>:null}</div>
@@ -181,7 +187,7 @@ export function HrPayrollDetail(props:PayrollDetailProps){
    {status==='paid'?<span className="cy-pay-muted">已發薪，唯讀。</span>:null}
    {!row.run?<button type="button" className="cy-op-button primary" disabled={disabled||!row.hasSalary} onClick={()=>void calculate()}>計算</button>:null}
    {row.run?.status==='draft'?<><button type="button" className="cy-op-button" disabled={disabled} onClick={()=>void calculate()}>重新計算</button>
-    <button type="button" className="cy-op-button primary" disabled={disabled||!!issues.length||stale||!full} onClick={()=>void transition('confirm')}>確認薪資</button></>:null}
+    <button type="button" className="cy-op-button primary" disabled={disabled||!!issues.length||stale||!full||extrasDirty} onClick={()=>void transition('confirm')}>確認薪資</button></>:null}
    {row.run?.status==='confirmed'?<><button type="button" className="cy-op-button" disabled={disabled||!full} onClick={()=>void reopen()}>撤回確認</button>
     <button type="button" className="cy-op-button primary" disabled={disabled||!full} onClick={()=>void markPaid()}>標記已發薪</button></>:null}
   </footer>

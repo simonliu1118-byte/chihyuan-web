@@ -134,3 +134,41 @@
 .cy-hr-change-table :is(th,td){vertical-align:middle}
 
 .cy-pay-supplement-review{color:var(--cy-danger);font-weight:600}
+
+/* 薪資卡片與薪資異動視窗 */
+.cy-hr-salary-summary{display:flex;align-items:center;flex-wrap:nowrap;gap:6px}
+.cy-hr-salary-summary>strong{min-width:0}
+.cy-hr-salary-summary>.cy-status-chip{flex:none}
+.cy-hr-salary-row{display:flex;align-items:center;gap:8px;min-width:0}
+.cy-hr-salary-row-text{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cy-hr-salary-lock{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;color:var(--cy-text)}
+.cy-hr-salary-itemhead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:12px 0 6px}
+.cy-hr-salary-itemhead .cy-sheet-rows-title{margin:0}
+.cy-hr-salary-items th.num,.cy-hr-salary-items td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cy-hr-salary-items td:not(:has(>.cy-f-cell)){padding:6px 8px}
+.cy-hr-salary-items .cy-hr-salary-flag{text-align:center;width:72px}
+.cy-hr-salary-items .cy-hr-salary-op{width:56px;text-align:center}
+.cy-hr-salary-items .cy-hr-salary-num{text-align:right;font-variant-numeric:tabular-nums}
+.cy-hr-salary-items .cy-hr-salary-changed,.cy-hr-salary-changed{background:var(--cy-warning-soft)}
+.cy-hr-salary-item{display:flex;align-items:center;gap:6px;padding-left:8px}
+.cy-hr-salary-item .cy-f-cell{flex:1;min-width:0}
+.cy-hr-salary-total td{font-weight:700}
+.cy-hr-salary-delete{margin-right:auto}
+.cy-pay-extras{margin:12px 0}
+.cy-pay-extras-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.cy-pay-extras-head h4{margin:0}
+.cy-pay-extras th.num{text-align:right}
+.cy-hr-salary-net .cy-f-check{display:flex;flex-direction:row;align-items:center;gap:8px;margin:10px 0 0;font-size:var(--cy-fs-md);color:var(--cy-text);width:auto}
+.cy-hr-salary-items td:first-child{text-align:left}
+.cy-hr-salary-summary strong{font-weight:700}
+@media(max-width:640px){.cy-hr-salary-items .cy-hr-salary-flag,.cy-hr-salary-items .cy-hr-salary-op{width:auto;text-align:left}.cy-hr-salary-items td:empty{display:none!important}.cy-hr-salary-items td.num{text-align:right}}
+.cy-hr-salary-items td,.cy-pay-extras td{vertical-align:middle;color:var(--cy-text)}
+.cy-hr-salary-item>span{color:var(--cy-text)}
+.cy-hr-salary-total td{color:var(--cy-text);font-weight:700}
+.cy-pay-extras .cy-hr-salary-num{text-align:right}
+.cy-ordering-grid.cy-hr-salary-items td,.cy-ordering-grid.cy-hr-salary-items td:first-child{vertical-align:middle;color:var(--cy-text)}
+.cy-ordering-grid.cy-hr-salary-items td:first-child{text-align:left}
+.cy-ordering-grid.cy-hr-salary-items td.num{text-align:right}
+.cy-ordering-grid.cy-hr-salary-items .cy-hr-salary-flag{text-align:center}
+.cy-pay-extras .cy-ordering-grid td{vertical-align:middle}
+.cy-hr-salary-summary{font-size:var(--cy-fs-sm)}

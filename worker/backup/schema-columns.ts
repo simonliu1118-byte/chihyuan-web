@@ -530,14 +530,18 @@ export const BACKUP_COLUMNS: Record<string, string[]> = {
     "updated_at"
   ],
   "hr_salary_records": [
+    "attendance_amount",
     "base_amount",
     "created_at",
     "created_by",
     "effective_date",
     "employee_id",
     "id",
+    "net_guaranteed",
     "payment_type",
-    "reason"
+    "reason",
+    "updated_at",
+    "updated_by"
   ],
   "hr_schedule_days": [
     "employee_id",
