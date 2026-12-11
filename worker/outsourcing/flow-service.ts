@@ -479,11 +479,11 @@ export class OutsourcingFlowService {
       // 單價以入庫日當天生效的價格為準（歷史調價依生效日，未來的調價尚未生效）。
       let currentPrice=await this.db.prepare(`SELECT pricing_unit,unit_price FROM contractor_price_history
         WHERE contractor_id=? AND item_id=? AND effective_date<=? ORDER BY effective_date DESC LIMIT 1`).bind(o.contractor_id,e.p.item_id,stockInDate).first<Row>();
-      // 沒有任何歷史紀錄的舊資料，沿用現行單價；有歷史但入庫日還沒有生效的價格，就是尚未訂價。
-      if(!currentPrice){
-        const hasHistory=await this.db.prepare("SELECT 1 FROM contractor_price_history WHERE contractor_id=? AND item_id=? LIMIT 1").bind(o.contractor_id,e.p.item_id).first();
-        if(!hasHistory)currentPrice=await this.db.prepare("SELECT pricing_unit,unit_price FROM contractor_pricing WHERE contractor_id=? AND item_id=?").bind(o.contractor_id,e.p.item_id).first<Row>();
-      }
+      // 入庫日當天還沒有生效的價格時，第一次設定的單價往前適用（先入庫、後訂價是常態）；
+      // 完全沒有歷史紀錄的舊資料，沿用現行單價。
+      if(!currentPrice)currentPrice=await this.db.prepare(`SELECT pricing_unit,unit_price FROM contractor_price_history
+        WHERE contractor_id=? AND item_id=? ORDER BY effective_date ASC,id ASC LIMIT 1`).bind(o.contractor_id,e.p.item_id).first<Row>();
+      if(!currentPrice)currentPrice=await this.db.prepare("SELECT pricing_unit,unit_price FROM contractor_pricing WHERE contractor_id=? AND item_id=?").bind(o.contractor_id,e.p.item_id).first<Row>();
       let pricedUnit=currentPrice?.pricing_unit??null,unitPrice=currentPrice?.unit_price??null;
       if(pricedUnit&&!allowedUnits(finished.base_unit,finished.conversions).has(pricedUnit)){pricedUnit=null;unitPrice=null;}
       const movements:{itemId:number;finishedId:number;quantity:number;rounded:boolean}[]=[];

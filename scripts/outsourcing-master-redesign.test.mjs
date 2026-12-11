@@ -147,12 +147,12 @@ test('stock-in snapshots the price effective on the stock-in date; stocked recor
  // a later raise never touches the stocked-in snapshots
  await f.contractors.adjustPrice(c.id,{itemId:1,effectiveDate:'2026-12-08',unitPrice:'999',pricingUnit:'打'},ctx);
  assert.deepEqual(f.sql.prepare('SELECT unit_price FROM outsourcing_stock_in_items ORDER BY id').all().map(r=>r.unit_price),[1000000,1200000]);
- // before any price exists there is no price at all (to be filled on the statement)
+ // stocked in before the first price's date -> the first price applies retroactively (stock in first, price later)
  let p=await f.flow.createOrder({contractorId:c.id,orderDate:'2026-10-01',products:[{itemId:1,quantity:'10',unit:'個'}]},ctx);
  p=await f.flow.issue(p.id,{expectedRevision:p.revision,date:'2026-10-01',items:[{itemId:2,quantity:'5',unit:'個'}]},ctx);
  p=await f.flow.createInspection(p.id,{expectedRevision:p.revision,date:'2026-10-02',items:[{orderProductId:p.products[0].id,unit:'個',counted:'10'}]},ctx);
  await f.flow.createStockIn(p.id,{expectedRevision:p.revision,date:'2026-10-03',items:[{inspectionItemId:p.inspections[0].items[0].id}]},ctx);
- assert.equal(f.sql.prepare('SELECT unit_price FROM outsourcing_stock_in_items ORDER BY id DESC LIMIT 1').get().unit_price,null);
+ assert.equal(f.sql.prepare('SELECT unit_price FROM outsourcing_stock_in_items ORDER BY id DESC LIMIT 1').get().unit_price,1000000);
 });
 
 test('BOM: one per finished item, recipe_ref follows the item no, 成品 change re-checks uniqueness',async t=>{
