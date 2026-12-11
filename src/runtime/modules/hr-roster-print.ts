@@ -5,7 +5,7 @@ const MAX_BLANK_ROWS = 20;
 
 /**
  * Builds the one-page A4 copy of the roster. Staff rows keep a normal height; any height left on the
- * page is filled with empty grid rows (for handwritten additions) above 每日人力, and the 備註／注意事項
+ * page is filled with empty grid rows (for handwritten additions) above 每日門市人力, and the 備註／注意事項
  * block keeps only the height its text needs.
  */
 export function createRosterPrintSheet(title: HTMLHeadingElement, source: HTMLTableElement): HTMLElement {
