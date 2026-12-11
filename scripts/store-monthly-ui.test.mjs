@@ -12,7 +12,8 @@ function initial(canManage){return{canManage,currentMonth:'2026-10',nextBefore:'
 const realNow=Date.now;
 test.beforeEach(()=>{Date.now=()=>Date.parse('2026-10-15T08:00:00Z')});
 let dispose;
-function mount(canManage=true,moreItems=0){const focusHandlers=new Map();let clockTick;globalThis.window={setTimeout(fn){clockTick=fn;return 1},clearTimeout(){},addEventListener(type,fn){focusHandlers.set(type,fn)},removeEventListener(type){focusHandlers.delete(type)}};let slots=[],cursor=0,dirty=false,effects=[],tree;const calls=[],errors=[],messages=[],data=initial(canManage);
+function mount(canManage=true,moreItems=0,edit){const focusHandlers=new Map();let clockTick;globalThis.window={setTimeout(fn){clockTick=fn;return 1},clearTimeout(){},addEventListener(type,fn){focusHandlers.set(type,fn)},removeEventListener(type){focusHandlers.delete(type)}};let slots=[],cursor=0,dirty=false,effects=[],tree;const calls=[],errors=[],messages=[],data=initial(canManage);
+ edit?.(data);
  for(let i=0;i<moreItems;i++){const id="extra-"+i;data.settings.items.push({id,name:"附加測試項目 "+i,periods:[{from:"2026-10"}],stores:{store2:[{from:"2026-10"}]}});data.rows.find(r=>r.storeId==="store2").cells.push({itemId:id,version:1,completed:false,completionDate:null})}
  globalThis.monthTransport=async(path,opts={})=>{calls.push({path,...opts});if(opts.method==='PATCH'){const ids=path.split('/'),row=data.rows.find(r=>r.id===decodeURIComponent(ids[ids.length-3])),cell=row?.cells.find(c=>c.itemId===ids.at(-1));if(cell)Object.assign(cell,{completed:opts.json.completed,completionDate:opts.json.completionDate,version:cell.version+1});return{rowId:row.id,...structuredClone(cell)}}if(opts.method==='POST')return{};return structuredClone(data)};
  globalThis.monthConfirm=true;globalThis.monthError=v=>errors.push(v);globalThis.monthMessage=v=>messages.push(v);
@@ -61,4 +62,11 @@ test('an open date editor becomes read-only at Taipei midnight without refreshin
  assert(buttons.length>0);assert(buttons.every(n=>n.props.disabled));assert(buttons.every(n=>n.props.title.includes('2026/11/16')));
  assert.equal(v.calls.length,reads);v.button('2026/10 台北門市操作紀錄');
  assert(v.nodes.some(n=>n.type?.name==='StoreOperationHistory'));
+});
+
+test('an applicable item with no record that month has no column at all, while unassigned items stay slashed',async()=>{
+ const v=mount(false,0,data=>{const row=data.rows.find(r=>r.storeId==='store2');row.cells=row.cells.filter(c=>c.itemId!=='power')});await v.tick();
+ const headers=v.nodes.filter(n=>n.type==='th').map(text);
+ assert.equal(headers.filter(t=>t==='電費').length,1,'電費 only in 台北門市, gone from 高雄門市 as if it never existed');
+ assert.equal(v.nodes.filter(n=>n.type==='td'&&n.props.className?.includes('cy-monthly-inapplicable')).length,1,'台北門市 水費 stays slashed');
 });

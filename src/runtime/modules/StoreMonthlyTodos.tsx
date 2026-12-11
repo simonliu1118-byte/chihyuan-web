@@ -82,10 +82,12 @@ export function StoreMonthlyTodos(){
     <colgroup><col className="cy-monthly-col-month"/><col className="cy-monthly-col-store"/>{Array.from({length:columnsPerLine},(_,i)=><col key={i} className="cy-monthly-col-item"/>)}<col className="cy-monthly-col-ops"/></colgroup>
     <thead><tr><th scope="col" className="cy-monthly-month">年月</th><th scope="col" className="cy-monthly-store">門市別</th><th scope="col" colSpan={columnsPerLine}>待辦項目</th><th scope="col" className="cy-monthly-operations cy-grid-divider-before">操作</th></tr></thead>
     {data.rows.map(row=>{
-     const visibleItems=data.settings.items.filter(item=>scheduleAppliesInMonth(item,row.month));
+     const cells=new Map(row.cells.map(c=>[c.itemId,c]));
+     // An item that applies to this store but has no record this month never existed for it (user 2026-12-11:
+     // 2026/11 電費 predates the 單雙月 schedule) — no column at all. Items not assigned to the store keep the slashed cell.
+     const visibleItems=data.settings.items.filter(item=>scheduleAppliesInMonth(item,row.month)&&(cells.has(item.id)||!activeInMonth(item.stores[row.storeId]??[],row.month)));
      const groups:MonthlyItem[][]=[];for(let i=0;i<visibleItems.length;i+=columnsPerLine)groups.push(visibleItems.slice(i,i+columnsPerLine));
      if(!groups.length)groups.push([]);
-     const cells=new Map(row.cells.map(c=>[c.itemId,c]));
      return <tbody key={row.id} className="cy-monthly-record">
       {groups.flatMap((group,index)=>[
        <tr key={"heading-"+index} className={"cy-monthly-group-heading"+(index?" cy-monthly-group-break":"")}>
