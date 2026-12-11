@@ -590,6 +590,7 @@ export const BACKUP_COLUMNS: Record<string, string[]> = {
     "end_time",
     "id",
     "is_active",
+    "is_flexible",
     "name",
     "normal_minutes",
     "sort_order",

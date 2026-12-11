@@ -158,10 +158,10 @@ export class HrLeaveService{
    const conflict=existing.some(x=>x.work_date===start&&(x.whole_day===1||!startTime||!endTime||!x.start_time||!x.end_time||startTime<x.end_time&&endTime>x.start_time));
    if(conflict)throw new HrLeaveError("HR_LEAVE_FORM_EXISTS",[{date:start,message:"請假時段與既有正式假單重疊"}]);
   }
-  const shifts=(await this.db.prepare("SELECT id,start_time,end_time,break_start,break_end FROM hr_shift_types LIMIT 100").all<{id:number;start_time:string;end_time:string;break_start:string|null;break_end:string|null}>()).results??[];
+  const shifts=(await this.db.prepare("SELECT id,start_time,end_time,break_start,break_end,is_flexible FROM hr_shift_types LIMIT 100").all<{id:number;start_time:string;end_time:string;break_start:string|null;break_end:string|null;is_flexible:number}>()).results??[];
   const minutes=list.map(d=>{
    const cell=cells.find(x=>x.work_date===d),shift=shifts.find(x=>x.id===cell?.shift_type_id);
-   return type.code==='產'&&wholeDay?480:leaveMinutes(employee.employment_type,{date:d,kind:cell?.kind},shift?{startTime:shift.start_time,endTime:shift.end_time,breakStart:shift.break_start,breakEnd:shift.break_end}:null,
+   return type.code==='產'&&wholeDay?480:leaveMinutes(employee.employment_type,{date:d,kind:cell?.kind},shift&&shift.is_flexible!==1?{startTime:shift.start_time,endTime:shift.end_time,breakStart:shift.break_start,breakEnd:shift.break_end}:null,
     {wholeDay,startTime:v.startTime as string|undefined,endTime:v.endTime as string|undefined,minutes:v.minutes as number|undefined});
   });
   if(type.requires_reason&&!String(v.reason??"").trim())throw new HrValidationError("reason","事假必須填事由");

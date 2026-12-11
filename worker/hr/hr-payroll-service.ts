@@ -55,7 +55,7 @@ const SOURCE_SQL=`WITH p AS (SELECT ?1 AS eid,?2 AS month,?3 AS last,?4 AS paid)
  'status',${array('hr_status_changes,p','id,effective_date,next_status','employee_id=p.eid AND effective_date<=p.last','effective_date,id',501)},
  'punches',${array('hr_attendance_days,p','id,work_date,in1,out1,in2,out2,note,revision','employee_id=p.eid AND work_date BETWEEN p.month||\'-01\' AND p.last','work_date',32)},
  'schedules',${array('hr_schedule_days,p','id,work_date,kind,off_mark,rest_label,marker,shift_type_id,leave_type_id,hours,start_time,end_time','employee_id=p.eid AND work_date BETWEEN date(p.month||\'-01\',\'-7 days\') AND p.last','work_date',40)},
- 'shifts',${array('hr_shift_types','id,start_time,end_time,break_start,break_end,normal_minutes','1=1','id',201)},
+ 'shifts',${array('hr_shift_types','id,start_time,end_time,break_start,break_end,normal_minutes,is_flexible','1=1','id',201)},
  'leaves',${array('hr_leave_records,p','id,work_date,leave_type_id,minutes,whole_day,start_time,end_time,event_date,event_quota_days,payroll_protection,cancelled_at',"employee_id=p.eid AND (work_date BETWEEN substr(p.month,1,4)||'-01-01' AND p.last OR (leave_type_id IN (SELECT id FROM hr_leave_types WHERE code IN('產','傷')) AND work_date BETWEEN date(p.month||'-01','-120 days') AND date(p.last,'+120 days')))",'work_date,id',3001)},
  'leaveTypes',${array('hr_leave_types','id,code,pay_ratio,counts_calendar_days','1=1','id',201)},
  'overtime',${array('hr_overtime_days,p','id,work_date,minutes,settlement,revision','employee_id=p.eid AND work_date BETWEEN p.month||\'-01\' AND p.last','work_date',32)},
@@ -124,7 +124,7 @@ export class HrPayrollService {
    const at=new Date(first+i*86400000).toISOString().slice(0,10),r=schedules.get(at),p=punches.get(at),shift=shifts.get(Number(r?.shift_type_id)),dayLeaves=s.leaves.filter(l=>l.work_date===at&&!l.cancelled_at);
    const schedule=r?{kind:r.kind,rest_label:r.rest_label,code:types.get(Number(r.leave_type_id))?.code??null,marker:r.marker}:null;
    const calc=evaluateAttendance(r?{kind:r.kind,offMark:r.off_mark,restLabel:r.rest_label,marker:r.marker,leaveCode:schedule?.code} as AttendanceSchedule:null,
-    shift?{startTime:String(shift.start_time),endTime:String(shift.end_time),breakStart:shift.break_start as string|null,breakEnd:shift.break_end as string|null,normalMinutes:Number(shift.normal_minutes)}:
+    shift?{startTime:String(shift.start_time),endTime:String(shift.end_time),breakStart:shift.break_start as string|null,breakEnd:shift.break_end as string|null,normalMinutes:Number(shift.normal_minutes),flexible:shift.is_flexible===1}:
     r?.start_time&&r.end_time?{startTime:String(r.start_time),endTime:String(r.end_time),normalMinutes:Math.round(Number(r.hours)*60)}:null,
     {in1:p?.in1 as string|null,out1:p?.out1 as string|null,in2:p?.in2 as string|null,out2:p?.out2 as string|null},
     {noRosterPartTime:e.employment_type==='casual'&&e.schedule_mode==='none',approvedLeave:dayLeaves.map(l=>({wholeDay:l.whole_day===1,startTime:l.start_time as string|null,endTime:l.end_time as string|null}))});
