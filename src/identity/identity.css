@@ -278,6 +278,8 @@
 .cy-identity-matrix .cy-matrix-edit { position: sticky; right: 0; z-index: 2; background: var(--cy-surface); box-shadow: inset 1px 0 0 var(--cy-border); }
 .cy-identity-matrix thead .cy-matrix-edit { z-index: 3; background: var(--cy-surface-muted); }
 .cy-identity-matrix tbody.cy-matrix-user:hover .cy-matrix-person, .cy-identity-matrix tbody.cy-matrix-user:hover .cy-matrix-edit { background: var(--cy-surface-muted); }
-.cy-identity-matrix tbody .cy-matrix-r1 > .cy-matrix-cell { border-bottom: 0; }
+/* One row per user: permission cells draw the same solid line between users as the other columns (user 2026-12-11: 超級管理員那列上框線不見). */
+.cy-identity-matrix tbody .cy-matrix-r1 > .cy-matrix-cell { border-bottom: 1px solid var(--cy-border); }
+.cy-identity-matrix tbody:last-of-type .cy-matrix-r1 > .cy-matrix-cell { border-bottom: 0; }
 .cy-identity-matrix .cy-matrix-all { text-align: left; padding-left: 12px; }
 .cy-identity-matrix .cy-matrix-all-pill { position: sticky; left: 132px; }

@@ -10,8 +10,12 @@ function clock(value:unknown,key:string):string {
  return s;
 }
 const mins=(s:string)=>Number(s.slice(0,2))*60+Number(s.slice(3));
+/** 彈性班別沒有固定時間：存名義值（資料表欄位不可空白），程式不會使用；正常工時固定 8 小時。 */
+export const FLEXIBLE_SHIFT={start:"09:00",end:"18:00",breakStart:"12:00",breakEnd:"13:00",normalMinutes:480};
 export function shiftPayload(raw:unknown) {
- const v=object(raw),start=clock(v.startTime,"startTime"),end=clock(v.endTime,"endTime");
+ const v=object(raw);
+ if(v.isFlexible===true)return {...FLEXIBLE_SHIFT,flexible:true};
+ const start=clock(v.startTime,"startTime"),end=clock(v.endTime,"endTime");
  const a=mins(start),b=mins(end);
  const breakStart=v.breakStart?clock(v.breakStart,"breakStart"):null,breakEnd=v.breakEnd?clock(v.breakEnd,"breakEnd"):null;
  if(b<=a||(breakStart===null)!==(breakEnd===null))throw new HrValidationError("startTime","班別時段錯誤");
@@ -23,7 +27,7 @@ export function shiftPayload(raw:unknown) {
  if(normalMinutes<0||normalMinutes>600)throw new HrValidationError("normalMinutes","正常工時超過 10 小時");
  if(v.normalMinutes!==undefined&&Number(v.normalMinutes)!==normalMinutes)
    throw new HrValidationError("normalMinutes","正常工時應等於班別長度減休息");
- return {start,end,breakStart,breakEnd,normalMinutes};
+ return {start,end,breakStart,breakEnd,normalMinutes,flexible:false};
 }
 export function mondayAnchor(input:unknown):string {
  const d=date(input,"cycleAnchorDate");
@@ -37,8 +41,8 @@ function config(type:HrSettingName,raw:unknown) {
   args:[name,sort,active,mondayAnchor(v.cycleAnchorDate),optional(v.rulesTemplate,"rulesTemplate",3000)??""]};
  if(type==="job-titles")return {fields:["name","sort_order","is_active"],args:[name,sort,active]};
  const t=shiftPayload(v),code=required(v.code,"code",2);
- return {fields:["code","name","start_time","end_time","break_start","break_end","normal_minutes","sort_order","is_active"],
-  args:[code,name,t.start,t.end,t.breakStart,t.breakEnd,t.normalMinutes,sort,active]};
+ return {fields:["code","name","start_time","end_time","break_start","break_end","normal_minutes","is_flexible","sort_order","is_active"],
+  args:[code,name,t.start,t.end,t.breakStart,t.breakEnd,t.normalMinutes,t.flexible?1:0,sort,active]};
 }
 export class HrSettingsService {
  constructor(private db:D1Database){}

@@ -47,11 +47,11 @@ export class HrAttendanceService {
    const p=punch.get(d),r=roster.get(d),shift=r?.shift_type_id?shifts.get(r.shift_type_id):null;
    const schedule:AttendanceSchedule|null=r?{kind:r.kind,offMark:r.off_mark==="x"?"x":"slash",restLabel:r.rest_label as "regular"|"rest"|null,
      marker:r.marker as "home"|"booth"|null,leaveCode:r.leave_type_id?leave.get(r.leave_type_id):null}:null;
-   const shiftData:AttendanceShift|null=shift?{startTime:String(shift.start_time),endTime:String(shift.end_time),breakStart:shift.break_start?String(shift.break_start):null,breakEnd:shift.break_end?String(shift.break_end):null,normalMinutes:Number(shift.normal_minutes)}:null;
+   const shiftData:AttendanceShift|null=shift?{startTime:String(shift.start_time),endTime:String(shift.end_time),breakStart:shift.break_start?String(shift.break_start):null,breakEnd:shift.break_end?String(shift.break_end):null,normalMinutes:Number(shift.normal_minutes),flexible:shift.is_flexible===1}:null;
    const result=evaluateAttendance(schedule,shiftData,p??{}, {approvedLeave:approvedLeave.get(id+"|"+d),noRosterPartTime:staff.employment_type==="casual"&&staff.schedule_mode==="none"});
    const suggestion=overtimeSuggestion({workDate:d,workedMinutes:result.workedMinutes,out1:p?.out1,out2:p?.out2,
     employmentType:staff.employment_type as "full"|"half"|"casual",marker:r?.marker??null,hasPunch:!!(p?.in1||p?.in2)},
-    shiftData?{endTime:shiftData.endTime,normalMinutes:shiftData.normalMinutes}:null,holidaysSet,r?.rest_label==="regular"?"regular_off":r?.kind==="off"?"rest_day":null);
+    shiftData?{endTime:shiftData.endTime,normalMinutes:shiftData.normalMinutes,flexible:shiftData.flexible}:null,holidaysSet,r?.rest_label==="regular"?"regular_off":r?.kind==="off"?"rest_day":null);
    return {overtimeSuggestion:suggestion,overtime:overtime.get(d)??null,date:d,schedule:r?{...r,code:shift?String(shift.code):r.leave_type_id?leave.get(r.leave_type_id)??null:null}:null,punches:p??null,...result};
   });
   const totals={workedMinutes:days.reduce((n,x)=>n+x.workedMinutes,0),lateCount:days.filter(x=>x.lateMinutes>0).length,
@@ -156,7 +156,7 @@ export class HrAttendanceService {
     leaveCode:r.leave_type_id?leave.get(r.leave_type_id):null}:null;
    const shift:AttendanceShift|null=row?{startTime:String(row.start_time),endTime:String(row.end_time),
     breakStart:row.break_start?String(row.break_start):null,breakEnd:row.break_end?String(row.break_end):null,
-    normalMinutes:Number(row.normal_minutes)}:null;
+    normalMinutes:Number(row.normal_minutes),flexible:row.is_flexible===1}:null;
    const anomalies=evaluateAttendance(scheduled,shift,p??{},{approvedLeave:approvedLeave.get(employee.id+"|"+day),noRosterPartTime:employee.employment_type==="casual"&&employee.schedule_mode==="none"}).anomalies;
    if(anomalies.length)result.push({employeeId:employee.id,employeeNo:employee.employee_no,name:employee.name,date:day,anomalies});
   }

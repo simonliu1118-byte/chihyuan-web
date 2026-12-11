@@ -1,4 +1,6 @@
-export interface AttendanceShift {startTime:string;endTime:string;breakStart?:string|null;breakEnd?:string|null;normalMinutes:number}
+export interface AttendanceShift {startTime:string;endTime:string;breakStart?:string|null;breakEnd?:string|null;normalMinutes:number;
+ /** 彈性班別：沒有固定上下班時間，當天算一個正常工作日，不依打卡判斷遲到、早退、曠職、缺卡或加班。 */
+ flexible?:boolean}
 export interface AttendanceSchedule {kind:"shift"|"hours"|"off"|"leave"|"unscheduled";offMark?:"slash"|"x"|null;restLabel?:"regular"|"rest"|null;marker?:"home"|"booth"|null;leaveCode?:string|null}
 export interface AttendancePunches {in1?:string|null;out1?:string|null;in2?:string|null;out2?:string|null}
 export interface AttendanceLeave {wholeDay:boolean;startTime:string|null;endTime:string|null}
@@ -26,6 +28,13 @@ export function evaluateAttendance(schedule:AttendanceSchedule|null,shift:Attend
   for(const [a,b] of spans){covered+=Math.max(0,b-Math.max(a,cursor));cursor=Math.max(cursor,b)}
   return end-start-covered;
  };
+ if(shift?.flexible&&schedule?.kind==="shift"){
+  // 打卡可有可無、可任意；工時固定為正常工時，只扣除已核准的請假（整天請假則為 0）。
+  let leaveMinutes=0;
+  for(const l of leaves)if(l.wholeDay)leaveMinutes=shift.normalMinutes;
+  else if(l.startTime&&l.endTime)leaveMinutes+=Math.max(0,clockMinutes(l.endTime)-clockMinutes(l.startTime));
+  return {workedMinutes:Math.max(0,shift.normalMinutes-leaveMinutes),lateMinutes:0,earlyMinutes:0,anomalies:[]};
+ }
  const values=[punches.in1,punches.out1,punches.in2,punches.out2];
  const present=values.some(Boolean),anomalies:string[]=[];
  const pairs:[number,number][]=[];

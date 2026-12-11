@@ -1,6 +1,6 @@
 /** HR 2b overtime suggestions and expiry-ordered compensatory leave ledger. */
 export interface OvertimeDay {date:string;workedMinutes:number;overtimeMinutes:number;normalMinutes:number}
-export interface OvertimeShift {endTime:string;normalMinutes:number}
+export interface OvertimeShift {endTime:string;normalMinutes:number;flexible?:boolean}
 export interface SuggestionDay {workDate:string;out1?:string|null;out2?:string|null;workedMinutes:number;employmentType:"full"|"half"|"casual";marker?:string|null;hasPunch?:boolean}
 export interface CompCredit {id:number;kind:"overtime"|"holiday"|"grant";minutes:number;expiresOn:string;issuedOn:string;holidayDate?:string|null;holidayName?:string|null}
 /** A 補 leave. With advanceHolidayDate it is an advance on that holiday's comp time (BD-060 #29), kept apart from the balance. */
@@ -22,6 +22,7 @@ export function extendMonth(value:string):string{
 export function overtimeSuggestion(
  d:SuggestionDay,shift:OvertimeShift|null,holidays:readonly string[],rosterLabel:string|null,
 ):{minutes:number;reason:string} {
+ if(shift?.flexible)return {minutes:0,reason:"彈性班別不依打卡建議加班"};
  if(d.marker==="home"||d.marker==="booth"||d.hasPunch===false)return {minutes:0,reason:"特殊工作日不自動建議"};
  if(rosterLabel==="regular_off"||rosterLabel==="rest_day"||rosterLabel==="off"||holidays.includes(d.workDate))
   return {minutes:Math.floor(d.workedMinutes/30)*30,reason:"例休日／國定假日出勤"};

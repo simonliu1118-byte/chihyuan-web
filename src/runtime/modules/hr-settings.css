@@ -51,3 +51,4 @@
 /* Phone: plain (non-stacked) settings tables drop 項次 (the grip already shows order) so names keep at least one word per line (V0.31.0). */
 @media (max-width:480px){.cy-hrs-table:not(.cy-rt):has(col.cy-hrs-grip) .cy-hrs-seq{display:none}.cy-hrs-table:not(.cy-rt) tbody td{word-break:keep-all}}
 .cy-hrs-pane-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.cy-hrs-flex-check{display:flex;align-items:center;gap:6px}
