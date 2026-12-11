@@ -1,19 +1,20 @@
 import {useEffect,useId,useState,type FormEvent} from "react";
 import {ApiClientError} from "../../api/client";
 import {RecordSheet,RecordRows,type RowColumn} from "../../ui/forms/RecordSheet";
-import {EntryTable,EntryHeading} from "../../ui/forms/EntryTable";
+import {EntryTable} from "../../ui/forms/EntryTable";
 import {Field} from "../../ui/forms/Field";
 import {DateInput} from "../../ui/forms/DateInput";
 import {Dialog} from "../../ui/overlays/Dialog";
 import {ModuleSections} from "../../ui/mobile/ModuleSections";
 import {ListRow} from "../../ui/mobile/ListRow";
-import {ActionBar} from "../../ui/mobile/ActionBar";
+import {ResultRow} from "../../ui/data/ResultRow";
 import {DataViewToolbar} from "../../ui/data/DataViewToolbar";
+import {StatusFilter} from "../../ui/data/StatusFilter";
+import {ActionBar} from "../../ui/mobile/ActionBar";
 import {useCompactLayout} from "../../ui/foundation/useCompactLayout";
 import {MasterDetailBack,useMasterDetailPane} from "../../ui/layout/MasterDetail";
 import {useConfirmation} from "../../ui/overlays/useConfirmation";
 import {OverflowMenu} from "../../ui/mobile/OverflowMenu";
-import {EntityPicker} from "../../ui/pickers/EntityPicker";
 import {StockGauge} from "../../ui/data/StockGauge";
 import {ExpandToggle} from "../../ui/data/ExpandToggle";
 import {IconButton} from "../../ui/actions/IconButton";
@@ -22,40 +23,38 @@ import {RowActions,rowActionsWidth} from "../../ui/actions/RowActions";
 import {enterAdvancesFields} from "../../ui/foundation/enter-advance";
 import {formatDate} from "../../ui/foundation/format";
 import {StatusChip} from "../../ui/primitives/StatusChip";
-import {StatusFilter} from "../../ui/data/StatusFilter";
 import {FeedbackBanner,useFeedbackMessage} from "../../ui/feedback/FeedbackProvider";
 import {MasterDetailEmpty} from "../../ui/layout/MasterDetail";
 import type {StatusTone} from "./status-flow";
 import {taipeiToday} from "../../../shared/erp-query-history";
 import {formatScaled4,formatMoney2,parseScaled4} from "../../../shared/fixed-point";
-import {loadOutsourcingLookups,searchContractors,searchBoms,loadBomDetail} from "../api/outsourcing-runtime-client";
-import {SegmentedControl} from "../../ui/primitives/SegmentedControl";
+import {loadOutsourcingLookups,searchContractors,searchBoms} from "../api/outsourcing-runtime-client";
 import {flowApi,type FlowOrder,type FlowOrderRow,type FlowStock,type FlowStatus,type Statement} from "../api/outsourcing-flow-client";
-import {OrderDetail,ListProgress,flowStatusLabel,flowStatusTone,flowStatusOrder,qtyText,moneyText,shortDate} from "./OutsourcingFlowView";
+import {OrderDetail,flowStatusLabel,flowStatusTone,flowStatusOrder,qtyText,moneyText} from "./OutsourcingFlowView";
 import {InspectionBody,StockInBody,StockInView,newInspectionDraft,inspectionDraftFrom,inspectionPayload,inspectionProblem,newStockInDraft,stockInPayload,stockInProblem,
  type InspectionDraft,type StockInDraft} from "./OutsourcingFlowDialogs";
 import {ContractorWorkspace,BomWorkspace,outsourcingErrorMessage} from "./OutsourcingMasterData";
 import type {BomSummary,ContractorSummary} from "../../../shared/contractor-outsourcing";
 import type {OutsourcingItemOption} from "../../../shared/business-lookups";
+import {Cell,Grid,ItemSelect,ListToolbar} from "./outsourcing-parts";
+import {DEFAULT_ORDER_FILTER,orderFilterCounts,orderMatchesFilter,orderMatchesSearch,orderRowName} from "./outsourcing-order-list";
 import "./outsourcing-operational.css";
 
-type Tab="orders"|"statements"|"stock"|"master";
+type Tab="orders"|"statements"|"stock"|"contractors"|"boms";
 type ItemDraft={key:number;item:OutsourcingItemOption|null;quantity:string;unit:string;bomId:number|null};
 type OrderDraft={contractorId:number|null;orderDate:string;note:string;products:ItemDraft[]};
 type Action="issue"|"inspection"|"stock-in"|"stock-in-view"|"return"|"adjust"|"statement-create"|"statement-edit"|"payment"|"close"|"stock-history"|null;
 type MaterialDraft={key:number;item:OutsourcingItemOption|null;quantity:string;unit:string};
 const tabs:readonly {key:Tab;label:string}[]=[
  {key:"orders",label:"代工單"},{key:"statements",label:"對帳付款"},{key:"stock",label:"代工庫存"},
- {key:"master",label:"基本資料"}
+ {key:"contractors",label:"協力廠商"},{key:"boms",label:"BOM"}
 ];
 const statusLabel:Record<string,string>={...flowStatusLabel,draft:"草稿",confirmed:"已確認",partial:"部分付款",paid:"已付清"};
 const statusTone:Record<string,StatusTone>={...flowStatusTone,draft:"warning",confirmed:"info",partial:"info",paid:"success"};
-const orderStatusOptions=flowStatusOrder.map(code=>({code,label:statusLabel[code],tone:statusTone[code]}));
 const statementStatusOptions=(["draft","confirmed","partial","paid"] as const).map(code=>({code,label:statusLabel[code],tone:statusTone[code]}));
 /** draft until confirmed; afterwards the payment state decides. */
 const statementState=(s:{status_code:string;paymentStatus:string})=>s.status_code==="draft"?"draft":s.paymentStatus==="paid"||s.paymentStatus==="partial"?s.paymentStatus:"confirmed";
 const chip=(code:string)=><StatusChip tone={statusTone[code]??"neutral"}>{statusLabel[code]??code}</StatusChip>;
-const searchItems=async(q:string)=>(await loadOutsourcingLookups({itemQuery:q,limit:30})).items;
 const number=qtyText;
 const money=moneyText;
 let nextKey=0;
@@ -65,16 +64,6 @@ const newMaterial=():MaterialDraft=>({key:++nextKey,item:null,quantity:"",unit:"
 /** Record header actions: same compact buttons as 叫貨／門市. */
 const button=(text:string,fn:()=>void,busy:boolean,primary=false)=><button type="button" className={"cy-op-button compact"+(primary?" primary":"")} disabled={busy} onClick={fn}>{text}</button>;
 /** Row-level actions inside tables: small soft buttons. */
-function Grid({label,headers,children}:{label:string;headers:readonly string[];children:React.ReactNode}){
- return <EntryTable label={label}><thead><tr>{headers.map(h=><th key={h} scope="col"><EntryHeading>{h}</EntryHeading></th>)}</tr></thead><tbody><tr>{children}</tr></tbody></EntryTable>;
-}
-function Cell({label,children}:{label:string;children:React.ReactElement}){
- return <td><Field label={label} presentation="cell">{children}</Field></td>;
-}
-function ItemSelect({value,onChange,disabled=false}:{value:OutsourcingItemOption|null;onChange:(v:OutsourcingItemOption|null)=>void;disabled?:boolean}){
- return <EntityPicker label="商品" value={value} onSelect={onChange} search={searchItems}
- getKey={r=>r.id} getLabel={r=>r.itemNo+" "+r.name} disabled={disabled} minQueryLength={0}/>;
-}
 function unitSelect(item:OutsourcingItemOption|null,unit:string,change:(s:string)=>void,busy:boolean){
  return <select className="cy-sheet-input" disabled={busy||!item} value={unit} onChange={e=>change(e.target.value)}>
  {(item?.allowedUnits??[]).map(u=><option key={u} value={u}>{u}</option>)}</select>;
@@ -90,6 +79,8 @@ export function OutsourcingOperationalPage(){
  const {confirm,confirmationDialog}=useConfirmation();
  const [epoch,refresh]=useState(0);
  const [contractors,setContractors]=useState<ContractorSummary[]>([]);
+ /** 新單據只能選使用中的廠商（停用的只在主檔看得到）。 */
+ const pickable=(currentId?:number|null)=>contractors.filter(c=>c.isActive||c.id===currentId);
  const [boms,setBoms]=useState<BomSummary[]>([]);
  const [orders,setOrders]=useState<FlowOrderRow[]>([]);
  const [order,setOrder]=useState<FlowOrder|null>(null);
@@ -112,7 +103,7 @@ export function OutsourcingOperationalPage(){
  const [message,setMessageRaw,reportError,messageTone]=useFeedbackMessage<string|null>(null);
  const setError=(value:string)=>{if(value)reportError(value);else setMessageRaw(null);};
  const setMessage=(value:string)=>setMessageRaw(value||null);
- const [orderStatus,setOrderStatus]=useState("");
+ const [orderStatus,setOrderStatus]=useState(DEFAULT_ORDER_FILTER);
  const [statementStatus,setStatementStatus]=useState("");
  const [collapsed,setCollapsed]=useState<Record<number,boolean>>({});
  const [entryDate,setEntryDate]=useState(taipeiToday());
@@ -121,7 +112,6 @@ export function OutsourcingOperationalPage(){
  const [inspection,setInspection]=useState<InspectionDraft|null>(null);
  const [stockInDraft,setStockInDraft]=useState<StockInDraft|null>(null);
  const [viewStockInId,setViewStockInId]=useState<number|null>(null);
- const [masterSection,setMasterSection]=useState<"contractors"|"boms">("contractors");
  const [statementContractor,setStatementContractor]=useState<number|null>(null);
  const [stockKind,setStockKind]=useState<"return"|"adjust">("return");
  const [stockReason,setStockReason]=useState("盤點差異");
@@ -197,12 +187,25 @@ export function OutsourcingOperationalPage(){
    orderPane.close();statementPane.close();
  }
  const reload=()=>refresh(e=>e+1);
+ /** 結案／重新開啟／刪除：桌面並排成按鈕；手機收進「…」選單。 */
+ function orderCloseActions(o:FlowOrder){
+  const canDelete=!o.issues.length&&!o.inspections.length;
+  const reopen=()=>void confirmRun("重新開啟代工單","重新開啟後可以繼續發料、驗收與入庫。","重新開啟",()=>flowApi.reopen(o.id,o.revision));
+  const del=()=>void confirmRun("刪除代工單","刪除後無法復原，確定刪除這張代工單？","刪除",()=>flowApi.deleteOrder(o.id,o.revision),()=>{setOrderId(null);orderPane.close();});
+  if(compact)return <OverflowMenu items={[
+   ...(o.closed_at?[{label:"重新開啟",disabled:busy,onClick:reopen}]:[{label:"結案",disabled:busy,onClick:()=>begin("close")}]),
+   ...(canDelete?[{label:"刪除代工單",danger:true,disabled:busy,onClick:del}]:[])]}/>;
+  return <>
+   {o.closed_at?button("重新開啟",reopen,busy):button("結案",()=>begin("close"),busy)}
+   {canDelete?<button type="button" className="cy-op-button compact danger" disabled={busy} onClick={del}>刪除</button>:null}
+  </>;
+ }
  const run=async(task:()=>Promise<unknown>,after?:()=>void,onError?:(e:unknown)=>void)=>{
   if(busy)return;setBusy(true);setError("");
   try{const done=await task();setMessage(typeof done==="string"?done:"已儲存");setAction(null);after?.();reload();}
   catch(e){setError(outsourcingErrorMessage(e));onError?.(e);}finally{setBusy(false);}
  };
- function openOrderCreate(){setDraft({contractorId:contractors[0]?.id??null,orderDate:taipeiToday(),note:"",products:[newLine()]});setOrderId(null);setOrder(null);orderPane.open();}
+ function openOrderCreate(){setDraft({contractorId:pickable()[0]?.id??null,orderDate:taipeiToday(),note:"",products:[newLine()]});setOrderId(null);setOrder(null);orderPane.open();}
  async function startOrderEdit(){
    if(!order||order.issues.length||order.inspections.length||order.closed_at)return;
    setBusy(true);setError("");
@@ -214,15 +217,15 @@ export function OutsourcingOperationalPage(){
    }catch(e){setError(outsourcingErrorMessage(e));}finally{setBusy(false);}
  }
 
+ /** 一個成品只有一份 BOM：選了成品就自動帶入（停用的 BOM 不帶入）。 */
+ const autoBom=(itemId:number|undefined)=>boms.find(b=>b.isActive&&b.finishedItemId===itemId)?.id??null;
  function patchLine(index:number,value:Partial<ItemDraft>){setDraft(d=>d?{...d,products:d.products.map((p,i)=>i===index?{...p,...value}:p)}:d);}
  function selectFinished(index:number,item:OutsourcingItemOption|null){
-  const options=boms.filter(b=>b.isActive&&b.finishedItemId===item?.id);
-  patchLine(index,{item,unit:item?.baseUnit??"",bomId:options.length===1?options[0].id:null});
+  patchLine(index,{item,unit:item?.baseUnit??"",bomId:autoBom(item?.id)});
  }
  const orderColumns:RowColumn<ItemDraft>[]=[
   {label:"成品",view:p=>p.item?.name??"—",edit:(p,i)=><ItemSelect value={p.item} onChange={v=>selectFinished(i,v)}/>},
-  {label:"BOM",view:p=>boms.find(b=>b.id===p.bomId)?.recipeRef??"—",edit:(p,i)=><select className="cy-sheet-input" value={p.bomId??""} onChange={e=>patchLine(i,{bomId:e.target.value?Number(e.target.value):null})}>
-    <option value="">不指定</option>{boms.filter(b=>b.isActive&&b.finishedItemId===p.item?.id).map(b=><option key={b.id} value={b.id}>{b.recipeRef}</option>)}</select>},
+  {label:"BOM",width:"90px",view:p=>p.bomId?"有":"無",edit:p=><input className="cy-sheet-input" readOnly aria-label="BOM" value={p.bomId?"有":p.item?"無":""}/>},
   {label:"預計數量",width:"120px",view:p=>p.quantity,edit:(p,i)=><input className="cy-sheet-input" inputMode="decimal" value={p.quantity} onChange={e=>patchLine(i,{quantity:e.target.value})}/>},
   {label:"單位",width:"110px",view:p=>p.unit,edit:(p,i)=>unitSelect(p.item,p.unit,v=>patchLine(i,{unit:v}),busy)},
 ];
@@ -236,7 +239,7 @@ export function OutsourcingOperationalPage(){
         item:choices.find(x=>x.id===i.itemId)??null,quantity:i.quantity,unit:i.unit})):[newMaterial()]);
     }).catch(e=>setError(outsourcingErrorMessage(e)));
   }
-  if(actionName==="statement-create"){const vendor=statementVendor??contractors[0]?.id??null;setStatementVendor(vendor);setStatementMode(contractors.find(c=>c.id===vendor)?.billingMethod==="monthly"?"month":"selection");}
+  if(actionName==="statement-create"){const vendor=statementVendor??pickable()[0]?.id??null;setStatementVendor(vendor);setStatementMode(contractors.find(c=>c.id===vendor)?.billingMethod==="monthly"?"month":"selection");}
   if(actionName==="statement-edit"&&statement){
    setPriceRows(statement.lines.map(l=>({id:l.id,unitPrice:l.unit_price==null?"":formatScaled4(l.unit_price)})));
    setAdjustments(statement.adjustments.map(a=>({key:++nextKey,description:a.description,amount:formatMoney2(a.amount),source:a.source_stock_in_item_id})));
@@ -300,9 +303,12 @@ export function OutsourcingOperationalPage(){
   if(action==="payment"&&statement)await run(()=>flowApi.addPayment(statement.id,{expectedRevision:statement.revision,date:entryDate,method:paymentMethod,amount:paymentAmount,note:entryNote}));
  }
 
- const orderCounts:Record<string,number>={};for(const o of orders)for(const flag of o.flags)orderCounts[flag]=(orderCounts[flag]??0)+1;
- const shownOrders=orders.filter(row=>(!orderStatus||row.flags.includes(orderStatus as FlowStatus))&&(!orderSearch||row.outsourcing_ref.includes(orderSearch)||row.contractor_name_snapshot.includes(orderSearch)));
- const orderFilter=<StatusFilter label="代工單狀態" value={orderStatus} onChange={setOrderStatus} counts={orderCounts} options={orderStatusOptions}/>;
+ const orderCounts=orderFilterCounts(orders);
+ const orderFilterOptions:readonly {value:string;label:string}[]=[{value:"open",label:"未結案"},{value:"all",label:"全部"},...flowStatusOrder.map(code=>({value:code,label:statusLabel[code]}))];
+ const shownOrders=orders.filter(row=>orderMatchesFilter(row,orderStatus)&&orderMatchesSearch(row,orderSearch));
+ const orderFilter=<select className="cy-op-input cy-out-filter-select" aria-label="代工單狀態" value={orderStatus} onChange={e=>setOrderStatus(e.target.value)}>
+  {orderFilterOptions.map(o=><option key={o.value} value={o.value}>{o.label}（{orderCounts[o.value]??0}）</option>)}</select>;
+ const orderRowLabel=(row:FlowOrderRow)=>orderRowName(orders,row);
  const statementCounts:Record<string,number>={};for(const st of statements){const k=statementState(st);statementCounts[k]=(statementCounts[k]??0)+1;}
  const shownStatements=statements.filter(st=>(!statementStatus||statementState(st)===statementStatus)&&(statementContractor==null||st.contractor_id===statementContractor));
  const statementFilter=<StatusFilter label="對帳狀態" value={statementStatus} onChange={setStatementStatus} counts={statementCounts} options={statementStatusOptions}/>;
@@ -331,28 +337,13 @@ export function OutsourcingOperationalPage(){
   <FeedbackBanner message={message} tone={messageTone}/>
   {tab==="orders"?<div className="cy-md cy-op-master-detail" data-pane={orderPane.pane}>
     <section className="cy-op-panel cy-md-list" aria-label="代工單清單">
-     {compact?<DataViewToolbar searchValue={orderSearch} onSearchChange={setOrderSearch} searchLabel="搜尋代工單" searchPlaceholder="搜尋廠商、單號"
-       filters={orderFilter} activeFilterCount={orderStatus?1:0}
-       actions={<button type="button" className="cy-op-button primary" disabled={busy} onClick={openOrderCreate}>＋ 新增代工單</button>}
-       resultSummary={"共 "+shownOrders.length+" 筆"}/>
-     :<div className="cy-md-toolbar">
-       <div className="cy-md-toolbar-lead">
-        <button type="button" className="cy-op-button primary" disabled={busy} onClick={openOrderCreate}>＋ 新增代工單</button>
-        <input className="cy-op-input" type="search" aria-label="搜尋代工單" placeholder="搜尋廠商、單號" value={orderSearch} onChange={e=>setOrderSearch(e.target.value)}/>
-       </div>
-       {orderFilter}
-       <div className="cy-md-count">共 {shownOrders.length} 筆</div>
-     </div>}
+     <ListToolbar compact={compact} search={orderSearch} onSearch={setOrderSearch} searchLabel="搜尋代工單" placeholder="搜尋廠商、單號" createLabel="＋ 新增代工單"
+       onCreate={openOrderCreate} busy={busy} filter={orderFilter} count={shownOrders.length}/>
      <div className="cy-op-list">
-      {shownOrders.map(row=>{const first=row.products[0],summary=first?first.item_name+" ×"+qtyText(first.planned_quantity)+(row.products.length>1?" 等 "+row.products.length+" 項":""):"";
-       return compact?<ListRow key={row.id} title={row.contractor_name_snapshot}
-         subtitle={row.outsourcing_ref+" · "+summary} trailing={chip(row.statusCode)}
+      {shownOrders.map(row=>compact?<ListRow key={row.id} title={formatDate(row.order_date)+" "+orderRowLabel(row)} trailing={chip(row.statusCode)}
          selected={row.id===orderId} onClick={()=>void openOrder(row.id)}/>
-       :<button type="button" key={row.id} className={"cy-op-list-row cy-status-row cy-out-order-row"+(row.id===orderId?" active":"")}
-         aria-current={row.id===orderId?"true":undefined} onClick={()=>void openOrder(row.id)}>
-         <strong><span className="cy-mono">{row.outsourcing_ref}</span> {row.contractor_name_snapshot}</strong>{chip(row.statusCode)}
-         <span className="cy-out-order-sub">{summary}・{shortDate(row.order_date)}</span><ListProgress products={row.products}/>
-       </button>;})}
+       :<ResultRow key={row.id} no={formatDate(row.order_date)} name={orderRowLabel(row)} status={chip(row.statusCode)}
+         selected={row.id===orderId} onClick={()=>void openOrder(row.id)}/>)}
       {!shownOrders.length?<div className="cy-op-empty">{orders.length?"沒有符合條件的代工單。":"尚無代工單。"}</div>:null}
      </div>
     </section>
@@ -366,7 +357,7 @@ export function OutsourcingOperationalPage(){
         {compact?null:<div className="cy-record-actions"><button type="button" className="cy-op-button" disabled={busy} onClick={()=>setDraft(null)}>取消</button><button className="cy-op-button primary" disabled={busy}>{orderId?"儲存修改":"建立代工單"}</button></div>}</div>
        <RecordSheet label="代工單資料" editing rows={[
         {columns:"2fr 1fr 1fr",cells:[
-         {label:"協力廠商",required:true,view:contractors.find(c=>c.id===draft.contractorId)?.displayName??"",edit:<select className="cy-sheet-input" value={draft.contractorId??""} onChange={e=>setDraft({...draft,contractorId:Number(e.target.value)||null})}><option value="">請選擇</option>{contractors.map(c=><option key={c.id} value={c.id}>{c.displayName}</option>)}</select>},
+         {label:"協力廠商",required:true,view:contractors.find(c=>c.id===draft.contractorId)?.displayName??"",edit:<select className="cy-sheet-input" value={draft.contractorId??""} onChange={e=>setDraft({...draft,contractorId:Number(e.target.value)||null})}><option value="">請選擇</option>{pickable(draft.contractorId).map(c=><option key={c.id} value={c.id}>{c.displayName}</option>)}</select>},
          {label:"工單日期",required:true,view:draft.orderDate,edit:<DateInput value={draft.orderDate} onChange={v=>setDraft({...draft,orderDate:v})}/>},
          {label:"狀態",view:"待發料"}
         ]},
@@ -381,10 +372,7 @@ export function OutsourcingOperationalPage(){
         onCancelIssue={id=>void confirmRun("取消發料","會把這次發料從廠商庫存扣回，並留下紀錄。","取消發料",()=>flowApi.cancelIssue(order.id,id,order.revision))}
         onOpenStockIn={openStockIn}
         onGoStatements={()=>{setStatementContractor(order.contractor_id);setStatementStatus("");void switchTab("statements");}}
-        menu={<OverflowMenu items={[
-          ...(order.closed_at?[{label:"重新開啟",disabled:busy,onClick:()=>void confirmRun("重新開啟代工單","重新開啟後可以繼續發料、驗收與入庫。","重新開啟",()=>flowApi.reopen(order.id,order.revision))}]
-            :[{label:"結案",disabled:busy,onClick:()=>begin("close")}]),
-          ...(!order.issues.length&&!order.inspections.length?[{label:"刪除代工單",danger:true,disabled:busy,onClick:()=>void confirmRun("刪除代工單","刪除後無法復原，確定刪除這張代工單？","刪除",()=>flowApi.deleteOrder(order.id,order.revision),()=>{setOrderId(null);orderPane.close();})}]:[])]}/>}/>
+        menu={orderCloseActions(order)}/>
       :<MasterDetailEmpty title="尚未選擇代工單" hint="從左邊選一張代工單，或按「＋ 新增代工單」。"/>}
     </section>
    </div>:null}
@@ -402,7 +390,7 @@ export function OutsourcingOperationalPage(){
      <div className="cy-out-stock-head"><strong>{v.contractorName}</strong><span>{v.billingMethod==="monthly"?"月結":"單次付款"} · {new Set(v.groups.flatMap(g=>g.items.map(r=>r.itemId))).size} 種料件</span>
       <span className="cy-out-spacer"/><ExpandToggle variant="text" expanded={open} label={v.contractorName} onToggle={()=>setCollapsed(c=>({...c,[v.contractorId]:open}))}/></div>
      {open?v.groups.map(g=><div key={g.title+g.bomName} className="cy-out-stock-group">
-      <h3>{g.title}{g.bomName?<span>{g.bomName}</span>:null}{g.capacity!==null?<em className={g.shortage?"is-short":undefined}>{g.shortage?"料件不足，需補料":"現有料件還能做約 "+g.capacity+" "+(g.outputUnit??"")}</em>:null}</h3>
+      <h3>{g.title}{g.capacity!==null?<em className={g.shortage?"is-short":undefined}>{g.shortage?"料件不足，需補料":"現有料件還能做約 "+g.capacity+" "+(g.outputUnit??"")}</em>:null}</h3>
       <div className="cy-op-table-wrap"><table className="cy-op-table cy-rt cy-out-table" aria-label="委外料件庫存"><colgroup><col span={5}/><col style={{width:rowActionsWidth(2)}}/></colgroup><thead><tr><th>品號</th><th>料件</th><th>剩餘（相對上次補料後）</th><th className="is-number">現有</th><th className="is-number">補料後</th><th className="is-center">操作</th></tr></thead><tbody>
        {g.items.filter(r=>matchStock(v.contractorName,r)).map(r=><tr key={r.itemId}><td data-label="品號" className="cy-mono">{r.itemNo}</td><td data-label="料件" data-priority="title">{r.itemName}</td>
         <td data-label="剩餘"><StockGauge quantity={r.quantity} baseline={r.baseline} percentage={r.percentage} tone={r.tone}/></td>
@@ -467,11 +455,8 @@ export function OutsourcingOperationalPage(){
     </div>:<MasterDetailEmpty title="尚未選擇對帳單" hint="從左邊選一張對帳單，或按「＋ 建立對帳單」。"/>}</section>
    </div>:null}
 
-  {tab==="master"?<div className="cy-out-master">
-   <SegmentedControl label="基本資料" value={masterSection} disabled={masterEditing} options={[{value:"contractors",label:"協力廠商與單價"},{value:"boms",label:"材料清單 BOM"}]} onChange={setMasterSection}/>
-   {masterSection==="contractors"?<ContractorWorkspace contractors={contractors} onChanged={reload} onEditingChange={setMasterEditing} notify={setMessage} reportError={setError}/>
-    :<BomWorkspace boms={boms} onChanged={reload} onEditingChange={setMasterEditing} notify={setMessage} reportError={setError}/>}
-  </div>:null}
+  {tab==="contractors"?<ContractorWorkspace contractors={contractors} onChanged={reload} onEditingChange={setMasterEditing} notify={setMessage} reportError={setError}/>:null}
+  {tab==="boms"?<BomWorkspace boms={boms} onChanged={reload} onEditingChange={setMasterEditing} notify={setMessage} reportError={setError}/>:null}
 
   <Dialog open={action!==null} title={{
     issue:"新增發料",inspection:inspection?.id?"修改收回驗收":"收回驗收","stock-in":"入庫","stock-in-view":"入庫單明細",return:"退料",adjust:"盤點調整","statement-create":"建立對帳單",
@@ -496,7 +481,7 @@ export function OutsourcingOperationalPage(){
        <option value="actual">實際數量</option><option value="delta">增減量</option></select></Cell>
      </Grid>:null}
      {action!=="issue"?<Grid label="代工庫存廠商" headers={["協力廠商"]}><Cell label="協力廠商"><select className="cy-sheet-input" value={stockContractor??""} onChange={e=>setStockContractor(Number(e.target.value)||null)}>
-      <option value="">選擇廠商</option>{contractors.map(c=><option key={c.id} value={c.id}>{c.displayName}</option>)}</select></Cell></Grid>:null}
+      <option value="">選擇廠商</option>{pickable(stockContractor).map(c=><option key={c.id} value={c.id}>{c.displayName}</option>)}</select></Cell></Grid>:null}
      <RecordRows title="料件" editing columns={materialColumns} rows={materials} rowKey={m=>m.key} onInsert={i=>setMaterials(m=>[...m.slice(0,i+1),newMaterial(),...m.slice(i+1)])} onRemove={i=>setMaterials(m=>m.filter((_,j)=>j!==i))}/>
     </>:null}
     {action==="inspection"&&inspection?<InspectionBody draft={inspection} setDraft={setInspection} busy={busy}/>:null}
@@ -525,7 +510,7 @@ export function OutsourcingOperationalPage(){
     </div>:null}
     {action==="statement-create"?<><Grid label="對帳方式" headers={["協力廠商","選取方式"]}>
       <Cell label="協力廠商"><select className="cy-sheet-input" value={statementVendor??""} onChange={e=>{const id=Number(e.target.value)||null;setStatementVendor(id);setStatementMode(contractors.find(c=>c.id===id)?.billingMethod==="monthly"?"month":"selection");}}>
-       <option value="">請選擇</option>{contractors.map(c=><option key={c.id} value={c.id}>{c.displayName}</option>)}</select></Cell>
+       <option value="">請選擇</option>{pickable(statementVendor).map(c=><option key={c.id} value={c.id}>{c.displayName}</option>)}</select></Cell>
       <Cell label="選取方式"><select className="cy-sheet-input" value={statementMode} onChange={e=>setStatementMode(e.target.value as "month"|"selection")}><option value="month">依月份</option><option value="selection">勾選入庫明細</option></select></Cell>
      </Grid>{statementMode==="month"?<Grid label="結算月份" headers={["月份"]}><Cell label="月份"><DateInput precision="month" value={statementMonth} onChange={setStatementMonth}/></Cell></Grid>:null}<h3>未對帳入庫明細</h3>
      <table className="cy-op-table cy-rt"><thead><tr><th>選取</th><th>入庫日</th><th>入庫單</th><th>代工單</th><th>成品</th><th className="is-number">數量</th><th className="is-number">扣款</th></tr></thead><tbody>

@@ -110,6 +110,7 @@ export const BACKUP_COLUMNS: Record<string, string[]> = {
     "sort_order",
     "title"
   ],
+  "contractor_price_history": ["contractor_id","created_at","created_by","effective_date","id","item_id","note","pricing_unit","unit_price"],
   "contractor_pricing": [
     "contractor_id",
     "id",
@@ -140,6 +141,7 @@ export const BACKUP_COLUMNS: Record<string, string[]> = {
     "legal_name",
     "note",
     "phone",
+    "phone2",
     "revision",
     "stock_revision",
     "tax_id",

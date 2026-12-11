@@ -77,7 +77,7 @@ export const actionLabels: Record<string,string> = {
   "outsourcing.pricing.cancelled":"取消計價","outsourcing.paid":"確認付款",
   "outsourcing.payment.cancelled":"取消付款","outsourcing.deleted":"刪除代工單",
   "contractor.created":"新增協力廠商","contractor.updated":"修改協力廠商",
-  "contractor.deleted":"刪除協力廠商","contractor_price.created":"新增代工單價",
+  "contractor.deleted":"刪除協力廠商","contractor.disabled":"停用協力廠商","contractor.enabled":"啟用協力廠商","contractor_price.adjusted":"調整代工單價","bom.deleted":"刪除材料清單","bom.disabled":"停用材料清單","bom.enabled":"啟用材料清單","contractor_price.created":"新增代工單價",
   "contractor_price.changed":"修改代工單價","bom.created":"新增材料清單",
   "bom.changed":"修改材料清單","bom_recipe.created":"新增材料清單","bom_recipe.changed":"修改材料清單",
   "work_log.created":"新增工作日誌","work_log.updated":"修改工作日誌",

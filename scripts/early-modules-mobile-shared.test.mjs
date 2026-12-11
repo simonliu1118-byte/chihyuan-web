@@ -10,7 +10,8 @@ const modules=[
 test("early modules retain shared phone list, filter, action and desktop list",()=>{
  for(const {code,label} of modules){
   assert.match(code,/const compact\s*=\s*useCompactLayout\(\)/,label);
-  assert.match(code,/<DataViewToolbar searchValue=\{/,label);
+  // V0.33.18: 代工單／協力廠商／BOM share ListToolbar (outsourcing-parts.tsx), which renders DataViewToolbar on phones.
+  assert.match(code,/<DataViewToolbar searchValue=\{|<ListToolbar compact=\{compact\}/,label);
   assert.match(code,/<OverflowMenu items=/,label);
   if(label==="代工單"){
    assert.match(code,/<ListRow key=\{row\.id\}/,label);

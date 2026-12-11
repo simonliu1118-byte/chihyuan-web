@@ -70,8 +70,10 @@ export interface RowColumn<T> {
  * Repeating rows under a sheet: 項次 first; while editing, the toolbar appends rows and each row can be removed. While viewing, a section with no rows still shows its
  * header and one row of dashes (user 2026-11-03), unless `hideWhenEmpty`.
  */
-export function RecordRows<T>({ title, editing, columns, rows, rowKey, max, busy = false, hideWhenEmpty = false, grid, onInsert, onRemove, className = "" }: {
+export function RecordRows<T>({ title, addLabel, editing, columns, rows, rowKey, max, busy = false, hideWhenEmpty = false, grid, onInsert, onRemove, className = "" }: {
   title: string;
+  /** Button text when the title is not a plain noun (e.g. 「料件（每 1 個）」→「料件」). */
+  addLabel?: string;
   editing: boolean;
   columns: RowColumn<T>[];
   rows: readonly T[];
@@ -90,7 +92,7 @@ export function RecordRows<T>({ title, editing, columns, rows, rowKey, max, busy
   return <section className={"cy-sheet-rows " + className} aria-label={title}>
     <div className="cy-sheet-rows-heading">
       <h3 className="cy-sheet-rows-title">{title}</h3>
-      {editing ? <button type="button" className="cy-op-button compact" disabled={busy || full} onClick={() => onInsert(rows.length - 1)}>＋ 新增{title}</button> : null}
+      {editing ? <button type="button" className="cy-op-button compact" disabled={busy || full} onClick={() => onInsert(rows.length - 1)}>＋ 新增{addLabel ?? title}</button> : null}
     </div>
     <div className="cy-sheet-rows-scroll"><table className={"cy-sheet-table" + (editing ? " editing" : "")}>
       <colgroup><col className="cy-sheet-seq" />{grid ? grid.map((width, i) => <col key={i} style={{ width }} />) : columns.map(column => <col key={column.label} style={column.width ? { width: column.width } : undefined} />)}

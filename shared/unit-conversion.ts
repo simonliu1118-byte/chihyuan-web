@@ -166,3 +166,17 @@ export function bomConsumptionRounded(
   if (!Number.isSafeInteger(value)) throw new Error("UNIT_CONVERSION_RESULT_OUT_OF_RANGE");
   return { value, rounded: numerator % denominator !== 0n };
 }
+
+/** 「打（12 個）」：非基準單位附上換算到基準單位的數量；基準單位或換算不明時只顯示單位。 */
+export function unitDisplayLabel(unit: string, baseUnit: string, edges: readonly UnitConversionEdge[]): string {
+  if (unit === baseUnit) return unit;
+  try {
+    const factor = unitFactorToBase(baseUnit, edges, unit);
+    const scaled = (factor.numerator * 10000n) / factor.denominator;
+    const whole = scaled / 10000n;
+    const fraction = String(scaled % 10000n).padStart(4, "0").replace(/0+$/, "");
+    return `${unit}（${fraction ? `${whole}.${fraction}` : String(whole)} ${baseUnit}）`;
+  } catch {
+    return unit;
+  }
+}

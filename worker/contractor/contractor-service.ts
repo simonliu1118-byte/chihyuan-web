@@ -1,12 +1,14 @@
 import type {
   ContractorDetail,
   ContractorListResult,
+  ContractorPriceHistoryEntry,
   ContractorSearchQuery,
 } from "../../shared/contractor-outsourcing";
 import { FieldValidationError } from "../validation/fields";
 import { ContractorPersistence, type ContractorMutationContext } from "./contractor-persistence";
 import { ContractorRepository } from "./contractor-repository";
 import {
+  normalizePriceAdjustmentRequest,
   normalizeContractorPriceRequest,
   normalizeCreateContractorRequest,
   normalizeUpdateContractorRequest,
@@ -20,7 +22,9 @@ export type ContractorServiceErrorCode =
   | "CONTRACTOR_PRICE_REVISION_REQUIRED"
   | "CONTRACTOR_PRICE_REVISION_CONFLICT"
   | "CONTRACTOR_PRICE_UNIT_INVALID"
-  | "CONTRACTOR_DELETE_NOT_ALLOWED";
+  | "CONTRACTOR_DELETE_NOT_ALLOWED"
+  | "CONTRACTOR_IN_USE"
+  | "CONTRACTOR_PRICE_DATE_CONFLICT";
 
 export class ContractorServiceError extends Error {
   constructor(
@@ -51,9 +55,9 @@ export class ContractorService {
     return this.repository.search(query);
   }
 
-  async getDetail(contractorId: number): Promise<ContractorDetail> {
+  async getDetail(contractorId: number, today?: string): Promise<ContractorDetail> {
     const id = normalizeId(contractorId);
-    const detail = await this.repository.getDetail(id);
+    const detail = await this.repository.getDetail(id, today);
     if (!detail) throw new ContractorServiceError("CONTRACTOR_NOT_FOUND", 404, "Contractor not found");
     return detail;
   }
@@ -139,10 +143,45 @@ export class ContractorService {
     if (!state) throw new ContractorServiceError("CONTRACTOR_NOT_FOUND", 404, "Contractor not found");
     if (state.revision !== expectedRevision) this.throwRevisionConflict();
     if (await this.repository.hasBusinessUse(id)) {
-      throw new ContractorServiceError("CONTRACTOR_DELETE_NOT_ALLOWED", 409, "Referenced Contractor must be retained and may be deactivated instead");
+      throw new ContractorServiceError("CONTRACTOR_IN_USE", 409, "此廠商已有代工資料，無法刪除，可改為停用");
     }
     const deleted = await this.persistence.deleteNeverUsed(state, context);
     if (!deleted) this.throwRevisionConflict();
+  }
+
+  /** 停用／啟用（只由詳情標題列的按鈕操作）。 */
+  async setActive(contractorId: number, expectedRevision: number, isActive: boolean, context: ContractorMutationContext): Promise<ContractorDetail> {
+    const id = normalizeId(contractorId);
+    if (!Number.isInteger(expectedRevision) || expectedRevision <= 0) throw new FieldValidationError({ expectedRevision: "必須是正整數" });
+    const state = await this.repository.getRecordState(id);
+    if (!state) throw new ContractorServiceError("CONTRACTOR_NOT_FOUND", 404, "Contractor not found");
+    if (state.revision !== expectedRevision) this.throwRevisionConflict();
+    if (state.isActive !== isActive && !(await this.persistence.setActive(state, isActive, context))) this.throwRevisionConflict();
+    return this.getDetail(id);
+  }
+
+  /** 調價：新增一筆生效日單價；已入庫計價的紀錄不受影響。 */
+  async adjustPrice(contractorId: number, raw: unknown, context: ContractorMutationContext): Promise<ContractorDetail> {
+    const id = normalizeId(contractorId);
+    const state = await this.repository.getRecordState(id);
+    if (!state) throw new ContractorServiceError("CONTRACTOR_NOT_FOUND", 404, "Contractor not found");
+    const input = normalizePriceAdjustmentRequest(raw);
+    const item = await this.repository.resolvePricingItem(input.itemId);
+    if (!item) throw new FieldValidationError({ itemId: "商品不存在" });
+    if (!item.allowedUnits.has(input.pricingUnit)) {
+      throw new ContractorServiceError("CONTRACTOR_PRICE_UNIT_INVALID", 422, `計價單位必須是 ${[...item.allowedUnits].join(" / ")}`);
+    }
+    if (await this.repository.hasPriceOn(id, input.itemId, input.effectiveDate)) {
+      throw new ContractorServiceError("CONTRACTOR_PRICE_DATE_CONFLICT", 409, "這個生效日已經有調價紀錄");
+    }
+    await this.persistence.adjustPrice(id, input, context);
+    return this.getDetail(id);
+  }
+
+  async priceHistory(contractorId: number, itemId: number, today?: string): Promise<readonly ContractorPriceHistoryEntry[]> {
+    const id = normalizeId(contractorId);
+    if (!(await this.repository.getRecordState(id))) throw new ContractorServiceError("CONTRACTOR_NOT_FOUND", 404, "Contractor not found");
+    return this.repository.priceHistory(id, normalizeId(itemId, "itemId"), today);
   }
 
   private throwRevisionConflict(): never {

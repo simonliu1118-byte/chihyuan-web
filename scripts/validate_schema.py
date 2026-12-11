@@ -126,6 +126,7 @@ EXPECTED_TABLES = {
     "bom_components",
     "bom_recipes",
     "contractor_contacts",
+    "contractor_price_history",
     "contractor_pricing",
     "contractor_stock_movements",
     "contractors",

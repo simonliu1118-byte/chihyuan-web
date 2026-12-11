@@ -337,6 +337,21 @@ async function handleOutsourcing(request: Request, env: IdentityRuntimeEnv, requ
     return success(await contractorService.setCurrentPrice(routeId(match[1], "contractorId"), await jsonBody(request), mutation), requestId);
   }
 
+  match = /^\/api\/business\/outsourcing\/contractors\/(\d+)\/price-adjustments$/.exec(url.pathname);
+  if (match && request.method === "POST") {
+    return success(await contractorService.adjustPrice(routeId(match[1], "contractorId"), await jsonBody(request), mutation), requestId, { status: 201 });
+  }
+  match = /^\/api\/business\/outsourcing\/contractors\/(\d+)\/prices\/(\d+)\/history$/.exec(url.pathname);
+  if (match && request.method === "GET") {
+    return success({ items: await contractorService.priceHistory(routeId(match[1], "contractorId"), routeId(match[2], "itemId")) }, requestId);
+  }
+  match = /^\/api\/business\/outsourcing\/contractors\/(\d+)\/active$/.exec(url.pathname);
+  if (match && request.method === "POST") {
+    const body = await jsonBody(request);
+    if (typeof (body as { isActive?: unknown }).isActive !== "boolean") throw new FieldValidationError({ isActive: "必須是布林值" });
+    return success(await contractorService.setActive(routeId(match[1], "contractorId"), expectedRevision(body), (body as { isActive: boolean }).isActive, mutation), requestId);
+  }
+
   match = /^\/api\/business\/outsourcing\/contractors\/(\d+)$/.exec(url.pathname);
   if (match) {
     const contractorId = routeId(match[1], "contractorId");
@@ -354,11 +369,22 @@ async function handleOutsourcing(request: Request, env: IdentityRuntimeEnv, requ
     if (request.method === "POST") return success(await bomService.create(await jsonBody(request), mutation), requestId, { status: 201 });
   }
 
+  match = /^\/api\/business\/outsourcing\/boms\/(\d+)\/active$/.exec(url.pathname);
+  if (match && request.method === "POST") {
+    const body = await jsonBody(request);
+    if (typeof (body as { isActive?: unknown }).isActive !== "boolean") throw new FieldValidationError({ isActive: "必須是布林值" });
+    return success(await bomService.setActive(routeId(match[1], "bomId"), expectedRevision(body), (body as { isActive: boolean }).isActive, mutation), requestId);
+  }
+
   match = /^\/api\/business\/outsourcing\/boms\/(\d+)$/.exec(url.pathname);
   if (match) {
     const bomId = routeId(match[1], "bomId");
     if (request.method === "GET") return success(await bomService.getDetail(bomId), requestId);
     if (request.method === "PATCH") return success(await bomService.update(bomId, await jsonBody(request), mutation), requestId);
+    if (request.method === "DELETE") {
+      await bomService.deleteNeverUsed(bomId, expectedRevision(await jsonBody(request)), mutation);
+      return success({ deleted: true, bomId }, requestId);
+    }
   }
 
   if (url.pathname === "/api/business/outsourcing/stock") {
