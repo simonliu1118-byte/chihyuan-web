@@ -187,7 +187,7 @@ assert.match(roster,/beforeSearch=\{<div className="hr-roster-heading">[\s\S]*?<
 test("roster quick picker and staff table use agreed compact controls",()=>{
  const roster=read("src/runtime/modules/HrRosterPanel.tsx"),css=read("src/runtime/modules/hr-phase2a.css");
  const picker=roster.slice(roster.indexOf('<Dialog open={cell!==null}'),roster.indexOf('<Dialog dismissible={!loading} open={staff'));
- assert.match(picker,/size="small"/);assert.match(picker,/休假／請假/);assert.match(picker,/例休日/);assert.doesNotMatch(picker,/例假日|休假日/);assert.match(picker,/<MonthPicker precision="day"/);assert.match(picker,/<ExpandToggle variant="down"/);assert.match(picker,/className="hr-cell-actions"/);assert.match(picker,/套用並下一格/);assert.match(picker,/label="備註"/);assert.doesNotMatch(picker,/註記|EntryFields/);
+ assert.match(picker,/size="small"/);assert.match(picker,/<h3>上班<\/h3>/);assert.match(picker,/<h3>休假<\/h3>/);assert.match(picker,/<h3>請假<\/h3>/);assert.match(picker,/<h3>備註<\/h3>/);assert.match(picker,/例休日/);assert.doesNotMatch(picker,/例假日|休假日/);assert.match(picker,/label="前一天"/);assert.match(picker,/label="後一天"/);assert.doesNotMatch(picker,/<MonthPicker/);assert.match(picker,/aria-pressed=\{showAllLeave\}[\s\S]*?>其他假別</);assert.match(picker,/className="hr-cell-actions"/);assert.match(picker,/套用並下一格/);assert.match(picker,/aria-label="備註"/);assert.doesNotMatch(picker,/註記|EntryFields/);
  assert.match(roster,/<th aria-label="拖拉排序"><\/th><th className="hr-staff-center">項次<\/th><th className="hr-staff-center">員工編號<\/th><th>姓名<\/th><th>職稱<\/th>/);
  assert.match(roster,/title="門市人員設定" size="medium"/);
  assert.match(roster,/const movable=staff\.length>1/);
@@ -206,7 +206,7 @@ test("roster draft off classification and repeat choice retain existing next cel
  assert.match(roster,/classificationMonth:data.month/);
  assert.match(roster,/value\?\.kind==="leave"\|\|value\?\.kind==="off"&&value.off_mark!=="x"\?"hr-roster-off"/);
  assert.match(css,/\.hr-cell-actions\{display:flex;justify-content:flex-end/);
- assert.match(css,/\.hr-cell-leave-row \.cy-expand-toggle\{margin-left:auto\}/);
+ assert.match(css,/\.hr-cell-grid\{display:grid;grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);assert.match(css,/@media \(max-width:640px\)\{\.hr-cell-grid\{grid-template-columns:repeat\(3,/);
  assert.match(css,/td\.hr-roster-off::before\{[^}]*pointer-events:none;[^}]*clip-path:polygon\(0 0,/);
 });
 
@@ -242,7 +242,7 @@ test("roster text settings, monthly notes and every leave diagonal",()=>{
  const ui=read("src/runtime/modules/HrRosterPanel.tsx"),css=read("src/runtime/modules/hr-phase2a.css");
  assert.match(ui,/value\?\.kind==="leave"\|\|value\?\.kind==="off"&&value.off_mark!=="x"/);
  assert.match(ui,/"國":"國定假日"/);
- assert.ok(ui.indexOf(">不用來</button>")<ui.indexOf('<section aria-label="休假／請假">'));
+ assert.ok(ui.indexOf('<section aria-label="休假">')<ui.indexOf(">不用來</button>")&&ui.indexOf(">不用來</button>")<ui.indexOf('<section aria-label="請假">'));
  assert.match(ui,/noteItems.length<MAX_ROSTER_NOTES/);
  assert.match(ui,/item.prefix===null\?<span className="no-print hr-roster-note-del"><IconButton variant="table" tone="danger" icon=\{Icons.remove\}/);
  assert.match(ui,/className="hr-roster-rules">\{rules\}/);
@@ -268,5 +268,10 @@ test('roster: 每日門市人力 counts only 店長 and 門市',()=>{
  const roster=read('src/runtime/modules/HrRosterPanel.tsx');
  assert.match(roster,/<th colSpan=\{2\}>每日門市人力<\/th>/);
  assert.match(roster,/STORE_STAFF_TITLES=new Set\(\["店長","門市"\]\)/);
- assert.match(roster,/data\.employees\.filter\(e=>STORE_STAFF_TITLES\.has\(e\.job_title_name\?\?""\)\)/);
+ assert.match(roster,/STORE_STAFF_TITLES\.has\(e\.job_title_name\?\?""\)\|\|x\.store_support===1/);
+ assert.match(roster,/<small className="hr-store-support">門<\/small>/);
+ assert.equal((roster.match(/hr-store-support/g)||[]).length,2,'badge on screen and in the print copy');
+ assert.match(roster,/label="支援門市"/);
+ assert.match(roster,/hr-cell-grid/);assert.match(roster,/aria-pressed=\{showAllLeave\}/);
+ assert.doesNotMatch(roster,/ExpandToggle|precision="day"/);
 });

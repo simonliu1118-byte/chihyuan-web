@@ -221,7 +221,7 @@ export class HrLeaveService{
    if(wholeDay){
     const current=cells.find(x=>x.work_date===d);
     if(current?.kind==="leave"&&current.leave_type_id===typeId)continue;
-    statements.push(this.db.prepare("INSERT INTO hr_schedule_days(employee_id,store_id,work_date,kind,leave_type_id,note,updated_at,updated_by) VALUES(?,?,?,'leave',?,'',?,?) ON CONFLICT(employee_id,work_date) DO UPDATE SET kind='leave',off_mark=NULL,shift_type_id=NULL,leave_type_id=excluded.leave_type_id,hours=NULL,start_time=NULL,end_time=NULL,marker=NULL,rest_label=NULL,updated_at=excluded.updated_at,updated_by=excluded.updated_by")
+    statements.push(this.db.prepare("INSERT INTO hr_schedule_days(employee_id,store_id,work_date,kind,leave_type_id,note,updated_at,updated_by) VALUES(?,?,?,'leave',?,'',?,?) ON CONFLICT(employee_id,work_date) DO UPDATE SET kind='leave',store_support=0,off_mark=NULL,shift_type_id=NULL,leave_type_id=excluded.leave_type_id,hours=NULL,start_time=NULL,end_time=NULL,marker=NULL,rest_label=NULL,updated_at=excluded.updated_at,updated_by=excluded.updated_by")
      .bind(employeeId,employee.store_id,d,typeId,ctx.now,ctx.actor));
    }
   }

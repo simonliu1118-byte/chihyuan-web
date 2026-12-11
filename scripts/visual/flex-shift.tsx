@@ -1,0 +1,15 @@
+import {StrictMode} from "react";
+import {createRoot} from "react-dom/client";
+import {HrLookupSettings} from "../../src/runtime/modules/HrPhase2aSettings";
+import {HrRosterPanel} from "../../src/runtime/modules/HrRosterPanel";
+import {UnsavedChangesBoundary} from "../../src/ui/foundation/useUnsavedChangesGuard";
+import {FeedbackProvider} from "../../src/ui/feedback/FeedbackProvider";
+import "../../src/app.css";
+import.meta.glob(["../../src/**/*.css","!../../src/**/print*.css"],{eager:true});
+import "../../src/ui/forms.css";
+import "../../src/ui/data/data-view.css";
+import "../../src/ui/overlays/overlay.css";
+import "../../src/ui/mobile/mobile.css";
+import "../../src/ui/feedback/toast.css";
+import "../../src/runtime/modules/hr-operational.css";
+createRoot(document.getElementById("root")!).render(<StrictMode><FeedbackProvider><UnsavedChangesBoundary><main style={{maxWidth:1440,padding:16,margin:"0 auto"}}>{new URLSearchParams(location.search).get("view")==="settings"?<HrLookupSettings kind="shift-types"/>:<HrRosterPanel/>}</main></UnsavedChangesBoundary></FeedbackProvider></StrictMode>);

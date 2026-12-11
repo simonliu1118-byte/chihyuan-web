@@ -102,7 +102,7 @@ export function HrLookupSettings({kind}:{kind:LookupKind}){
     {kind==="stores"?<>
      <Field label="雙週起算週一" required size="s"><DateInput disabled={busy} className="cy-op-input" max="9999-12-31" value={value.cycleAnchorDate??""} onChange={v=>change("cycleAnchorDate",v)}/></Field>
     </>:null}
-    {kind==="shift-types"?<Field label="彈性" size="s"><label className="cy-hrs-flex-check"><input type="checkbox" disabled={busy} checked={flexible} onChange={e=>change("isFlexible",e.target.checked?"true":"false")}/>不固定上下班時間（每天算 8 小時，不判斷遲到早退）</label></Field>:null}
+    {kind==="shift-types"?<Field label="彈性" size="s"><label className="cy-hrs-flex-check"><input type="checkbox" disabled={busy} checked={flexible} onChange={e=>change("isFlexible",e.target.checked?"true":"false")}/>不固定上下班時間</label></Field>:null}
     {kind==="shift-types"&&!flexible?<>
      <Field label="上班時間" required size="s"><TimeInput disabled={busy} className="cy-op-input" value={value.startTime??""} onChange={v=>change("startTime",v)}/></Field>
      <Field label="下班時間" required size="s"><TimeInput disabled={busy} className="cy-op-input" value={value.endTime??""} onChange={v=>change("endTime",v)}/></Field>

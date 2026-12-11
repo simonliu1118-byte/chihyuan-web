@@ -5,9 +5,11 @@ import {evaluateAttendance} from "../../shared/hr-attendance";
 import {HrValidationError,date,integer,object,optional} from "./hr-validation";
 import type {HrContext} from "./hr-service";
 type Emp={id:number;name:string;employee_no:string;employment_type:"full"|"half"|"casual";schedule_mode:"shift"|"hours"|"none";skip_roster_checks:number;roster_sort:number;job_title_id:number|null;job_title_name:string|null;hire_date:string|null;termination_date:string|null};
-type Cell={employee_id:number;store_id:number;work_date:string;kind:"shift"|"hours"|"off"|"leave";off_mark:string|null;shift_type_id:number|null;leave_type_id:number|null;hours:number|null;start_time:string|null;end_time:string|null;marker:string|null;rest_label:string|null;note:string};
-type Choice={employeeId:number;date:string;kind:"shift"|"hours"|"off"|"leave"|null;offMark?:string|null;shiftTypeId?:number;leaveTypeId?:number;hours?:number;startTime?:string|null;endTime?:string|null;marker?:string|null;note?:string};
+type Cell={employee_id:number;store_id:number;work_date:string;kind:"shift"|"hours"|"off"|"leave";off_mark:string|null;shift_type_id:number|null;leave_type_id:number|null;hours:number|null;start_time:string|null;end_time:string|null;marker:string|null;rest_label:string|null;note:string;store_support?:number};
+type Choice={employeeId:number;date:string;kind:"shift"|"hours"|"off"|"leave"|null;offMark?:string|null;shiftTypeId?:number;leaveTypeId?:number;hours?:number;startTime?:string|null;endTime?:string|null;marker?:string|null;note?:string;storeSupport?:boolean};
 type Approval={employeeId:number;kind:"consecutive"|"over_eight";startDate:string;endDate:string;suggestion:string};
+/** 每日門市人力計入的職稱；其他職稱需勾選「支援門市」才計入。 */
+export const STORE_STAFF_TITLES=new Set(["店長","門市"]);
 const DAY=86400000;
 const day=(t:number)=>new Date(t).toISOString().slice(0,10);
 function millis(s:string){return Date.parse(date(s,"date")+"T00:00:00Z")}
@@ -37,7 +39,9 @@ function checkChoice(raw:unknown,employees:Map<number,Emp>,shifts:Set<number>,le
   if(emp.schedule_mode!=="shift")throw new HrValidationError("kind","此人不使用班別排班");
   const shiftTypeId=integer(x.shiftTypeId,"shiftTypeId",true);
   if(!shifts.has(shiftTypeId))throw new HrValidationError("shiftTypeId","班別不存在或停用");
-  return {employeeId,date:dateValue,kind,shiftTypeId,marker,note};
+  const storeSupport=x.storeSupport===undefined?undefined:x.storeSupport===true;
+  if(storeSupport&&STORE_STAFF_TITLES.has(emp.job_title_name??""))throw new HrValidationError("storeSupport","店長、門市不需勾選支援門市");
+  return {employeeId,date:dateValue,kind,shiftTypeId,marker,note,storeSupport};
  }
  if(kind==="hours"){
   if(emp.schedule_mode!=="hours")throw new HrValidationError("kind","此人不使用時數排班");
@@ -58,11 +62,11 @@ function checkChoice(raw:unknown,employees:Map<number,Emp>,shifts:Set<number>,le
 }
 function asCell(c:Choice,storeId:number):Cell{
  return {employee_id:c.employeeId,store_id:storeId,work_date:c.date,kind:c.kind as Cell["kind"],off_mark:c.offMark??null,shift_type_id:c.shiftTypeId??null,
-  leave_type_id:c.leaveTypeId??null,hours:c.hours??null,start_time:c.startTime??null,end_time:c.endTime??null,marker:c.marker??null,rest_label:null,note:c.note??""};
+  leave_type_id:c.leaveTypeId??null,hours:c.hours??null,start_time:c.startTime??null,end_time:c.endTime??null,marker:c.marker??null,rest_label:null,note:c.note??"",store_support:c.storeSupport?1:0};
 }
 function equal(a:Cell|undefined,b:Choice){if(!a)return b.kind===null;if(b.kind===null)return false;
  return a.kind===b.kind&&a.off_mark===(b.offMark??null)&&a.shift_type_id===(b.shiftTypeId??null)&&a.leave_type_id===(b.leaveTypeId??null)
-  &&a.hours===(b.hours??null)&&a.start_time===(b.startTime??null)&&a.end_time===(b.endTime??null)&&a.marker===(b.marker??null)&&a.note===(b.note??"");
+  &&a.hours===(b.hours??null)&&a.start_time===(b.startTime??null)&&a.end_time===(b.endTime??null)&&a.marker===(b.marker??null)&&a.note===(b.note??"")&&(a.store_support??0)===(b.storeSupport?1:0);
 }
 function rosterDay(d:string,row:Cell|undefined,shifts:Map<number,Record<string,unknown>>,leaves:Map<number,Record<string,unknown>>):RosterDay{
  if(!row)return {date:d,kind:"unscheduled"};
@@ -227,6 +231,8 @@ export class HrRosterService {
   const shifts=new Set(b.shifts.filter(s=>s.is_active===1).map(s=>Number(s.id)));
   const leaves=new Set(b.leaveTypes.filter(l=>l.is_active===1).map(l=>Number(l.id)));
   const changes=payload.changes.map(x=>checkChoice(x,members,shifts,leaves,month));
+  // 同一班別重新儲存時沿用原本的支援門市；改成其他班別以外的格子（休、假、時數）一律清除。
+  for(const c of changes)if(c.kind==="shift"&&c.storeSupport===undefined){const old=b.byKey.get(c.employeeId+"|"+c.date);c.storeSupport=old?.kind==="shift"&&old.shift_type_id===c.shiftTypeId&&old.store_support===1}
   const keys=new Set<string>();
   for(const c of changes){const key=c.employeeId+"|"+c.date;if(keys.has(key))throw new HrValidationError("changes","日期重複");keys.add(key)}
   const changed=changes.filter(c=>!equal(b.byKey.get(c.employeeId+"|"+c.date),c));
@@ -290,7 +296,7 @@ export class HrRosterService {
   for(const c of changed){
    if(c.kind===null){stmts.push(this.db.prepare("DELETE FROM hr_schedule_days WHERE employee_id=? AND work_date=?").bind(c.employeeId,c.date));continue;}
    const label=checked.classification[String(c.employeeId)]?.labels[c.date],rest=members.get(c.employeeId)?.skip_roster_checks===1?staged.get(c.employeeId+"|"+c.date)?.rest_label??null:label==="regular_off"?"regular":label==="rest_day"?"rest":null;
-   stmts.push(this.db.prepare("INSERT INTO hr_schedule_days(employee_id,store_id,work_date,kind,off_mark,leave_type_id,shift_type_id,hours,start_time,end_time,marker,rest_label,note,updated_at,updated_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(employee_id,work_date) DO UPDATE SET store_id=excluded.store_id,kind=excluded.kind,off_mark=excluded.off_mark,leave_type_id=excluded.leave_type_id,shift_type_id=excluded.shift_type_id,hours=excluded.hours,start_time=excluded.start_time,end_time=excluded.end_time,marker=excluded.marker,rest_label=excluded.rest_label,note=excluded.note,updated_at=excluded.updated_at,updated_by=excluded.updated_by").bind(c.employeeId,storeId,c.date,c.kind,c.offMark??null,c.leaveTypeId??null,c.shiftTypeId??null,c.hours??null,c.startTime??null,c.endTime??null,c.marker??null,rest,c.note??"",ctx.now,ctx.actor));
+   stmts.push(this.db.prepare("INSERT INTO hr_schedule_days(employee_id,store_id,work_date,kind,off_mark,leave_type_id,shift_type_id,hours,start_time,end_time,marker,rest_label,note,store_support,updated_at,updated_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(employee_id,work_date) DO UPDATE SET store_id=excluded.store_id,kind=excluded.kind,off_mark=excluded.off_mark,leave_type_id=excluded.leave_type_id,shift_type_id=excluded.shift_type_id,hours=excluded.hours,start_time=excluded.start_time,end_time=excluded.end_time,marker=excluded.marker,rest_label=excluded.rest_label,note=excluded.note,store_support=excluded.store_support,updated_at=excluded.updated_at,updated_by=excluded.updated_by").bind(c.employeeId,storeId,c.date,c.kind,c.offMark??null,c.leaveTypeId??null,c.shiftTypeId??null,c.hours??null,c.startTime??null,c.endTime??null,c.marker??null,rest,c.note??"",c.kind==="shift"&&c.storeSupport?1:0,ctx.now,ctx.actor));
   }
   const changedKeys=new Set(changed.map(c=>c.employeeId+"|"+c.date));
   for(const row of b.days){const key=row.employee_id+"|"+row.work_date;
@@ -302,7 +308,7 @@ export class HrRosterService {
   if(notesChanged||!b.monthTextSaved)stmts.push(this.db.prepare("INSERT INTO hr_schedule_months(store_id,month,notes,rules,note_items_json,employee_notes_json,updated_at,updated_by) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(store_id,month) DO UPDATE SET rules=excluded.rules,note_items_json=excluded.note_items_json,employee_notes_json=excluded.employee_notes_json,updated_at=excluded.updated_at,updated_by=excluded.updated_by").bind(storeId,month,b.notes,rules,JSON.stringify(noteItems),JSON.stringify(employeeNotes),ctx.now,ctx.actor));
   for(const a of granted)stmts.push(this.db.prepare("INSERT OR IGNORE INTO hr_roster_approvals(employee_id,kind,start_date,end_date,approved_by,approved_at) VALUES(?,?,?,?,?,?)").bind(a.employeeId,a.kind,a.startDate,a.endDate,ctx.actor,ctx.now));
   if(stmts.length){
-   stmts.push(new AuditService(this.db).prepareRecord({entityType:"hr_roster",entityKey:storeId+"|"+month,action:"hr_roster.updated",actorEmployeeId:ctx.actor,requestId:ctx.requestId,after:{days:changed.map(c=>({employeeId:c.employeeId,date:c.date,kind:c.kind,shiftTypeId:c.shiftTypeId??null,leaveTypeId:c.leaveTypeId??null,hours:c.hours??null})),approved:granted,notesChanged,rulesChanged:rules!==b.rules}}));
+   stmts.push(new AuditService(this.db).prepareRecord({entityType:"hr_roster",entityKey:storeId+"|"+month,action:"hr_roster.updated",actorEmployeeId:ctx.actor,requestId:ctx.requestId,after:{days:changed.map(c=>({employeeId:c.employeeId,date:c.date,kind:c.kind,shiftTypeId:c.shiftTypeId??null,leaveTypeId:c.leaveTypeId??null,hours:c.hours??null,storeSupport:c.kind==="shift"&&c.storeSupport?true:false})),approved:granted,notesChanged,rulesChanged:rules!==b.rules}}));
    await this.db.batch(stmts);
   }
   return {saved:true,changedDays:changed.length,violations,roster:await this.get(storeId,month)};
