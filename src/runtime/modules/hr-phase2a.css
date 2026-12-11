@@ -85,8 +85,6 @@
 .hr-attendance-table .hr-worked-cell{white-space:nowrap}
 .hr-attendance-totals{display:flex;gap:18px;flex-wrap:wrap;margin-top:14px}
 .print-only{display:none}
-/* 簽名欄只印不顯示：列印版（hr-roster-print-sheet）才開啟。 */
-.hr-roster-table .hr-print-sign,.hr-roster-table col.hr-col-sign{display:none}
 .hr-roster-cell.is-closed{cursor:default}
 
 td.hr-sheet-cell{padding:0!important}
@@ -164,10 +162,6 @@ td.hr-sheet-cell>textarea.cy-sheet-input{min-height:64px}
 .hr-roster-print-sheet .hr-roster-table col.hr-col-title{width:15mm}
 .hr-roster-print-sheet .hr-roster-table col.hr-col-name{width:22mm}
 .hr-roster-print-sheet .hr-roster-table col.hr-col-note{width:24mm}
-.hr-roster-print-sheet .hr-roster-table col.hr-col-sign{display:table-column;width:90px}
-.hr-roster-print-sheet .hr-roster-table :is(th,td).hr-print-sign{display:table-cell}
-/* 列印版以簽名欄取代備註欄。 */
-.hr-roster-print-sheet .hr-roster-table col.hr-col-note,.hr-roster-print-sheet .hr-roster-table :is(th.hr-note-head,td.hr-person-note){display:none}
 .hr-roster-print-sheet .hr-roster-table :is(th,td){position:static;left:auto;z-index:auto;height:auto;padding:1px 2px;border-color:#888;background-color:#fff;color:inherit;font-size:calc(15px * var(--hr-roster-print-density))}
 .hr-roster-print-sheet .hr-roster-table thead th{height:calc(7mm * var(--hr-roster-print-density));font-size:calc(14px * var(--hr-roster-print-density));font-weight:700}
 .hr-roster-print-sheet .hr-roster-employee>:is(th,td){height:calc(var(--hr-roster-print-row,0px) * var(--hr-roster-print-density))}
@@ -182,7 +176,12 @@ td.hr-sheet-cell>textarea.cy-sheet-input{min-height:64px}
 .hr-roster-print-sheet .hr-staffing-line{line-height:1.35}
 .hr-roster-print-sheet .hr-roster-table .hr-sheet-cell{vertical-align:top}
 .hr-roster-print-sheet .print-only{display:inline}
-.hr-roster-print-sheet .hr-roster-text-grid{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}
+.hr-roster-print-sheet .hr-roster-text-grid{grid-template-columns:minmax(0,1fr) minmax(0,1.7fr) minmax(0,1.1fr)}
+/* 員工簽名：姓名＋簽名線，兩欄排列。 */
+.hr-roster-print-sheet .hr-roster-sign-block{display:block}
+.hr-roster-sign-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:4mm;row-gap:3.5mm;padding-top:2mm}
+.hr-roster-sign-item{display:flex;align-items:flex-end;gap:2mm;white-space:nowrap}
+.hr-roster-sign-line{flex:1;border-bottom:1px solid #333;height:6mm}
 .hr-roster-print-sheet .hr-roster-text-block{padding:2.5mm 3mm 3mm;font-size:calc(13px * var(--hr-roster-print-density))}
 .hr-roster-print-sheet .hr-roster-text-block+.hr-roster-text-block{border-left:1px solid #888}
 .hr-roster-print-sheet .hr-roster-text-head h3{font-size:calc(14px * var(--hr-roster-print-density))}

@@ -47,12 +47,9 @@ export function createRosterPrintSheet(title: HTMLHeadingElement, source: HTMLTa
         cell.className = head.className;
         row.append(cell);
       }
-      // 列印版以簽名欄取代備註欄（版面放不下兩欄），空白列的最後兩格對應這兩欄。
       const note = document.createElement("td");
       note.className = "hr-person-note";
-      const sign = document.createElement("td");
-      sign.className = "hr-print-sign";
-      row.append(note, sign);
+      row.append(note);
       return row;
     };
     for (let count = 0; count < MAX_BLANK_ROWS; count += 1) {
