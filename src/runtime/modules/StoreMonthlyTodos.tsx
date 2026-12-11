@@ -15,7 +15,7 @@ import {useConfirmation} from "../../ui/overlays/useConfirmation";
 import {FeedbackBanner,useFeedbackMessage} from "../../ui/feedback/FeedbackProvider";
 import {enterAdvancesFields,enterAdvancesThenSubmits} from "../../ui/foundation/enter-advance";
 import {StoreOperationHistory} from "./StoreOperationHistory";
-import {activeInMonth,shiftMonth,taipeiDate,monthlyEditLocked,monthlyEditDeadline,scheduleInMonth,scheduleAppliesInMonth,type MonthlyScheduleKind,type MonthlyPage,type MonthlyRow,type MonthlyCell,type MonthlyItem} from "../../../shared/store-monthly";
+import {activeInMonth,shiftMonth,taipeiDate,monthlyEditLocked,monthlyEditDeadline,scheduleInMonth,type MonthlyScheduleKind,type MonthlyPage,type MonthlyRow,type MonthlyCell,type MonthlyItem} from "../../../shared/store-monthly";
 import "./store-monthly.css";
 const ROOT="/api/business/store/monthly";
 const call=<T,>(path:string,method="GET",json?:unknown)=>apiRequest<T>(ROOT+path,{method,json});
@@ -82,10 +82,12 @@ export function StoreMonthlyTodos(){
     <colgroup><col className="cy-monthly-col-month"/><col className="cy-monthly-col-store"/>{Array.from({length:columnsPerLine},(_,i)=><col key={i} className="cy-monthly-col-item"/>)}<col className="cy-monthly-col-ops"/></colgroup>
     <thead><tr><th scope="col" className="cy-monthly-month">年月</th><th scope="col" className="cy-monthly-store">門市別</th><th scope="col" colSpan={columnsPerLine}>待辦項目</th><th scope="col" className="cy-monthly-operations cy-grid-divider-before">操作</th></tr></thead>
     {data.rows.map(row=>{
-     const visibleItems=data.settings.items.filter(item=>scheduleAppliesInMonth(item,row.month));
+     const cells=new Map(row.cells.map(c=>[c.itemId,c]));
+     // A store's month shows exactly the items it has a record for; anything else (another month in the 單雙月
+     // schedule, not assigned to this store, or a record removed such as 2026/11 電費) never appears (user 2026-12-11).
+     const visibleItems=data.settings.items.filter(item=>cells.has(item.id));
      const groups:MonthlyItem[][]=[];for(let i=0;i<visibleItems.length;i+=columnsPerLine)groups.push(visibleItems.slice(i,i+columnsPerLine));
      if(!groups.length)groups.push([]);
-     const cells=new Map(row.cells.map(c=>[c.itemId,c]));
      return <tbody key={row.id} className="cy-monthly-record">
       {groups.flatMap((group,index)=>[
        <tr key={"heading-"+index} className={"cy-monthly-group-heading"+(index?" cy-monthly-group-break":"")}>
