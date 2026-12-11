@@ -1,3 +1,4 @@
+import {sortSalaryItems} from "./hr-salary-items";
 import {useEffect,useId,useRef,useState,type FormEvent} from "react";
 import {apiRequest} from "../../api/client";
 import {taipeiToday} from "../../../shared/erp-query-history";
@@ -17,7 +18,7 @@ import {MoneyInput} from "./MoneyInput";
 import {grouped,monthlyTotal,type SalaryRecordFull} from "./hr-salary-diff";
 
 const ROOT="/api/business/hr";
-interface Item {id:number;name:string;is_active:number}
+interface Item {id:number;name:string;is_active:number;kind?:'allowance'|'bonus'}
 interface EmployeeLike {id:number;employee_no:string;name:string;salaryRecords:SalaryRecordFull[]}
 interface Row {itemTypeId:string;amount:string;isRegular:boolean}
 interface Form {effectiveDate:string;reason:string;paymentType:HrPaymentType;baseAmount:string;attendanceAmount:string;netGuaranteed:boolean}
@@ -38,7 +39,7 @@ export function HrSalaryDialog({employeeId,recordId,known,onClose,onSaved}:{empl
   setLoading(true);setReady(false);setError("");
   try{
    const [list,wages,employee]=await Promise.all([
-    apiRequest<Item[]>(`${ROOT}/settings/salary-item-types`),apiRequest<unknown[]>(`${ROOT}/settings/minimum-wages`),
+    apiRequest<Item[]>(`${ROOT}/settings/salary-item-types`).then(list=>sortSalaryItems(list.filter(i=>i.kind!=='bonus'))),apiRequest<unknown[]>(`${ROOT}/settings/minimum-wages`),
     apiRequest<EmployeeLike>(`${ROOT}/employees/${employeeId}`),
    ]);
    const records=employee.salaryRecords;setName(employee.employee_no+" "+employee.name);setMinimumSet(wages.length>0);
@@ -59,7 +60,7 @@ export function HrSalaryDialog({employeeId,recordId,known,onClose,onSaved}:{empl
  useEffect(()=>{void load();},[employeeId,recordId]);// eslint-disable-line react-hooks/exhaustive-deps
  const patch=(value:Partial<Form>)=>setForm(current=>({...current,...value}));
  const setRow=(index:number,value:Partial<Row>)=>setRows(current=>current.map((r,i)=>i===index?{...r,...value}:r));
- const unused=items.filter(i=>!rows.some(r=>r.itemTypeId===String(i.id)));
+ const unused=items.filter(i=>i.is_active===1&&!rows.some(r=>r.itemTypeId===String(i.id)));
  const num=(text:string)=>Number(text)||0;
  const draftRecord:SalaryRecordFull={id:0,reason:"",effective_date:form.effectiveDate,payment_type:form.paymentType,base_amount:num(form.baseAmount),attendance_amount:num(form.attendanceAmount),
   net_guaranteed:form.netGuaranteed?1:0,allowances:rows.filter(r=>r.itemTypeId).map(r=>({item_type_id:Number(r.itemTypeId),item_name:items.find(i=>String(i.id)===r.itemTypeId)?.name??"",amount:num(r.amount),is_regular:r.isRegular?1:0}))};
@@ -129,7 +130,7 @@ export function HrSalaryDialog({employeeId,recordId,known,onClose,onSaved}:{empl
        const was=before.find(a=>String(a.item_type_id)===row.itemTypeId),amountChanged=!!compare&&(!was||was.amount!==num(row.amount)),regularChanged=!!compare&&!!was&&!!was.is_regular!==row.isRegular;
        return <tr key={index}>
         <td className={compare&&!was?"cy-hr-salary-changed":undefined}><Field label="津貼項目" presentation="cell"><select className="cy-sheet-input" disabled={busy} value={row.itemTypeId} onChange={e=>setRow(index,{itemTypeId:e.target.value})}>
-         {items.filter(i=>String(i.id)===row.itemTypeId||!rows.some(r=>r.itemTypeId===String(i.id))).map(i=><option key={i.id} value={i.id}>{i.name}</option>)}</select></Field></td>
+         {items.filter(i=>String(i.id)===row.itemTypeId||i.is_active===1&&!rows.some(r=>r.itemTypeId===String(i.id))).map(i=><option key={i.id} value={i.id}>{i.name}</option>)}</select></Field></td>
         <td className="num">{was?grouped(was.amount):"—"}</td>
         <td className={amountChanged?"cy-hr-salary-changed":undefined}><Field label="津貼金額" presentation="cell"><MoneyInput disabled={busy} value={row.amount} onChange={v=>setRow(index,{amount:v})}/></Field></td>
         <td className={flag(regularChanged)}><input type="checkbox" aria-label="經常性" disabled={busy} checked={row.isRegular} onChange={e=>setRow(index,{isRegular:e.target.checked})}/></td>

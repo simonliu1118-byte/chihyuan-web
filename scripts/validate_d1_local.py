@@ -34,6 +34,7 @@ EXPECTED_MIGRATIONS = {
     "0093_hr_employee_profile.sql",
     "0094_hr_split_health_sync.sql",
     "0095_hr_salary_net_attendance.sql",
+    "0096_hr_salary_item_kind.sql",
 }
 
 

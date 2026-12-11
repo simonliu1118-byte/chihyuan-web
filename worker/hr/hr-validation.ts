@@ -55,3 +55,10 @@ export function rows(value: unknown, field: string, max=50): Record<string, unkn
   if (!Array.isArray(value) || value.length>max) throw new HrValidationError(field,"資料筆數或格式錯誤");
   return value.map(object);
 }
+/** 薪資項目性質：allowance 津貼（薪資異動設定）、bonus 獎金（每月薪資「本月加給」）；未帶入時視為津貼。 */
+export type SalaryItemKind='allowance'|'bonus';
+export function itemKind(v:unknown):SalaryItemKind{
+  if(v===undefined||v===null)return "allowance";
+  if(v!=="allowance"&&v!=="bonus")throw new HrValidationError("kind","薪資項目性質須為津貼或獎金",400);
+  return v;
+}

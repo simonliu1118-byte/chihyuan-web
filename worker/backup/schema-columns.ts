@@ -526,6 +526,7 @@ export const BACKUP_COLUMNS: Record<string, string[]> = {
     "created_at",
     "id",
     "is_active",
+    "kind",
     "name",
     "updated_at"
   ],

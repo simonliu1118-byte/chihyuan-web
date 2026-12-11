@@ -69,7 +69,7 @@ function seed(f,salaryRow="30000,0"){
  f.sql.prepare("INSERT INTO hr_employees(employee_no,name,status,hire_date,seniority_start_date,store_id,skip_roster_checks,created_at,updated_at) VALUES('SYN-NET','合成實領員工','active','2025-01-01','2025-01-01',1,1,?,?)").run(ctx.now,ctx.now);
  f.sql.prepare("INSERT INTO hr_status_changes(employee_id,effective_date,previous_status,next_status,reason,handled_by,created_at) VALUES(1,'2025-01-01','active','active','建檔',1,?)").run(ctx.now);
  f.sql.prepare("INSERT INTO hr_salary_records(employee_id,effective_date,payment_type,base_amount,attendance_amount,reason,created_at,created_by) VALUES(1,'2025-01-01','monthly',"+salaryRow+",'合成測試',?,1)").run(ctx.now);
- f.sql.prepare("INSERT INTO hr_salary_item_types(name,created_at,updated_at) VALUES('績效加給',?,?),('伙食津貼',?,?)").run(ctx.now,ctx.now,ctx.now,ctx.now);
+ f.sql.prepare("INSERT INTO hr_salary_item_types(name,kind,created_at,updated_at) VALUES('績效加給','bonus',?,?),('伙食津貼','allowance',?,?)").run(ctx.now,ctx.now,ctx.now,ctx.now);
  for(const r of rules)f.sql.prepare('INSERT INTO hr_payroll_rule_versions(id,kind,effective_date,valid_until,source_url,source_hash,payload_json,source_text,created_at) VALUES(?,?,?,?,?,?,?,?,?)').run(r.id,r.kind,r.effective_date,r.valid_until,r.source_url,r.source_hash,JSON.stringify(r.data),'synthetic',ctx.now);
 }
 const route=f=>async(path,method='GET',body)=>{const r=await handleHrRoute(new Request('https://acceptance.test/api/business/hr'+path,{method,headers:{cookie:'cyweb_identity_session=cyid_'+'a'.repeat(64),'content-type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)}),f.env,'salary-net');return {status:r.status,body:await r.json()};};
