@@ -23,6 +23,8 @@ import {classifyRoster,type RosterDay,type RosterResult,type RosterViolation} fr
 import {createRosterPrintSheet} from "./hr-roster-print";
 import "./hr-phase2a.css";
 type Store={id:number;name:string;cycle_anchor_date:string;rules_template:string};
+/** 每日門市人力 counts only the people who staff the store floor (user 2026-12-11). */
+const STORE_STAFF_TITLES=new Set(["店長","門市"]);
 type Staff={id:number;employee_no:string;name:string;job_title_id:number|null;job_title_name:string|null;roster_sort:number;employment_type:"full"|"half"|"casual";schedule_mode:"shift"|"hours"|"none";skip_roster_checks:number;hire_date?:string|null;termination_date?:string|null};
 type Shift={id:number;code:string;name:string;is_active:number;normal_minutes:number};
 type Leave={id:number;code:string;name:string;is_active:number};
@@ -286,7 +288,7 @@ export function HrRosterPanel() {
       {note?<span className="print-only hr-person-note-text">{note}</span>:null}
      </div></td>})()}
     </tr>)}
-    <tr className="hr-staffing"><th colSpan={2}>每日人力</th>{dates.map(d=><td key={d} className={dayClass(d)}>{data.shifts.map(s=>({code:s.code,count:data.employees.filter(e=>{const x=staged.get(e.id+"|"+d);return x?.kind==="shift"&&x.shift_type_id===s.id}).length})).filter(s=>s.count>0).map(s=><div className="hr-staffing-line" key={s.code}>{s.code}{s.count}</div>)}</td>)}<td/></tr>
+    <tr className="hr-staffing"><th colSpan={2}>每日門市人力</th>{dates.map(d=><td key={d} className={dayClass(d)}>{data.shifts.map(s=>({code:s.code,count:data.employees.filter(e=>STORE_STAFF_TITLES.has(e.job_title_name??"")).filter(e=>{const x=staged.get(e.id+"|"+d);return x?.kind==="shift"&&x.shift_type_id===s.id}).length})).filter(s=>s.count>0).map(s=><div className="hr-staffing-line" key={s.code}>{s.code}{s.count}</div>)}</td>)}<td/></tr>
     <tr className="hr-roster-text"><td colSpan={dates.length+3} className="hr-sheet-cell"><div className="hr-roster-text-grid">
      <section className="hr-roster-text-block" aria-label="本月備註"><div className="hr-roster-text-head"><h3>備註</h3>{noteItems.length<MAX_ROSTER_NOTES?<button type="button" className="hr-roster-text-link no-print" disabled={loading} onClick={()=>{if(live.current.noteItems.length<MAX_ROSTER_NOTES)updateNotes([...live.current.noteItems,{prefix:null,text:""}]);void submit()}}>＋ 新增備註</button>:null}</div>
       <ol className="hr-roster-note-list">{noteItems.map((item,i)=><li className="hr-roster-note-item" key={i}>

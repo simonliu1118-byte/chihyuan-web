@@ -264,3 +264,9 @@ test("roster autosave serializes and acknowledges only submitted revisions; staf
  const save=ui.slice(ui.indexOf(" async function saveSnapshot"),ui.indexOf(" async function chooseMonth"));
  assert.doesNotMatch(save,/await reload\(|setLoading\(true\)|setData\(null\)/);
 });
+test('roster: 每日門市人力 counts only 店長 and 門市',()=>{
+ const roster=read('src/runtime/modules/HrRosterPanel.tsx');
+ assert.match(roster,/<th colSpan=\{2\}>每日門市人力<\/th>/);
+ assert.match(roster,/STORE_STAFF_TITLES=new Set\(\["店長","門市"\]\)/);
+ assert.match(roster,/data\.employees\.filter\(e=>STORE_STAFF_TITLES\.has\(e\.job_title_name\?\?""\)\)/);
+});
