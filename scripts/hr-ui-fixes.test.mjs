@@ -162,10 +162,13 @@ test('money: a zero deduction is 0, never −0 or $-0, in every HR formatter',()
  for(const f of ['HrPayrollMonthly','HrPayrollDetail']){const src=read('src/runtime/modules/'+f+'.tsx');assert.match(src,/const minus=\(v:number\)=>v\?'−'\+money\(v\)\.slice\(1\):'0'/,f);assert.doesNotMatch(src,/'−'\+money\(run\.deductions\)|−\{money\(summary/,f)}
  assert.equal((-0||0).toLocaleString('zh-TW'),'0');
 });
-test('salary dialog: current-pay line is a notice above the form; empty 津貼 shows one message and 「＋ 新增津貼」',()=>{
- const src=read('src/runtime/modules/HrOperationalPage.tsx');
- assert.match(src,/<p className="cy-notice cy-hr-salary-current" role="note">/);assert.doesNotMatch(src,/colSpan=\{4\} data-label="目前設定"/);
- assert.match(src,/allowances\.length===0\?<section className="cy-sheet-rows" aria-label="津貼">/);assert.match(src,/＋ 新增津貼/);
+test('salary dialog: no grey notice, comparison table with highlight, 實領 checkbox, 刪除此筆 only when editing',()=>{
+ const src=read('src/runtime/modules/HrSalaryDialog.tsx'),page=read('src/runtime/modules/HrOperationalPage.tsx');
+ assert.doesNotMatch(src+page,/本視窗為薪資設定異動/);assert.doesNotMatch(src,/cy-hr-salary-current/);
+ assert.match(src,/showCloseButton=\{false\}/);assert.match(src,/＋ 新增津貼/);assert.match(src,/約定實領（勞保、就保、健保自付額由公司負擔，系統每月自動計算）/);
+ assert.match(src,/\{edit\?<button type="button" className="cy-op-button danger cy-hr-salary-delete"[\s\S]*?刪除此筆<\/button>:null\}/);
+ assert.match(src,/cy-hr-salary-changed/);assert.match(read('src/runtime/modules/hr-operational.css'),/\.cy-hr-salary-changed\{background:var\(--cy-warning-soft\)\}/);
+ assert.match(page,/\['生效日','異動內容','薪資內容','原因','操作'\]/);
 });
 test('settings, attendance, leave and phone fixes are in place',()=>{
  const s=read('src/runtime/modules/HrPayrollSettings.tsx');assert.equal((s.match(/empty=\{loaded&&/g)||[]).length,2);

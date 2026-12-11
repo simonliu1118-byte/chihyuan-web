@@ -212,7 +212,7 @@ export class HrPayrollService {
   payrollMonth(month);const first=month+'-01',last=end(month);
   const rows=(await this.db.prepare(`SELECT e.id AS employee_id,e.employee_no,e.name,e.p_store_id AS store_id,s.name AS store_name,
    r.id AS run_id,r.status,r.revision,r.pay_date,json_extract(r.result_json,'$.gross') AS gross,json_extract(r.result_json,'$.deductions') AS deductions,json_extract(r.result_json,'$.net') AS net,
-   json_extract(r.result_json,'$.issues') AS issues_json,json_extract(r.input_json,'$.paidDays') AS paid_days,json_extract(r.input_json,'$.reason') AS input_reason,
+   json_extract(r.result_json,'$.issues') AS issues_json,json_extract(r.input_json,'$.paidDays') AS paid_days,json_extract(r.input_json,'$.reason') AS input_reason,json_extract(r.input_json,'$.extraEarnings') AS extra_json,
    (SELECT COUNT(*) FROM hr_payroll_runs v WHERE v.employee_id=e.id AND v.month=?1 AND v.status='void') AS void_count,
    EXISTS(SELECT 1 FROM hr_salary_records sr WHERE sr.employee_id=e.id AND sr.effective_date<=?2) AS has_salary
    FROM (SELECT e.id,e.employee_no,e.name,e.hire_date,e.termination_date,${asOfProjection('e','?2')} FROM hr_employees e) e LEFT JOIN hr_stores s ON s.id=e.p_store_id
@@ -223,7 +223,7 @@ export class HrPayrollService {
   return {month,rows:rows.map(r=>({employeeId:Number(r.employee_id),employeeNo:String(r.employee_no),name:String(r.name),storeId:r.store_id==null?null:Number(r.store_id),storeName:r.store_name==null?null:String(r.store_name),
    voidCount:Number(r.void_count),hasSalary:Number(r.has_salary)===1,
    run:r.run_id==null?null:{id:Number(r.run_id),status:String(r.status),revision:Number(r.revision),payDate:String(r.pay_date),gross:Number(r.gross??0),deductions:Number(r.deductions??0),net:Number(r.net??0),
-    issues:r.issues_json?JSON.parse(String(r.issues_json)) as string[]:[],paidDays:r.paid_days==null?null:Number(r.paid_days),reason:r.input_reason==null?'':String(r.input_reason)}}))};
+    issues:r.issues_json?JSON.parse(String(r.issues_json)) as string[]:[],paidDays:r.paid_days==null?null:Number(r.paid_days),reason:r.input_reason==null?'':String(r.input_reason),extraEarnings:r.extra_json?JSON.parse(String(r.extra_json)) as {itemTypeId:number;amount:number}[]:[]}}))};
  }
  async transition(id:number,raw:unknown,ctx:HrContext){
   const v=object(raw),action=required(v.action,'action'),revision=number(v.revision,'revision');

@@ -134,3 +134,25 @@
 .cy-hr-change-table :is(th,td){vertical-align:middle}
 
 .cy-pay-supplement-review{color:var(--cy-danger);font-weight:600}
+
+/* 薪資卡片與薪資異動視窗 */
+.cy-hr-salary-summary{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.cy-hr-salary-row{display:flex;align-items:center;gap:8px;min-width:0}
+.cy-hr-salary-row-text{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cy-hr-salary-lock{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;color:var(--cy-text)}
+.cy-hr-salary-itemhead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:12px 0 6px}
+.cy-hr-salary-itemhead .cy-sheet-rows-title{margin:0}
+.cy-hr-salary-items th.num,.cy-hr-salary-items td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cy-hr-salary-items td:not(:has(>.cy-f-cell)){padding:6px 8px}
+.cy-hr-salary-items .cy-hr-salary-flag{text-align:center;width:72px}
+.cy-hr-salary-items .cy-hr-salary-op{width:56px;text-align:center}
+.cy-hr-salary-items .cy-hr-salary-num{text-align:right;font-variant-numeric:tabular-nums}
+.cy-hr-salary-items .cy-hr-salary-changed,.cy-hr-salary-changed{background:var(--cy-warning-soft)}
+.cy-hr-salary-item{display:flex;align-items:center;gap:6px;padding-left:8px}
+.cy-hr-salary-item .cy-f-cell{flex:1;min-width:0}
+.cy-hr-salary-total td{font-weight:700}
+.cy-hr-salary-delete{margin-right:auto}
+.cy-pay-extras{margin:12px 0}
+.cy-pay-extras-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.cy-pay-extras-head h4{margin:0}
+.cy-pay-extras th.num{text-align:right}

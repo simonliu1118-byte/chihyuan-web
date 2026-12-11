@@ -15,12 +15,12 @@ import type {HrPaymentType,HrStatus} from "../../../shared/hr";
 import {taipeiToday} from "../../../shared/erp-query-history";
 
 interface Allowance {item_name:string;amount:number;is_regular:number}
-interface SalaryRecord {id:number;effective_date:string;payment_type:HrPaymentType;base_amount:number;reason:string;
+interface SalaryRecord {id:number;effective_date:string;payment_type:HrPaymentType;base_amount:number;net_guaranteed?:number;attendance_amount?:number;reason:string;
  created_by_name:string|null;allowances:Allowance[]}
 interface SalaryEmployee {id:number;employeeNo:string;name:string;storeId:number|null;storeName:string|null;
  jobTitle:string|null;status:HrStatus;salaryRecords:SalaryRecord[]}
 const money=(value:number)=>"$"+(value||0).toLocaleString("zh-TW");
-const total=(row:SalaryRecord)=>row.base_amount+row.allowances.reduce((sum,x)=>sum+x.amount,0);
+const total=(row:SalaryRecord)=>row.base_amount+(row.attendance_amount??0)+row.allowances.reduce((sum,x)=>sum+x.amount,0);
 const allowanceTotal=(row:SalaryRecord)=>row.allowances.reduce((sum,x)=>sum+x.amount,0);
 const todaySalary=(row:SalaryEmployee,today:string)=>row.salaryRecords.find(s=>s.effective_date<=today)??null;
 const types:{value:HrStatus;label:string}[]=[
@@ -107,7 +107,7 @@ export function HrSalaryOverview({onRaise,refreshToken}:{onRaise:(id:number,name
          <td data-label="員工" data-priority="title"><strong>{row.name}</strong> <small className="cy-hr-salary-no">{row.employeeNo}</small></td>
          <td data-label="門市・職稱" data-priority="hide">{row.storeName??"—"}・{row.jobTitle??"—"}</td>
          <td data-label="計薪" data-priority="hide">{!current?<StatusChip tone="warning">未設定</StatusChip>:hourly?"時薪":"月薪"}</td>
-         <td data-label="月薪合計" data-rt="end" className="num">{!current?"—":hourly?<strong>{money(current.base_amount)}</strong>:<><strong>{money(total(current))}</strong><small className="cy-hr-salary-sub"> 本薪 {current.base_amount.toLocaleString("zh-TW")}＋津貼 {allowanceTotal(current).toLocaleString("zh-TW")}</small></>}{hourly?<small className="cy-hr-salary-sub"> /時</small>:null}</td>
+         <td data-label="月薪合計" data-rt="end" className="num">{!current?"—":hourly?<strong>{money(current.base_amount)}</strong>:<><strong>{money(total(current))}</strong><small className="cy-hr-salary-sub"> 本薪 {current.base_amount.toLocaleString("zh-TW")}＋全勤 {(current.attendance_amount??0).toLocaleString("zh-TW")}＋津貼 {allowanceTotal(current).toLocaleString("zh-TW")}</small></>}{hourly?<small className="cy-hr-salary-sub"> /時</small>:null}</td>
          <td data-label="生效日" data-priority="hide">{current?formatDate(current.effective_date):"—"}</td>
          <td data-rt="meta">{row.storeName??"未設定門市"}・{row.jobTitle??"—"}・{current?hourly?"時薪":"月薪":"未設定薪資"}</td>
          <td data-label="操作" data-rt="action" className="cy-hr-salary-actions">
@@ -127,7 +127,7 @@ export function HrSalaryOverview({onRaise,refreshToken}:{onRaise:(id:number,name
               <td data-label="生效日">{formatDate(record.effective_date)}</td>
               <td data-label="計薪">{record.payment_type==="hourly"?"時薪":"月薪"}</td>
               <td data-label="本薪" className="num">{money(record.base_amount)}{record.payment_type==="hourly"?"/時":""}</td>
-              <td data-label="津貼" data-priority="wide"><Allowances items={record.allowances}/></td>
+              <td data-label="津貼" data-priority="wide">{record.attendance_amount?<span className="cy-hr-salary-chip">全勤 {money(record.attendance_amount)}</span>:null}{record.net_guaranteed&&record.payment_type==="monthly"?<StatusChip tone="success">實領</StatusChip>:null}<Allowances items={record.allowances}/></td>
               <td data-label="原因">{record.reason}</td>
              </tr>)}</tbody>
             </table>:<p className="cy-op-empty">尚無歷次薪資紀錄。</p>}

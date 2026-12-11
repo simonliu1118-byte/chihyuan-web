@@ -4,7 +4,7 @@
  */
 export interface MonthRun {
   id: number; status: "draft" | "confirmed" | "paid"; revision: number; payDate: string;
-  gross: number; deductions: number; net: number; issues: string[]; paidDays: number | null; reason: string;
+  gross: number; deductions: number; net: number; issues: string[]; paidDays: number | null; reason: string; extraEarnings?: ExtraEarningInput[];
 }
 export interface MonthRow {
   employeeId: number; employeeNo: string; name: string; storeId: number | null; storeName: string | null;
@@ -45,13 +45,18 @@ export const canBatchCalculate = (row: MonthRow) => row.run ? row.run.status ===
 export const calcTargets = (rows: readonly MonthRow[]) => rows.filter(canBatchCalculate);
 export const calcSkipped = (rows: readonly MonthRow[]) => rows.filter(row => !row.run && row.hasSalary && row.voidCount > 0);
 /** 重算草稿沿用它原本的計薪天數及（需要時的）原因；其他情況不送原因，由後端存預設「YYYY/MM 月薪」。 */
-export function calcPayload(row: MonthRow, month: string, payDate: string, extra: { paidDays?: number | null; reason?: string } = {}) {
+/** 本月加給：項目代碼與金額（後端存入草稿輸入，重算時沿用）。 */
+export interface ExtraEarningInput { itemTypeId: number; amount: number }
+export function calcPayload(row: MonthRow, month: string, payDate: string, extra: { paidDays?: number | null; reason?: string; extraEarnings?: ExtraEarningInput[] } = {}) {
   const run = row.run, payload: Record<string, unknown> = { employeeId: row.employeeId, month, payDate };
   // extra.paidDays === null 表示明確恢復整月計算；undefined 表示沿用草稿原本的計薪天數。
   const paidDays = extra.paidDays !== undefined ? extra.paidDays : run?.paidDays ?? null;
   if (paidDays !== null) payload.paidDays = paidDays;
   const reason = extra.reason ?? (run && (paidDays !== null || row.voidCount > 0) ? run.reason : undefined);
   if (reason) payload.reason = reason;
+  // 沒有明確指定時沿用草稿原有的本月加給，批次重算不會把它清掉。
+  const extras = extra.extraEarnings ?? run?.extraEarnings;
+  if (extras?.length) payload.extraEarnings = extras;
   return payload;
 }
 /** 確認全部只處理沒有待補事項的草稿。 */
