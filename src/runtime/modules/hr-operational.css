@@ -156,3 +156,7 @@
 .cy-pay-extras-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
 .cy-pay-extras-head h4{margin:0}
 .cy-pay-extras th.num{text-align:right}
+.cy-hr-salary-net .cy-f-check{display:flex;flex-direction:row;align-items:center;gap:8px;margin:10px 0 0;font-size:var(--cy-fs-md);color:var(--cy-text);width:auto}
+.cy-hr-salary-items td:first-child{text-align:left}
+.cy-hr-salary-summary strong{font-weight:700}
+@media(max-width:640px){.cy-hr-salary-items .cy-hr-salary-flag,.cy-hr-salary-items .cy-hr-salary-op{width:auto;text-align:left}.cy-hr-salary-items td:empty{display:none!important}.cy-hr-salary-items td.num{text-align:right}}

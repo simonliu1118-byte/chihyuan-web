@@ -103,7 +103,7 @@ export function HrSalaryDialog({employeeId,recordId,known,onClose,onSaved}:{empl
       <td><Field label="異動原因" presentation="cell" required><input className="cy-sheet-input" value={form.reason} onChange={e=>patch({reason:e.target.value})}/></Field></td>
      </tr></tbody>
     </EntryTable>
-    <CheckField size="l" label="約定實領（勞保、就保、健保自付額由公司負擔，系統每月自動計算）" checked={form.netGuaranteed&&!hourly} disabled={busy||hourly} onChange={e=>patch({netGuaranteed:e.target.checked})}/>
+    <div className="cy-hr-salary-net"><CheckField size="l" label="約定實領（勞保、就保、健保自付額由公司負擔，系統每月自動計算）" checked={form.netGuaranteed&&!hourly} disabled={busy||hourly} onChange={e=>patch({netGuaranteed:e.target.checked})}/></div>
     <div className="cy-hr-salary-itemhead"><h3 className="cy-sheet-rows-title">薪資項目</h3>
      {items.length?<button type="button" className="cy-op-button compact" disabled={busy||!unused.length||rows.length>=30} onClick={()=>setRows(current=>[...current,{itemTypeId:String(unused[0].id),amount:"",isRegular:true}])}>＋ 新增津貼</button>
       :<span>尚未設定津貼項目（請先到人事設定新增）。</span>}</div>
