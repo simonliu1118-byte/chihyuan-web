@@ -139,8 +139,12 @@
 .cy-hr-salary-summary{display:flex;align-items:center;flex-wrap:nowrap;gap:6px}
 .cy-hr-salary-summary>strong{min-width:0}
 .cy-hr-salary-summary>.cy-status-chip{flex:none}
-.cy-hr-salary-row{display:flex;align-items:center;gap:8px;min-width:0}
-.cy-hr-salary-row-text{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* 薪資卡: the whole change is always readable — date, then the change text wrapping in smaller type (user 2026-12-11). */
+.cy-hr-salary-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;min-width:0}
+.cy-hr-salary-row-date{white-space:nowrap;font-variant-numeric:tabular-nums}
+.cy-hr-salary-row-text{display:grid;min-width:0;font-size:var(--cy-fs-sm);line-height:1.45}
+/* one change per line; a single change never breaks mid-word */
+.cy-hr-salary-row-text>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cy-hr-salary-lock{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;color:var(--cy-text)}
 .cy-hr-salary-itemhead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:12px 0 6px}
 .cy-hr-salary-itemhead .cy-sheet-rows-title{margin:0}
@@ -175,3 +179,5 @@
 .cy-pay-extras-empty{margin:0 0 8px;color:var(--cy-text)}
 .cy-hr-bonus-link{all:unset;cursor:pointer;color:inherit;text-decoration:underline;text-underline-offset:2px}
 .cy-hr-bonus-link:focus-visible{outline:2px solid var(--cy-focus,currentColor);outline-offset:2px}
+/* 獎金卡: 隨薪 note trails the amount on the same line in smaller (not grey) text. */
+.cy-customer-card-row .cy-hr-bonus-note{display:inline;font-size:var(--cy-fs-sm);color:var(--cy-text)}
