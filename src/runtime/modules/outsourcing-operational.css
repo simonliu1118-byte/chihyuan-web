@@ -75,8 +75,6 @@
 .cy-out-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px 16px; margin: 0 0 12px; }
 .cy-out-facts dt { font-size: var(--cy-fs-sm); color: var(--cy-text-muted); }
 .cy-out-facts dd { margin: 2px 0 0; font-size: var(--cy-fs-md); overflow-wrap: anywhere; }
-.cy-out-master { display: grid; gap: 12px; }
-.cy-out-master > .cy-segmented { justify-self: start; }
 
 @media (max-width: 820px) {
   .cy-out-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -92,3 +90,34 @@
 .cy-out-inspection-table td:first-child { padding: 6px 8px; line-height: 1.35; }
 .cy-out-stockin-table td:not(:has(> .cy-f-cell)) { padding: 6px 8px; }
 .cy-out-remain { font-variant-numeric: tabular-nums; }
+
+/* ===== V0.33.18 介面改版：清單單行、單價表、BOM 料件輸入 ===== */
+.cy-out-filter-row { align-items: center; }
+.cy-out-row-end { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.cy-out-row-phone { color: var(--cy-text); white-space: nowrap; font-size: var(--cy-fs-sm); }
+.cy-out-row-flag { color: var(--cy-text); font-weight: 400; }
+.cy-out-row-buttons { display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.cy-out-num { display: block; text-align: right; font-variant-numeric: tabular-nums; }
+.cy-sheet-input.cy-out-num-input { text-align: right; font-variant-numeric: tabular-nums; }
+.cy-out-invalid { color: var(--cy-danger); font-weight: 600; }
+
+/* 品名＋搜尋、單位＋▼：格子本身是輸入區，按鈕貼在格內右側。 */
+.cy-out-itemname, .cy-out-unitcell { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.cy-out-itemname > .cy-sheet-input, .cy-out-unitcell > .cy-sheet-input { flex: 1 1 auto; min-width: 0; }
+.cy-out-search-btn, .cy-out-unit-btn {
+  flex: none; height: 24px; padding: 0 8px; border: 1px solid var(--cy-accent); border-radius: 4px;
+  background: var(--cy-accent); color: var(--cy-on-accent); font: inherit; font-size: var(--cy-fs-sm); line-height: 1; cursor: pointer;
+}
+.cy-out-unit-btn { width: 22px; padding: 0; font-size: 9px; }
+.cy-out-search-btn:focus-visible, .cy-out-unit-btn:focus-visible { outline: 2px solid var(--cy-accent); outline-offset: 2px; }
+.cy-out-floating {
+  max-height: 280px; overflow-y: auto; border: 1px solid var(--cy-border-strong); border-radius: var(--cy-radius-md, 10px);
+  background: var(--cy-surface); color: var(--cy-text); box-shadow: var(--cy-shadow-lg);
+}
+.cy-out-floating-option { display: block; width: 100%; padding: 8px 12px; border: 0; border-bottom: 1px solid var(--cy-border); background: transparent; color: var(--cy-text); font: inherit; text-align: left; cursor: pointer; }
+.cy-out-floating-option:last-child { border-bottom: 0; }
+.cy-out-floating-option:hover, .cy-out-floating-option[aria-selected="true"] { background: var(--cy-accent-soft); }
+.cy-out-floating-message { padding: 10px 12px; color: var(--cy-text); }
+/* 表格格子內的商品選擇：格子本身就是輸入區，不再另畫一個框。 */
+.cy-outsourcing-op .cy-sheet-cell .cy-entity-picker-input,
+.cy-outsourcing-op .cy-sheet-table td .cy-entity-picker-input { border: 0; border-radius: 0; background: transparent; box-shadow: none; }

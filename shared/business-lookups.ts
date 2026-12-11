@@ -96,6 +96,8 @@ export interface OutsourcingItemOption {
   spec: string | null;
   baseUnit: string;
   allowedUnits: readonly string[];
+  /** 單位下拉顯示用：非基準單位為「箱（100 盒）」。 */
+  unitLabels: Readonly<Record<string, string>>;
   isActive: boolean;
 }
 

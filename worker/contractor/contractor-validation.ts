@@ -30,6 +30,7 @@ export interface NormalizedContractorProfile {
   legalName: string | null;
   taxId: string | null;
   phone: string | null;
+  phone2: string | null;
   address: string | null;
   note: string | null;
   isActive: boolean;
@@ -107,6 +108,7 @@ function normalizeProfile(raw: unknown): NormalizedContractorProfile {
   const legalName = bag.optionalText("legalName", { maxLength: 300 });
   const taxId = bag.optionalText("taxId", { maxLength: 40 });
   const phone = bag.optionalText("phone", { maxLength: 80 });
+  const phone2 = bag.optionalText("phone2", { maxLength: 80 });
   const address = bag.optionalText("address", { maxLength: 1000 });
   const note = bag.optionalText("note", { maxLength: 4000 });
   const errors: Record<string, string> = { ...bag.fields() };
@@ -122,7 +124,7 @@ function normalizeProfile(raw: unknown): NormalizedContractorProfile {
   const isActive = optionalBoolean(input.isActive, true, "isActive", errors);
   const contacts = normalizeContacts(input.contacts, errors);
   if (Object.keys(errors).length > 0) throw new FieldValidationError(errors);
-  return { entityType, billingMethod: billingMethod as ContractorBillingMethod, displayName, legalName, taxId, phone, address, note, isActive, contacts };
+  return { entityType, billingMethod: billingMethod as ContractorBillingMethod, displayName, legalName, taxId, phone, phone2, address, note, isActive, contacts };
 }
 
 export function normalizeCreateContractorRequest(raw: unknown): NormalizedContractorProfile {
@@ -161,4 +163,37 @@ export function normalizeContractorPriceRequest(raw: unknown): NormalizedContrac
   }
   if (Object.keys(errors).length > 0) throw new FieldValidationError(errors);
   return { itemId, pricingUnit, unitPriceScaled4, note, expectedRevision };
+}
+
+export interface NormalizedPriceAdjustment {
+  itemId: number;
+  effectiveDate: string;
+  unitPriceScaled4: number;
+  pricingUnit: string;
+  note: string | null;
+}
+
+export function normalizePriceAdjustmentRequest(raw: unknown): NormalizedPriceAdjustment {
+  const input = asObject(raw);
+  const bag = new ValidationBag(input);
+  const itemId = bag.requiredPositiveInteger("itemId") ?? 0;
+  const pricingUnit = bag.requiredText("pricingUnit", { maxLength: 40 }) ?? "";
+  const note = bag.optionalText("note", { maxLength: 1000 });
+  const errors: Record<string, string> = { ...bag.fields() };
+  const effectiveDate = typeof input.effectiveDate === "string" ? input.effectiveDate.trim() : "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(effectiveDate) || new Date(`${effectiveDate}T00:00:00Z`).toISOString().slice(0, 10) !== effectiveDate) {
+    errors.effectiveDate = "請填寫有效的生效日";
+  }
+  let unitPriceScaled4 = 0;
+  if (typeof input.unitPrice !== "string") errors.unitPrice = "請以十進位文字輸入";
+  else {
+    try {
+      unitPriceScaled4 = parseScaled4(input.unitPrice);
+      if (unitPriceScaled4 < 0) errors.unitPrice = "不可小於 0";
+    } catch {
+      errors.unitPrice = "最多支援 4 位小數";
+    }
+  }
+  if (Object.keys(errors).length > 0) throw new FieldValidationError(errors);
+  return { itemId, effectiveDate, unitPriceScaled4, pricingUnit, note };
 }

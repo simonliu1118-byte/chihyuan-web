@@ -174,7 +174,7 @@ export function StockInBody({draft,setDraft,boms,preview}:{draft:StockInDraft;se
         {cell("本次入庫合格",<input className="cy-sheet-input is-number" inputMode="decimal" value={l.passed} disabled={l.remP===0} onChange={e=>patch(l.key,{passed:e.target.value})}/>)}
         {cell("本次入庫扣款接收",<input className="cy-sheet-input is-number" inputMode="decimal" value={l.deducted} disabled={l.remD===0} onChange={e=>patch(l.key,{deducted:e.target.value})}/>)}
         {cell("BOM",<select className="cy-sheet-input" value={l.noConsumption||l.bomId==null?"none":String(l.bomId)} onChange={e=>patch(l.key,e.target.value==="none"?{bomId:null,noConsumption:true}:{bomId:Number(e.target.value),noConsumption:false})}>
-          <option value="none">不扣料</option>{boms.filter(b=>b.finishedItemId===l.finishedItemId&&(b.isActive||b.id===l.bomId)).map(b=><option key={b.id} value={b.id}>{b.recipeRef}</option>)}</select>)}
+          <option value="none">不扣料</option>{boms.filter(b=>b.finishedItemId===l.finishedItemId&&(b.isActive||b.id===l.bomId)).map(b=><option key={b.id} value={b.id}>依 BOM 扣料</option>)}</select>)}
       </tr>)}</tbody>
     </EntryTable>
     {draft.lines.length===0?<p className="cy-op-empty">沒有可入庫的驗收明細。</p>:null}

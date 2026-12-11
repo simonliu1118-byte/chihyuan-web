@@ -8,10 +8,12 @@ import type {
 import { formatScaled4, parseScaled4 } from "../../shared/fixed-point";
 import { FieldValidationError, ValidationBag } from "../validation/fields";
 import { allowedUnits, type UnitConversionEdge } from "../../shared/unit-conversion";
+import { AuditService } from "../audit/audit-service";
 
 export interface BomMutationContext {
   actorMemberId: number;
   now: string;
+  requestId?: string | null;
 }
 
 interface NormalizedBomComponent {
@@ -22,7 +24,6 @@ interface NormalizedBomComponent {
 }
 
 interface NormalizedBomProfile {
-  recipeRef: string;
   finishedItemId: number;
   outputQuantityScaled4: number;
   outputUnit: string;
@@ -38,7 +39,7 @@ interface ItemUnitRef {
   allowedUnits: ReadonlySet<string>;
 }
 
-export type BomServiceErrorCode = "BOM_NOT_FOUND" | "BOM_REVISION_CONFLICT" | "BOM_REF_CONFLICT";
+export type BomServiceErrorCode = "BOM_NOT_FOUND" | "BOM_REVISION_CONFLICT" | "BOM_REF_CONFLICT" | "BOM_ITEM_CONFLICT" | "BOM_IN_USE";
 
 export class BomServiceError extends Error {
   constructor(readonly code: BomServiceErrorCode, readonly status: 404 | 409, message: string) {
@@ -72,7 +73,6 @@ function parsePositiveScaled4(value: unknown, path: string, errors: Record<strin
 function normalizeProfile(raw: unknown): NormalizedBomProfile & { expectedRevision?: number } {
   const input = asObject(raw as CreateBomRequest | UpdateBomRequest);
   const bag = new ValidationBag(input);
-  const recipeRef = bag.requiredText("recipeRef", { maxLength: 120 }) ?? "";
   const finishedItemId = bag.requiredPositiveInteger("finishedItemId") ?? 0;
   const outputUnit = bag.requiredText("outputUnit", { maxLength: 40 }) ?? "";
   const errors: Record<string, string> = { ...bag.fields() };
@@ -117,7 +117,7 @@ function normalizeProfile(raw: unknown): NormalizedBomProfile & { expectedRevisi
     else expectedRevision = input.expectedRevision;
   }
   if (Object.keys(errors).length > 0) throw new FieldValidationError(errors);
-  return { recipeRef, finishedItemId, outputQuantityScaled4, outputUnit, isActive, components, expectedRevision };
+  return { finishedItemId, outputQuantityScaled4, outputUnit, isActive, components, expectedRevision };
 }
 
 function escapeLike(value: string): string {
@@ -202,6 +202,7 @@ export class BomService {
       finishedItemNo:row.item_no, finishedItemName:row.name, outputQuantity:formatScaled4(row.output_quantity),
       outputUnit:row.output_unit, isActive:row.is_active===1, revision:row.revision, updatedAt:row.updated_at,
       createdAt:row.created_at,
+      canDelete:!(await this.isUsed(bomId)),
       components:components.map(c=>({id:c.id,itemId:c.component_item_id,itemNo:c.item_no,itemName:c.name,quantity:formatScaled4(c.quantity),unit:c.unit,sortOrder:c.sort_order})),
     };
   }
@@ -209,11 +210,12 @@ export class BomService {
   async create(raw: unknown, context: BomMutationContext): Promise<BomDetail> {
     this.assertContext(context);
     const input = normalizeProfile(raw);
-    await this.validateItemUnits(input);
-    if (await this.recipeRefExists(input.recipeRef)) throw new BomServiceError("BOM_REF_CONFLICT",409,"BOM reference already exists");
+    const recipeRef = await this.validateItemUnits(input);
+    if (await this.finishedItemTaken(input.finishedItemId)) throw new BomServiceError("BOM_ITEM_CONFLICT",409,"這個成品已經有 BOM");
+    if (await this.recipeRefExists(recipeRef)) throw new BomServiceError("BOM_REF_CONFLICT",409,"BOM reference already exists");
     const statements:D1PreparedStatement[]=[
       this.db.prepare(`INSERT INTO bom_recipes(recipe_ref,finished_item_id,output_quantity,output_unit,is_active,created_at,created_by,updated_at,updated_by,revision)
-        VALUES(?1,?2,?3,?4,?5,?6,?7,?6,?7,1)`).bind(input.recipeRef,input.finishedItemId,input.outputQuantityScaled4,input.outputUnit,input.isActive?1:0,context.now,context.actorMemberId),
+        VALUES(?1,?2,?3,?4,?5,?6,?7,?6,?7,1)`).bind(recipeRef,input.finishedItemId,input.outputQuantityScaled4,input.outputUnit,input.isActive?1:0,context.now,context.actorMemberId),
     ];
     input.components.forEach(c=>statements.push(this.db.prepare(`INSERT INTO bom_components(bom_recipe_id,component_item_id,quantity,unit,sort_order)
       SELECT (SELECT MAX(id) FROM bom_recipes),?1,?2,?3,?4`).bind(c.itemId,c.quantityScaled4,c.unit,c.sortOrder)));
@@ -232,17 +234,75 @@ export class BomService {
     const current=await this.db.prepare("SELECT recipe_ref,revision FROM bom_recipes WHERE id=?").bind(bomId).first<{recipe_ref:string;revision:number}>();
     if(!current)throw new BomServiceError("BOM_NOT_FOUND",404,"BOM not found");
     if(current.revision!==input.expectedRevision)throw new BomServiceError("BOM_REVISION_CONFLICT",409,"BOM has changed since it was loaded");
-    if(current.recipe_ref!==input.recipeRef&&await this.recipeRefExists(input.recipeRef,bomId))throw new BomServiceError("BOM_REF_CONFLICT",409,"BOM reference already exists");
-    await this.validateItemUnits(input);
+    const recipeRef=await this.validateItemUnits(input);
+    if(await this.finishedItemTaken(input.finishedItemId,bomId))throw new BomServiceError("BOM_ITEM_CONFLICT",409,"這個成品已經有 BOM");
+    if(current.recipe_ref!==recipeRef&&await this.recipeRefExists(recipeRef,bomId))throw new BomServiceError("BOM_REF_CONFLICT",409,"BOM reference already exists");
     const gate="EXISTS(SELECT 1 FROM bom_recipes WHERE id=? AND revision=?)";
     const statements:D1PreparedStatement[]=[this.db.prepare(`DELETE FROM bom_components WHERE bom_recipe_id=?1 AND ${gate}`).bind(bomId,bomId,input.expectedRevision)];
     input.components.forEach(c=>statements.push(this.db.prepare(`INSERT INTO bom_components(bom_recipe_id,component_item_id,quantity,unit,sort_order)
       SELECT ?1,?2,?3,?4,?5 WHERE ${gate}`).bind(bomId,c.itemId,c.quantityScaled4,c.unit,c.sortOrder,bomId,input.expectedRevision)));
     statements.push(this.db.prepare(`UPDATE bom_recipes SET recipe_ref=?1,finished_item_id=?2,output_quantity=?3,output_unit=?4,is_active=?5,
-      updated_at=?6,updated_by=?7,revision=revision+1 WHERE id=?8 AND revision=?9`).bind(input.recipeRef,input.finishedItemId,input.outputQuantityScaled4,input.outputUnit,input.isActive?1:0,context.now,context.actorMemberId,bomId,input.expectedRevision));
+      updated_at=?6,updated_by=?7,revision=revision+1 WHERE id=?8 AND revision=?9`).bind(recipeRef,input.finishedItemId,input.outputQuantityScaled4,input.outputUnit,input.isActive?1:0,context.now,context.actorMemberId,bomId,input.expectedRevision));
     const results=await this.db.batch(statements);
     if(Number(results[results.length-1]?.meta?.changes??0)!==1)throw new BomServiceError("BOM_REVISION_CONFLICT",409,"BOM has changed since it was loaded");
     return this.getDetail(bomId);
+  }
+
+  private async finishedItemTaken(finishedItemId:number,excludeId?:number):Promise<boolean>{
+    const row=excludeId==null
+      ? await this.db.prepare("SELECT 1 AS found FROM bom_recipes WHERE finished_item_id=? LIMIT 1").bind(finishedItemId).first<{found:number}>()
+      : await this.db.prepare("SELECT 1 AS found FROM bom_recipes WHERE finished_item_id=? AND id<>? LIMIT 1").bind(finishedItemId,excludeId).first<{found:number}>();
+    return !!row;
+  }
+
+  /** Referenced by any order line, receipt line or stock-in line: it must be kept (disable instead of delete). */
+  async isUsed(bomId:number):Promise<boolean>{
+    const row=await this.db.prepare(`SELECT (EXISTS(SELECT 1 FROM outsourcing_order_products WHERE bom_recipe_id=?1)
+      OR EXISTS(SELECT 1 FROM outsourcing_receipt_items WHERE bom_recipe_id=?1)
+      OR EXISTS(SELECT 1 FROM outsourcing_stock_in_items WHERE bom_recipe_id=?1)) AS used`).bind(bomId).first<{used:number}>();
+    return Number(row?.used??0)===1;
+  }
+
+  /** 停用／啟用 */
+  async setActive(bomId:number,expectedRevision:number,isActive:boolean,context:BomMutationContext):Promise<BomDetail>{
+    this.assertContext(context);
+    if(!Number.isInteger(bomId)||bomId<=0)throw new FieldValidationError({bomId:"必須是正整數"});
+    if(!Number.isInteger(expectedRevision)||expectedRevision<=0)throw new FieldValidationError({expectedRevision:"必須是正整數"});
+    const current=await this.db.prepare("SELECT recipe_ref,is_active,revision FROM bom_recipes WHERE id=?").bind(bomId).first<{recipe_ref:string;is_active:number;revision:number}>();
+    if(!current)throw new BomServiceError("BOM_NOT_FOUND",404,"BOM not found");
+    if(current.revision!==expectedRevision)throw new BomServiceError("BOM_REVISION_CONFLICT",409,"BOM has changed since it was loaded");
+    if((current.is_active===1)!==isActive){
+      const audit=new AuditService(this.db);
+      const results=await this.db.batch([
+        this.db.prepare("UPDATE bom_recipes SET is_active=?3,updated_at=?4,updated_by=?5,revision=revision+1 WHERE id=?1 AND revision=?2")
+          .bind(bomId,expectedRevision,isActive?1:0,context.now,context.actorMemberId),
+        audit.prepareRecord({entityType:"bom_recipe",entityKey:String(bomId),action:isActive?"bom.enabled":"bom.disabled",actorEmployeeId:context.actorMemberId,
+          occurredAt:context.now,requestId:context.requestId,after:{recipeRef:current.recipe_ref,isActive}},
+          {sql:"EXISTS(SELECT 1 FROM bom_recipes WHERE id=? AND revision=? AND updated_at=?)",values:[bomId,expectedRevision+1,context.now]}),
+      ]);
+      if(Number(results[0]?.meta?.changes??0)!==1)throw new BomServiceError("BOM_REVISION_CONFLICT",409,"BOM has changed since it was loaded");
+    }
+    return this.getDetail(bomId);
+  }
+
+  /** Never-used BOMs only; a used one answers 409 and may be disabled instead. */
+  async deleteNeverUsed(bomId:number,expectedRevision:number,context:BomMutationContext):Promise<void>{
+    this.assertContext(context);
+    if(!Number.isInteger(bomId)||bomId<=0)throw new FieldValidationError({bomId:"必須是正整數"});
+    if(!Number.isInteger(expectedRevision)||expectedRevision<=0)throw new FieldValidationError({expectedRevision:"必須是正整數"});
+    const current=await this.db.prepare("SELECT recipe_ref,revision FROM bom_recipes WHERE id=?").bind(bomId).first<{recipe_ref:string;revision:number}>();
+    if(!current)throw new BomServiceError("BOM_NOT_FOUND",404,"BOM not found");
+    if(current.revision!==expectedRevision)throw new BomServiceError("BOM_REVISION_CONFLICT",409,"BOM has changed since it was loaded");
+    if(await this.isUsed(bomId))throw new BomServiceError("BOM_IN_USE",409,"此 BOM 已被代工單使用，無法刪除，可改為停用");
+    const unused=`NOT EXISTS(SELECT 1 FROM outsourcing_order_products WHERE bom_recipe_id=?) AND NOT EXISTS(SELECT 1 FROM outsourcing_receipt_items WHERE bom_recipe_id=?) AND NOT EXISTS(SELECT 1 FROM outsourcing_stock_in_items WHERE bom_recipe_id=?)`;
+    const audit=new AuditService(this.db);
+    const results=await this.db.batch([
+      audit.prepareRecord({entityType:"bom_recipe",entityKey:String(bomId),action:"bom.deleted",actorEmployeeId:context.actorMemberId,occurredAt:context.now,
+        requestId:context.requestId,before:{recipeRef:current.recipe_ref,revision:current.revision}},
+        {sql:`EXISTS(SELECT 1 FROM bom_recipes WHERE id=? AND revision=?) AND ${unused}`,values:[bomId,expectedRevision,bomId,bomId,bomId]}),
+      this.db.prepare(`DELETE FROM bom_recipes WHERE id=? AND revision=? AND ${unused} RETURNING id`).bind(bomId,expectedRevision,bomId,bomId,bomId),
+    ]);
+    if((results[1]?.results?.length??0)!==1)throw new BomServiceError("BOM_REVISION_CONFLICT",409,"BOM has changed since it was loaded");
   }
 
   private async recipeRefExists(recipeRef:string,excludeId?:number):Promise<boolean>{
@@ -266,7 +326,7 @@ export class BomService {
     return map;
   }
 
-  private async validateItemUnits(input:NormalizedBomProfile):Promise<void>{
+  private async validateItemUnits(input:NormalizedBomProfile):Promise<string>{
     const refs=await this.resolveItemUnits([input.finishedItemId,...input.components.map(c=>c.itemId)]);
     const errors:Record<string,string>={};
     const finished=refs.get(input.finishedItemId);
@@ -278,6 +338,7 @@ export class BomService {
       else if(!item.allowedUnits.has(component.unit))errors[`components.${index}.unit`]=`料件單位必須是 ${[...item.allowedUnits].join(" / ")}`;
     });
     if(Object.keys(errors).length>0)throw new FieldValidationError(errors);
+    return finished!.itemNo;
   }
 
   private assertContext(context:BomMutationContext):void{

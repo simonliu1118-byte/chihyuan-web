@@ -16,10 +16,10 @@ function fixture(){
  sql.prepare("INSERT INTO app_members(id,identity_employee_id,employee_no,display_name,is_active,created_at,updated_at) VALUES(1,'syn','9999','合成',1,?,?)").run(at,at);
  sql.prepare("INSERT INTO contractors(id,entity_type,display_name,created_at,updated_at) VALUES(1,'organization','合成廠商',?,?)").run(at,at);
  const item=sql.prepare("INSERT INTO items(id,item_no,name,base_unit,created_at,updated_at) VALUES(?,?,?,?,?,?)");
- item.run(1,'F1','成品','個',at,at);item.run(2,'M1','料件','個',at,at);
+ item.run(1,'F1','成品','個',at,at);item.run(2,'M1','料件','個',at,at);item.run(3,'F2','另一成品','個',at,at);
  sql.prepare("INSERT INTO item_unit_conversions(item_id,from_unit,quantity,to_unit) VALUES(1,'打',120000,'個')").run();
  const bom=sql.prepare("INSERT INTO bom_recipes(id,recipe_ref,finished_item_id,output_quantity,output_unit,is_active,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)");
- bom.run(1,'B1',1,30000,'個',1,at,at);bom.run(2,'B2',1,10000,'個',0,at,at);
+ bom.run(1,'B1',1,30000,'個',1,at,at);bom.run(2,'B2',3,10000,'個',0,at,at); // V0.33.18: one BOM per finished item, so B2 belongs to another item
  sql.prepare("INSERT INTO bom_components(bom_recipe_id,component_item_id,quantity,unit) VALUES(1,2,10000,'個'),(2,2,10000,'個')").run();
  sql.prepare("INSERT INTO contractor_pricing(contractor_id,item_id,pricing_unit,unit_price,updated_at) VALUES(1,1,'打',1000000,?)").run(at);
  return {sql,db,queries,svc:new OutsourcingFlowService(db)};
@@ -45,7 +45,7 @@ test('不扣料 consumes nothing; unspecified follows the line BOM',async t=>{
  await rejects(receive(f,(await f.svc.detail(o.id)),{noConsumption:true,bomRecipeId:1}),'FieldValidationError','bomRecipeId');
  const pv=await f.svc.previewConsumption(o.id,{items:[{orderProductId:o.products[0].id,quantity:'100',unit:'個',noConsumption:true}]});assert.deepEqual(pv.items,[]);
 });
-test('a deactivated BOM bound to the line still delivers; a different chosen BOM must be active',async t=>{
+test('a deactivated BOM bound to the line still delivers; a BOM of another item cannot be chosen',async t=>{
  const f=f0();t.after(()=>f.sql.close());const o=await order(f);
  f.sql.prepare('UPDATE bom_recipes SET is_active=0 WHERE id=1').run();
  const pv=await f.svc.previewConsumption(o.id,{items:[{orderProductId:o.products[0].id,quantity:'30',unit:'個'}]});assert.equal(pv.items[0].quantity,'-10');

@@ -388,9 +388,15 @@ One current price per Contractor + Item (BD-038):
 
 Historical paid/priced outsourcing records retain their transaction-time pricing facts.
 
+### `contractor_price_history` (0099)
+
+`id`, `contractor_id`, `item_id`, `effective_date` (YYYY-MM-DD), `unit_price` (scaled4 per pricing unit), `pricing_unit`, `note`, `created_at`, `created_by`; `UNIQUE(contractor_id,item_id,effective_date)`. Seeded from `contractor_pricing` (effective date = `date(updated_at)`). The effective price on a date is the latest entry with `effective_date <= date`; `contractor_pricing` mirrors the price effective on the day of the last adjustment. `contractors.phone2` (0099) is the second contact phone.
+
 ## 11. BOM / recipe domain
 
 ### `bom_recipes`
+
+V0.33.18 (0099): `UNIQUE(finished_item_id)` — one BOM per finished item; `recipe_ref` is kept for compatibility and always equals the finished item's item_no.
 
 - `id`
 - system/display reference separate from the technical PK
@@ -746,3 +752,5 @@ V0.31.4：migration `0090_erp_sales_unit.sql` 重建 `erp_sales_daily`（主鍵 
 V0.32.0：migration `0091_outsourcing_flow_v2.sql` 委外代工改版（收回驗收／入庫單）。新增 `outsourcing_inspections`（`outsourcing_order_id`、`inspected_date`、`note`、`cancelled_at`、`source_receipt_id`、建立者）、`outsourcing_inspection_items`（`order_product_id`、`item_id`、`unit`、`counted_qty`、`passed_qty`、`rework_qty`、`deducted_qty`、`rework_returned_qty`、`deduction_mode` per_unit／percent／lump、`deduction_value`、`reason`；CHECK 合格＋重做＋扣款＝點收）、`outsourcing_stock_ins`（`stock_in_ref` UNIQUE，`MI`+yyyymmdd+3 位流水號、`stock_in_date`、`erp_no`、`note`、`cancelled_at`）、`outsourcing_stock_in_items`（`inspection_item_id`、`passed_qty`、`deducted_qty`、`bom_recipe_id`、`unit`、`pricing_unit`、`unit_price` 快照、`deduction_amount` money2）。`contractor_stock_movements` 新增 `stock_in_id`（BOM 扣料改在入庫）；`outsourcing_statement_lines.receipt_item_id` 改為 `stock_in_item_id`（UNIQUE，表重建、列 id 與金額不變）；`outsourcing_statement_adjustments` 新增 `source_stock_in_item_id`（非 NULL＝自動扣款列，同一入庫明細至多一列）。舊 `outsourcing_receipts`／`outsourcing_receipt_items` 停止新增、保留作歷史；每筆有效舊交貨轉成「合格＝點收」的驗收＋一張入庫單，已取消者轉為已取消的驗收，轉換前後各工單已交數量、廠商料件結餘、對帳單總額完全一致。同步 portable backup 欄位、升級步驟與 `CURRENT_MIGRATION`。
 
 `0098_hr_month_close.sql` 新增 `hr_month_closes(store_id,month)`：一列即該門市該月已月結，解除月結時刪除該列並寫 `hr_month_close.reopened` 稽核（含原因）。月結後該門市員工在該月的班表、出勤打卡、加班與補休結清、請假與銷假一律拒絕（409），檢查同時放進寫入的同一個 `db.batch`；確認薪資須先月結。
+
+`0099_outsourcing_master_redesign.sql` 新增 `contractors.phone2`、`contractor_price_history`（由現行單價補一筆歷史）與 `bom_recipes(finished_item_id)` 唯一索引（一個成品一份 BOM）。
