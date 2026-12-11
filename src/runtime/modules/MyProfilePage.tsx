@@ -24,7 +24,7 @@ interface Profile {
   schedule_mode:string;nationalIdMasked:string|null;store_name:string|null;job_title:string|null};
  contacts:{name:string;relationship:string|null;phone:string}[];
  statusChanges:{effective_date:string;previous_status:string;next_status:string}[];
- salaries:{effectiveDate:string;paymentType:"monthly"|"hourly";baseAmount:number;allowances:{name:string;amount:number;regular:boolean}[]}[];
+ salaries:{effectiveDate:string;paymentType:"monthly"|"hourly";baseAmount:number;netGuaranteed?:boolean;attendanceAmount?:number;allowances:{name:string;amount:number;regular:boolean}[]}[];
  insurance:null|{effectiveDate:string;laborEnabled:boolean;employmentInsurance:boolean;laborBasis:number;healthEnabled:boolean;healthBasis:number;dependents:number;
   pensionEnabled:boolean;pensionBasis:number;pensionEmployerRate:number;pensionSelfRate:number;taxDependents:number};
  payslips:{month:string;payDate:string;status:"confirmed"|"paid";gross:number;deductions:number;net:number;lines:{kind:"earning"|"deduction";label:string;amount:number;date:string|null}[]}[];
@@ -168,8 +168,9 @@ function SalaryTab({profile}:{profile:Profile}){
    {current?<RecordSheet label="目前薪資" editing={false} rows={[{columns:"repeat(4,minmax(0,1fr))",cells:[
     {label:"計薪方式",view:current.paymentType==="monthly"?"月薪":"時薪"},
     {label:current.paymentType==="monthly"?"本薪":"時薪",view:money(current.baseAmount)+" 元"},
-    {label:"津貼合計",view:money(current.allowances.reduce((n,a)=>n+a.amount,0))+" 元"},
-    {label:"生效日",view:formatDate(current.effectiveDate)}]}]}/>:<p className="cy-my-profile-unbound">尚無薪資資料</p>}
+    {label:"全勤獎金",view:current.attendanceAmount?money(current.attendanceAmount)+" 元":"不適用"},
+    {label:"津貼合計",view:money(current.allowances.reduce((n,a)=>n+a.amount,0))+" 元"}]},
+    {columns:"repeat(4,minmax(0,1fr))",cells:[{label:"約定實領",view:current.netGuaranteed&&current.paymentType==="monthly"?"是":"否"},{label:"生效日",view:formatDate(current.effectiveDate)}]}]}/>:<p className="cy-my-profile-unbound">尚無薪資資料</p>}
    {current&&current.allowances.length?rows<Allowance>("津貼",[col("項目",a=>a.name),col("金額",a=>money(a.amount)+" 元","10em"),col("經常性",a=>a.regular?"是":"否","6em")],current.allowances,(a,i)=>a.name+i):null}
    {profile.salaries.length>1?rows<Salary>("調薪紀錄",[col("生效日",s=>formatDate(s.effectiveDate),"9em"),col("計薪方式",s=>s.paymentType==="monthly"?"月薪":"時薪","7em"),col("金額",s=>money(s.baseAmount)+" 元")],profile.salaries,s=>s.effectiveDate):null}
   </section>

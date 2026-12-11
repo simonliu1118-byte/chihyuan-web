@@ -109,5 +109,66 @@
 }
 /* 人事主檔: a locked field (通訊地址 同戶籍地址, 兵役狀況 不需填寫) reads in normal text, not grey (user 2026-12-10). */
 .cy-sheet[aria-label="員工資料單"] .cy-sheet-input:disabled{opacity:1;color:var(--cy-text);-webkit-text-fill-color:var(--cy-text)}
+/* 新增員工 sits at the right end of the tab bar; .cy-op-tabs button would otherwise flatten it into a tab. */
+.cy-op-tabs.cy-hr-top-tabs{align-items:center}
+.cy-op-tabs.cy-hr-top-tabs button.cy-hr-tab-action{margin-left:auto;min-height:var(--cy-control-h);padding:4px 12px;border:1px solid var(--cy-accent);border-radius:8px;background:var(--cy-accent);color:var(--cy-on-accent);font-weight:600;margin-bottom:4px}
+.cy-op-tabs.cy-hr-top-tabs button.cy-hr-tab-action:hover:not(:disabled){background:var(--cy-accent-hover);border-color:var(--cy-accent-hover);color:var(--cy-on-accent)}
+/* 選擇綁定使用者: one line per account, scrolls inside the dialog. */
+.cy-hr-member-list{margin-top:8px;max-height:50vh;overflow-y:auto;border:1px solid var(--cy-border);border-radius:8px}
+.cy-hr-member-row{appearance:none;display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:36px;padding:6px 12px;border:0;background:transparent;color:var(--cy-text);font:inherit;text-align:left;cursor:pointer}
+.cy-hr-member-row+.cy-hr-member-row{border-top:1px solid var(--cy-border)}
+.cy-hr-member-row:hover:not(:disabled){background:var(--cy-surface-muted)}
+.cy-hr-member-row:focus-visible{outline:2px solid var(--cy-accent);outline-offset:-2px}
+.cy-hr-member-row[aria-current=true]{background:var(--cy-accent-soft)}
+.cy-hr-member-row:disabled{cursor:not-allowed}
+.cy-hr-member-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cy-hr-member-note{flex:none;font-size:var(--cy-fs-sm);white-space:nowrap}
+.cy-hr-member-row:disabled .cy-hr-member-name{opacity:.55}
+/* 新增狀態異動: every control in the right column is vertically centred in its row. */
+@media (min-width:821px){
+.cy-hr-change-table td{height:40px}
+.cy-hr-change-table .cy-f-cell{display:flex;align-items:center}
+.cy-hr-change-table .cy-f-cell>:is(select,input,.cy-sheet-input){height:40px;line-height:normal}
+.cy-hr-change-cell{min-height:40px}
+}
+.cy-hr-change-table :is(th,td){vertical-align:middle}
 
 .cy-pay-supplement-review{color:var(--cy-danger);font-weight:600}
+
+/* 薪資卡片與薪資異動視窗 */
+.cy-hr-salary-summary{display:flex;align-items:center;flex-wrap:nowrap;gap:6px}
+.cy-hr-salary-summary>strong{min-width:0}
+.cy-hr-salary-summary>.cy-status-chip{flex:none}
+.cy-hr-salary-row{display:flex;align-items:center;gap:8px;min-width:0}
+.cy-hr-salary-row-text{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cy-hr-salary-lock{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;color:var(--cy-text)}
+.cy-hr-salary-itemhead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:12px 0 6px}
+.cy-hr-salary-itemhead .cy-sheet-rows-title{margin:0}
+.cy-hr-salary-items th.num,.cy-hr-salary-items td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cy-hr-salary-items td:not(:has(>.cy-f-cell)){padding:6px 8px}
+.cy-hr-salary-items .cy-hr-salary-flag{text-align:center;width:72px}
+.cy-hr-salary-items .cy-hr-salary-op{width:56px;text-align:center}
+.cy-hr-salary-items .cy-hr-salary-num{text-align:right;font-variant-numeric:tabular-nums}
+.cy-hr-salary-items .cy-hr-salary-changed,.cy-hr-salary-changed{background:var(--cy-warning-soft)}
+.cy-hr-salary-item{display:flex;align-items:center;gap:6px;padding-left:8px}
+.cy-hr-salary-item .cy-f-cell{flex:1;min-width:0}
+.cy-hr-salary-total td{font-weight:700}
+.cy-hr-salary-delete{margin-right:auto}
+.cy-pay-extras{margin:12px 0}
+.cy-pay-extras-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.cy-pay-extras-head h4{margin:0}
+.cy-pay-extras th.num{text-align:right}
+.cy-hr-salary-net .cy-f-check{display:flex;flex-direction:row;align-items:center;gap:8px;margin:10px 0 0;font-size:var(--cy-fs-md);color:var(--cy-text);width:auto}
+.cy-hr-salary-items td:first-child{text-align:left}
+.cy-hr-salary-summary strong{font-weight:700}
+@media(max-width:640px){.cy-hr-salary-items .cy-hr-salary-flag,.cy-hr-salary-items .cy-hr-salary-op{width:auto;text-align:left}.cy-hr-salary-items td:empty{display:none!important}.cy-hr-salary-items td.num{text-align:right}}
+.cy-hr-salary-items td,.cy-pay-extras td{vertical-align:middle;color:var(--cy-text)}
+.cy-hr-salary-item>span{color:var(--cy-text)}
+.cy-hr-salary-total td{color:var(--cy-text);font-weight:700}
+.cy-pay-extras .cy-hr-salary-num{text-align:right}
+.cy-ordering-grid.cy-hr-salary-items td,.cy-ordering-grid.cy-hr-salary-items td:first-child{vertical-align:middle;color:var(--cy-text)}
+.cy-ordering-grid.cy-hr-salary-items td:first-child{text-align:left}
+.cy-ordering-grid.cy-hr-salary-items td.num{text-align:right}
+.cy-ordering-grid.cy-hr-salary-items .cy-hr-salary-flag{text-align:center}
+.cy-pay-extras .cy-ordering-grid td{vertical-align:middle}
+.cy-hr-salary-summary{font-size:var(--cy-fs-sm)}

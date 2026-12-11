@@ -21,10 +21,10 @@ test('profile failed initial read cannot create a blank effective setting and of
  globalThis.hrTransport=()=>Promise.resolve([]);button(t,'重新讀取設定').props.onClick();t=await h.settle(ProfileEditor,props);assert.equal(button(t,'新增生效設定').props.disabled,false);
  }finally{cleanup(h);}
 });
-test('profile save failure retains attendance amount, effective date and reason, and blocks duplicate submit',async()=>{
+test('profile save failure retains the entered insurance basis, effective date and reason, and blocks duplicate submit',async()=>{
  const h=new Host();let reject,writes=0,closed=false,payload;globalThis.hrTransport=(u,o)=>{if(o?.method){writes++;payload=o.json;return new Promise((a,b)=>{reject=b;});}return Promise.resolve([]);};const props={employeeId:1,month:'2026-11',onClose:()=>{closed=true;},onSaved(){}};
- try{h.render(ProfileEditor,props);let t=await h.settle(ProfileEditor,props);field(t,'每月全勤金額').props.onChange({target:{value:'3000'}});field(t,'設定原因').props.onChange({target:{value:'合成設定原因'}});t=h.render(ProfileEditor,props);
- const form=walk(t).find(n=>n.type==='form');form.props.onSubmit(event);form.props.onSubmit(event);assert.equal(writes,1);reject(Error('合成儲存失敗'));t=await h.settle(ProfileEditor,props);assert.equal(closed,false);assert.equal(field(t,'每月全勤金額').props.value,'3000');assert.equal(field(t,'設定原因').props.value,'合成設定原因');assert.ok(text(t).includes('合成儲存失敗'));assert.equal(payload.settings.laborEnabled,undefined);
+ try{h.render(ProfileEditor,props);let t=await h.settle(ProfileEditor,props);field(t,'已申報勞保投保金額').props.onChange({target:{value:'45800'}});field(t,'設定原因').props.onChange({target:{value:'合成設定原因'}});t=h.render(ProfileEditor,props);
+ const form=walk(t).find(n=>n.type==='form');form.props.onSubmit(event);form.props.onSubmit(event);assert.equal(writes,1);reject(Error('合成儲存失敗'));t=await h.settle(ProfileEditor,props);assert.equal(closed,false);assert.equal(field(t,'已申報勞保投保金額').props.value,'45800');assert.equal(field(t,'設定原因').props.value,'合成設定原因');assert.ok(text(t).includes('合成儲存失敗'));assert.equal(payload.settings.laborEnabled,undefined);
  }finally{cleanup(h);}
 });
 test('correction save failure keeps the scoped employee, original revision, edited time and reason',async()=>{

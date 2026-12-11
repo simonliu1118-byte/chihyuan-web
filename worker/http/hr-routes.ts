@@ -85,9 +85,14 @@ export async function handleHrRoute(request:Request,env:IdentityRuntimeEnv & HrF
     if(snapshot.status==="unauthorized")return failure({code:"ACCESS_DENIED",message:"帳號服務授權失敗"},requestId,403);
     if(snapshot.status!=="ok")return failure({code:"IDENTITY_UNAVAILABLE",message:"帳號服務暫時無法使用"},requestId,503);
     const local=new Map(((await env.DB.prepare("SELECT id,identity_employee_id FROM app_members").all<{id:number;identity_employee_id:string}>()).results??[]).map(x=>[x.identity_employee_id,x.id]));
+    // Which 人事資料 each local account is already bound to (hr_employees.member_id is unique), so the picker can lock those accounts.
+    const bound=new Map(((await env.DB.prepare("SELECT member_id,id,employee_no,name FROM hr_employees WHERE member_id IS NOT NULL").all<{member_id:number;id:number;employee_no:string;name:string}>()).results??[]).map(x=>[x.member_id,{id:x.id,employeeNo:x.employee_no,name:x.name}]));
     const items=(snapshot.employees as Record<string,unknown>[])
       .filter(x=>x&&typeof x.employee_id==="string"&&typeof x.employee_no==="string"&&x.enabled!==0)
-      .map(x=>({employeeId:x.employee_id as string,employeeNo:x.employee_no as string,name:typeof x.name==="string"?x.name:"",memberId:local.get(x.employee_id as string)??null}))
+      .map(x=>({employeeId:x.employee_id as string,employeeNo:x.employee_no as string,name:typeof x.name==="string"?x.name:"",memberId:local.get(x.employee_id as string)??null,
+        boundEmployee:bound.get(local.get(x.employee_id as string)??-1)??null,
+        // Only a verified account Email fills 人事資料 (user 2026-12-10).
+        verifiedEmail:x.email_verified_at&&typeof x.email_normalized==="string"?x.email_normalized:null}))
       .sort((a,b)=>a.employeeNo.localeCompare(b.employeeNo));
     return success(items,requestId);
   }
@@ -95,6 +100,7 @@ export async function handleHrRoute(request:Request,env:IdentityRuntimeEnv & HrF
   if(url.pathname==="/api/business/hr/employees"){
     if(request.method==="GET"){
       const q=url.searchParams.get("q")?.trim()??"";
+      // status may list several codes, e.g. status=probation,active (人員 default view).
       const status=url.searchParams.get("status")??undefined;
       const cursor=Number(url.searchParams.get("cursor")??0);
       const limit=Number(url.searchParams.get("limit")??40);
@@ -118,6 +124,9 @@ export async function handleHrRoute(request:Request,env:IdentityRuntimeEnv & HrF
     const exclusion=/^seniority-exclusions\/(\d+)$/.exec(path);
     if(exclusion && request.method==="DELETE"){await service.removeExclusion(employeeId,Number(exclusion[1]),ctx);return success({deleted:true},requestId);}
     if(path==="salary-records" && request.method==="POST")return success(await service.salary(employeeId,await body(),ctx),requestId);
+    const salaryRecord=/^salary-records\/(\d+)$/.exec(path);
+    if(salaryRecord && request.method==="PATCH")return success(await service.updateSalary(employeeId,Number(salaryRecord[1]),await body(),ctx),requestId);
+    if(salaryRecord && request.method==="DELETE")return success(await service.deleteSalary(employeeId,Number(salaryRecord[1]),ctx),requestId);
     if(path==="annual-leave" && request.method==="GET"){
       const asOf=url.searchParams.get("asOf")??ctx.now.slice(0,10);
       return success(await service.leave(employeeId,date(asOf,"asOf")),requestId);

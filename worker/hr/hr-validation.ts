@@ -29,7 +29,7 @@ export function nullableDate(value: unknown, field: string): string | null {
 }
 export function month(value: unknown, field: string): string | null {
   const text=optional(value,field,7);
-  if (text && !/^\d{4}\/(0[1-9]|1[0-2])$/.test(text)) throw new HrValidationError(field,"年月格式須為 YYYY/MM");
+  if (text && !/^\d{4}(\/(0[1-9]|1[0-2]))?$/.test(text)) throw new HrValidationError(field,"年月格式須為 YYYY 或 YYYY/MM");
   return text;
 }
 export function integer(value: unknown, field: string, positive=false): number {

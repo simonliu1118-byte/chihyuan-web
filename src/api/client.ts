@@ -51,7 +51,8 @@ async function readEnvelope<T>(response: Response): Promise<ApiResponse<T>> {
   let value: unknown;
   try {
     value = await response.json();
-  } catch {
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") throw error;
     throw new ApiClientError({
       status: response.status,
       code: "INVALID_API_RESPONSE",
@@ -84,19 +85,32 @@ export async function apiRequest<T>(
     body = JSON.stringify(json);
   }
 
-  let response: Response;
-  try { response = await fetch(input, {
-    ...requestInit,
-    headers,
-    body,
-    credentials: requestInit.credentials ?? "same-origin",
-    cache: "no-store",
-  }); } catch (error) {
-    if (error instanceof DOMException && error.name === "AbortError") throw error;
-    throw new ApiClientError({ status: 0, code: "NETWORK_ERROR", message: "無法連線至伺服器，請確認網路後再試。" });
+  const send = async (): Promise<{ response: Response; envelope: ApiResponse<T> }> => {
+    let response: Response;
+    try { response = await fetch(input, {
+      ...requestInit,
+      headers,
+      body,
+      credentials: requestInit.credentials ?? "same-origin",
+      cache: "no-store",
+    }); } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") throw error;
+      throw new ApiClientError({ status: 0, code: "NETWORK_ERROR", message: "無法連線至伺服器，請確認網路後再試。" });
+    }
+    return { response, envelope: await readEnvelope<T>(response) };
+  };
+  // A read whose reply was cut off on the way (2026-12-11: a 200 that arrived unreadable) is sent once more;
+  // writes are never repeated automatically.
+  const method = (requestInit.method ?? "GET").toUpperCase();
+  let sent: { response: Response; envelope: ApiResponse<T> };
+  try { sent = await send(); }
+  catch (error) {
+    const transient = error instanceof ApiClientError && ["INVALID_API_RESPONSE", "NETWORK_ERROR"].includes(error.code);
+    if (!transient || (method !== "GET" && method !== "HEAD") || requestInit.signal?.aborted) throw error;
+    await new Promise(resolve => setTimeout(resolve, 400));
+    sent = await send();
   }
-
-  const envelope = await readEnvelope<T>(response);
+  const { response, envelope } = sent;
 
   if (!envelope.ok) {
     if (!input.startsWith("/api/auth/me") && ((response.status === 401 && ["AUTH_REQUIRED", "AUTH_INVALID"].includes(envelope.error.code))

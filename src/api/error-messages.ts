@@ -77,7 +77,7 @@ const messages: Record<string, string> = {
   SERVICE_UNAVAILABLE: "服務暫時無法使用，請稍後再試。",
   INTERNAL_ERROR: "系統暫時無法完成操作，請稍後再試。",
   NETWORK_ERROR: "無法連線至伺服器，請確認網路後再試。",
-  INVALID_API_RESPONSE: "伺服器回應格式異常，請稍後再試。",
+  INVALID_API_RESPONSE: "連線不穩定，請重新整理後再試。",
   HTTP_ENVELOPE_MISMATCH: "伺服器回應狀態異常，請稍後再試。",
   METHOD_NOT_ALLOWED: "此操作目前不受支援。",
   INVALID_REQUEST: "操作資料格式不正確，請檢查後再試。",

@@ -111,7 +111,10 @@ export class HrService {
   async list(q:string,statusFilter:string|undefined,cursor:number,limit=40,filters:{storeId?:number;employmentType?:string}={}) {
     const terms=["e.id>?"],values:(string|number)[]=[cursor];
     if(q){terms.push("(e.employee_no LIKE ? OR e.name LIKE ?)");values.push("%"+q.slice(0,80)+"%","%"+q.slice(0,80)+"%");}
-    if(statusFilter){status(statusFilter);terms.push("e.status=?");values.push(statusFilter);}
+    if(statusFilter){
+      const codes=[...new Set(statusFilter.split(",").map(code=>status(code.trim())))];
+      terms.push(codes.length===1?"e.status=?":"e.status IN ("+codes.map(()=>"?").join(",")+")");values.push(...codes);
+    }
     if(filters.storeId!==undefined){terms.push("e.store_id=?");values.push(integer(filters.storeId,"storeId",true));}
     if(filters.employmentType!==undefined){
       if(!["full","half","casual"].includes(filters.employmentType))throw new HrValidationError("employmentType","僱用型態錯誤");
@@ -154,6 +157,12 @@ export class HrService {
       const allowance=await this.db.prepare("SELECT a.*,t.name AS item_name FROM hr_salary_allowances a JOIN hr_salary_item_types t ON t.id=a.item_type_id WHERE a.salary_record_id=? ORDER BY a.id").bind(item.id).all();
       item.allowances=allowance.results??[];
     }
+    // A salary record is locked once a confirmed/paid payroll month on or after its effective month exists.
+    const lockedRuns=((await this.db.prepare("SELECT month FROM hr_payroll_runs WHERE employee_id=? AND status IN('confirmed','paid') ORDER BY month LIMIT 200").bind(id).all<{month:string}>()).results??[]).map(r=>r.month);
+    for(const item of salary){
+      const from=String(item.effective_date).slice(0,7),hit=lockedRuns.find(m=>m>=from)??null;
+      item.locked=hit!==null;item.lockedMonth=hit;
+    }
     result.deletable=!(await this.db.prepare("SELECT "+HAS_ACTIVITY+" AS busy").bind(id).first<{busy:number}>())?.busy;
     return result;
   }
@@ -165,16 +174,16 @@ export class HrService {
         "LEFT JOIN hr_job_titles j ON j.id=e.job_title_id ORDER BY e.employee_no,e.id").all<{
           id:number;employee_no:string;name:string;store_id:number|null;store_name:string|null;job_title:string|null;effective_status:string
         }>(),
-      this.db.prepare("SELECT r.id AS salary_id,r.employee_id,r.effective_date,r.payment_type,r.base_amount,r.reason,"+
+      this.db.prepare("SELECT r.id AS salary_id,r.employee_id,r.effective_date,r.payment_type,r.base_amount,r.net_guaranteed,r.attendance_amount,r.reason,"+
         "m.display_name AS created_by_name,a.id AS allowance_id,a.amount AS allowance_amount,a.is_regular,t.name AS item_name "+
         "FROM hr_salary_records r LEFT JOIN hr_salary_allowances a ON a.salary_record_id=r.id "+
         "LEFT JOIN hr_salary_item_types t ON t.id=a.item_type_id LEFT JOIN app_members m ON m.id=r.created_by "+
         "ORDER BY r.employee_id,r.effective_date DESC,r.id DESC,a.id").all<{
-          salary_id:number;employee_id:number;effective_date:string;payment_type:string;base_amount:number;reason:string;
+          salary_id:number;employee_id:number;effective_date:string;payment_type:string;base_amount:number;net_guaranteed:number;attendance_amount:number;reason:string;
           created_by_name:string|null;allowance_id:number|null;allowance_amount:number|null;is_regular:number|null;item_name:string|null
         }>()
     ]);
-    type Salary={id:number;effective_date:string;payment_type:string;base_amount:number;reason:string;
+    type Salary={id:number;effective_date:string;payment_type:string;base_amount:number;net_guaranteed:number;attendance_amount:number;reason:string;
       created_by_name:string|null;allowances:{item_name:string;amount:number;is_regular:number}[]};
     const result=(employees.results??[]).map(employee=>({
       id:employee.id,employeeNo:employee.employee_no,name:employee.name,
@@ -189,7 +198,7 @@ export class HrService {
       let record=bySalary.get(row.salary_id);
       if(!record){
         record={id:row.salary_id,effective_date:row.effective_date,payment_type:row.payment_type,
-          base_amount:row.base_amount,reason:row.reason,created_by_name:row.created_by_name,allowances:[]};
+          base_amount:row.base_amount,net_guaranteed:row.net_guaranteed,attendance_amount:row.attendance_amount,reason:row.reason,created_by_name:row.created_by_name,allowances:[]};
         bySalary.set(row.salary_id,record);employee.salaryRecords.push(record);
       }
       if(row.allowance_id!==null)record.allowances.push({item_name:row.item_name??"",
@@ -198,8 +207,15 @@ export class HrService {
     return result;
   }
 
+  /** hr_employees.member_id is UNIQUE: say who holds the account instead of surfacing the raw constraint error. */
+  private async assertMemberFree(memberId:Scalar,selfId:number|null){
+    if(memberId===null||memberId===undefined)return;
+    const holder=await this.db.prepare("SELECT id,employee_no,name FROM hr_employees WHERE member_id=? AND id<>?").bind(memberId,selfId??0).first<{employee_no:string;name:string}>();
+    if(holder)throw new HrValidationError("memberId","此帳號已綁定 "+holder.employee_no+" "+holder.name,409);
+  }
   async create(raw:unknown,ctx:HrContext) {
     const v=object(raw);const profile=normalizeProfile(raw);
+    await this.assertMemberFree(profile.vals[2],null);
     const initial=status(v.status??"probation");
     if(initial==="terminated")throw new HrValidationError("status","離職須透過狀態異動記錄離職日與原因");
     const no=String(profile.vals[0]);
@@ -230,6 +246,7 @@ export class HrService {
     storeId:v.storeId===undefined?before.store_id:v.storeId,jobTitleId:v.jobTitleId===undefined?before.job_title_id:v.jobTitleId,
     rosterSort:v.rosterSort===undefined?before.roster_sort:v.rosterSort,employmentType:v.employmentType===undefined?before.employment_type:v.employmentType,
     skipRosterChecks:v.skipRosterChecks===undefined?before.skip_roster_checks:v.skipRosterChecks,scheduleMode:v.scheduleMode===undefined?before.schedule_mode:v.scheduleMode});
+    await this.assertMemberFree(profile.vals[2],id);
     const editable=fields.map((field,index)=>({field,index})).filter(x=>!["store_id","job_title_id","employment_type","schedule_mode"].includes(x.field));
     const assignments=editable.map(x=>x.field+"=?").join(",");
     const stmts:D1PreparedStatement[]=[this.db.prepare("UPDATE hr_employees SET "+assignments+",revision=revision+1,updated_at=?,updated_by=? WHERE id=? AND revision=?").bind(...editable.map(x=>profile.vals[x.index]),ctx.now,ctx.actor,id,revision)];
@@ -449,22 +466,92 @@ export class HrService {
     if(!row)throw new HrValidationError("exclusionId","年資不計期間不存在",404);
     await this.db.batch([this.db.prepare("DELETE FROM hr_seniority_exclusions WHERE id=? AND employee_id=?").bind(exclusionId,id),audit(this.db,ctx,"hr_seniority_exclusion",String(id),"hr_seniority_exclusion.deleted",{exclusionId},null)]);
   }
-  async salary(id:number,raw:unknown,ctx:HrContext) {
-    await this.get(id);
+  /** Shared by create and update: one body shape, one set of rules. */
+  private async salaryBody(raw:unknown) {
     const v=object(raw),effective=date(v.effectiveDate,"effectiveDate"),type=required(v.paymentType,"paymentType");
     if(type!=="hourly"&&type!=="monthly")throw new HrValidationError("paymentType","計薪方式錯誤");
     const base=integer(v.baseAmount,"baseAmount"),reason=required(v.reason,"reason",500);
+    if(v.netGuaranteed!==undefined&&typeof v.netGuaranteed!=="boolean")throw new HrValidationError("netGuaranteed","約定實領格式錯誤",400);
+    const net=v.netGuaranteed===true;
+    if(net&&type!=="monthly")throw new HrValidationError("netGuaranteed","約定實領僅適用月薪",400);
+    const attendance=v.attendanceAmount===undefined||v.attendanceAmount===null?0:integer(v.attendanceAmount,"attendanceAmount");
     const allowanceRows=rows(v.allowances,"allowances",30).map(x=>({itemTypeId:integer(x.itemTypeId,"itemTypeId",true),amount:integer(x.amount,"amount"),isRegular:x.isRegular===true}));
     const minimum=await this.db.prepare("SELECT * FROM hr_minimum_wages WHERE effective_date<=? ORDER BY effective_date DESC,id DESC LIMIT 1").bind(effective).first<{monthly_amount:number;hourly_amount:number;effective_date:string}>();
+    // 最低工資比較：本薪＋經常性津貼。全勤獎金與勞健保自付額補貼不計入。
     const total=base+allowanceRows.filter(x=>x.isRegular).reduce((n,x)=>n+x.amount,0);
     if(minimum&&total<(type==="monthly"?minimum.monthly_amount:minimum.hourly_amount))throw new HrValidationError("baseAmount", "本薪＋經常性津貼 "+total+" 元低於 "+minimum.effective_date+" 最低工資 "+(type==="monthly"?minimum.monthly_amount:minimum.hourly_amount)+" 元");
-    const member=await this.employeeRow(id);
+    return {effective,type,base,reason,net,attendance,allowanceRows,total,minimum};
+  }
+  async salary(id:number,raw:unknown,ctx:HrContext) {
+    await this.get(id);
+    const b=await this.salaryBody(raw),member=await this.employeeRow(id);
+    // A new record effective in or before a month that is already confirmed/paid would rewrite that month.
+    const from=b.effective.slice(0,7),locked=await this.salaryLock(id,from);
+    if(locked)throw this.lockedError(locked,"新增");
     const statements:D1PreparedStatement[]=[
-      this.db.prepare("INSERT INTO hr_salary_records(employee_id,effective_date,payment_type,base_amount,reason,created_at,created_by) VALUES(?,?,?,?,?,?,?)").bind(id,effective,type,base,reason,ctx.now,ctx.actor),
+      this.db.prepare("SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM hr_payroll_runs WHERE employee_id=? AND status IN('confirmed','paid') AND month>=?) THEN 1 ELSE json('') END").bind(id,from),
+      this.db.prepare("INSERT INTO hr_salary_records(employee_id,effective_date,payment_type,base_amount,net_guaranteed,attendance_amount,reason,created_at,created_by) VALUES(?,?,?,?,?,?,?,?,?)").bind(id,b.effective,b.type,b.base,b.net?1:0,b.attendance,b.reason,ctx.now,ctx.actor),
     ];
-    for(const item of allowanceRows)statements.push(this.db.prepare("INSERT INTO hr_salary_allowances(salary_record_id,item_type_id,amount,is_regular) SELECT id,?,?,? FROM hr_salary_records WHERE employee_id=? AND effective_date=? ORDER BY id DESC LIMIT 1").bind(item.itemTypeId,item.amount,item.isRegular?1:0,id,effective));
-    statements.push(audit(this.db,ctx,"hr_salary_record",String(member!.employee_no),"hr_salary_record.created",null,{effectiveDate:effective,paymentType:type,baseAmount:base,allowanceTotal:total-base}));
-    await this.db.batch(statements);return {saved:true,minimumWageConfigured:!!minimum};
+    // Inside one D1 batch (a single transaction) the newest id of this employee is the record inserted above.
+    for(const item of b.allowanceRows)statements.push(this.db.prepare("INSERT INTO hr_salary_allowances(salary_record_id,item_type_id,amount,is_regular) VALUES((SELECT MAX(id) FROM hr_salary_records WHERE employee_id=?),?,?,?)").bind(id,item.itemTypeId,item.amount,item.isRegular?1:0));
+    statements.push(audit(this.db,ctx,"hr_salary_record",String(member!.employee_no),"hr_salary_record.created",null,{effectiveDate:b.effective,paymentType:b.type,baseAmount:b.base,netGuaranteed:b.net,attendanceAmount:b.attendance,allowanceTotal:b.total-b.base}));
+    try{await this.db.batch(statements);}catch(error){
+      const again=await this.salaryLock(id,from);if(again)throw this.lockedError(again,"新增");throw error;
+    }
+    return {saved:true,minimumWageConfigured:!!b.minimum};
+  }
+  private async salaryRecord(id:number,salaryId:number) {
+    const row=await this.db.prepare("SELECT * FROM hr_salary_records WHERE id=? AND employee_id=?").bind(salaryId,id).first<Record<string,unknown>>();
+    if(!row)throw new HrValidationError("salaryId","薪資設定不存在",404);
+    const allowances=(await this.db.prepare("SELECT a.item_type_id,t.name AS item_name,a.amount,a.is_regular FROM hr_salary_allowances a JOIN hr_salary_item_types t ON t.id=a.item_type_id WHERE a.salary_record_id=? ORDER BY a.id").bind(salaryId).all()).results??[];
+    return {row,allowances};
+  }
+  private async salaryLock(id:number,fromMonth:string) {
+    const hit=await this.db.prepare("SELECT MIN(month) AS month FROM hr_payroll_runs WHERE employee_id=? AND status IN('confirmed','paid') AND month>=?").bind(id,fromMonth).first<{month:string|null}>();
+    return hit?.month??null;
+  }
+  private lockedError(monthText:string,action="修改"){
+    const month=monthText.replace("-","/");
+    return new HrValidationError("salaryId",action==="新增"?month+" 薪資已確認，無法新增生效日在此月份之前或當月的薪資設定，請改用較晚的生效日或走前期更正":"此薪資設定已用於 "+month+" 薪資，無法修改，請新增異動或走前期更正",409);
+  }
+  /** The lock is re-checked inside the write batch so a payroll confirmed meanwhile cannot slip through. */
+  private lockGuard(id:number,salaryId:number,fromMonth:string) {
+    return this.db.prepare("SELECT CASE WHEN EXISTS(SELECT 1 FROM hr_salary_records WHERE id=? AND employee_id=?) AND NOT EXISTS(SELECT 1 FROM hr_payroll_runs WHERE employee_id=? AND status IN('confirmed','paid') AND month>=?) THEN 1 ELSE json('') END").bind(salaryId,id,id,fromMonth);
+  }
+  async updateSalary(id:number,salaryId:number,raw:unknown,ctx:HrContext) {
+    await this.get(id);
+    const old=await this.salaryRecord(id,salaryId),b=await this.salaryBody(raw),member=await this.employeeRow(id);
+    const from=[String(old.row.effective_date),b.effective].sort()[0].slice(0,7),locked=await this.salaryLock(id,from);
+    if(locked)throw this.lockedError(locked);
+    const statements:D1PreparedStatement[]=[
+      this.lockGuard(id,salaryId,from),
+      this.db.prepare("UPDATE hr_salary_records SET effective_date=?,payment_type=?,base_amount=?,net_guaranteed=?,attendance_amount=?,reason=?,updated_at=?,updated_by=? WHERE id=? AND employee_id=?").bind(b.effective,b.type,b.base,b.net?1:0,b.attendance,b.reason,ctx.now,ctx.actor,salaryId,id),
+      this.db.prepare("DELETE FROM hr_salary_allowances WHERE salary_record_id=?").bind(salaryId),
+    ];
+    for(const item of b.allowanceRows)statements.push(this.db.prepare("INSERT INTO hr_salary_allowances(salary_record_id,item_type_id,amount,is_regular) VALUES(?,?,?,?)").bind(salaryId,item.itemTypeId,item.amount,item.isRegular?1:0));
+    const shape=(r:Record<string,unknown>,a:unknown)=>({effectiveDate:r.effective_date,paymentType:r.payment_type,baseAmount:r.base_amount,netGuaranteed:r.net_guaranteed===1,attendanceAmount:r.attendance_amount,reason:r.reason,allowances:a});
+    statements.push(audit(this.db,ctx,"hr_salary_record",String(member!.employee_no),"hr_salary_record.updated",shape(old.row,old.allowances),
+      {effectiveDate:b.effective,paymentType:b.type,baseAmount:b.base,netGuaranteed:b.net,attendanceAmount:b.attendance,reason:b.reason,allowances:b.allowanceRows}));
+    try{await this.db.batch(statements);}catch(error){
+      const again=await this.salaryLock(id,from);if(again)throw this.lockedError(again);throw error;
+    }
+    return {saved:true,minimumWageConfigured:!!b.minimum};
+  }
+  async deleteSalary(id:number,salaryId:number,ctx:HrContext) {
+    await this.get(id);
+    const old=await this.salaryRecord(id,salaryId),member=await this.employeeRow(id);
+    const from=String(old.row.effective_date).slice(0,7),locked=await this.salaryLock(id,from);
+    if(locked)throw this.lockedError(locked);
+    const statements:D1PreparedStatement[]=[
+      this.lockGuard(id,salaryId,from),
+      this.db.prepare("DELETE FROM hr_salary_allowances WHERE salary_record_id=?").bind(salaryId),
+      this.db.prepare("DELETE FROM hr_salary_records WHERE id=? AND employee_id=?").bind(salaryId,id),
+      audit(this.db,ctx,"hr_salary_record",String(member!.employee_no),"hr_salary_record.deleted",{effectiveDate:old.row.effective_date,paymentType:old.row.payment_type,baseAmount:old.row.base_amount,netGuaranteed:old.row.net_guaranteed===1,attendanceAmount:old.row.attendance_amount,reason:old.row.reason,allowances:old.allowances},null),
+    ];
+    try{await this.db.batch(statements);}catch(error){
+      const again=await this.salaryLock(id,from);if(again)throw this.lockedError(again);throw error;
+    }
+    return {deleted:true};
   }
   async reveal(id:number,ctx:HrContext) {
     const e=await this.employeeRow(id);

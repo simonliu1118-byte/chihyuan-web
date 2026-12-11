@@ -4,7 +4,7 @@
  */
 export interface MonthRun {
   id: number; status: "draft" | "confirmed" | "paid"; revision: number; payDate: string;
-  gross: number; deductions: number; net: number; issues: string[]; paidDays: number | null; reason: string;
+  gross: number; deductions: number; net: number; issues: string[]; paidDays: number | null; reason: string; extraEarnings?: ExtraEarningInput[];
 }
 export interface MonthRow {
   employeeId: number; employeeNo: string; name: string; storeId: number | null; storeName: string | null;
@@ -45,13 +45,18 @@ export const canBatchCalculate = (row: MonthRow) => row.run ? row.run.status ===
 export const calcTargets = (rows: readonly MonthRow[]) => rows.filter(canBatchCalculate);
 export const calcSkipped = (rows: readonly MonthRow[]) => rows.filter(row => !row.run && row.hasSalary && row.voidCount > 0);
 /** 重算草稿沿用它原本的計薪天數及（需要時的）原因；其他情況不送原因，由後端存預設「YYYY/MM 月薪」。 */
-export function calcPayload(row: MonthRow, month: string, payDate: string, extra: { paidDays?: number | null; reason?: string } = {}) {
+/** 本月加給：項目代碼與金額（後端存入草稿輸入，重算時沿用）。 */
+export interface ExtraEarningInput { itemTypeId: number; amount: number }
+export function calcPayload(row: MonthRow, month: string, payDate: string, extra: { paidDays?: number | null; reason?: string; extraEarnings?: ExtraEarningInput[] } = {}) {
   const run = row.run, payload: Record<string, unknown> = { employeeId: row.employeeId, month, payDate };
   // extra.paidDays === null 表示明確恢復整月計算；undefined 表示沿用草稿原本的計薪天數。
   const paidDays = extra.paidDays !== undefined ? extra.paidDays : run?.paidDays ?? null;
   if (paidDays !== null) payload.paidDays = paidDays;
   const reason = extra.reason ?? (run && (paidDays !== null || row.voidCount > 0) ? run.reason : undefined);
   if (reason) payload.reason = reason;
+  // 沒有明確指定時沿用草稿原有的本月加給，批次重算不會把它清掉。
+  const extras = extra.extraEarnings ?? run?.extraEarnings;
+  if (extras?.length) payload.extraEarnings = extras;
   return payload;
 }
 /** 確認全部只處理沒有待補事項的草稿。 */
@@ -126,16 +131,15 @@ export function classifyIssue(text: string): IssueInfo {
 
 export interface ProfileSettings {
   laborEnabled?: boolean; employmentInsurance?: boolean; laborBasis?: number; healthEnabled?: boolean; healthBasis?: number; dependents?: number;
-  pensionEnabled?: boolean; pensionEmployerRate?: number; pensionSelfRate?: number; attendanceEnabled?: boolean; attendanceAmount?: number;
+  pensionEnabled?: boolean; pensionEmployerRate?: number; pensionSelfRate?: number;
 }
 const num = (v: number | undefined) => (v ?? 0).toLocaleString("zh-TW");
-/** 薪資設定展開列右欄：勞保／就保、健保、勞退、全勤的一行摘要。 */
+/** 薪資設定展開列右欄：勞保／就保、健保、勞退的一行摘要。 */
 export function profileSummary(p: ProfileSettings): { label: string; value: string }[] {
   return [
     { label: "勞保／就保", value: p.laborEnabled ? "本單位・" + num(p.laborBasis) + (p.employmentInsurance ? "・含就保" : "") : "未由本單位投保" },
     { label: "健保", value: p.healthEnabled ? "本單位・" + num(p.healthBasis) + "・眷口 " + (p.dependents ?? 0) : "未由本單位投保" },
     { label: "勞退", value: p.pensionEnabled ? "雇主 " + (p.pensionEmployerRate ?? 0) + "%・自提 " + (p.pensionSelfRate ?? 0) + "%" : "未提繳" },
-    { label: "全勤", value: p.attendanceEnabled ? "每月・$" + num(p.attendanceAmount) : "不適用" },
   ];
 }
 export const proposedPayday = (month: string) => new Date(Date.UTC(+month.slice(0, 4), +month.slice(5), 5)).toISOString().slice(0, 10);

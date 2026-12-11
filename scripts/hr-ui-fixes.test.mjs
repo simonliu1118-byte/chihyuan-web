@@ -59,7 +59,7 @@ test('RecordRows honours the shared grid and column spans',()=>{
 test('education 備註: migration 0084, saved and returned, 200-character limit, optional',async t=>{
  const names=readdirSync(new URL('../migrations/',import.meta.url));assert.ok(names.includes('0084_hr_education_note.sql'));
  assert.match(read('migrations/0084_hr_education_note.sql'),/ALTER TABLE hr_education ADD COLUMN note TEXT;/);
- assert.equal(CURRENT_MIGRATION,'0094_hr_split_health_sync');
+ assert.equal(CURRENT_MIGRATION,'0095_hr_salary_net_attendance');
  const f=botCenterFixture();t.after(()=>f.sql.close());
  assert.ok(f.sql.prepare('PRAGMA table_info(hr_education)').all().some(c=>c.name==='note'&&c.notnull===0));
  const edu=[{school:'合成大學',department:'合成系',startMonth:'2010/09',endMonth:'2014/06',note:'學士，輔系'},{school:'合成高中',department:'',startMonth:'',endMonth:''}];
@@ -75,7 +75,7 @@ test('education 備註 survives backup and restore; a pre-0084 backup (no note c
  const f=botCenterFixture(),target=botCenterFixture('SUPER_ADMIN',false,{seedMember:false}),older=botCenterFixture('SUPER_ADMIN',false,{seedMember:false});t.after(()=>{f.sql.close();target.sql.close();older.sql.close()});
  const {id}=await created(f,{education:[{school:'合成大學',department:'合成系',startMonth:'2010/09',endMonth:'2014/06',note:'學士'}]});
  const bundle=await exportPortableBackup(f.db,{workspaceScope:'synthetic',appVersion:'0.29.2'});
- assert.equal(JSON.parse(new TextDecoder().decode(bundle.manifestBytes)).schemaMigration,'0094_hr_split_health_sync');
+ assert.equal(JSON.parse(new TextDecoder().decode(bundle.manifestBytes)).schemaMigration,'0095_hr_salary_net_attendance');
  await restoreIntoEmptyDatabase(target.db,bundle,'synthetic');
  assert.deepEqual(target.sql.prepare('SELECT * FROM hr_education').all(),f.sql.prepare('SELECT * FROM hr_education').all());
  assert.equal(target.sql.prepare('SELECT note FROM hr_education WHERE employee_id=?').get(id).note,'學士');
@@ -162,10 +162,13 @@ test('money: a zero deduction is 0, never −0 or $-0, in every HR formatter',()
  for(const f of ['HrPayrollMonthly','HrPayrollDetail']){const src=read('src/runtime/modules/'+f+'.tsx');assert.match(src,/const minus=\(v:number\)=>v\?'−'\+money\(v\)\.slice\(1\):'0'/,f);assert.doesNotMatch(src,/'−'\+money\(run\.deductions\)|−\{money\(summary/,f)}
  assert.equal((-0||0).toLocaleString('zh-TW'),'0');
 });
-test('salary dialog: current-pay line is a notice above the form; empty 津貼 shows one message and 「＋ 新增津貼」',()=>{
- const src=read('src/runtime/modules/HrOperationalPage.tsx');
- assert.match(src,/<p className="cy-notice cy-hr-salary-current" role="note">/);assert.doesNotMatch(src,/colSpan=\{4\} data-label="目前設定"/);
- assert.match(src,/allowances\.length===0\?<section className="cy-sheet-rows" aria-label="津貼">/);assert.match(src,/＋ 新增津貼/);
+test('salary dialog: no grey notice, comparison table with highlight, 實領 checkbox, 刪除此筆 only when editing',()=>{
+ const src=read('src/runtime/modules/HrSalaryDialog.tsx'),page=read('src/runtime/modules/HrOperationalPage.tsx');
+ assert.doesNotMatch(src+page,/本視窗為薪資設定異動/);assert.doesNotMatch(src,/cy-hr-salary-current/);
+ assert.match(src,/showCloseButton=\{false\}/);assert.match(src,/＋ 新增津貼/);assert.match(src,/約定實領（勞保、就保、健保自付額由公司負擔，系統每月自動計算）/);
+ assert.match(src,/\{edit\?<button type="button" className="cy-op-button danger cy-hr-salary-delete"[\s\S]*?刪除此筆<\/button>:null\}/);
+ assert.match(src,/cy-hr-salary-changed/);assert.match(read('src/runtime/modules/hr-operational.css'),/\.cy-hr-salary-changed\{background:var\(--cy-warning-soft\)\}/);
+ assert.match(page,/\['生效日','異動內容','薪資內容','原因','操作'\]/);
 });
 test('settings, attendance, leave and phone fixes are in place',()=>{
  const s=read('src/runtime/modules/HrPayrollSettings.tsx');assert.equal((s.match(/empty=\{loaded&&/g)||[]).length,2);
