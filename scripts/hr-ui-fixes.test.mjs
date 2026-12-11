@@ -151,7 +151,7 @@ test('roster: uniform fixed day columns that fit a 31-day month, 每日人力 wr
  assert.match(block,/table-layout:fixed;width:100%;min-width:1100px/);
  assert.doesNotMatch(block,/min-width:38px|width:max-content/);
  assert.match(block,/\.hr-staffing td\{font-size:14px;[^}]*white-space:normal/);
- assert.match(tsx,/<colgroup><col className="hr-col-title"\/><col className="hr-col-name"\/>\{dates\.map\(d=><col key=\{d\}\/>\)\}<col className="hr-col-note"\/><col className="hr-col-sign"\/><\/colgroup>/);
+ assert.match(tsx,/<colgroup><col className="hr-col-title"\/><col className="hr-col-name"\/>\{dates\.map\(d=><col key=\{d\}\/>\)\}<col className="hr-col-note"\/><\/colgroup>/);
  assert.match(block,/height:40px;font-size:15px/);
 });
 test('money: a zero deduction is 0, never −0 or $-0, in every HR formatter',()=>{
