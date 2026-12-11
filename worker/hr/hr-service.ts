@@ -476,6 +476,11 @@ export class HrService {
     if(net&&type!=="monthly")throw new HrValidationError("netGuaranteed","約定實領僅適用月薪",400);
     const attendance=v.attendanceAmount===undefined||v.attendanceAmount===null?0:integer(v.attendanceAmount,"attendanceAmount");
     const allowanceRows=rows(v.allowances,"allowances",30).map(x=>({itemTypeId:integer(x.itemTypeId,"itemTypeId",true),amount:integer(x.amount,"amount"),isRegular:x.isRegular===true}));
+    // 獎金性質的項目不固定，只能在每月薪資「本月加給」填寫，不可放進薪資異動的津貼。
+    if(allowanceRows.length){
+      const bonus=await this.db.prepare("SELECT name FROM hr_salary_item_types WHERE kind='bonus' AND id IN(SELECT value FROM json_each(?)) LIMIT 1").bind(JSON.stringify(allowanceRows.map(x=>x.itemTypeId))).first<{name:string}>();
+      if(bonus)throw new HrValidationError("allowances","「"+bonus.name+"」是獎金性質，請在每月薪資的「本月加給」填寫，不能放進薪資異動的津貼",400);
+    }
     const minimum=await this.db.prepare("SELECT * FROM hr_minimum_wages WHERE effective_date<=? ORDER BY effective_date DESC,id DESC LIMIT 1").bind(effective).first<{monthly_amount:number;hourly_amount:number;effective_date:string}>();
     // 最低工資比較：本薪＋經常性津貼。全勤獎金與勞健保自付額補貼不計入。
     const total=base+allowanceRows.filter(x=>x.isRegular).reduce((n,x)=>n+x.amount,0);

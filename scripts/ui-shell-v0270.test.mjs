@@ -52,7 +52,7 @@ test('dialog widths follow the V0.27.0 rule: small 400, medium 560 (default), la
 });
 test('人事設定 has the category list, single-table panes and editor dialogs, no inline editable rows',()=>{
  const button=read('src/runtime/modules/HrSettingsButton.tsx');
- for(const label of ['門市','職稱','班別','國定假日','假別','津貼項目','最低工資','法定級距','出勤更正授權'])assert.ok(button.includes(`label:"${label}"`),label);
+ for(const label of ['門市','職稱','班別','國定假日','假別','薪資項目','最低工資','法定級距','出勤更正授權'])assert.ok(button.includes(`label:"${label}"`),label);
  for(const group of ['組織','排班','請假','薪資','權限'])assert.ok(button.includes(`label:"${group}"`),group);
  assert.match(button,/data-pane=/);assert.match(button,/設定分類/);
  const pane=read('src/runtime/modules/HrSettingsPane.tsx');assert.match(pane,/<Dialog open title=\{title\} size=\{size\}/);

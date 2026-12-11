@@ -24,7 +24,7 @@ export function outsourcingErrorMessage(error: unknown): string {
   if (error instanceof ApiClientError) {
     if (error.code.includes("REVISION_CONFLICT")) return "資料已被其他人修改，請重新載入後再操作。";
     if (error.status === 403) return "你目前沒有執行此代工操作的權限。";
-    if (error.code === "AUTH_REQUIRED" || error.code === "AUTH_INVALID") return "登入狀態已失效，請重新登入。";
+    if (error.code === "AUTH_REQUIRED" || error.code === "AUTH_INVALID") return "登入已逾時，請重新登入。";
     if (error.code === "IDENTITY_UNAVAILABLE") return "身分服務暫時無法使用，請稍後再試。";
     if (error.code === "BOM_REF_CONFLICT") return "已有相同代號的 BOM，請換一個代號。";
     const field = error.fields ? Object.values(error.fields)[0] : null;

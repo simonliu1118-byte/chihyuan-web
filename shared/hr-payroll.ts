@@ -33,7 +33,7 @@ export interface PayrollDay {
 }
 export interface PayrollCorrection {id:number;sourceRunId:number;kind:string;amount:number;reason:string;reference:string}
 export interface PayrollContext extends PaymentTaxContext {profiles?:readonly EffectivePayrollProfile[];legalCases?:readonly PayrollLegalCase[];corrections?:readonly PayrollCorrection[]}
-export interface PayrollExtraEarning {itemTypeId:number;amount:number;label?:string}
+export interface PayrollExtraEarning {itemTypeId:number;amount:number;label?:string;/** 薪資項目性質；獎金性質的加給計入補充保費的年度獎金累計。 */kind?:'allowance'|'bonus'}
 export interface PayrollInput {employeeId:number;month:string;payDate:string;paidDays?:number;reason?:string;bonusAmount?:number;extraEarnings?:PayrollExtraEarning[]}
 /** 勞健保自付額補貼：約定實領的福利給付，不是工資。 */
 export const NET_SUBSIDY_LABEL='勞健保自付額補貼（福利）';
@@ -43,7 +43,7 @@ export interface PayrollLine {date:string;label:string;amount:number;minutes?:nu
 export interface PayrollResult {
  employeeId:number;month:string;payDate:string;gross:number;deductions:number;net:number;employer:number;
  nhiPolicyVersion?:{id:number;effectiveDate:string;source:string};
- corrections?:number[];nhiPremium?:number;regularTaxable?:number;bonusGross?:number;taxRegular?:number;taxBonus?:number;nhiIncome?:number;nhiUnitKey?:string;
+ corrections?:number[];/** 本月加給中獎金性質的合計（已含在 regularTaxable，稅依一般薪資扣繳）。 */nhiBonusExtra?:number;nhiPremium?:number;regularTaxable?:number;bonusGross?:number;taxRegular?:number;taxBonus?:number;nhiIncome?:number;nhiUnitKey?:string;
  attendanceAmount:number;lines:PayrollLine[];issues:string[];ruleVersions:{id:number;kind:RuleKind;source:string}[];
  wageRates?:{date:string;hourly:number}[];cashouts?:{key:string;minutes:number;amount:number}[];
  overtimeTaxBands?:{date:string;minutes:number;exemptMinutes:number;kind:'ordinary'|'rest'|'holiday'|'regular';monthly:boolean}[];
@@ -261,11 +261,12 @@ export function calculatePayroll(input:PayrollInput,employee:{hireDate:string;te
  const bonus=input.bonusAmount??0;if(bonus)add('earning','非每月給付獎金',bonus,'本次實際發放獎金，與固定月額津貼分開');
  const taxable=Math.max(0,earned()-bonus-deducted()+lines.filter(l=>l.kind==='deduction'&&['勞保','就保','健保'].includes(l.label)).reduce((n,l)=>n+l.amount,0)-exemptOvertime-Math.floor(calendar.exemptCompensation+1e-8));
  const taxRule=need('tax',input.payDate);
- const payment=paymentTaxes(input.payDate,taxable,bonus,profile,taxRule?.data as TaxTable|undefined,{...context,paymentMinimum:[...minimumWages].filter(w=>w.effective_date<=input.payDate).at(-1)?.monthly_amount},s=>issues.push(s));
+ const nhiBonusExtra=(input.extraEarnings??[]).filter(x=>x.kind==='bonus').reduce((n,x)=>n+x.amount,0);
+ const payment=paymentTaxes(input.payDate,taxable,bonus,profile,taxRule?.data as TaxTable|undefined,{...context,bonusInRegular:nhiBonusExtra,paymentMinimum:[...minimumWages].filter(w=>w.effective_date<=input.payDate).at(-1)?.monthly_amount},s=>issues.push(s));
  if(taxRule){add('deduction','所得稅扣繳',payment.taxRegular,'依給付月累計薪資、本人方式／本職或兼職身分，扣除同月已扣額');if(payment.taxBonus)add('deduction','非每月獎金扣繳',payment.taxBonus,'獎金依當次給付額及官方起扣點判定');}
  if(payment.nhiPremium)add('deduction','健保補充保費',payment.nhiPremium,'依給付時身分、獎金年累計／兼職單次門檻及官方生效費率');
  for(const c of context.corrections??[])if(c.kind!=='salary_topup'){const refund=c.kind==='tax_refund'||c.kind==='insurance_refund';const label:Record<string,string>={salary_recovery:'經同意追回前期溢領',insurance_charge:'前期保費補扣',insurance_refund:'前期保費退還',tax_charge:'前期扣繳稅補扣',tax_refund:'前期扣繳稅退還'};add(refund?'earning':'deduction',label[c.kind]??'前期更正',c.amount,`原已發薪#${c.sourceRunId}；${c.reason}；${c.reference}`);}
  const gross=earned(),deductions=deducted(),net=gross-deductions;
  if(net<0)issues.push('扣項超過應發工資，須先核對，不自動產生負實領');
- return {employeeId:input.employeeId,month:input.month,payDate:input.payDate,gross,deductions,net,employer:lines.filter(l=>l.kind==='employer').reduce((n,l)=>n+l.amount,0),nhiPolicyVersion:context.policy?{id:context.policy.id,effectiveDate:context.policy.effectiveDate,source:context.policy.source}:undefined,corrections:(context.corrections??[]).map(c=>c.id),nhiPremium:payment.nhiPremium,regularTaxable:payment.regularTaxable,bonusGross:payment.bonusGross,taxRegular:payment.taxRegular,taxBonus:payment.taxBonus,nhiIncome:payment.nhiIncome,nhiUnitKey:(context.paymentProfile??profile).nhiUnitKey,attendanceAmount:up(attendance),lines,issues:[...new Set(issues)],ruleVersions:[...refs.values()].map(r=>({id:r.id,kind:r.kind,source:r.source_url})),wageRates:paidDays.map(d=>({date:d.date,hourly:rateAt(d.date)})),cashouts:cashouts.map(c=>({key:c.key,minutes:c.minutes,amount:up(c.amount)})),overtimeTaxBands};
+ return {employeeId:input.employeeId,month:input.month,payDate:input.payDate,gross,deductions,net,employer:lines.filter(l=>l.kind==='employer').reduce((n,l)=>n+l.amount,0),nhiPolicyVersion:context.policy?{id:context.policy.id,effectiveDate:context.policy.effectiveDate,source:context.policy.source}:undefined,corrections:(context.corrections??[]).map(c=>c.id),nhiPremium:payment.nhiPremium,nhiBonusExtra,regularTaxable:payment.regularTaxable,bonusGross:payment.bonusGross,taxRegular:payment.taxRegular,taxBonus:payment.taxBonus,nhiIncome:payment.nhiIncome,nhiUnitKey:(context.paymentProfile??profile).nhiUnitKey,attendanceAmount:up(attendance),lines,issues:[...new Set(issues)],ruleVersions:[...refs.values()].map(r=>({id:r.id,kind:r.kind,source:r.source_url})),wageRates:paidDays.map(d=>({date:d.date,hourly:rateAt(d.date)})),cashouts:cashouts.map(c=>({key:c.key,minutes:c.minutes,amount:up(c.amount)})),overtimeTaxBands};
 }

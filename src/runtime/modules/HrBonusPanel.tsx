@@ -1,8 +1,8 @@
 import {NHI_SUPPLEMENT_REVIEW} from '../../../shared/hr-payroll-supplement';
 import {MonthPicker} from "../../ui/forms/MonthPicker";
-import {useEffect,useId,useRef,useState,type FormEvent} from 'react';
+import {Fragment,useEffect,useId,useRef,useState,type FormEvent} from 'react';
 import {apiRequest} from '../../api/client';
-import {BONUS_CATEGORIES,type BonusBatch,type BonusHistoryRow} from '../../../shared/hr-bonus';
+import {BONUS_CATEGORIES,type BonusBatch,type BonusHistoryRow,type BonusSummary,type SalaryBonusRow} from '../../../shared/hr-bonus';
 import {EntryFields} from '../../ui/forms/EntryFields';
 import {EntryTable,EntryHeading} from '../../ui/forms/EntryTable';
 import {Field,CheckField} from '../../ui/forms/Field';
@@ -22,7 +22,10 @@ const ROOT='/api/business/hr/payroll/bonuses';
 const money=(n:number)=>(n||0).toLocaleString('zh-TW'),date=(s:string)=>s.replaceAll('-','/');
 const status={draft:'草稿',paid:'已發放',void:'已作廢'};
 interface Person {id:number;employee_no:string;name:string}
-interface Page {items:BonusHistoryRow[];nextCursor:number|null}
+interface Page {items:BonusHistoryRow[];nextCursor:number|null;salaryRows?:SalaryBonusRow[];summary?:BonusSummary}
+/** 獎金發放與隨薪資發放的獎金合併成一份依發放日排序的清單。 */
+type Line={kind:'bonus';row:BonusHistoryRow}|{kind:'salary';row:SalaryBonusRow};
+const salaryNote=(r:SalaryBonusRow)=>'隨 '+r.month.replace('-','/')+' 薪資發放',salaryStatus={confirmed:'已確認',paid:'已發放'};
 interface EditRow {employeeId:number;amount:string;note:string}
 
 /** One editor and mutation owner for individual and bulk bonus payments. */
@@ -80,23 +83,27 @@ function BonusEditor({initial,employee,onSaved,onClose}:{initial:BonusBatch|null
  </Dialog>;
 }
 
-function BonusRecords({employee}:{employee?:Person}){
+function BonusRecords({employee,onOpenPayroll}:{employee?:Person;onOpenPayroll?:(month:string,employeeId:number)=>void}){
  const [year,setYear]=useState(taipeiToday().slice(0,4)),[search,setSearch]=useState(''),[page,setPage]=useState<Page>({items:[],nextCursor:null}),[error,setError]=useState(''),[editor,setEditor]=useState<BonusBatch|null|undefined>(undefined),[history,setHistory]=useState(false),[busy,setBusy]=useState(false);
  const request=useLatestRequest((employee?.id??0)+'|'+year);
  async function load(append=false){const t=request.begin();try{const result=await apiRequest<Page>(ROOT+'?year='+year+(employee?'&employeeId='+employee.id:'')+(append&&page.nextCursor?'&before='+page.nextCursor:''));if(t.current()){setPage(current=>({...result,items:append?[...current.items,...result.items]:result.items}));setError('');}}catch(e){if(t.current())setError(e instanceof Error?e.message:'讀取獎金失敗');}}
  useEffect(()=>{setPage({items:[],nextCursor:null});setEditor(undefined);setHistory(false);void load();},[employee?.id,year]);
  async function open(id:number){setBusy(true);try{setEditor(await apiRequest<BonusBatch>(ROOT+'/'+id));}catch(e){setError(e instanceof Error?e.message:'讀取獎金失敗');}finally{setBusy(false);}}
  const filtered=page.items.filter(p=>(p.employee_no+' '+p.name+' '+p.category+' '+p.note).includes(search.trim()));
+ const lines:Line[]=[...filtered.map(row=>({kind:'bonus' as const,row})),...(employee?(page.salaryRows??[]).filter(r=>(r.item_name+' '+salaryNote(r)).includes(search.trim())).map(row=>({kind:'salary' as const,row})):[])].sort((a,b)=>b.row.pay_date.localeCompare(a.row.pay_date));
+ const openPayroll=(r:SalaryBonusRow)=>employee&&onOpenPayroll?()=>onOpenPayroll(r.month,employee.id):undefined;
  const table=<><div className="cy-op-table-wrap"><table className="cy-op-table cy-rt" aria-label="獎金發放紀錄">
   <colgroup><col span={employee?6:7}/><col style={{width:rowActionsWidth(2)}}/></colgroup>
   <thead><tr>{['發放日期',...(!employee?['員工']:[]),'獎金項目','金額','實領','備註','狀態'].map(h=><th key={h}>{h}</th>)}<th className="cy-status-head">操作</th></tr></thead>
-  <tbody>{filtered.map(p=><tr key={p.id}><td data-label="發放日期" className="cy-nowrap">{date(p.pay_date)}</td>{!employee?<td data-label="員工">{p.employee_no} {p.name}</td>:null}<td data-label="獎金項目">{p.category}{p.attribution_year?'（'+p.attribution_year+'）':''}</td><td data-label="金額" className="cy-nowrap">{money(p.amount)}</td><td data-label="實領">{p.result.issues.length?'待確認':money(p.result.net)}</td><td data-label="備註">{p.note||'—'}</td><td data-label="狀態">{status[p.status]}</td>
+  <tbody>{lines.map(line=>line.kind==='salary'?<tr key={'s'+line.row.run_id+'-'+line.row.item_type_id+'-'+line.row.amount}><td data-label="發放日期" className="cy-nowrap">{date(line.row.pay_date)}</td><td data-label="獎金項目">{line.row.item_name}</td><td data-label="金額" className="cy-nowrap">{money(line.row.amount)}</td><td data-label="實領">—</td><td data-label="備註">{salaryNote(line.row)}</td><td data-label="狀態">{salaryStatus[line.row.status]}</td><td data-label="操作"><RowActions>{openPayroll(line.row)?<IconButton variant="table" icon={Icons.eye} label={'查看 '+line.row.month.replace('-','/')+' 薪資'} onClick={()=>openPayroll(line.row)?.()}/>:<RowActionSlot/>}<RowActionSlot/></RowActions></td></tr>:(p=>{return <tr key={p.id}><td data-label="發放日期" className="cy-nowrap">{date(p.pay_date)}</td>{!employee?<td data-label="員工">{p.employee_no} {p.name}</td>:null}<td data-label="獎金項目">{p.category}{p.attribution_year?'（'+p.attribution_year+'）':''}</td><td data-label="金額" className="cy-nowrap">{money(p.amount)}</td><td data-label="實領">{p.result.issues.length?'待確認':money(p.result.net)}</td><td data-label="備註">{p.note||'—'}</td><td data-label="狀態">{status[p.status]}</td>
    <td data-label="操作"><RowActions>
     {p.status==='draft'?<RowActionSlot/>:<IconButton variant="table" icon={Icons.eye} label="查看獎金" disabled={busy} onClick={()=>void open(p.batch_id)}/>}
     {p.status==='draft'?<IconButton variant="table" icon={Icons.edit} label="修改獎金" disabled={busy} onClick={()=>void open(p.batch_id)}/>:<RowActionSlot/>}
-   </RowActions></td></tr>)}</tbody></table></div>{!filtered.length?<p className="cy-op-empty">{search.trim()?"沒有符合的獎金發放紀錄。":"這一年尚無獎金發放紀錄。"}</p>:null}{page.nextCursor?<button type="button" className="cy-op-button" onClick={()=>void load(true)}>載入更多</button>:null}</>;
+   </RowActions></td></tr>;})(line.row))}</tbody></table></div>{!lines.length?<p className="cy-op-empty">{search.trim()?"沒有符合的獎金發放紀錄。":"這一年尚無獎金發放紀錄。"}</p>:null}{page.nextCursor?<button type="button" className="cy-op-button" onClick={()=>void load(true)}>載入更多</button>:null}</>;
  return <>
-  {employee?<RelatedCard title="獎金" count={page.items.length+(page.nextCursor?'+':'')} empty="尚無獎金發放紀錄。" rows={page.items.slice(0,3).map(p=><span key={p.id}>{date(p.pay_date)}　{p.category}　{money(p.amount)}{p.status!=='paid'?'（'+status[p.status]+'）':''}</span>)} onAdd={()=>setEditor(null)} onView={()=>setHistory(true)} summary={error?<span role="alert">{error}</span>:undefined}/>:<section className="cy-op-module" aria-label="獎金發放">
+  {employee?<RelatedCard title="獎金" count={lines.length+(page.nextCursor?'+':'')} empty="尚無獎金發放紀錄。" rows={lines.slice(0,3).map(l=>l.kind==='bonus'?<span key={'b'+l.row.id}>{date(l.row.pay_date)}　{l.row.category}　{money(l.row.amount)}{l.row.status!=='paid'?'（'+status[l.row.status]+'）':''}</span>
+    :<Fragment key={'s'+l.row.run_id+'-'+l.row.item_type_id+'-'+l.row.amount}><span>{date(l.row.pay_date)}　{l.row.item_name}　{money(l.row.amount)}</span><span>{openPayroll(l.row)?<button type="button" className="cy-hr-bonus-link" onClick={openPayroll(l.row)}>{salaryNote(l.row)}</button>:salaryNote(l.row)}</span></Fragment>)} onAdd={()=>setEditor(null)} onView={()=>setHistory(true)}
+    summary={error?<span role="alert">{error}</span>:page.summary?<span>年度累計 {money(page.summary.cumulative)}{page.summary.threshold!=null?'／門檻 '+money(page.summary.threshold):''}</span>:undefined}/>:<section className="cy-op-module" aria-label="獎金發放">
    <DataViewToolbar searchValue={search} onSearchChange={setSearch} searchLabel="搜尋獎金" searchPlaceholder="員工編號、姓名、獎金項目、備註" beforeSearch={<MonthPicker precision="year" value={year} onChange={setYear}/>} actions={<button className="cy-op-button primary" type="button" onClick={()=>setEditor(null)}>統一發放獎金</button>}/>
    {error?<p className="cy-op-notice danger" role="alert">{error}</p>:null}{table}
   </section>}
@@ -105,4 +112,4 @@ function BonusRecords({employee}:{employee?:Person}){
  </>;
 }
 export function HrBonusPanel(){return <BonusRecords/>;}
-export function HrEmployeeBonusCard({employee}:{employee:Person}){return <BonusRecords key={employee.id} employee={employee}/>;}
+export function HrEmployeeBonusCard({employee,onOpenPayroll}:{employee:Person;onOpenPayroll?:(month:string,employeeId:number)=>void}){return <BonusRecords key={employee.id} employee={employee} onOpenPayroll={onOpenPayroll}/>;}

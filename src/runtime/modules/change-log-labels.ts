@@ -46,7 +46,7 @@ export const actionLabels: Record<string,string> = {
   "hr_employee.created":"新增人事資料","hr_employee.updated":"修改人事資料",
   "hr_employee.status_changed":"異動人事狀態","hr_employee.current_values_rolled":"每日更新人事目前值","hr_employee.assignment_changed":"異動門市／職稱／僱用型態／排班方式","hr_employee.national_id.viewed":"查看完整身分證字號",
   "hr_salary_record.created":"新增薪資異動","hr_salary_record.updated":"修改薪資異動","hr_salary_record.deleted":"刪除薪資異動","hr_seniority_exclusion.created":"新增年資不計期間",
-  "hr_seniority_exclusion.deleted":"刪除年資不計期間","hr_setting.updated":"修改人事設定",
+  "hr_seniority_exclusion.deleted":"刪除年資不計期間","hr_setting.updated":"修改人事設定","hr_setting.deleted":"刪除人事設定",
   "customer.created":"新增客戶","customer.updated":"修改客戶","customer.deleted":"刪除客戶",
   "customer.number.changed":"更改客戶編號",
   "customer_visit.created":"新增拜訪紀錄","customer_visit.updated":"修改拜訪紀錄",

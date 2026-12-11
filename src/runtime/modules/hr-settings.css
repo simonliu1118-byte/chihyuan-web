@@ -50,3 +50,4 @@
 @media (max-width:480px){.cy-hrs-table col.cy-hrs-grip{width:28px}.cy-hrs-table col.cy-hrs-seq{width:34px}.cy-hrs-status-col{width:68px}}.cy-hrs-law{min-width:11em}
 /* Phone: plain (non-stacked) settings tables drop 項次 (the grip already shows order) so names keep at least one word per line (V0.31.0). */
 @media (max-width:480px){.cy-hrs-table:not(.cy-rt):has(col.cy-hrs-grip) .cy-hrs-seq{display:none}.cy-hrs-table:not(.cy-rt) tbody td{word-break:keep-all}}
+.cy-hrs-pane-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }

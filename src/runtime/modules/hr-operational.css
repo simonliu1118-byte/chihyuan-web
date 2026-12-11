@@ -172,3 +172,6 @@
 .cy-ordering-grid.cy-hr-salary-items .cy-hr-salary-flag{text-align:center}
 .cy-pay-extras .cy-ordering-grid td{vertical-align:middle}
 .cy-hr-salary-summary{font-size:var(--cy-fs-sm)}
+.cy-pay-extras-empty{margin:0 0 8px;color:var(--cy-text)}
+.cy-hr-bonus-link{all:unset;cursor:pointer;color:inherit;text-decoration:underline;text-underline-offset:2px}
+.cy-hr-bonus-link:focus-visible{outline:2px solid var(--cy-focus,currentColor);outline-offset:2px}
