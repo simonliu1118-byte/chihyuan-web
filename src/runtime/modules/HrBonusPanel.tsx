@@ -1,6 +1,6 @@
 import {NHI_SUPPLEMENT_REVIEW} from '../../../shared/hr-payroll-supplement';
 import {MonthPicker} from "../../ui/forms/MonthPicker";
-import {useEffect,useId,useRef,useState,type FormEvent} from 'react';
+import {Fragment,useEffect,useId,useRef,useState,type FormEvent} from 'react';
 import {apiRequest} from '../../api/client';
 import {BONUS_CATEGORIES,type BonusBatch,type BonusHistoryRow,type BonusSummary,type SalaryBonusRow} from '../../../shared/hr-bonus';
 import {EntryFields} from '../../ui/forms/EntryFields';
@@ -102,7 +102,7 @@ function BonusRecords({employee,onOpenPayroll}:{employee?:Person;onOpenPayroll?:
    </RowActions></td></tr>;})(line.row))}</tbody></table></div>{!lines.length?<p className="cy-op-empty">{search.trim()?"沒有符合的獎金發放紀錄。":"這一年尚無獎金發放紀錄。"}</p>:null}{page.nextCursor?<button type="button" className="cy-op-button" onClick={()=>void load(true)}>載入更多</button>:null}</>;
  return <>
   {employee?<RelatedCard title="獎金" count={lines.length+(page.nextCursor?'+':'')} empty="尚無獎金發放紀錄。" rows={lines.slice(0,3).map(l=>l.kind==='bonus'?<span key={'b'+l.row.id}>{date(l.row.pay_date)}　{l.row.category}　{money(l.row.amount)}{l.row.status!=='paid'?'（'+status[l.row.status]+'）':''}</span>
-    :<span key={'s'+l.row.run_id+'-'+l.row.item_type_id+'-'+l.row.amount}>{date(l.row.pay_date)}　{l.row.item_name}　{money(l.row.amount)}　{openPayroll(l.row)?<button type="button" className="cy-hr-bonus-link" onClick={openPayroll(l.row)}>{salaryNote(l.row)}</button>:salaryNote(l.row)}</span>)} onAdd={()=>setEditor(null)} onView={()=>setHistory(true)}
+    :<Fragment key={'s'+l.row.run_id+'-'+l.row.item_type_id+'-'+l.row.amount}><span>{date(l.row.pay_date)}　{l.row.item_name}　{money(l.row.amount)}</span><span>{openPayroll(l.row)?<button type="button" className="cy-hr-bonus-link" onClick={openPayroll(l.row)}>{salaryNote(l.row)}</button>:salaryNote(l.row)}</span></Fragment>)} onAdd={()=>setEditor(null)} onView={()=>setHistory(true)}
     summary={error?<span role="alert">{error}</span>:page.summary?<span>年度累計 {money(page.summary.cumulative)}{page.summary.threshold!=null?'／門檻 '+money(page.summary.threshold):''}</span>:undefined}/>:<section className="cy-op-module" aria-label="獎金發放">
    <DataViewToolbar searchValue={search} onSearchChange={setSearch} searchLabel="搜尋獎金" searchPlaceholder="員工編號、姓名、獎金項目、備註" beforeSearch={<MonthPicker precision="year" value={year} onChange={setYear}/>} actions={<button className="cy-op-button primary" type="button" onClick={()=>setEditor(null)}>統一發放獎金</button>}/>
    {error?<p className="cy-op-notice danger" role="alert">{error}</p>:null}{table}
