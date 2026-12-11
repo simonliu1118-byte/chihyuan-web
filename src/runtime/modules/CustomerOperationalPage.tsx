@@ -262,7 +262,7 @@ function errorMessage(error: unknown): string {
       return "資料已被其他人修改，請重新載入後再操作。";
     }
     if (error.code === "ACCESS_DENIED") return "你目前沒有客戶模組使用權。";
-    if (error.code === "AUTH_REQUIRED" || error.code === "AUTH_INVALID") return "登入狀態已失效，請重新登入。";
+    if (error.code === "AUTH_REQUIRED" || error.code === "AUTH_INVALID") return "登入已逾時，請重新登入。";
     if (error.code === "IDENTITY_UNAVAILABLE") return "身分服務暫時無法使用，請稍後再試。";
     const field = error.fields ? Object.values(error.fields)[0] : null;
     return field || error.message || error.code;

@@ -137,7 +137,7 @@ export function AuthGate({ children }: AuthGateProps) {
       },
       onError: (error) => {
         if (error instanceof ApiClientError && ["AUTH_REQUIRED", "AUTH_INVALID", "ACCESS_DENIED", "FIRST_LOGIN_REQUIRED"].includes(error.code)) {
-          expire(error.code === "ACCESS_DENIED" ? "此帳號目前已無法使用系統，請聯絡管理員。" : "登入狀態已失效，請重新登入；若帳號已停用，請聯絡管理員。");
+          expire(error.code === "ACCESS_DENIED" ? "此帳號目前已無法使用系統，請聯絡管理員。" : "為了帳號安全，登入一段時間後會自動登出，請重新輸入密碼登入。");
           return true;
         }
         if (!unavailable) notify("目前無法更新登入與權限狀態，請確認網路連線。系統會於恢復連線後重新確認。", "連線提醒");
@@ -149,8 +149,9 @@ export function AuthGate({ children }: AuthGateProps) {
       setFreshLogin(false);
       setMode("login"); setPassword(""); setNewPassword(""); setConfirmPassword("");
       setFirstLogin(null); setChallengeId(null); setOtp(""); setFlowMessage(null);
-      setState({ status: "anonymous", message });
-      notify(message, "登入狀態變更", { replace: true });
+      // The dialog explains why; the login form below does not repeat it in red.
+      setState({ status: "anonymous" });
+      notify(message, "請重新登入", { replace: true });
     }
     const refresh = () => monitor.refresh();
     const unsubscribe = subscribeAuthorityRefresh(() => monitor.refresh(true));

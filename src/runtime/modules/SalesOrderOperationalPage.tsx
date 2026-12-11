@@ -159,7 +159,7 @@ function errorMessage(error: unknown): string {
       return "工單已被其他人修改，請重新載入後再操作。";
     }
     if (error.status === 403) return "你目前沒有執行此工單操作的權限。";
-    if (error.code === "AUTH_REQUIRED" || error.code === "AUTH_INVALID") return "登入狀態已失效，請重新登入。";
+    if (error.code === "AUTH_REQUIRED" || error.code === "AUTH_INVALID") return "登入已逾時，請重新登入。";
     if (error.code === "IDENTITY_UNAVAILABLE") return "身分服務暫時無法使用，請稍後再試。";
     const field = error.fields ? Object.values(error.fields)[0] : null;
     return field || error.message || error.code;
