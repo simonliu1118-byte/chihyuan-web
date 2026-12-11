@@ -1,5 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {botCenterFixture} from './test-support/bot-center-fixture.mjs';
+import {closeAllHrMonths} from './test-support/hr-month-close.mjs';
 import {compiled} from './test-support/hr-ui-fixture.mjs';
 const {HrBonusService}=await compiled('worker/hr/hr-bonus-service.ts');
 const {HrPayrollService}=await compiled('worker/hr/hr-payroll-service.ts');
@@ -8,7 +9,7 @@ const {handleHrRoute}=await compiled('worker/http/hr-routes.ts');
 const ctx={actor:1,now:'2026-11-24T00:00:00Z',requestId:'synthetic-bonus-kind'};
 // 投保金額 30,300 → 年度門檻 4 × 30,300 = 121,200；補充保費率 2.11%。
 const settings={laborEnabled:false,employmentInsurance:false,laborBasis:0,healthEnabled:false,healthBasis:30300,dependents:0,healthAtMonthEnd:false,pensionEnabled:false,pensionBasis:0,pensionEmployerRate:6,pensionSelfRate:0,insuredFrom:null,insuredTo:null,occupationalBasis:0,occupationalRate:0,taxResidence:'resident',taxMethod:'table',taxDependents:0,taxSalaryKind:'primary',nhiSupplementCategory:'own',nhiUnitKey:'synthetic-unit',bonusOpeningYear:2026,bonusOpeningThrough:'2025-12-31',bonusOpeningAmount:0,bonusOpeningReference:'synthetic-opening'};
-function fixture(t){const f=botCenterFixture();t.after(()=>f.sql.close());const payroll=new HrPayrollService(f.db);
+function fixture(t){const f=botCenterFixture();closeAllHrMonths(f);t.after(()=>f.sql.close());const payroll=new HrPayrollService(f.db);
  for(let id=1;id<=2;id++){
   f.sql.prepare("INSERT INTO hr_employees(id,employee_no,name,status,hire_date,seniority_start_date,skip_roster_checks,created_at,updated_at) VALUES(?,?,?,'active','2025-01-01','2025-01-01',1,?,?)").run(id,'SYNTHETIC-'+id,'合成員工'+id,ctx.now,ctx.now);
   f.sql.prepare("INSERT INTO hr_salary_records(employee_id,effective_date,payment_type,base_amount,reason,created_at,created_by) VALUES(?,'2025-01-01','monthly',30000,'synthetic',?,1)").run(id,ctx.now);

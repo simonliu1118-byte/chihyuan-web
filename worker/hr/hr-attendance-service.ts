@@ -3,6 +3,7 @@ import {AuditService} from "../audit/audit-service";
 import {HrCompService} from "./hr-comp-service";
 import {overtimeSuggestion,overtimeWarnings,nextMonthEnd} from "../../shared/hr-overtime";
 import {HrValidationError,date,integer,object,optional} from "./hr-validation";
+import {assertMonthsOpen,guardedBatch,isMonthClosed} from "./hr-month-lock";
 import type {HrContext} from "./hr-service";
 interface Staff {id:number;store_id:number|null;employment_type:string;schedule_mode:string}
 interface Punch {work_date:string;in1:string|null;out1:string|null;in2:string|null;out2:string|null;revision:number;note:string;source:string}
@@ -59,10 +60,11 @@ export class HrAttendanceService {
    absent:days.filter(x=>x.anomalies.includes("曠職")).length};
   const overtimeMinutes=days.reduce((n,d)=>n+(d.overtime?.minutes??0),0);
   const warnings=overtimeWarnings(days.map(d=>({date:d.date,workedMinutes:d.workedMinutes,normalMinutes:Math.max(0,d.workedMinutes-(d.overtime?.minutes??0)),overtimeMinutes:d.overtime?.minutes??0})));
-  return {employeeId:id,storeId:staff.store_id,month,days,totals:{...totals,overtimeMinutes},overtimeWarnings:warnings};
+  return {employeeId:id,storeId:staff.store_id,month,monthClosed:await isMonthClosed(this.db,staff.store_id,month),days,totals:{...totals,overtimeMinutes},overtimeWarnings:warnings};
  }
  async put(id:number,month:string,input:unknown,ctx:HrContext){
   await this.staff(id);monthDates(month);
+  await assertMonthsOpen(this.db,{employeeId:id},[month]);
   const raw=object(input),submitted=Array.isArray(raw.days)?raw.days:null;
   if(!submitted||submitted.length>31)throw new HrValidationError("days","一次最多 31 天");
   const overtimeInputs=Array.isArray(raw.overtime)?raw.overtime:[];
@@ -127,7 +129,7 @@ export class HrAttendanceService {
    if(updates.length)stmts.push(new AuditService(this.db).prepareRecord({entityType:"hr_attendance",entityKey:id+"|"+month,action:"hr_attendance.updated",
      actorEmployeeId:ctx.actor,requestId:ctx.requestId,after:{days:updates.map(x=>({date:x.date,before:x.before?{in1:x.before.in1,out1:x.before.out1,in2:x.before.in2,out2:x.before.out2}:null,
        after:{in1:x.after.in1,out1:x.after.out1,in2:x.after.in2,out2:x.after.out2}}))}}));
-   await this.db.batch(stmts);
+   await guardedBatch(this.db,{employeeId:id},[month],stmts);
   }
   return {saved:true,changedDays:updates.length,attendance:await this.get(id,month)};
  }

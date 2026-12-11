@@ -3,6 +3,7 @@ import {cyclesFor,classifyRoster,type RosterDay,type RosterResult,type RosterVio
 import {AuditService} from "../audit/audit-service";
 import {evaluateAttendance} from "../../shared/hr-attendance";
 import {HrValidationError,date,integer,object,optional} from "./hr-validation";
+import {guardedBatch,assertMonthsOpen} from "./hr-month-lock";
 import type {HrContext} from "./hr-service";
 type Emp={id:number;name:string;employee_no:string;employment_type:"full"|"half"|"casual";schedule_mode:"shift"|"hours"|"none";skip_roster_checks:number;roster_sort:number;job_title_id:number|null;job_title_name:string|null;hire_date:string|null;termination_date:string|null};
 type Cell={employee_id:number;store_id:number;work_date:string;kind:"shift"|"hours"|"off"|"leave";off_mark:string|null;shift_type_id:number|null;leave_type_id:number|null;hours:number|null;start_time:string|null;end_time:string|null;marker:string|null;rest_label:string|null;note:string;store_support?:number};
@@ -74,6 +75,10 @@ function rosterDay(d:string,row:Cell|undefined,shifts:Map<number,Record<string,u
  if(row.kind==="shift"){const data=shifts.get(row.shift_type_id??0);return {date:d,kind:"shift",minutes:Number(data?.normal_minutes??0),shiftCode:String(data?.code??"")};}
  if(row.kind==="hours")return {date:d,kind:"hours",minutes:Math.round((row.hours??0)*60)};
  return {date:d,kind:"leave",leaveCode:String(leaves.get(row.leave_type_id??0)?.code??""),minutes:0};
+}
+async function closeState(db:D1Database,storeId:number,month:string){
+ const row=await db.prepare("SELECT c.closed_at,m.display_name FROM hr_month_closes c LEFT JOIN app_members m ON m.id=c.closed_by WHERE c.store_id=? AND c.month=?").bind(storeId,month).first<{closed_at:string;display_name:string|null}>();
+ return {closed:!!row,closedAt:row?.closed_at??null,closedBy:row?.display_name??null};
 }
 export class HrRosterError extends Error {
  constructor(readonly code:"HR_ROSTER_VIOLATION"|"HR_ROSTER_CONSECUTIVE"|"HR_LEAVE_FORM_EXISTS",readonly items:unknown[]){super(code)}
@@ -185,6 +190,19 @@ export class HrRosterService {
   return out;
  }
 
+ /** 本月須主管核准但尚未核准的班表（連續上班 6 天、兼職單日超過 8 小時），供月結檢查。 */
+ async pendingApprovals(storeId:number,month:string){
+  const b=await this.read(storeId,month),checked=this.evaluate(b,b.byKey,"9999-12-31");
+  const saved=new Set(b.approvals.map(x=>x.employee_id+"|"+x.kind+"|"+x.start_date+"|"+x.end_date));
+  const out:{employeeId:number;name:string;kind:"consecutive"|"over_eight";startDate:string;endDate:string}[]=[];
+  const inMonth=(from:string,to:string)=>from<=b.bounds.end&&to>=b.bounds.first;
+  for(const e of b.employees){
+   const r=checked.classification[String(e.id)];
+   for(const x of r.consecutive)if(x.days===6&&inMonth(x.startDate,x.endDate)&&!saved.has(e.id+"|consecutive|"+x.startDate+"|"+x.endDate))out.push({employeeId:e.id,name:e.name,kind:"consecutive",startDate:x.startDate,endDate:x.endDate});
+   for(const d of r.overEight)if(inMonth(d,d)&&!saved.has(e.id+"|over_eight|"+d+"|"+d))out.push({employeeId:e.id,name:e.name,kind:"over_eight",startDate:d,endDate:d});
+  }
+  return out;
+ }
  async updateStaff(storeId:number,raw:unknown,ctx:HrContext){
   const v=object(raw);
   if(!Array.isArray(v.staff))throw new HrValidationError("staff","人員設定格式不正確");
@@ -221,11 +239,14 @@ export class HrRosterService {
    }
   }
   const leaveForms=(await this.db.prepare("SELECT r.employee_id,r.work_date,r.batch_id,r.whole_day,r.minutes,t.code FROM hr_leave_records r JOIN hr_leave_types t ON t.id=r.leave_type_id WHERE r.cancelled_at IS NULL AND r.work_date BETWEEN ? AND ? AND r.employee_id IN (SELECT id FROM hr_employee_current WHERE store_id=?) ORDER BY r.id LIMIT 10000").bind(b.bounds.start,b.bounds.finish,storeId).all<{employee_id:number;work_date:string;batch_id:string;whole_day:number;minutes:number;code:string}>()).results??[];
-  return {leaveForms,actualHours,store:b.store,month,bounds:b.bounds,employees:b.employees,shifts:b.shifts,leaveTypes:b.leaveTypes,
+  const monthClose=await closeState(this.db,storeId,month);
+  return {monthClose,leaveForms,actualHours,store:b.store,month,bounds:b.bounds,employees:b.employees,shifts:b.shifts,leaveTypes:b.leaveTypes,
    holidays:b.holidays,notes:b.notes,rules:b.rules,noteItems:b.noteItems,legacyNotes:b.legacyNotes,ruleDefault:b.ruleDefault,employeeNotes:b.employeeNotes,days:b.days,approvals:b.approvals,classificationContext:{start:b.lookStart,end:b.lookEnd,asOf,previousRegular:Object.fromEntries(b.previousRegular)},...checked};
  }
  async put(storeId:number,month:string,raw:unknown,ctx:HrContext){
-  const payload=object(raw),b=await this.read(storeId,month);
+  const payload=object(raw);
+  await assertMonthsOpen(this.db,{storeId},[month]);
+  const b=await this.read(storeId,month);
   if(!Array.isArray(payload.changes)||payload.changes.length>3100)throw new HrValidationError("changes","最多 3,100 個變動格");
   const members=new Map(b.employees.map(e=>[e.id,e]));
   const shifts=new Set(b.shifts.filter(s=>s.is_active===1).map(s=>Number(s.id)));
@@ -309,7 +330,7 @@ export class HrRosterService {
   for(const a of granted)stmts.push(this.db.prepare("INSERT OR IGNORE INTO hr_roster_approvals(employee_id,kind,start_date,end_date,approved_by,approved_at) VALUES(?,?,?,?,?,?)").bind(a.employeeId,a.kind,a.startDate,a.endDate,ctx.actor,ctx.now));
   if(stmts.length){
    stmts.push(new AuditService(this.db).prepareRecord({entityType:"hr_roster",entityKey:storeId+"|"+month,action:"hr_roster.updated",actorEmployeeId:ctx.actor,requestId:ctx.requestId,after:{days:changed.map(c=>({employeeId:c.employeeId,date:c.date,kind:c.kind,shiftTypeId:c.shiftTypeId??null,leaveTypeId:c.leaveTypeId??null,hours:c.hours??null,storeSupport:c.kind==="shift"&&c.storeSupport?true:false})),approved:granted,notesChanged,rulesChanged:rules!==b.rules}}));
-   await this.db.batch(stmts);
+   await guardedBatch(this.db,{storeId},[month],stmts);
   }
   return {saved:true,changedDays:changed.length,violations,roster:await this.get(storeId,month)};
  }

@@ -1,6 +1,7 @@
 import {acknowledgeLaw,officialUpdateStatus,updateHolidays,updateLaws} from "../hr/hr-official-updates";
 import {HrSettingsService,type HrSettingName} from "../hr/hr-settings-service";
 import {HrRosterService,HrRosterError} from "../hr/hr-roster-service";
+import {HrMonthCloseService,HrMonthCloseBlockedError} from "../hr/hr-month-close";
 import {HrAttendanceService} from "../hr/hr-attendance-service";
 import {HrValidationError,integer,object} from "../hr/hr-validation";
 import type {HrContext} from "../hr/hr-service";
@@ -14,10 +15,11 @@ export async function handleHrPhase2aRoute(request:Request,db:D1Database,ctx:HrC
  const holidays=pathname==="/api/business/hr/settings/holidays";
  const official=pathname==="/api/business/hr/settings/holiday-updates"?"holidays":pathname==="/api/business/hr/settings/legal-updates"?"legal":null;
  const roster=/^\/api\/business\/hr\/rosters\/(\d+)\/(20\d\d-\d\d)$/.exec(pathname);
+ const monthClose=/^\/api\/business\/hr\/rosters\/(\d+)\/(20\d\d-\d\d)\/(close|reopen)$/.exec(pathname);
  const staff=/^\/api\/business\/hr\/rosters\/(\d+)\/(20\d\d-\d\d)\/staff$/.exec(pathname);
  const attendance=/^\/api\/business\/hr\/employees\/(\d+)\/attendance$/.exec(pathname);
  const anomalies=pathname==="/api/business/hr/attendance/anomalies";
- if(!setting&&!rosterText&&!holidays&&!official&&!roster&&!staff&&!attendance&&!anomalies)return null;
+ if(!setting&&!rosterText&&!holidays&&!official&&!roster&&!staff&&!monthClose&&!attendance&&!anomalies)return null;
  const body=async()=>object(await request.json().catch(()=>null));
  try{
   if(setting){
@@ -45,6 +47,13 @@ export async function handleHrPhase2aRoute(request:Request,db:D1Database,ctx:HrC
    if(request.method==="POST")return success(await svc.saveHoliday(await body(),ctx),id);
    if(request.method==="DELETE")return success(await svc.deleteHoliday(url.searchParams.get("date")??"",ctx),id);
   }
+  if(monthClose){
+   const svc=new HrMonthCloseService(db),storeId=Number(monthClose[1]),month=monthClose[2];
+   if(monthClose[3]==="close"&&request.method==="GET")return success(await svc.get(storeId,month),id);
+   if(monthClose[3]==="close"&&request.method==="POST")return success(await svc.close(storeId,month,ctx),id);
+   if(monthClose[3]==="reopen"&&request.method==="POST")return success(await svc.reopen(storeId,month,await body(),ctx),id);
+   return failure({code:"METHOD_NOT_ALLOWED",message:"不支援此操作"},id,405);
+  }
   if(staff && request.method==="PATCH")return success(await new HrRosterService(db).updateStaff(Number(staff[1]),await body(),ctx),id);
   if(roster){
    const svc=new HrRosterService(db),storeId=Number(roster[1]),month=roster[2];
@@ -63,6 +72,8 @@ export async function handleHrPhase2aRoute(request:Request,db:D1Database,ctx:HrC
   }
   return failure({code:"METHOD_NOT_ALLOWED",message:"不支援此操作"},id,405);
  }catch(err){
+  if(err instanceof HrMonthCloseBlockedError)
+   return json({ok:false,error:{code:"HR_MONTH_CLOSE_BLOCKED",message:"尚有未處理事項，不能月結",items:err.blockers,details:err.blockers},requestId:id},{status:409});
   if(err instanceof HrRosterError)
    return json({ok:false,error:{code:err.code,message:err.code==="HR_ROSTER_VIOLATION"?"未來排班違規":err.code==="HR_LEAVE_FORM_EXISTS"?"已有正式假單，請先銷假":"此排班須主管核准",items:err.items},requestId:id},{status:409});
   if(err instanceof HrValidationError)

@@ -9,6 +9,7 @@ function check(value:unknown,code:string):asserts value{if(!value)throw Error('A
 export async function acceptHrPayroll(db:D1Database){
  const now='2026-11-15T00:00:00.000Z',ctx={actor:1,requestId:'accept-hr-payroll',now};
  const inserted=await db.prepare("INSERT INTO hr_employees(employee_no,name,status,hire_date,seniority_start_date,store_id,skip_roster_checks,created_at,updated_at) VALUES('HRPAY-SYNTH','測試薪資員工','active','2026-01-01','2026-01-01',1,1,?,?)").bind(now,now).run();const employeeId=Number(inserted.meta.last_row_id);
+ for(const month of ['2026-11','2026-12'])await db.prepare("INSERT OR IGNORE INTO hr_month_closes(store_id,month,closed_at,closed_by) VALUES(1,?,?,1)").bind(month,now).run();
  await db.prepare("INSERT INTO hr_salary_records(employee_id,effective_date,payment_type,base_amount,attendance_amount,reason,created_at,created_by) VALUES(?,'2026-01-01','monthly',30000,3000,'合成驗收',?,1)").bind(employeeId,now).run();
  for(const [kind,data] of [['labor',{minimum:29500,rows:[]}],['tax',{nonresidentThreshold:44250,rows:[{from:90501,to:500000,amounts:[2020]}]}]] as const)
   await db.prepare("INSERT INTO hr_payroll_rule_versions(kind,effective_date,valid_until,source_url,source_hash,payload_json,source_text,created_at) VALUES(?,'2026-01-01','2026-12-31','https://data.gov.tw/synthetic','synthetic',?,'synthetic',?)").bind(kind,JSON.stringify(data),now).run();

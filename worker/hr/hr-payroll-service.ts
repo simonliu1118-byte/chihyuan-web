@@ -239,6 +239,15 @@ export class HrPayrollService {
   const status=action==='confirm'&&row.status==='draft'?'confirmed':action==='pay'&&row.status==='confirmed'?'paid':action==='reopen'&&row.status==='confirmed'?'void':null;
   if(!status)throw new HrValidationError('status','此狀態不能執行指定操作',409);
   const statements:D1PreparedStatement[]=[this.db.prepare("SELECT CASE WHEN EXISTS(SELECT 1 FROM hr_payroll_runs WHERE id=? AND revision=? AND status=?) THEN 1 ELSE json('') END").bind(id,revision,row.status)];
+  if(action==='confirm'){
+   // 確認薪資前，該月出勤、請假、班表須已由員工所屬門市月結；草稿試算不受限。
+   const store=(await this.db.prepare('SELECT store_id FROM hr_employee_current WHERE id=?').bind(row.employee_id).first<{store_id:number|null}>())?.store_id??null;
+   if(store!==null){
+    const closed=await this.db.prepare('SELECT 1 FROM hr_month_closes WHERE store_id=? AND month=?').bind(store,row.month).first();
+    if(!closed)throw new HrValidationError('month','請先完成 '+String(row.month).replace('-','/')+' 月結',409);
+    statements.push(this.db.prepare("SELECT CASE WHEN EXISTS(SELECT 1 FROM hr_month_closes WHERE store_id=? AND month=?) THEN 1 ELSE json('') END").bind(store,row.month));
+   }
+  }
   if(action==='confirm'||action==='pay'){
    const result=JSON.parse(String(row.result_json)) as PayrollResult;if(result.issues.length)throw new HrValidationError('issues','仍有待補／待確認事項，不可確認薪資',409);
    const input=JSON.parse(String(row.input_json)) as PayrollInput;if(input.bonusAmount)throw new HrValidationError('bonusAmount','此草稿含舊版獎金，請重新計算月薪並由獎金發放另建');const source=await this.source(input);if(source.json!==row.source_json)throw new HrValidationError('source','出勤／設定／級距已異動，請重算後再確認',409);
