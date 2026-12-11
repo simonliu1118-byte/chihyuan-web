@@ -485,13 +485,20 @@ export class HrService {
   async salary(id:number,raw:unknown,ctx:HrContext) {
     await this.get(id);
     const b=await this.salaryBody(raw),member=await this.employeeRow(id);
+    // A new record effective in or before a month that is already confirmed/paid would rewrite that month.
+    const from=b.effective.slice(0,7),locked=await this.salaryLock(id,from);
+    if(locked)throw this.lockedError(locked,"新增");
     const statements:D1PreparedStatement[]=[
+      this.db.prepare("SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM hr_payroll_runs WHERE employee_id=? AND status IN('confirmed','paid') AND month>=?) THEN 1 ELSE json('') END").bind(id,from),
       this.db.prepare("INSERT INTO hr_salary_records(employee_id,effective_date,payment_type,base_amount,net_guaranteed,attendance_amount,reason,created_at,created_by) VALUES(?,?,?,?,?,?,?,?,?)").bind(id,b.effective,b.type,b.base,b.net?1:0,b.attendance,b.reason,ctx.now,ctx.actor),
     ];
     // Inside one D1 batch (a single transaction) the newest id of this employee is the record inserted above.
     for(const item of b.allowanceRows)statements.push(this.db.prepare("INSERT INTO hr_salary_allowances(salary_record_id,item_type_id,amount,is_regular) VALUES((SELECT MAX(id) FROM hr_salary_records WHERE employee_id=?),?,?,?)").bind(id,item.itemTypeId,item.amount,item.isRegular?1:0));
     statements.push(audit(this.db,ctx,"hr_salary_record",String(member!.employee_no),"hr_salary_record.created",null,{effectiveDate:b.effective,paymentType:b.type,baseAmount:b.base,netGuaranteed:b.net,attendanceAmount:b.attendance,allowanceTotal:b.total-b.base}));
-    await this.db.batch(statements);return {saved:true,minimumWageConfigured:!!b.minimum};
+    try{await this.db.batch(statements);}catch(error){
+      const again=await this.salaryLock(id,from);if(again)throw this.lockedError(again,"新增");throw error;
+    }
+    return {saved:true,minimumWageConfigured:!!b.minimum};
   }
   private async salaryRecord(id:number,salaryId:number) {
     const row=await this.db.prepare("SELECT * FROM hr_salary_records WHERE id=? AND employee_id=?").bind(salaryId,id).first<Record<string,unknown>>();
@@ -503,7 +510,10 @@ export class HrService {
     const hit=await this.db.prepare("SELECT MIN(month) AS month FROM hr_payroll_runs WHERE employee_id=? AND status IN('confirmed','paid') AND month>=?").bind(id,fromMonth).first<{month:string|null}>();
     return hit?.month??null;
   }
-  private lockedError(monthText:string){return new HrValidationError("salaryId","此薪資設定已用於 "+monthText.replace("-","/")+" 薪資，無法修改，請新增異動或走前期更正",409);}
+  private lockedError(monthText:string,action="修改"){
+    const month=monthText.replace("-","/");
+    return new HrValidationError("salaryId",action==="新增"?month+" 薪資已確認，無法新增生效日在此月份之前或當月的薪資設定，請改用較晚的生效日或走前期更正":"此薪資設定已用於 "+month+" 薪資，無法修改，請新增異動或走前期更正",409);
+  }
   /** The lock is re-checked inside the write batch so a payroll confirmed meanwhile cannot slip through. */
   private lockGuard(id:number,salaryId:number,fromMonth:string) {
     return this.db.prepare("SELECT CASE WHEN EXISTS(SELECT 1 FROM hr_salary_records WHERE id=? AND employee_id=?) AND NOT EXISTS(SELECT 1 FROM hr_payroll_runs WHERE employee_id=? AND status IN('confirmed','paid') AND month>=?) THEN 1 ELSE json('') END").bind(salaryId,id,id,fromMonth);

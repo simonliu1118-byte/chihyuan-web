@@ -1,5 +1,5 @@
 import {OpenOnlyToggle} from "../../ui/data/OpenOnlyToggle";
-import {salaryDiffs,salarySummary,salaryContent,lockText,type SalaryRecordFull} from './hr-salary-diff';
+import {salaryDiffs,salaryHeadline,salaryContent,lockText,type SalaryRecordFull} from './hr-salary-diff';
 import {HrSalaryDialog} from './HrSalaryDialog';
 import {StatusChip as NetChip} from '../../ui/primitives/StatusChip';
 import {useLatestRequest} from '../../ui/foundation/useLatestRequest';
@@ -549,7 +549,7 @@ export function HrOperationalPage() {
               <section className="cy-customer-cards" aria-label="人事紀錄">
                 <HrEmployeeLeaveOverview employeeId={detail.id} refresh={detailVersion} onManage={()=>{setInitialLeaveEmployeeId(detail.id);void switchTab("leave")}} />
                 <RelatedCard title="薪資" count={detail.salaryRecords.length} empty="尚無薪資異動。"
-                  summary={currentSalary ? <div className="cy-hr-salary-summary"><strong>目前 {salarySummary(currentSalary)}</strong>{currentSalary.payment_type==="monthly"&&currentSalary.net_guaranteed?<NetChip tone="success">實領</NetChip>:null}</div> : null}
+                  summary={currentSalary ? <div className="cy-hr-salary-summary"><strong>目前 {salaryHeadline(currentSalary)}</strong>{currentSalary.payment_type==="monthly"&&currentSalary.net_guaranteed?<NetChip tone="success">實領</NetChip>:null}</div> : null}
                   rows={detail.salaryRecords.slice(0, 3).map((row,index) => <div key={row.id} className="cy-hr-salary-row"><span className="cy-hr-salary-row-text">{date(row.effective_date)}　{salaryDiffs(detail.salaryRecords)[index]}</span>{salaryAction(row)}</div>)}
                   onAdd={() => void openAction("salary")} onView={() => setBrowse("salary")} />
                 <HrEmployeeBonusCard employee={detail}/>

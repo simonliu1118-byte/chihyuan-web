@@ -57,19 +57,20 @@ try{
       return fulfill(route,[]);
     });
     await page.goto(origin+"/scripts/visual/hr-employee-profile.html");
+    const money=async(locator,text)=>{await locator.click();await page.keyboard.press("Control+A");await page.keyboard.type(text);};
     const shot=name=>page.screenshot({path:output+"/"+name+"-"+width+".png",fullPage:false});
     const card=()=>page.locator("article",{has:page.getByRole("heading",{name:/^薪資/})}).first();
     // 1. 薪資卡片：實領員工與一般員工
     await page.getByText("林小安").first().click();
     await card().waitFor();
-    await card().getByText("目前 月薪 70,000 元＋全勤 2,000 元＋經常性津貼 3,513 元").waitFor();
+    await card().getByText("目前 月薪 70,000＋全勤 2,000＋津貼 3,513").waitFor();
     assert.equal(await card().getByText("實領",{exact:true}).count(),1);
     assert.equal(await card().locator(".cy-hr-salary-lock").count(),2,"two locked rows among the newest three");
     assert.equal(await card().getByRole("button",{name:"修改",exact:true}).count(),1);
     await card().scrollIntoViewIfNeeded();await card().screenshot({path:output+"/card-net-"+width+".png"});
     if(width<600)await page.getByRole("button",{name:"人事清單"}).click();
     await page.getByText("王小明").first().click();
-    await card().getByText("目前 月薪 42,000 元＋全勤 1,500 元").waitFor();
+    await card().getByText("目前 月薪 42,000＋全勤 1,500").waitFor();
     assert.equal(await card().getByText("實領",{exact:true}).count(),0);
     await card().screenshot({path:output+"/card-normal-"+width+".png"});
     // 2. 新增（勾選實領）
@@ -83,8 +84,8 @@ try{
     assert.equal(await dialog.getByRole("button",{name:"關閉"}).count(),0,"no header ×");
     assert.equal(await dialog.getByText("本視窗為薪資設定異動").count(),0);
     await dialog.getByLabel("異動原因").fill("合成調薪");
-    await dialog.getByLabel("本薪（元）").fill("75000");
-    await dialog.getByLabel("全勤獎金（元），0 為不適用").fill("2500");
+    await money(dialog.getByLabel("本薪（元）"),"75000");
+    await money(dialog.getByLabel("全勤獎金（元），0 為不適用"),"2500");
     assert.equal(await dialog.getByRole("checkbox",{name:/約定實領/}).isChecked(),true);
     await shot("dialog-new-net");
     await dialog.getByRole("button",{name:"新增",exact:true}).click();
@@ -94,7 +95,7 @@ try{
     // 3. 修改（有刪除此筆）
     await card().getByRole("button",{name:"修改",exact:true}).click();
     await dialog.getByRole("button",{name:"刪除此筆"}).waitFor();
-    await dialog.getByLabel("本薪（元）").fill("72000");
+    await money(dialog.getByLabel("本薪（元）"),"72000");
     await shot("dialog-edit");
     await dialog.getByRole("button",{name:"取消"}).click();
     await page.waitForFunction(()=>!document.querySelector("dialog[open]"));

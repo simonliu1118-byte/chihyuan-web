@@ -107,6 +107,14 @@ test('薪資紀錄鎖定: 已確認／已發薪月份（含之後）鎖定修改
  const rec=f.sql.prepare("SELECT id FROM hr_salary_records WHERE effective_date='2026-06-01'").get().id,first=f.sql.prepare("SELECT id FROM hr_salary_records WHERE effective_date='2025-01-01'").get().id;
  const run=(month,status)=>f.sql.prepare("INSERT INTO hr_payroll_runs(employee_id,month,pay_date,status,source_hash,source_json,input_json,result_json,created_at,created_by,updated_at,updated_by) VALUES(1,?,?,?,'h','{}','{}','{}',?,1,?,1)").run(month,month+'-28',status,ctx.now,ctx.now);
  run('2026-05','draft');run('2026-04','confirmed');
+ const count=()=>f.sql.prepare('SELECT COUNT(*) n FROM hr_salary_records').get().n,before=count();
+ for(const effectiveDate of ['2026-03-01','2026-04-01','2026-04-30']){
+  const refused=await call('/employees/1/salary-records','POST',body({effectiveDate}));
+  assert.equal(refused.status,409,effectiveDate);assert.match(refused.body.error?.message??JSON.stringify(refused.body),/2026\/04 薪資已確認/);
+ }
+ assert.equal(count(),before,'nothing written when creation is refused');
+ assert.equal((await call('/employees/1/salary-records','POST',body({effectiveDate:'2026-05-01',baseAmount:41000}))).status,200,'a later month is open');
+ f.sql.prepare("DELETE FROM hr_salary_allowances WHERE salary_record_id=(SELECT id FROM hr_salary_records WHERE effective_date='2026-05-01')").run();f.sql.prepare("DELETE FROM hr_salary_records WHERE effective_date='2026-05-01'").run();
  let detail=(await call('/employees/1')).body.data,by=Object.fromEntries(detail.salaryRecords.map(r=>[r.id,r]));
  assert.equal(by[rec].locked,false,'a confirmed month before the effective month does not lock it');
  assert.deepEqual([by[first].locked,by[first].lockedMonth],[true,'2026-04']);
@@ -125,6 +133,11 @@ test('薪資紀錄鎖定: 已確認／已發薪月份（含之後）鎖定修改
   g.db.batch=async statements=>{g.sql.prepare("INSERT INTO hr_payroll_runs(employee_id,month,pay_date,status,source_hash,source_json,input_json,result_json,created_at,created_by,updated_at,updated_by) VALUES(1,'2026-08','2026-08-28','confirmed','h','{}','{}','{}',?,1,?,1)").run(ctx.now,ctx.now);return batch(statements);};
   assert.equal((await call2('/employees/1/salary-records/'+id,'PATCH',body({effectiveDate:'2026-06-01',baseAmount:40000}))).status,409);
   assert.equal(g.sql.prepare('SELECT base_amount FROM hr_salary_records WHERE id=?').get(id).base_amount,32000);
+  g.db.batch=batch;g.sql.prepare("DELETE FROM hr_payroll_runs").run();
+  g.db.batch=async statements=>{g.sql.prepare("INSERT INTO hr_payroll_runs(employee_id,month,pay_date,status,source_hash,source_json,input_json,result_json,created_at,created_by,updated_at,updated_by) VALUES(1,'2026-09','2026-09-28','paid','h','{}','{}','{}',?,1,?,1)").run(ctx.now,ctx.now);return batch(statements);};
+  const total=g.sql.prepare('SELECT COUNT(*) n FROM hr_salary_records').get().n;
+  assert.equal((await call2('/employees/1/salary-records','POST',body({effectiveDate:'2026-09-01'}))).status,409,'create is fenced inside the write too');
+  assert.equal(g.sql.prepare('SELECT COUNT(*) n FROM hr_salary_records').get().n,total);
   assert.equal(g.sql.prepare('SELECT COUNT(*) n FROM hr_salary_allowances WHERE salary_record_id=?').get(id).n,1,'allowances untouched');
  }finally{g.sql.close();}
  }finally{f.sql.close();}

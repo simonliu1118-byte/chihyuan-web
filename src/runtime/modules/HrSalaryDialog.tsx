@@ -13,6 +13,7 @@ import {Icons} from "../../ui/actions/icons";
 import {enterAdvancesFields} from "../../ui/foundation/enter-advance";
 import {useConfirmation} from "../../ui/overlays/useConfirmation";
 import {salaryAmendmentDraft,salaryEditDraft} from "./hr-salary-draft";
+import {MoneyInput} from "./MoneyInput";
 import {grouped,monthlyTotal,type SalaryRecordFull} from "./hr-salary-diff";
 
 const ROOT="/api/business/hr";
@@ -115,13 +116,13 @@ export function HrSalaryDialog({employeeId,recordId,known,onClose,onSaved}:{empl
         <Field label="計薪方式" presentation="cell"><select className="cy-sheet-input" disabled={busy} value={form.paymentType} onChange={e=>patch({paymentType:e.target.value as HrPaymentType,...(e.target.value==="hourly"?{netGuaranteed:false}:{})})}>
          <option value="monthly">月薪</option><option value="hourly">時薪</option></select></Field></div></td>
        <td className="num">{compare?grouped(compare.base_amount)+unit(compare):"—"}</td>
-       <td className={baseChanged?"cy-hr-salary-changed":undefined}><Field label={hourly?"時薪（元）":"本薪（元）"} presentation="cell" required><input className="cy-sheet-input cy-hr-salary-num" type="number" min="0" step="1" disabled={busy} value={form.baseAmount} onChange={e=>patch({baseAmount:e.target.value})}/></Field></td>
+       <td className={baseChanged?"cy-hr-salary-changed":undefined}><Field label={hourly?"時薪（元）":"本薪（元）"} presentation="cell" required><MoneyInput disabled={busy} value={form.baseAmount} onChange={v=>patch({baseAmount:v})}/></Field></td>
        <td className="cy-hr-salary-flag">—</td><td/>
       </tr>
       <tr>
        <td>全勤獎金</td>
        <td className="num">{compare&&(compare.attendance_amount??0)>0?grouped(compare.attendance_amount??0):"不適用"}</td>
-       <td className={attChanged?"cy-hr-salary-changed":undefined}><Field label="全勤獎金（元），0 為不適用" presentation="cell"><input className="cy-sheet-input cy-hr-salary-num" type="number" min="0" step="1" disabled={busy} value={form.attendanceAmount} onChange={e=>patch({attendanceAmount:e.target.value})}/></Field></td>
+       <td className={attChanged?"cy-hr-salary-changed":undefined}><Field label="全勤獎金（元），0 為不適用" presentation="cell"><MoneyInput disabled={busy} value={form.attendanceAmount} onChange={v=>patch({attendanceAmount:v})}/></Field></td>
        <td className="cy-hr-salary-flag">是</td><td/>
       </tr>
       {rows.map((row,index)=>{
@@ -130,7 +131,7 @@ export function HrSalaryDialog({employeeId,recordId,known,onClose,onSaved}:{empl
         <td className={compare&&!was?"cy-hr-salary-changed":undefined}><Field label="津貼項目" presentation="cell"><select className="cy-sheet-input" disabled={busy} value={row.itemTypeId} onChange={e=>setRow(index,{itemTypeId:e.target.value})}>
          {items.filter(i=>String(i.id)===row.itemTypeId||!rows.some(r=>r.itemTypeId===String(i.id))).map(i=><option key={i.id} value={i.id}>{i.name}</option>)}</select></Field></td>
         <td className="num">{was?grouped(was.amount):"—"}</td>
-        <td className={amountChanged?"cy-hr-salary-changed":undefined}><Field label="津貼金額" presentation="cell"><input className="cy-sheet-input cy-hr-salary-num" type="number" min="0" step="1" disabled={busy} value={row.amount} onChange={e=>setRow(index,{amount:e.target.value})}/></Field></td>
+        <td className={amountChanged?"cy-hr-salary-changed":undefined}><Field label="津貼金額" presentation="cell"><MoneyInput disabled={busy} value={row.amount} onChange={v=>setRow(index,{amount:v})}/></Field></td>
         <td className={flag(regularChanged)}><input type="checkbox" aria-label="經常性" disabled={busy} checked={row.isRegular} onChange={e=>setRow(index,{isRegular:e.target.checked})}/></td>
         <td className="cy-hr-salary-op"><RowActions><IconButton variant="table" icon={Icons.remove} tone="danger" label="移除津貼" disabled={busy} onClick={()=>setRows(current=>current.filter((_,i)=>i!==index))}/></RowActions></td>
        </tr>;

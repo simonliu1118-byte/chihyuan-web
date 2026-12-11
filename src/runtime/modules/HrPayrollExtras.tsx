@@ -5,6 +5,7 @@ import {EntryTable} from "../../ui/forms/EntryTable";
 import {IconButton} from "../../ui/actions/IconButton";
 import {RowActions} from "../../ui/actions/RowActions";
 import {Icons} from "../../ui/actions/icons";
+import {MoneyInput} from "./MoneyInput";
 import type {ExtraEarningInput} from "./hr-payroll-flow";
 
 export interface ExtraRow {itemTypeId:string;amount:string}
@@ -36,7 +37,7 @@ export function HrPayrollExtras({rows,onChange,disabled}:{rows:ExtraRow[];onChan
    <tbody>{rows.map((row,index)=><tr key={index}>
     <td><Field label="加給項目" presentation="cell"><select className="cy-sheet-input" disabled={disabled} value={row.itemTypeId} onChange={e=>set(index,{itemTypeId:e.target.value})}>
      {usable.map(i=><option key={i.id} value={i.id}>{i.name}</option>)}</select></Field></td>
-    <td><Field label="加給金額" presentation="cell"><input className="cy-sheet-input cy-hr-salary-num" type="number" min="1" step="1" disabled={disabled} value={row.amount} onChange={e=>set(index,{amount:e.target.value})}/></Field></td>
+    <td><Field label="加給金額" presentation="cell"><MoneyInput disabled={disabled} value={row.amount} onChange={v=>set(index,{amount:v})}/></Field></td>
     <td className="cy-hr-salary-op"><RowActions><IconButton variant="table" icon={Icons.remove} tone="danger" label="移除加給" disabled={disabled} onClick={()=>onChange(rows.filter((_,i)=>i!==index))}/></RowActions></td>
    </tr>)}</tbody>
   </EntryTable>:null}

@@ -14,6 +14,11 @@ export function salarySummary(record:SalaryDescribed):string{
  const regular=record.allowances.filter(a=>a.is_regular).reduce((n,a)=>n+a.amount,0),attendance=record.attendance_amount??0;
  return typeLabel(record.payment_type)+' '+yuan(record.base_amount)+(attendance?'＋全勤 '+yuan(attendance):'')+(regular?'＋經常性津貼 '+yuan(regular):'');
 }
+/** 卡片摘要：月薪 70,000＋全勤 2,000＋津貼 3,513（無「元」，時薪為「時薪 200」）。 */
+export function salaryHeadline(record:SalaryDescribed):string{
+ const regular=record.allowances.filter(a=>a.is_regular).reduce((n,a)=>n+a.amount,0),attendance=record.attendance_amount??0;
+ return typeLabel(record.payment_type)+' '+grouped(record.base_amount)+(attendance?'＋全勤 '+grouped(attendance):'')+(regular?'＋津貼 '+grouped(regular):'');
+}
 /** 瀏覽表的「薪資內容」：完整內容，含非經常性津貼與實領。 */
 export function salaryContent(record:SalaryDescribed):string{
  const other=record.allowances.filter(a=>!a.is_regular).reduce((n,a)=>n+a.amount,0);
