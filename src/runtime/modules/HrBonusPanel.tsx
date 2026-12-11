@@ -25,7 +25,9 @@ interface Person {id:number;employee_no:string;name:string}
 interface Page {items:BonusHistoryRow[];nextCursor:number|null;salaryRows?:SalaryBonusRow[];summary?:BonusSummary}
 /** 獎金發放與隨薪資發放的獎金合併成一份依發放日排序的清單。 */
 type Line={kind:'bonus';row:BonusHistoryRow}|{kind:'salary';row:SalaryBonusRow};
-const salaryNote=(r:SalaryBonusRow)=>'隨 '+r.month.replace('-','/')+' 薪資發放',salaryStatus={confirmed:'已確認',paid:'已發放'};
+/** Related cards on the employee detail list this many latest rows (user 2026-12-11: 3 wasted the space). */
+export const HR_CARD_ROWS=5;
+const salaryNote=(r:SalaryBonusRow)=>'隨 '+r.month.replace('-','/')+' 薪資發放',cardNote=(r:SalaryBonusRow)=>'隨'+Number(r.month.slice(5))+'月薪資',salaryStatus={confirmed:'已確認',paid:'已發放'};
 interface EditRow {employeeId:number;amount:string;note:string}
 
 /** One editor and mutation owner for individual and bulk bonus payments. */
@@ -101,8 +103,8 @@ function BonusRecords({employee,onOpenPayroll}:{employee?:Person;onOpenPayroll?:
     {p.status==='draft'?<IconButton variant="table" icon={Icons.edit} label="修改獎金" disabled={busy} onClick={()=>void open(p.batch_id)}/>:<RowActionSlot/>}
    </RowActions></td></tr>;})(line.row))}</tbody></table></div>{!lines.length?<p className="cy-op-empty">{search.trim()?"沒有符合的獎金發放紀錄。":"這一年尚無獎金發放紀錄。"}</p>:null}{page.nextCursor?<button type="button" className="cy-op-button" onClick={()=>void load(true)}>載入更多</button>:null}</>;
  return <>
-  {employee?<RelatedCard title="獎金" count={lines.length+(page.nextCursor?'+':'')} empty="尚無獎金發放紀錄。" rows={lines.slice(0,3).map(l=>l.kind==='bonus'?<span key={'b'+l.row.id}>{date(l.row.pay_date)}　{l.row.category}　{money(l.row.amount)}{l.row.status!=='paid'?'（'+status[l.row.status]+'）':''}</span>
-    :<Fragment key={'s'+l.row.run_id+'-'+l.row.item_type_id+'-'+l.row.amount}><span>{date(l.row.pay_date)}　{l.row.item_name}　{money(l.row.amount)}</span><span>{openPayroll(l.row)?<button type="button" className="cy-hr-bonus-link" onClick={openPayroll(l.row)}>{salaryNote(l.row)}</button>:salaryNote(l.row)}</span></Fragment>)} onAdd={()=>setEditor(null)} onView={()=>setHistory(true)}
+  {employee?<RelatedCard title="獎金" count={lines.length+(page.nextCursor?'+':'')} empty="尚無獎金發放紀錄。" rows={lines.slice(0,HR_CARD_ROWS).map(l=>l.kind==='bonus'?<span key={'b'+l.row.id}>{date(l.row.pay_date)}　{l.row.category}　{money(l.row.amount)}{l.row.status!=='paid'?'（'+status[l.row.status]+'）':''}</span>
+    :<span key={'s'+l.row.run_id+'-'+l.row.item_type_id+'-'+l.row.amount}>{date(l.row.pay_date)}　{l.row.item_name}　{money(l.row.amount)}　{openPayroll(l.row)?<button type="button" className="cy-hr-bonus-link cy-hr-bonus-note" title={salaryNote(l.row)} onClick={openPayroll(l.row)}>{cardNote(l.row)}</button>:<span className="cy-hr-bonus-note">{cardNote(l.row)}</span>}</span>)} onAdd={()=>setEditor(null)} onView={()=>setHistory(true)}
     summary={error?<span role="alert">{error}</span>:page.summary?<span>年度累計 {money(page.summary.cumulative)}{page.summary.threshold!=null?'／門檻 '+money(page.summary.threshold):''}</span>:undefined}/>:<section className="cy-op-module" aria-label="獎金發放">
    <DataViewToolbar searchValue={search} onSearchChange={setSearch} searchLabel="搜尋獎金" searchPlaceholder="員工編號、姓名、獎金項目、備註" beforeSearch={<MonthPicker precision="year" value={year} onChange={setYear}/>} actions={<button className="cy-op-button primary" type="button" onClick={()=>setEditor(null)}>統一發放獎金</button>}/>
    {error?<p className="cy-op-notice danger" role="alert">{error}</p>:null}{table}

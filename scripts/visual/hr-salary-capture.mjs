@@ -65,7 +65,7 @@ try{
     await card().waitFor();
     await card().getByText("目前 月薪 70,000＋全勤 2,000＋津貼 3,513").waitFor();
     assert.equal(await card().getByText("實領",{exact:true}).count(),1);
-    assert.equal(await card().locator(".cy-hr-salary-lock").count(),2,"two locked rows among the newest three");
+    assert.equal(await card().locator(".cy-hr-salary-lock").count(),3,"three locked rows among the four records shown (cards list up to five)");
     assert.equal(await card().getByRole("button",{name:"修改",exact:true}).count(),1);
     await card().scrollIntoViewIfNeeded();await card().screenshot({path:output+"/card-net-"+width+".png"});
     if(width<600)await page.getByRole("button",{name:"人事清單"}).click();

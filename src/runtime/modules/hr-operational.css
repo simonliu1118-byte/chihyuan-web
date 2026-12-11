@@ -175,3 +175,5 @@
 .cy-pay-extras-empty{margin:0 0 8px;color:var(--cy-text)}
 .cy-hr-bonus-link{all:unset;cursor:pointer;color:inherit;text-decoration:underline;text-underline-offset:2px}
 .cy-hr-bonus-link:focus-visible{outline:2px solid var(--cy-focus,currentColor);outline-offset:2px}
+/* 獎金卡: 隨薪 note trails the amount on the same line in smaller (not grey) text. */
+.cy-customer-card-row .cy-hr-bonus-note{display:inline;font-size:var(--cy-fs-sm);color:var(--cy-text)}
