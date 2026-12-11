@@ -552,7 +552,7 @@ export function HrOperationalPage() {
                   summary={currentSalary ? <div className="cy-hr-salary-summary"><strong>目前 {salaryHeadline(currentSalary)}</strong>{currentSalary.payment_type==="monthly"&&currentSalary.net_guaranteed?<NetChip tone="success">實領</NetChip>:null}</div> : null}
                   rows={detail.salaryRecords.slice(0, 3).map((row,index) => <div key={row.id} className="cy-hr-salary-row"><span className="cy-hr-salary-row-text">{date(row.effective_date)}　{salaryDiffs(detail.salaryRecords)[index]}</span>{salaryAction(row)}</div>)}
                   onAdd={() => void openAction("salary")} onView={() => setBrowse("salary")} />
-                <HrEmployeeBonusCard employee={detail}/>
+                <HrEmployeeBonusCard employee={detail} onOpenPayroll={(month,employeeId)=>{salaryView.current={mode:"monthly",month,employeeId};void switchTab("salary")}}/>
                 <RelatedCard className="cy-hr-status-card" title="狀態異動" count={personnelChanges(detail).length} empty="尚無狀態異動。"
                   rows={personnelChanges(detail).length?[statusTable(personnelChanges(detail).slice(0,3))]:[]}
                   onAdd={() => void openAction("status")} onView={personnelChanges(detail).length>3?() => setBrowse("status"):undefined} />
