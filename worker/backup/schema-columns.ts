@@ -493,6 +493,7 @@ export const BACKUP_COLUMNS: Record<string, string[]> = {
     "id",
     "monthly_amount"
   ],
+  "hr_month_closes": ["closed_at","closed_by","month","revision","store_id"],
   "hr_overtime_days": [
     "comp_expires_on",
     "comp_extended_count",

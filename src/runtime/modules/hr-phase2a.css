@@ -85,6 +85,9 @@
 .hr-attendance-table .hr-worked-cell{white-space:nowrap}
 .hr-attendance-totals{display:flex;gap:18px;flex-wrap:wrap;margin-top:14px}
 .print-only{display:none}
+/* 簽名欄只印不顯示：列印版（hr-roster-print-sheet）才開啟。 */
+.hr-roster-table .hr-print-sign,.hr-roster-table col.hr-col-sign{display:none}
+.hr-roster-cell.is-closed{cursor:default}
 
 td.hr-sheet-cell{padding:0!important}
 td.hr-sheet-cell>textarea.cy-sheet-input{min-height:64px}
@@ -161,6 +164,10 @@ td.hr-sheet-cell>textarea.cy-sheet-input{min-height:64px}
 .hr-roster-print-sheet .hr-roster-table col.hr-col-title{width:15mm}
 .hr-roster-print-sheet .hr-roster-table col.hr-col-name{width:22mm}
 .hr-roster-print-sheet .hr-roster-table col.hr-col-note{width:24mm}
+.hr-roster-print-sheet .hr-roster-table col.hr-col-sign{display:table-column;width:90px}
+.hr-roster-print-sheet .hr-roster-table :is(th,td).hr-print-sign{display:table-cell}
+/* 列印版以簽名欄取代備註欄。 */
+.hr-roster-print-sheet .hr-roster-table col.hr-col-note,.hr-roster-print-sheet .hr-roster-table :is(th.hr-note-head,td.hr-person-note){display:none}
 .hr-roster-print-sheet .hr-roster-table :is(th,td){position:static;left:auto;z-index:auto;height:auto;padding:1px 2px;border-color:#888;background-color:#fff;color:inherit;font-size:calc(15px * var(--hr-roster-print-density))}
 .hr-roster-print-sheet .hr-roster-table thead th{height:calc(7mm * var(--hr-roster-print-density));font-size:calc(14px * var(--hr-roster-print-density));font-weight:700}
 .hr-roster-print-sheet .hr-roster-employee>:is(th,td){height:calc(var(--hr-roster-print-row,0px) * var(--hr-roster-print-density))}

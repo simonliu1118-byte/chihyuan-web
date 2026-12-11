@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {botCenterFixture} from './test-support/bot-center-fixture.mjs';
+import {closeAllHrMonths} from './test-support/hr-month-close.mjs';
 import {compiled} from './test-support/hr-ui-fixture.mjs';
 const {HrPayrollService,defaultReason}=await compiled('worker/hr/hr-payroll-service.ts');
 const {handleHrPayrollRoute}=await compiled('worker/http/hr-payroll-routes.ts');
@@ -8,6 +9,7 @@ const profile={laborEnabled:false,employmentInsurance:false,laborBasis:0,healthE
 const rules=[{id:1,kind:'tax',effective_date:'2026-01-01',valid_until:'2026-12-31',source_url:'https://www.ntbt.gov.tw/test',source_hash:'test',data:{rows:[{from:80001,to:500000,amounts:[2020,0]}],nonresidentThreshold:44250}},{id:2,kind:'labor',effective_date:'2026-01-01',valid_until:'2026-12-31',source_url:'https://apiservice.mol.gov.tw/test',source_hash:'test2',data:{minimum:29500,rows:[{basis:30300,laborRate:11.5,employmentRate:1,worker:758,employer:2651}]}}];
 const ctx={actor:1,now:'2026-11-15T10:00:00Z',requestId:'synthetic-payroll'};
 function seed(f){
+ closeAllHrMonths(f);
  f.sql.prepare("INSERT INTO hr_employees(employee_no,name,status,hire_date,seniority_start_date,store_id,skip_roster_checks,created_at,updated_at) VALUES('SYNTHETIC-PAY','合成薪資員工','active','2025-01-01','2025-01-01',1,1,?,?)").run(ctx.now,ctx.now);
  f.sql.prepare("INSERT INTO hr_salary_records(employee_id,effective_date,payment_type,base_amount,attendance_amount,reason,created_at,created_by) VALUES(1,'2025-01-01','monthly',30000,3000,'合成測試',?,1)").run(ctx.now);
  for(const r of rules)f.sql.prepare('INSERT INTO hr_payroll_rule_versions(id,kind,effective_date,valid_until,source_url,source_hash,payload_json,source_text,created_at) VALUES(?,?,?,?,?,?,?,?,?)').run(r.id,r.kind,r.effective_date,r.valid_until,r.source_url,r.source_hash,JSON.stringify(r.data),'synthetic',ctx.now);

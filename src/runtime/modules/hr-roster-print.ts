@@ -3,6 +3,10 @@
 const printableHeight = Math.floor(197 * 96 / 25.4);
 const MAX_BLANK_ROWS = 20;
 
+/** 月結後印「最終版」供員工簽名；尚未月結只是「預覽」。 */
+export const rosterPrintTitle = (storeName: string, month: string, closed: boolean) =>
+  `${storeName} ${month.slice(0, 4)}年${Number(month.slice(5))}月 班表（${closed ? "最終版" : "預覽"}）`;
+
 /**
  * Builds the one-page A4 copy of the roster. Staff rows keep a normal height; any height left on the
  * page is filled with empty grid rows (for handwritten additions) above 每日門市人力, and the 備註／注意事項
@@ -43,7 +47,12 @@ export function createRosterPrintSheet(title: HTMLHeadingElement, source: HTMLTa
         cell.className = head.className;
         row.append(cell);
       }
-      row.append(document.createElement("td"));
+      // 列印版以簽名欄取代備註欄（版面放不下兩欄），空白列的最後兩格對應這兩欄。
+      const note = document.createElement("td");
+      note.className = "hr-person-note";
+      const sign = document.createElement("td");
+      sign.className = "hr-print-sign";
+      row.append(note, sign);
       return row;
     };
     for (let count = 0; count < MAX_BLANK_ROWS; count += 1) {

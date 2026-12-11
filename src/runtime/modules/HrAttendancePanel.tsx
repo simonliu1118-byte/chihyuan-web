@@ -1,3 +1,4 @@
+import {StatusChip} from "../../ui/primitives/StatusChip";
 import {MonthPicker} from "../../ui/forms/MonthPicker";
 import {DataViewToolbar} from '../../ui/data/DataViewToolbar';
 import {EntryFields} from '../../ui/forms/EntryFields';
@@ -14,7 +15,7 @@ import "./hr-phase2b.css";
 type Employee={id:number;employee_no:string;name:string;store_id:number|null};
 type Punch={in1:string|null;out1:string|null;in2:string|null;out2:string|null;revision:number;note:string};
 type Day={overtimeSuggestion:{minutes:number;reason:string};overtime:{minutes:number;settlement:"pay"|"comp";revision:number}|null;date:string;schedule:{kind:string;code:string|null;off_mark:string|null;rest_label:string|null;hours:number|null}|null;punches:Punch|null;workedMinutes:number;lateMinutes:number;earlyMinutes:number;anomalies:string[]};
-type Report={employeeId:number;storeId:number|null;days:Day[];totals:{workedMinutes:number;lateCount:number;lateMinutes:number;missingCard:number;absent:number;overtimeMinutes:number};overtimeWarnings:string[]};
+type Report={employeeId:number;storeId:number|null;monthClosed?:boolean;days:Day[];totals:{workedMinutes:number;lateCount:number;lateMinutes:number;missingCard:number;absent:number;overtimeMinutes:number};overtimeWarnings:string[]};
 type Change=Punch&{date:string};
 type OvertimeEdit={date:string;minutes:number;settlement:"pay"|"comp";revision:number};
 type Exception={employeeId:number;employeeNo:string;name:string;date:string;anomalies:string[]};
@@ -81,9 +82,10 @@ export function HrAttendancePanel({initialEmployeeId,initialMonth,initialDate}:{
  }
  async function switchMonth(target:string){if(!busy&&!saving.current&&target!==month&&await discard()){setData(null);setChanges({});setOtChanges({});setNotice("");setMonth(target)}}
  async function switchEmployee(id:number){if(!busy&&!saving.current&&await discard()){setData(null);setChanges({});setOtChanges({});setNotice("");setSelected(id)}}
+ const closed=data?.monthClosed===true;
  return <section className="cy-op-module cy-hr-phase2a" aria-label="出勤輸入">
   <DataViewToolbar searchValue={search} onSearchChange={setSearch} searchLabel="搜尋出勤日期或異常" searchPlaceholder="日期、排定或異常"
-   beforeSearch={<MonthPicker value={month} disabled={busy} onChange={target=>void switchMonth(target)}/>}
+   beforeSearch={<><MonthPicker value={month} disabled={busy} onChange={target=>void switchMonth(target)}/>{closed?<StatusChip tone="success">已月結</StatusChip>:null}</>}
    filters={<select aria-label="出勤員工" disabled={busy} className="cy-op-input" value={selected} onChange={e=>void switchEmployee(Number(e.target.value))}>{employees.length?employees.map(e=><option key={e.id} value={e.id}>{e.employee_no} {e.name}</option>):<option value="">無員工</option>}</select>}
    actions={<>
     {employeeCursor?<button type="button" className="cy-op-button" disabled={employeeLoading||busy} onClick={()=>void loadEmployees(employeeCursor)}>載入更多員工</button>:null}
@@ -96,17 +98,17 @@ export function HrAttendancePanel({initialEmployeeId,initialMonth,initialDate}:{
    <tbody>{shownDays.map(row=>{const punch=changes[row.date]??row.punches;return <tr key={row.date} data-date={row.date} className={flashDate===row.date?'hr-attendance-flash':undefined}>
     <td role="rowheader" data-label="日期" data-priority="title" className="cy-nowrap">{row.date.replaceAll("-","/")}</td><td data-label="星期">{weekdays[new Date(row.date+"T00:00:00Z").getUTCDay()]}</td>
     <td data-label="排定">{row.schedule?.kind==="off"?row.schedule.off_mark==="x"?"X":row.schedule.rest_label==="regular"?"例":"/":row.schedule?.kind==="shift"?row.schedule.code??"班":row.schedule?.kind==="hours"?String(row.schedule.hours)+"h":row.schedule?.kind==="leave"?row.schedule.code??"假":"—"}</td>
-    {punchFields.map(k=><td key={k} className="hr-sheet-cell" data-label={k==="in1"?"上班1":k==="out1"?"下班1":k==="in2"?"上班2":"下班2"}><input disabled={busy} data-clock={k} className="cy-sheet-input hr-attendance-clock" placeholder="HH:mm" aria-label={row.date+" "+k} value={punch?.[k]??""}
+    {punchFields.map(k=><td key={k} className="hr-sheet-cell" data-label={k==="in1"?"上班1":k==="out1"?"下班1":k==="in2"?"上班2":"下班2"}><input disabled={busy} readOnly={closed} data-clock={k} className="cy-sheet-input hr-attendance-clock" placeholder="HH:mm" aria-label={row.date+" "+k} value={punch?.[k]??""}
       onChange={e=>change(row,k,e.target.value)} onBlur={e=>{if(e.target.value.trim())try{change(row,k,normalizePunchTime(e.target.value))}catch{/* Preserve invalid entry for correction */}}} onKeyDown={enter}/></td>)}
     <td data-label="實際工時" className="hr-worked-cell">{formatWorkedMinutes(row.workedMinutes)}</td>
     <td data-label="加班／結算" className="hr-overtime-cell">{(()=>{const minutes=otChanges[row.date]?.minutes??row.overtime?.minutes??0;return <>
-     <select disabled={busy} className="cy-sheet-input" aria-label={row.date+" 加班時數"} value={minutes} onChange={e=>changeOvertime(row,{minutes:Number(e.target.value)})}>
+     <select disabled={busy||closed} className="cy-sheet-input" aria-label={row.date+" 加班時數"} value={minutes} onChange={e=>changeOvertime(row,{minutes:Number(e.target.value)})}>
       {Array.from({length:25},(_,i)=><option value={i*30} key={i}>{i?hrs(i*30)+"h":"—"}</option>)}</select>
-     {minutes>0?<select disabled={busy} className="cy-sheet-input" aria-label={row.date+" 加班結算"} value={otChanges[row.date]?.settlement??row.overtime?.settlement??"pay"} onChange={e=>changeOvertime(row,{settlement:e.target.value as "pay"|"comp"})}><option value="pay">加班費</option><option value="comp">補休</option></select>:null}
-     {row.overtimeSuggestion.minutes>0&&minutes!==row.overtimeSuggestion.minutes?<button type="button" title={row.overtimeSuggestion.reason} className="cy-op-button compact soft" onClick={()=>changeOvertime(row,{minutes:row.overtimeSuggestion.minutes})}>建議 {hrs(row.overtimeSuggestion.minutes)}h</button>:null}
+     {minutes>0?<select disabled={busy||closed} className="cy-sheet-input" aria-label={row.date+" 加班結算"} value={otChanges[row.date]?.settlement??row.overtime?.settlement??"pay"} onChange={e=>changeOvertime(row,{settlement:e.target.value as "pay"|"comp"})}><option value="pay">加班費</option><option value="comp">補休</option></select>:null}
+     {!closed&&row.overtimeSuggestion.minutes>0&&minutes!==row.overtimeSuggestion.minutes?<button type="button" title={row.overtimeSuggestion.reason} className="cy-op-button compact soft" onClick={()=>changeOvertime(row,{minutes:row.overtimeSuggestion.minutes})}>建議 {hrs(row.overtimeSuggestion.minutes)}h</button>:null}
     </>})()}</td>
     <td data-label="遲到分鐘">{row.lateMinutes||"—"}</td><td data-label="早退分鐘">{row.earlyMinutes||"—"}</td><td data-label="異常">{row.anomalies.join("、")||"—"}</td>
-    <td data-label="備註" className="hr-sheet-cell"><input disabled={busy} className="cy-sheet-input" aria-label={row.date+" 備註"} value={punch?.note??""} onChange={e=>change(row,"note",e.target.value)}/></td>
+    <td data-label="備註" className="hr-sheet-cell"><input disabled={busy} readOnly={closed} className="cy-sheet-input" aria-label={row.date+" 備註"} value={punch?.note??""} onChange={e=>change(row,"note",e.target.value)}/></td>
    </tr>})}</tbody></table></div>
   {!shownDays.length?<p className="cy-op-empty">{employees.length?"沒有符合的日期。":"沒有員工，無出勤資料。"}</p>:null}
   {data?<div className="cy-op-panel hr-attendance-totals"><strong>當月合計</strong><span>工時 {formatWorkedMinutes(data.totals.workedMinutes)}</span><span>遲到 {data.totals.lateCount} 次／{data.totals.lateMinutes} 分鐘</span><span>缺卡 {data.totals.missingCard}</span><span>曠職 {data.totals.absent}</span><span>延長工時 {hrs(data.totals.overtimeMinutes)}h</span>{data.overtimeWarnings.map(x=><span key={x} className="cy-notice cy-notice-warning">{x}（僅警示）</span>)}</div>:null}

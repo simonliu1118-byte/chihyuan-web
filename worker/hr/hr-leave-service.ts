@@ -7,6 +7,7 @@ import {classifyRoster,type RosterDay} from "../../shared/hr-roster";
 import {AuditService} from "../audit/audit-service";
 import {HrRosterService} from "./hr-roster-service";
 import {HrValidationError,date,integer,object,required} from "./hr-validation";
+import {assertMonthsOpen,guardedBatch,monthsOf,closedMonthsInYear} from "./hr-month-lock";
 import type {HrContext} from "./hr-service";
 
 interface Employee {id:number;employee_no:string;name:string;employment_type:"full"|"half"|"casual";store_id:number;seniority_start_date:string}
@@ -79,8 +80,9 @@ export class HrLeaveService{
     basis:basisByStart.get(x.periodStart)??null}})};
  }
  async detail(id:number,year:number,asOf:string){
-  await this.employee(id);
+  const owner=await this.employee(id);
   if(!Number.isInteger(year)||year<2000||year>2200)throw new HrValidationError("year","年度錯誤");
+  const closedMonths=await closedMonthsInYear(this.db,owner.store_id,year);
   const types=await this.types(),rows=await this.records(id,String(year)+"-01-01",monthEnd(year));
   const [annual,comp,staged,attachments]=await Promise.all([
    this.computeYears(id,asOf),this.comp(id,asOf),
@@ -90,7 +92,7 @@ export class HrLeaveService{
   const attachmentIds=new Map<string,number[]>();
   for(const item of attachments.results??[])attachmentIds.set(item.batch_id,[...(attachmentIds.get(item.batch_id)??[]),item.id]);
   const metrics=types.map(t=>({id:t.id,code:t.code,name:t.name,usedMinutes:rows.filter(x=>!x.cancelled_at&&x.leave_type_id===t.id).reduce((n,x)=>n+x.minutes,0),limitMinutes:t.quota_days==null?null:t.quota_days*480}));
-  return {employeeId:id,year,records:rows.map(x=>({...x,attachmentCount:attachmentIds.get(x.batch_id)?.length??0,attachmentIds:attachmentIds.get(x.batch_id)??[]})),
+  return {employeeId:id,year,closedMonths,records:rows.map(x=>({...x,attachmentCount:attachmentIds.get(x.batch_id)?.length??0,attachmentIds:attachmentIds.get(x.batch_id)??[]})),
    pending:staged.results??[],types,metrics,annual:annual.ledger,comp:comp.balances,compCredits:comp.credits};
  }
  async summary(year:number,storeId:number|undefined,asOf:string){
@@ -150,6 +152,8 @@ export class HrLeaveService{
   const cells=(await this.db.prepare("SELECT s.*,t.code AS leave_code FROM hr_schedule_days s LEFT JOIN hr_leave_types t ON t.id=s.leave_type_id WHERE s.employee_id=? AND s.work_date BETWEEN ? AND ? ORDER BY s.work_date LIMIT 370").bind(employeeId,start,end).all<Cell&{leave_code:string|null}>()).results??[];
   const list=wholeDay?leaveDates({from:start,to:end},cells.map(x=>({date:x.work_date,kind:x.kind,offMark:x.off_mark,leaveCode:x.leave_code})),{countsCalendarDays:!!type.counts_calendar_days}):[start];
   if(!list.length||list.length>120)throw new HrValidationError("dates","沒有可申請日期或範圍太大");
+  const lockedMonths=monthsOf(list);
+  await assertMonthsOpen(this.db,{employeeId},lockedMonths);
   const existing=(await this.db.prepare("SELECT id,work_date,whole_day,start_time,end_time FROM hr_leave_records WHERE employee_id=? AND cancelled_at IS NULL AND work_date BETWEEN ? AND ? LIMIT 401").bind(employeeId,start,end).all<{id:number;work_date:string;whole_day:number;start_time:string|null;end_time:string|null}>()).results??[];
   if(existing.length>400)throw new HrValidationError("dates","單次檢查既有假單超過安全上限");
   if(wholeDay&&list.some(d=>existing.some(x=>x.work_date===d)))throw new HrLeaveError("HR_LEAVE_FORM_EXISTS",list);
@@ -227,7 +231,7 @@ export class HrLeaveService{
   }
   statements.push(new AuditService(this.db).prepareRecord({entityType:"hr_leave",entityKey:batchId,action:"hr_leave.created",actorEmployeeId:ctx.actor,requestId:ctx.requestId,
    after:{employeeId,typeId,dates:list,minutes,payrollProtection,advanceHolidayDate:advanceDate,roster:wholeDay?list:[]}}));
-  await this.db.batch(statements);
+  await guardedBatch(this.db,{employeeId},lockedMonths,statements);
   return {batchId,days:list.length,minutes:minutes.reduce((a,b)=>a+b,0)};
  }
  async cancel(batchId:string,raw:unknown,ctx:HrContext){
@@ -236,13 +240,15 @@ export class HrLeaveService{
   if(!all.length)throw new HrValidationError("batchId","找不到可銷假的紀錄",404);
   const dates=Array.isArray(input.dates)?input.dates.map(ymd):all.map(x=>x.work_date);
   const rows=all.filter(x=>dates.includes(x.work_date));if(!rows.length)throw new HrValidationError("dates","銷假日期不在申請內");
+  const lockedMonths=monthsOf(rows.map(x=>x.work_date));
+  await assertMonthsOpen(this.db,{employeeId:rows[0].employee_id},lockedMonths);
   const statements:D1PreparedStatement[]=[];
   for(const row of rows){
    statements.push(this.db.prepare("UPDATE hr_leave_records SET cancelled_at=?,cancelled_by=?,cancel_reason=? WHERE id=? AND cancelled_at IS NULL").bind(ctx.now,ctx.actor,reason,row.id));
    if(row.whole_day)statements.push(this.db.prepare("DELETE FROM hr_schedule_days WHERE employee_id=? AND work_date=? AND kind='leave' AND leave_type_id=?").bind(row.employee_id,row.work_date,row.leave_type_id));
   }
   statements.push(new AuditService(this.db).prepareRecord({entityType:"hr_leave",entityKey:batchId,action:"hr_leave.cancelled",actorEmployeeId:ctx.actor,requestId:ctx.requestId,after:{dates:rows.map(x=>x.work_date),reason,roster:rows.filter(x=>x.whole_day).map(x=>x.work_date)}}));
-  await this.db.batch(statements);
+  await guardedBatch(this.db,{employeeId:rows[0].employee_id},lockedMonths,statements);
   return {cancelled:rows.length};
  }
  async years(id:number,asOf:string){return this.computeYears(id,asOf)}

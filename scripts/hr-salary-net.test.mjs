@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {botCenterFixture} from './test-support/bot-center-fixture.mjs';
+import {closeAllHrMonths} from './test-support/hr-month-close.mjs';
 import {compiled} from './test-support/hr-ui-fixture.mjs';
 const {calculatePayroll,NET_SUBSIDY_LABEL}=await compiled('shared/hr-payroll.ts');
 const {HrPayrollService,extraEarnings}=await compiled('worker/hr/hr-payroll-service.ts');
@@ -66,6 +67,7 @@ test('extraEarnings 驗證: 最多10筆、金額須為正整數、項目須為�
 
 const ctx={actor:1,now:'2026-11-15T10:00:00Z',requestId:'synthetic-salary-net'};
 function seed(f,salaryRow="30000,0"){
+ closeAllHrMonths(f);
  f.sql.prepare("INSERT INTO hr_employees(employee_no,name,status,hire_date,seniority_start_date,store_id,skip_roster_checks,created_at,updated_at) VALUES('SYN-NET','合成實領員工','active','2025-01-01','2025-01-01',1,1,?,?)").run(ctx.now,ctx.now);
  f.sql.prepare("INSERT INTO hr_status_changes(employee_id,effective_date,previous_status,next_status,reason,handled_by,created_at) VALUES(1,'2025-01-01','active','active','建檔',1,?)").run(ctx.now);
  f.sql.prepare("INSERT INTO hr_salary_records(employee_id,effective_date,payment_type,base_amount,attendance_amount,reason,created_at,created_by) VALUES(1,'2025-01-01','monthly',"+salaryRow+",'合成測試',?,1)").run(ctx.now);
