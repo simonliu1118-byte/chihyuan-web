@@ -495,7 +495,7 @@ export function BomWorkspace({ boms, onChanged, onEditingChange, notify, reportE
             <div className="cy-record-actions"><button type="button" className="cy-op-button" disabled={busy} onClick={() => void cancelEdit()}>取消</button>
               <button type="submit" className="cy-op-button primary" disabled={busy} aria-busy={busy || undefined}>儲存</button></div></div>
           <RecordSheet label="BOM 主檔" editing rows={sheetRows(true, { finished: draft.finished ? itemLabel(draft.finished) : "", quantity: draft.outputQuantity, unit: draft.outputUnit })}/>
-          <RecordRows title={perText(draft.outputQuantity, draft.outputUnit)} editing columns={componentColumns} rows={draft.components} rowKey={r=>r.key}
+          <RecordRows title={perText(draft.outputQuantity, draft.outputUnit)} addLabel="料件" editing columns={componentColumns} rows={draft.components} rowKey={r=>r.key}
             onInsert={i=>patch({components:[...draft.components.slice(0,i+1),newComponent(),...draft.components.slice(i+1)]})}
             onRemove={i=>patch({components:draft.components.filter((_,j)=>i!==j)})}/>
         </form> : loadingDetail ? <Loading /> : detail ? <div>

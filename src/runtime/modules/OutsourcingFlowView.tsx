@@ -91,7 +91,7 @@ export function OrderDetail(p:OrderDetailProps){
   return <div className="cy-out-detail">
     <div className="cy-record-header">
       <div><h2>{order.contractor_name_snapshot} <StatusChip tone={flowStatusTone[order.statusCode]}>{flowStatusLabel[order.statusCode]}</StatusChip></h2>
-        <p>{formatDate(order.order_date)} 開單 · {order.outsourcing_ref}{order.closed_reason?" · 結案原因："+order.closed_reason:""}</p></div>
+        <p className="cy-out-order-meta">{formatDate(order.order_date)} 開單 · {order.outsourcing_ref}{order.closed_reason?" · 結案原因："+order.closed_reason:""}</p></div>
       {compact?null:<div className="cy-record-actions">{actions}</div>}
     </div>
     {compact?<ActionBar>{canEdit?button("修改",p.onEdit):null}{!order.closed_at?<>{button("發料",p.onIssue)}{button("收回驗收",p.onInspect,true)}</>:null}{p.menu}</ActionBar>:null}

@@ -121,3 +121,5 @@
 /* 表格格子內的商品選擇：格子本身就是輸入區，不再另畫一個框。 */
 .cy-outsourcing-op .cy-sheet-cell .cy-entity-picker-input,
 .cy-outsourcing-op .cy-sheet-table td .cy-entity-picker-input { border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+/* 代工單明細標題下的日期與單號用一般文字色，不用灰色小字（user rule）。 */
+.cy-record-header p.cy-out-order-meta{color:var(--cy-text);font-size:var(--cy-fs-md)}
