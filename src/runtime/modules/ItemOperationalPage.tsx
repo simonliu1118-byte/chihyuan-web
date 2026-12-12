@@ -307,9 +307,8 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
       })
       .catch((error) => {
         if (!cancelled) {
-          setSelected(null);
-          setNumberHistory([]);
-          setPriceHistory([]);
+          // A failed background refresh keeps the item on screen; only a failed switch clears it.
+          setSelected(current => current?.id === selectedId ? current : null);
           reportError(errorMessage(error));
         }
       })
@@ -587,7 +586,8 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
               onPatch={patch}/>
 
   </form>
-        ) : loadingDetail ? (
+        ) : loadingDetail && selected?.id !== selectedId ? (
+          // 立即更新 refreshes in the background (user 2026-12-12): the page stays and the new data swaps in.
           <Loading />
         ) : selected ? (
           <div>

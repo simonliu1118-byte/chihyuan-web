@@ -13,3 +13,9 @@ test('only whitelisted leading <tags> become tags; data text is untouched',()=>{
  assert.equal(splitItemNameTag('<停售>').tag,null);
  assert.equal(splitItemNameTag(null).rest,'');
 });
+import {readFileSync} from 'node:fs';
+test('立即更新 refreshes the item detail in the background without blanking',()=>{
+ const s=readFileSync('src/runtime/modules/ItemOperationalPage.tsx','utf8');
+ assert.match(s,/loadingDetail && selected\?\.id !== selectedId \? \(/);
+ assert.match(s,/setSelected\(current => current\?\.id === selectedId \? current : null\)/);
+});
