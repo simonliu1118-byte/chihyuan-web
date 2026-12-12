@@ -224,21 +224,21 @@ export function ContractorWorkspace({ contractors, onChanged, onEditingChange, n
     {label:"手機",view:c=>c.mobile,edit:(c,i)=><input className="cy-sheet-input" value={c.mobile} onChange={e=>patchContact(i,{mobile:e.target.value})}/>}
   ];
   const phoneText = (value: string | null) => value ? <PhoneText value={value} kind="auto"/> : "";
-  /** One grid for view and edit: 名稱／正式名稱／類型／結帳方式、統編／電話1／電話2／地址、備註. */
+  /** View and edit share these rows; widths follow the content (統編 8 digits, 結帳方式 2 字, 電話 13 字), and 地址 ends where 統編 ends. */
   const sheetRows = (editing: boolean, value: ContractorDraft) => [
-    { columns: "repeat(6, minmax(0, 1fr))", cells: [
-      { label: "名稱", required: true, span: 2, view: value.displayName, edit: <input className="cy-sheet-input" required value={value.displayName} onChange={e=>patch({displayName:e.target.value})}/> },
-      { label: "正式名稱", span: 2, view: value.legalName, edit: <input className="cy-sheet-input" value={value.legalName} onChange={e=>patch({legalName:e.target.value})}/> },
+    { columns: "minmax(0,2fr) minmax(0,3fr) minmax(0,1.2fr) minmax(0,1.2fr) minmax(0,1fr)", cells: [
+      { label: "名稱", required: true, view: value.displayName, edit: <input className="cy-sheet-input" required value={value.displayName} onChange={e=>patch({displayName:e.target.value})}/> },
+      { label: "正式名稱", view: value.legalName, edit: <input className="cy-sheet-input" value={value.legalName} onChange={e=>patch({legalName:e.target.value})}/> },
+      { label: "統編", view: value.taxId, edit: <input className="cy-sheet-input" value={value.taxId} onChange={e=>patch({taxId:e.target.value})}/> },
       { label: "類型", view: value.entityType==="organization"?"公司／工廠":"個人", edit: <select className="cy-sheet-input" value={value.entityType} onChange={e=>patch({entityType:e.target.value as ContractorEntityType})}><option value="organization">公司／工廠</option><option value="person">個人</option></select> },
       { label: "結帳方式", view: billingText(value.billingMethod), edit: <select className="cy-sheet-input" value={value.billingMethod} onChange={e=>patch({billingMethod:e.target.value as "monthly"|"single"})}><option value="single">單次</option><option value="monthly">月結</option></select> },
     ] },
-    { columns: "repeat(6, minmax(0, 1fr))", cells: [
-      { label: "統編", view: value.taxId, edit: <input className="cy-sheet-input" value={value.taxId} onChange={e=>patch({taxId:e.target.value})}/> },
+    { columns: "minmax(0,1.6fr) minmax(0,1.6fr) minmax(0,3fr) minmax(0,2.2fr)", cells: [
       { label: "連絡電話1", view: phoneText(value.phone), edit: <PhoneInput className="cy-sheet-input" kind="auto" value={value.phone} onChange={v=>patch({phone:v})}/> },
       { label: "連絡電話2", view: phoneText(value.phone2), edit: <PhoneInput className="cy-sheet-input" kind="auto" value={value.phone2} onChange={v=>patch({phone2:v})}/> },
-      { label: "地址", span: 3, view: value.address, edit: <input className="cy-sheet-input" value={value.address} onChange={e=>patch({address:e.target.value})}/> },
+      { label: "地址", view: value.address, edit: <input className="cy-sheet-input" value={value.address} onChange={e=>patch({address:e.target.value})}/> },
+      { label: "備註", view: value.note, edit: <input className="cy-sheet-input" value={value.note} onChange={e=>patch({note:e.target.value})}/> },
     ] },
-    { columns: "1fr", cells: [{ label: "備註", view: value.note, edit: <input className="cy-sheet-input" value={value.note} onChange={e=>patch({note:e.target.value})}/> }] },
   ].map((row) => editing ? row : { ...row, cells: row.cells.map((cell) => ({ ...cell, edit: undefined })) });
 
   const priceUnits = price?.item?.allowedUnits ?? [];
