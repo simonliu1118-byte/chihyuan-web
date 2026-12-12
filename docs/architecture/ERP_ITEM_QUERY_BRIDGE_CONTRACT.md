@@ -331,6 +331,6 @@ CYapps `apps/CYERPAutoQuery/ItemFieldCatalog.cs`：
 
 驗證失敗工作標為 `FAILED`／`DATA_INVALID`（內容無法解析時一般健保標為待核對，傳輸驗證失敗不阻擋薪資）。下載內容**不寫入佇列列**：`fields_json`、`result_json` 等都是空的，原始位元組只在這次回報的記憶體中處理；官方原文依 HR 規則留在 `hr_payroll_rule_versions.source_text`，並附上「公司電腦下載」佐證（`agentVersion`、`finalUrl`、原始位元組 SHA-256、位元組數、下載時間），Audit 的匯入事件帶同樣欄位。佇列列依既有保留期限（7 天）刪除。
 
-**時限與狀態：** 工作 24 小時內沒有 Agent 領取就 `EXPIRED`（不套用 ERP 查詢「Agent 已離線 2 分鐘就逾時」的規則），一般健保更新狀態寫「公司電腦未在線，健保表尚未下載」；領取後 3 分鐘沒回報為 `AGENT_TIMEOUT`，狀態寫「公司電腦下載逾時，健保表尚未下載」。等待期間 `GET /settings/payroll-rules` 的 health 狀態帶 `waiting:1`，法定級距畫面顯示「等待公司電腦下載健保表」。失敗或逾時都不阻擋薪資、不刪除既有版本，下一次排程或管理員按「立即更新」重新排入。
+**時限與狀態：** 工作 24 小時內沒有 Agent 領取就 `EXPIRED`（不套用 ERP 查詢「Agent 已離線 2 分鐘就逾時」的規則），一般健保更新狀態寫「公司電腦未在線，健保表尚未下載」；領取後 3 分鐘沒回報為 `AGENT_TIMEOUT`，狀態寫「公司電腦下載逾時，健保表尚未下載」。等待期間 `GET /settings/payroll-rules` 的 health 狀態帶 `waiting:1`，法定級距畫面顯示「等待公司電腦下載健保表」。失敗或逾時都不阻擋薪資、不刪除既有版本。**每日重試：** 每天臺灣時間 03:15 的維護（`runErpHousekeeping` 的每日階段）檢查一般健保狀態；只要仍有未解決的錯誤（離線、逾時、`DOWNLOAD_FAILED`、傳輸驗證失敗、內容無法解析）且沒有待處理的下載，就重新到 data.gov.tw 找最新網址並排入（同一網址一次一筆）；內容解析失敗（blocking）也每天重試，每次排入記一筆稽核。該網址已有匯入版本就停止重試。管理員也可隨時按「立即更新」。
 
 **稽核：** 排入與回報分別記 `erp_item_query.created`／`erp_item_query.completed`（後者帶 `purpose`、`finalUrl`、`sha256`、`byteLength`、`agentVersion`，不含檔案內容）。

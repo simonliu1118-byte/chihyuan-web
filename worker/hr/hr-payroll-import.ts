@@ -173,6 +173,26 @@ export async function queueHealthDownload(db:D1Database,transport:typeof fetch,n
  if(made.meta.changes)await new AuditService(db).record({entityType:'erp_item_query',entityKey:id,action:'erp_item_query.created',actorEmployeeId:null,statusTo:'QUEUED',metadata:{queryType:'OFFICIAL_DOWNLOAD',purpose:HEALTH_DOWNLOAD_PURPOSE,url:found.url}});
  return {queued:made.meta.changes>0,url:found.url};
 }
+/**
+ * Daily retry: while 一般健保 has an unresolved error (offline, timeout, failed download, bad content) and no
+ * download is pending, find the latest official URL again and queue it. Stops once a version from that URL exists.
+ */
+export async function retryHealthDownload(db:D1Database,now:string,transport:typeof fetch=fetch){
+ const state=await db.prepare("SELECT error FROM hr_payroll_sync_state WHERE kind='health'").first<{error:string}>();
+ if(!state||!state.error)return 'none';
+ const pending=await db.prepare("SELECT 1 AS n FROM erp_item_queries WHERE query_type='OFFICIAL_DOWNLOAD' AND item_no=? AND status IN('QUEUED','RUNNING') LIMIT 1").bind(HEALTH_DOWNLOAD_PURPOSE).first();
+ if(pending)return 'pending';
+ try{
+  const found=await discoverHealth(transport);
+  if(await db.prepare("SELECT 1 AS n FROM hr_payroll_rule_versions WHERE kind='health' AND source_url=? LIMIT 1").bind(found.url).first())return 'imported';
+  const out=await queueHealthDownload(db,transport,now);
+  if(out.queued)await db.prepare("UPDATE hr_payroll_sync_state SET error=CASE WHEN blocking=0 THEN ? ELSE error END,checked_at=? WHERE kind='health'").bind(HEALTH_WAITING_TEXT,now).run();
+  return out.queued?'queued':'pending';
+ }catch(e){
+  await db.prepare("UPDATE hr_payroll_sync_state SET error=?,checked_at=? WHERE kind='health'").bind((e instanceof Error?e.message:'官方表更新失敗').slice(0,500),now).run();
+  return 'error';
+ }
+}
 /** The state row of 一般健保 after a failed or unfinished download; a real source error keeps blocking, a missing PC does not. */
 export function healthDownloadFailureStatements(db:D1Database,message:string,now:string,blocking:boolean){
  return [db.prepare("INSERT OR IGNORE INTO hr_payroll_sync_state(kind,checked_at) VALUES('health',?)").bind(now),

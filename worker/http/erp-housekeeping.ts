@@ -1,7 +1,7 @@
 import { AuditService } from "../audit/audit-service";
 import { erpHousekeepingPhases } from "../../shared/erp-housekeeping";
 import { scheduleItemSync } from "../item/item-erp-sync";
-import { healthDownloadFailureStatements } from "../hr/hr-payroll-import";
+import { healthDownloadFailureStatements, retryHealthDownload } from "../hr/hr-payroll-import";
 import { HEALTH_DOWNLOAD_PURPOSE, HEALTH_OFFLINE_TEXT } from "../../shared/official-download";
 
 // Finished queries are kept 7 days (user 2026-10-29): the cross-device recent list needs 24 hours
@@ -91,12 +91,14 @@ export async function expireStaleErpQueries(db: D1Database, nowMs: number, onlyI
 }
 
 /** Scheduled-only maintenance (the single CY Web cron). No HTTP request can invoke this function. */
-export async function runErpHousekeeping(db: D1Database, scheduledTime: number): Promise<void> {
+export async function runErpHousekeeping(db: D1Database, scheduledTime: number, transport: typeof fetch = fetch): Promise<void> {
   const phases = erpHousekeepingPhases(scheduledTime);
   const now = new Date(scheduledTime);
   const ago = (seconds: number) => new Date(now.getTime() - seconds * 1000).toISOString();
   await expireStaleErpQueries(db, scheduledTime);
   await scheduleItemSync(db, scheduledTime);
+  // Daily (Taiwan 03:15): ask the company PC for the 一般健保 table again while the last attempt did not finish.
+  if (phases.retention) await retryHealthDownload(db, now.toISOString(), transport).catch(() => undefined);
   if (phases.purge) {
     // Every 5 minutes reads only the last hour's completions; the daily pass (lower bound '')
     // sweeps anything a missed run left, so reads do not grow with the retention.

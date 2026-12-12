@@ -142,3 +142,28 @@ test('a download nobody claims in 24 hours expires and the health row says the c
   assert.equal(t.jobs().at(-1).status,'FAILED');assert.equal(t.jobs().at(-1).error_code,'AGENT_TIMEOUT');assert.match(t.health().error,/逾時/);
  }finally{t.f.sql.close();}
 });
+test('daily housekeeping re-queues the download while the last attempt is unresolved, once per day, and stops after an import',async()=>{
+ const t=setup();try{
+  const tick=day=>runErpHousekeeping(t.f.db,Date.UTC(2026,11,12+day,19,15),t.sources.fetcher);
+  const created=()=>t.f.sql.prepare("SELECT COUNT(*) n FROM audit_events WHERE action='erp_item_query.created' AND entity_type='erp_item_query'").get().n;
+  await tick(0);assert.equal(t.jobs().length,0,'never attempted: nothing to retry');
+  await t.sync(new Date(Date.UTC(2026,11,12,2)).toISOString());assert.equal(t.jobs().length,1);
+  await tick(0);assert.equal(t.jobs().length,1,'a pending job is not duplicated');
+  // Not claimed for 24 hours: expired and offline, then the next daily tick asks again.
+  await runErpHousekeeping(t.f.db,Date.UTC(2026,11,13,19,15),t.sources.fetcher);
+  assert.equal(t.jobs().length,2);assert.equal(t.jobs()[0].status,'EXPIRED');assert.equal(t.jobs()[1].status,'QUEUED');assert.equal(t.health().error,'等待公司電腦下載健保表');
+  // Only the daily tick retries, not the 5-minute ticks.
+  t.f.sql.prepare("UPDATE erp_item_queries SET status='EXPIRED' WHERE status='QUEUED'").run();
+  await runErpHousekeeping(t.f.db,Date.UTC(2026,11,14,10,5),t.sources.fetcher);assert.equal(t.jobs().length,2);
+  // Bad content keeps retrying daily, one audit per attempt.
+  t.f.sql.prepare("UPDATE erp_item_queries SET status='QUEUED',expires_at='2999-01-01T00:00:00.000Z' WHERE id=?").run(t.jobs()[1].id);
+  await t.agent.download(Buffer.from('<html>bad</html>'));assert.equal(t.health().blocking,1);
+  const before=created();await tick(3);assert.equal(t.jobs().length,3);assert.equal(created(),before+1);
+  // A good download imports; no more retries afterwards.
+  assert.equal((await t.agent.download(t.csv())).completed.status,200);assert.equal(t.health().error,'');
+  await tick(4);await tick(5);assert.equal(t.jobs().length,3);
+  // Even with an error left over, a version from the latest URL ends the retries.
+  t.f.sql.prepare("UPDATE hr_payroll_sync_state SET error='公司電腦下載逾時，健保表尚未下載' WHERE kind='health'").run();
+  await tick(6);assert.equal(t.jobs().length,3);
+ }finally{t.f.sql.close();}
+});
