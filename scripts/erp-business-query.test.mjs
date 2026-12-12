@@ -694,3 +694,17 @@ test("關閉到 a chosen time; a query sent while paused may wait for the pause 
     assert.equal((await agent.claim(ALL_TYPES)).body.data.job.id, waiting.body.data.id);
   } finally { sql.close(); }
 });
+
+test("OFFICIAL_DOWNLOAD cannot be sent by a member and stays out of the member queue", async () => {
+  const { sql, user, agent, grant } = fixture();
+  try {
+    grant("ERP_ITEM_QUERY");
+    assert.equal((await user.create({ queryType: "OFFICIAL_DOWNLOAD" })).status, 403);
+    const now = new Date().toISOString();
+    sql.prepare("INSERT INTO erp_item_queries(id,owner_member_id,item_no,status,created_at,expires_at,query_type,keyword) VALUES('00000000-0000-4000-8000-000000000001',NULL,'HR_HEALTH_PREMIUM','QUEUED',?,?,'OFFICIAL_DOWNLOAD',?)")
+      .run(now, new Date(Date.now() + 3600000).toISOString(), JSON.stringify({ url: "https://info.nhi.gov.tw/x", purpose: "HR_HEALTH_PREMIUM", maxBytes: 2000000 }));
+    assert.deepEqual((await user.queue()).body.data.jobs, []);
+    assert.equal((await agent.claim(ALL_TYPES)).body.data.job, null, "an Agent that does not list the type is not given it");
+    assert.equal((await agent.claim([...ALL_TYPES, "OFFICIAL_DOWNLOAD"])).body.data.job.url, "https://info.nhi.gov.tw/x");
+  } finally { sql.close(); }
+});

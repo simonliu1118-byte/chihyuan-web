@@ -1,12 +1,18 @@
 import type {HealthTable,LaborTable,PayrollRule,PensionTable,RuleKind,TaxTable} from '../../shared/hr-payroll';
 import {AuditService} from '../audit/audit-service';
 import {HrValidationError} from './hr-validation';
+import {HEALTH_DOWNLOAD_PURPOSE,HEALTH_WAITING_TEXT,OFFICIAL_DOWNLOAD_HOSTS,OFFICIAL_DOWNLOAD_MAX_BYTES,OFFICIAL_DOWNLOAD_WAIT_MS} from '../../shared/official-download';
 
 const HOSTS=new Set(['data.gov.tw','apiservice.mol.gov.tw','info.nhi.gov.tw','www.ntbt.gov.tw','www.etax.nat.gov.tw','www.mol.gov.tw','www.nhi.gov.tw','www.dgpa.gov.tw','law.moj.gov.tw','laws.mol.gov.tw','service.mohw.gov.tw']);
 const datasets={labor:6259,pension:6274,health:20246,tax:25627} as const;
 const LIMIT=1_000_000;
 export const sha256=async(text:string)=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text)))].map(n=>n.toString(16).padStart(2,'0')).join('');
 export function officialUrl(value:string):URL {const u=new URL(value);if(u.protocol!=='https:'||!HOSTS.has(u.hostname)||u.port||u.username||u.password)throw Error('非核准官方資料來源');return u;}
+/** UTF-8 strictly, else Big5; a BOM is dropped. Shared by the direct fetch and the Agent's downloaded bytes. */
+export function decodeOfficialBytes(bytes:Uint8Array):string{
+ try{return new TextDecoder('utf-8',{fatal:true,ignoreBOM:false}).decode(bytes).replace(/^\uFEFF/,'');}
+ catch{return new TextDecoder('big5',{fatal:true,ignoreBOM:false}).decode(bytes).replace(/^\uFEFF/,'');}
+}
 /** No automatic redirects, bounded streaming and per-request timeout, including the body. */
 export async function officialText(url:string,transport:typeof fetch=fetch):Promise<string>{
  let next=officialUrl(url).href;
@@ -17,10 +23,10 @@ export async function officialText(url:string,transport:typeof fetch=fetch):Prom
   if(!r.ok)throw Error('官方來源HTTP '+r.status+'（'+new URL(next).hostname+'）');
   if(Number(r.headers.get('content-length')??0)>LIMIT)throw Error('官方表過大');
   const reader=r.body?.getReader();if(!reader)throw Error('官方表沒有內容');
-  const chunks:Uint8Array[]=[],decoder=new TextDecoder('utf-8',{fatal:true,ignoreBOM:false});let size=0;
+  const chunks:Uint8Array[]=[];let size=0;
   try{while(true){const item=await reader.read();if(item.done)break;size+=item.value.byteLength;if(size>LIMIT)throw Error('官方表過大');chunks.push(item.value);}}finally{await reader.cancel().catch(()=>{});}
   const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
-  try{return decoder.decode(bytes).replace(/^\uFEFF/,'');}catch{return new TextDecoder('big5',{fatal:true,ignoreBOM:false}).decode(bytes).replace(/^\uFEFF/,'');}
+  return decodeOfficialBytes(bytes);
  }throw Error('官方來源重新導向次數過多');}finally{clearTimeout(timer);}
 }
 const plain=(s:string)=>s.replace(/<[^>]*>/g,' ').replace(/&nbsp;|&#160;/g,' ').replace(/&amp;/g,'&').replace(/\s+/g,' ').trim();
@@ -111,10 +117,29 @@ async function downloadSupplement(transport:typeof fetch){
  if(new TextEncoder().encode(raw).byteLength>1_500_000)throw Error('官方原文封存超過安全上限');
  return {...normalized,raw,sourceHash:await sha256(raw),hash:await sha256(JSON.stringify(normalized))};
 }
-export async function downloadRule(kind:RuleKind,transport:typeof fetch=fetch){
- const page=await resource(datasets[kind],kind==='labor'||kind==='pension'?'JSON':'CSV',transport);
+/** The final record of one official table: normalized data, hashes and the archived original. */
+async function ruleRecord(kind:RuleKind,normalized:{effective:string;data:PayrollRule['data']},raw:string,evidence:string,url:string,resourceContext:string,metadata:string,minimumWages:ReturnType<typeof normalizeMinimum>,download?:object){
+ const parserVersion=1,hash=await sha256(JSON.stringify({parserVersion,kind,normalized}));
+ const archive=JSON.stringify({parserVersion,raw,evidence,datasetUrl:'https://data.gov.tw/dataset/'+datasets[kind],resourceContext,metadata,...(download?{download}:{})});
+ if(new TextEncoder().encode(archive).byteLength>1500000)throw Error('官方原文封存超過安全上限');
+ return {kind,...normalized,hash,sourceHash:await sha256(raw),url,raw:archive,minimumWages,validUntil:kind==='tax'||kind==='labor'?normalized.effective.slice(0,4)+'-12-31':'9999-12-31'};
+}
+/**
+ * 一般健保: data.gov.tw (reachable from the Worker) names the latest CSV and its effective date. The CSV
+ * itself is on info.nhi.gov.tw, which drops cloud IPs (Cloudflare 520), so the company PC downloads it.
+ */
+export async function discoverHealth(transport:typeof fetch=fetch){
+ const page=await resource(datasets.health,'CSV',transport);
  const dated=page.links.flatMap(l=>{try{return [{l,at:headingDate(l.context)}];}catch{return [];}});
- const selected=kind==='health'?dated.sort((a,b)=>b.at.localeCompare(a.at))[0]?.l:page.links[0];
+ const selected=dated.sort((a,b)=>b.at.localeCompare(a.at))[0]?.l;
+ if(!selected)throw Error('官方資源未標示可驗證的生效日期');
+ const url=officialUrl(selected.url);
+ if(!OFFICIAL_DOWNLOAD_HOSTS.includes(url.hostname))throw Error('健保表來源不在代下載許可的官方網站');
+ return {url:url.href,resourceContext:selected.context,metadata:plain(page.html).slice(0,4000)};
+}
+export async function downloadRule(kind:Exclude<RuleKind,'health'>,transport:typeof fetch=fetch){
+ const page=await resource(datasets[kind],kind==='labor'||kind==='pension'?'JSON':'CSV',transport);
+ const selected=page.links[0];
  if(!selected)throw Error('官方資源未標示可驗證的生效日期');
  const raw=await officialText(selected.url,transport);let normalized:{effective:string;data:PayrollRule['data']},evidence='';
  let minimumWages:ReturnType<typeof normalizeMinimum>=[];
@@ -129,17 +154,65 @@ export async function downloadRule(kind:RuleKind,transport:typeof fetch=fetch){
   if(minimumWages.find(r=>r.effectiveDate===normalized.effective)?.monthly!==minimum)throw Error('官方最低工資與一般勞工投保下限不一致');
   (normalized.data as LaborTable).minimum=minimum;evidence=JSON.stringify({gradeRaw,minimumRaw,minimumSource:MINIMUM_SOURCE});
  }else if(kind==='pension')normalized=normalizePension(JSON.parse(raw));
- else if(kind==='health')normalized=normalizeHealth(raw,selected.context);
  else{
   evidence=await officialText('https://www.etax.nat.gov.tw/etwmain/tax-info/understanding/tax-q-and-a/national/individual-income-tax/withheld-rule/rule/NM11BZY',transport);
   const labor=await downloadRule('labor',transport);
   normalized=normalizeTax(raw,evidence,(labor.data as LaborTable).minimum);
   if(normalized.effective.slice(0,4)!==labor.effective.slice(0,4))throw Error('扣繳佐證與最低工資年度不同');
  }
- const parserVersion=1,hash=await sha256(JSON.stringify({parserVersion,kind,normalized}));
- const archive=JSON.stringify({parserVersion,raw,evidence,datasetUrl:'https://data.gov.tw/dataset/'+datasets[kind],resourceContext:selected.context,metadata:plain(page.html)});
- if(new TextEncoder().encode(archive).byteLength>1500000)throw Error('官方原文封存超過安全上限');
- return {kind,...normalized,hash,sourceHash:await sha256(raw),url:selected.url,raw:archive,minimumWages,validUntil:kind==='tax'||kind==='labor'?normalized.effective.slice(0,4)+'-12-31':'9999-12-31'};
+ return ruleRecord(kind,normalized,raw,evidence,selected.url,selected.context,plain(page.html),minimumWages);
+}
+export interface HealthDownloadParams{url:string;purpose:string;maxBytes:number;datasetUrl:string;resourceContext:string;metadata:string}
+export interface HealthDownloadEvidence{agentVersion:string|null;finalUrl:string;contentType:string;byteLength:number;sha256:string;downloadedAt:string}
+/** Phase 1: queue one OFFICIAL_DOWNLOAD for the CSV (one pending job per URL). Returns whether a job was made. */
+export async function queueHealthDownload(db:D1Database,transport:typeof fetch,now:string){
+ const found=await discoverHealth(transport),id=crypto.randomUUID();
+ const params:HealthDownloadParams={url:found.url,purpose:HEALTH_DOWNLOAD_PURPOSE,maxBytes:OFFICIAL_DOWNLOAD_MAX_BYTES,datasetUrl:'https://data.gov.tw/dataset/'+datasets.health,resourceContext:found.resourceContext,metadata:found.metadata};
+ const made=await db.prepare("INSERT INTO erp_item_queries(id,owner_member_id,item_no,status,created_at,expires_at,query_type,keyword,include_history,include_cost) SELECT ?1,NULL,?2,'QUEUED',?3,?4,'OFFICIAL_DOWNLOAD',?5,0,0 WHERE NOT EXISTS(SELECT 1 FROM erp_item_queries WHERE query_type='OFFICIAL_DOWNLOAD' AND status IN('QUEUED','RUNNING') AND json_extract(keyword,'$.url')=?6)")
+  .bind(id,HEALTH_DOWNLOAD_PURPOSE,now,new Date(Date.parse(now)+OFFICIAL_DOWNLOAD_WAIT_MS).toISOString(),JSON.stringify(params),found.url).run();
+ if(made.meta.changes)await new AuditService(db).record({entityType:'erp_item_query',entityKey:id,action:'erp_item_query.created',actorEmployeeId:null,statusTo:'QUEUED',metadata:{queryType:'OFFICIAL_DOWNLOAD',purpose:HEALTH_DOWNLOAD_PURPOSE,url:found.url}});
+ return {queued:made.meta.changes>0,url:found.url};
+}
+/**
+ * Daily retry: while 一般健保 has an unresolved error (offline, timeout, failed download, bad content) and no
+ * download is pending, find the latest official URL again and queue it. Stops once a version from that URL exists.
+ */
+export async function retryHealthDownload(db:D1Database,now:string,transport:typeof fetch=fetch){
+ const state=await db.prepare("SELECT error FROM hr_payroll_sync_state WHERE kind='health'").first<{error:string}>();
+ if(!state||!state.error)return 'none';
+ const pending=await db.prepare("SELECT 1 AS n FROM erp_item_queries WHERE query_type='OFFICIAL_DOWNLOAD' AND item_no=? AND status IN('QUEUED','RUNNING') LIMIT 1").bind(HEALTH_DOWNLOAD_PURPOSE).first();
+ if(pending)return 'pending';
+ try{
+  const found=await discoverHealth(transport);
+  if(await db.prepare("SELECT 1 AS n FROM hr_payroll_rule_versions WHERE kind='health' AND source_url=? LIMIT 1").bind(found.url).first())return 'imported';
+  const out=await queueHealthDownload(db,transport,now);
+  if(out.queued)await db.prepare("UPDATE hr_payroll_sync_state SET error=CASE WHEN blocking=0 THEN ? ELSE error END,checked_at=? WHERE kind='health'").bind(HEALTH_WAITING_TEXT,now).run();
+  return out.queued?'queued':'pending';
+ }catch(e){
+  await db.prepare("UPDATE hr_payroll_sync_state SET error=?,checked_at=? WHERE kind='health'").bind((e instanceof Error?e.message:'官方表更新失敗').slice(0,500),now).run();
+  return 'error';
+ }
+}
+/** The state row of 一般健保 after a failed or unfinished download; a real source error keeps blocking, a missing PC does not. */
+export function healthDownloadFailureStatements(db:D1Database,message:string,now:string,blocking:boolean){
+ return [db.prepare("INSERT OR IGNORE INTO hr_payroll_sync_state(kind,checked_at) VALUES('health',?)").bind(now),
+  db.prepare("UPDATE hr_payroll_sync_state SET checked_at=?,error=?,blocking=max(blocking,?),lease_until=NULL,revision=revision+1 WHERE kind='health'").bind(now,message.slice(0,500),blocking?1:0)];
+}
+/**
+ * Phase 2: the bytes the company PC downloaded go through the same parser, validation, hash, versioning
+ * and audit as a direct fetch. Throws on content the parser refuses; the caller records that as a failure.
+ */
+export async function healthImportStatements(db:D1Database,params:HealthDownloadParams,bytes:Uint8Array,evidence:HealthDownloadEvidence,now:string){
+ const raw=decodeOfficialBytes(bytes),normalized=normalizeHealth(raw,params.resourceContext);
+ const r=await ruleRecord('health',normalized,raw,'',params.url,params.resourceContext,params.metadata,[],{via:'company-pc-agent',...evidence});
+ const existing=await db.prepare("SELECT id FROM hr_payroll_rule_versions WHERE kind='health' AND effective_date=? AND content_hash=?").bind(r.effective,r.hash).first();
+ const statements:D1PreparedStatement[]=[db.prepare("INSERT OR IGNORE INTO hr_payroll_sync_state(kind,checked_at) VALUES('health',?)").bind(now)];
+ if(!existing){
+  statements.push(db.prepare("INSERT OR IGNORE INTO hr_payroll_rule_versions(kind,effective_date,valid_until,source_url,source_hash,content_hash,payload_json,source_text,created_at) VALUES(?,?,?,?,?,?,?,?,?)").bind('health',r.effective,r.validUntil,r.url,r.sourceHash,r.hash,JSON.stringify(r.data),r.raw,now));
+  statements.push(new AuditService(db).prepareRecord({entityType:'hr_payroll_rule',entityKey:'health',action:'hr_payroll_rule.imported',actorEmployeeId:null,requestId:crypto.randomUUID(),after:{effectiveDate:r.effective,source:r.url,hash:r.hash,downloadedBy:'company-pc-agent',agentVersion:evidence.agentVersion,finalUrl:evidence.finalUrl,downloadSha256:evidence.sha256,downloadedAt:evidence.downloadedAt}}));
+ }
+ statements.push(db.prepare("UPDATE hr_payroll_sync_state SET checked_at=?,success_at=?,error='',blocking=0,lease_until=NULL,revision=revision+1 WHERE kind='health'").bind(now,now));
+ return {statements,existing:!!existing,effective:r.effective};
 }
 export async function syncPayrollRules(db:D1Database,now:string,transport:typeof fetch=fetch){
  const results:{kind:SyncKind;ok:boolean;message:string}[]=[];
@@ -162,6 +235,11 @@ export async function syncPayrollRules(db:D1Database,now:string,transport:typeof
     statements.push(db.prepare("UPDATE hr_payroll_sync_state SET success_at=?,error='',blocking=0,lease_until=NULL WHERE kind=? AND lease_until=?").bind(now,kind,lease));
     await db.batch(statements);results.push({kind,ok:true,message:existing?'官方內容未變':'已導入 '+r.effective});continue;
    }
+   if(kind==='health'){
+    const out=await queueHealthDownload(db,transport,now),message=out.queued?'已排入公司電腦下載，等待中':'公司電腦下載中或等待中';
+    await db.prepare("UPDATE hr_payroll_sync_state SET error=CASE WHEN blocking=0 THEN ? ELSE error END,lease_until=NULL WHERE kind=? AND lease_until=?").bind(HEALTH_WAITING_TEXT,kind,lease).run();
+    results.push({kind,ok:true,message});continue;
+   }
    const r=await downloadRule(kind,transport);
    const existing=await db.prepare("SELECT id FROM hr_payroll_rule_versions WHERE kind=? AND effective_date=? AND content_hash=?").bind(kind,r.effective,r.hash).first();
    const statements:D1PreparedStatement[]=[];
@@ -182,6 +260,6 @@ export async function syncPayrollRules(db:D1Database,now:string,transport:typeof
  return results;
 }
 export async function payrollRuleStatus(db:D1Database){
- const [versions,states,supplements]=await Promise.all([db.prepare('SELECT id,kind,effective_date,valid_until,source_url,source_hash,created_at FROM hr_payroll_rule_versions ORDER BY kind,effective_date DESC,id DESC LIMIT 201').all(),db.prepare('SELECT kind,checked_at,success_at,error FROM hr_payroll_sync_state ORDER BY kind').all(),db.prepare("SELECT id,'health_supplement' AS kind,effective_date,COALESCE(json_extract(payload_json,'$.validUntil'),'2026-12-31') AS valid_until,source_url,source_hash,created_at FROM hr_payroll_supplement_versions ORDER BY effective_date DESC,id DESC LIMIT 201").all()]);
+ const [versions,states,supplements]=await Promise.all([db.prepare('SELECT id,kind,effective_date,valid_until,source_url,source_hash,created_at FROM hr_payroll_rule_versions ORDER BY kind,effective_date DESC,id DESC LIMIT 201').all(),db.prepare("SELECT kind,checked_at,success_at,error,CASE WHEN kind='health' AND EXISTS(SELECT 1 FROM erp_item_queries WHERE query_type='OFFICIAL_DOWNLOAD' AND item_no='"+HEALTH_DOWNLOAD_PURPOSE+"' AND status IN('QUEUED','RUNNING')) THEN 1 ELSE 0 END AS waiting FROM hr_payroll_sync_state ORDER BY kind").all(),db.prepare("SELECT id,'health_supplement' AS kind,effective_date,COALESCE(json_extract(payload_json,'$.validUntil'),'2026-12-31') AS valid_until,source_url,source_hash,created_at FROM hr_payroll_supplement_versions ORDER BY effective_date DESC,id DESC LIMIT 201").all()]);
  if((versions.results??[]).length>200)throw new HrValidationError('limit','版本超過單次查詢上限');return {versions:[...(versions.results??[]),...(supplements.results??[])],states:states.results??[]};
 }

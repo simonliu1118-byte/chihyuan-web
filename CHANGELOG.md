@@ -1,5 +1,14 @@
 # CY Web 版本紀錄
 
+## CY Web V0.33.20 — 一般健保經公司電腦代下載（2026-12-12）
+
+- 一般健保費表所在的 info.nhi.gov.tw 拒絕雲端機房連線（Cloudflare 520），改由公司電腦的 ERP Agent（V1.4.6 起）下載：ERP 橋接新增佇列類型 `OFFICIAL_DOWNLOAD`，網站仍自行從 data.gov.tw #20246 找出最新官方網址與生效年月，排入下載工作（同一網址一次一筆），不內嵌任何 CSV 快照。
+- 回報時網站驗證 HTTP 2xx、最終網址主機（info.nhi.gov.tw／www.nhi.gov.tw）、位元組數、SHA-256 與大小上限，通過才走既有的健保解析、驗證、版本與 Audit 路徑（同內容不新增版本），並記下 Agent 版本、最終網址、原始位元組 SHA-256 與下載時間；下載內容不留在佇列。
+- 法定級距「一般健保」狀態顯示「等待公司電腦下載健保表」；失敗記 Agent 的訊息，24 小時沒有 Agent 領取記「公司電腦未在線，健保表尚未下載」，既有版本照常使用，可再按「立即更新」；每天 03:15 的維護會自動重新排入，直到該官方網址已匯入為止。
+- 新增錯誤代碼 `DOWNLOAD_REJECTED`、`DOWNLOAD_FAILED`；舊版 Agent 不列出 `OFFICIAL_DOWNLOAD` 就不會領到。勞保／就保、勞退、扣繳、補充保費仍直接抓取。
+- 資料庫 migration 0100：`erp_item_queries.query_type` 加入 `OFFICIAL_DOWNLOAD`，並以唯一索引限制同一網址一筆待處理。
+- 文件：ERP_ITEM_QUERY_BRIDGE_CONTRACT.md 新增「官方檔案經公司電腦代下載」，HR_PAYROLL_CONTRACT.md 健保列改寫。
+
 ## CY Web V0.33.19 — 協力廠商欄位順序（2026-12-12）
 
 - 協力廠商資料改為兩列：名稱、正式名稱、統編、類型、結帳方式；連絡電話1、連絡電話2、地址、備註。
