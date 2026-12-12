@@ -832,3 +832,9 @@ V0.32.0：migration `0091_outsourcing_flow_v2.sql` 委外代工改版（收回�
 `item_name_tags`：`tag` TEXT 主鍵（1～20 字，品名開頭 `<` `>` 之間的文字）、`kind` TEXT NOT NULL（`ended`／`outOfStock`／`lastFew`／`changed`／`special`／`notTag`）、`status` TEXT NOT NULL（`confirmed`／`pending`）、`suggested_kind` TEXT（規則建議，無建議為 NULL，只允許前五種）、`first_seen_at` TEXT NOT NULL、`confirmed_at` TEXT、`confirmed_by` INTEGER FK→app_members(id) ON DELETE SET NULL、`updated_at` TEXT NOT NULL；索引 `idx_item_name_tags_status(status, first_seen_at)`。待確認列的 `kind` 先放建議分類（無建議為 `notTag`），不影響顯示——只有 `confirmed` 且非 `notTag` 才顯示成標籤。
 
 `app_member_module_access.module_code` CHECK 新增 `ITEMS_NAME_TAG_NOTICE`（商品－品名標籤通知）。
+
+## V0.33.24 班表確認（0102）
+
+`hr_roster_confirmations`：`(store_id,month)` 複合主鍵（`store_id` FK `hr_stores`、`month` 長度 7）、`confirmed_at`、`confirmed_by`（`app_members.id`）。有一列即該門市該月班表已確認；沒有取消確認，也不刪除。
+
+`hr_roster_confirm_cells`：`(store_id,month,employee_id,work_date)` 複合主鍵；`kind`（`shift`／`hours`／`off`／`leave`）、`off_mark`、`shift_type_id`、`leave_type_id`、`hours`、`start_time`、`end_time`、`marker`、`rest_label`、`note`、`store_support`，欄位語意同 `hr_schedule_days`。確認當下由 `hr_schedule_days` 複製，與目前班表比對，不同的格子顯示紅字；銷假時用來還原格子。比對只看顯示內容，不含備註與例／休標籤。

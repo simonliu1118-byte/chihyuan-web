@@ -2,6 +2,9 @@ import {HrService} from "./hr-service";
 import {HrLeaveService} from "./hr-leave-service";
 import {HrAttendanceService} from "./hr-attendance-service";
 import {HrValidationError} from "./hr-validation";
+import {HrRosterService} from "./hr-roster-service";
+import {changedKeys,confirmationState} from "./hr-roster-confirm";
+import {closeMonth} from "./hr-month-lock";
 import type {PayrollProfile,PayrollResult} from "../../shared/hr-payroll";
 
 /**
@@ -58,6 +61,26 @@ export class HrSelfService {
    annual:d.annual.map(a=>({periodStart:a.periodStart,periodEnd:a.periodEnd,entitledMinutes:a.entitledMinutes,remainingMinutes:a.remainingMinutes})),
    comp:{balanceMinutes:d.comp.balanceMinutes,credits:d.comp.credits.filter(c=>c.remainingMinutes>0&&!c.expired).map(c=>({expiresOn:c.expiresOn,remainingMinutes:c.remainingMinutes,expiringSoon:c.expiringSoon}))},
    records:d.records.filter(r=>!r.cancelled_at).map(r=>({workDate:r.work_date,type:names.get(r.leave_type_id)??"",minutes:r.minutes,wholeDay:r.whole_day===1,startTime:r.start_time,endTime:r.end_time}))};
+ }
+ /**
+  * 我的資料 → 班表：本人所屬門市整張班表（全部員工），只在該門市該月已確認後才給資料。
+  * 只回傳顯示所需欄位（職稱、姓名、格子內容），沒有員工備註、時數明細或其他人資料。
+  */
+ async roster(id:number,monthValue:string){
+  const month=closeMonth(monthValue);
+  const me=await this.db.prepare("SELECT e.store_id,s.name AS store_name FROM hr_employee_current e LEFT JOIN hr_stores s ON s.id=e.store_id WHERE e.id=?").bind(id).first<{store_id:number|null;store_name:string|null}>();
+  if(!me?.store_id)return {month,storeName:null,confirmed:false as const};
+  const storeId=me.store_id,state=await confirmationState(this.db,storeId,month);
+  if(!state.confirmed)return {month,storeName:me.store_name,confirmed:false as const};
+  // Same read as the manager roster (so 例／休 labels and staffing match), trimmed to what a colleague may see.
+  const r=await new HrRosterService(this.db).get(storeId,month);
+  const inMonth=(d:string)=>d>=r.bounds.first&&d<=r.bounds.end;
+  return {month,storeName:me.store_name,confirmed:true as const,confirmedAt:state.confirmedAt,anchorDate:String(r.store.cycle_anchor_date),
+   employees:r.employees.map(e=>({id:e.id,name:e.name,jobTitle:e.job_title_name,scheduleMode:e.schedule_mode,skipChecks:e.skip_roster_checks})),
+   days:r.days.filter(d=>inMonth(d.work_date)).map(d=>({employee_id:d.employee_id,work_date:d.work_date,kind:d.kind,off_mark:d.off_mark,shift_type_id:d.shift_type_id,leave_type_id:d.leave_type_id,hours:d.hours,marker:d.marker,store_support:d.store_support??0})),
+   shifts:r.shifts.map(x=>({id:x.id,code:x.code,name:x.name})),leaveTypes:r.leaveTypes.map(x=>({id:x.id,code:x.code,name:x.name})),holidays:r.holidays,
+   labels:Object.fromEntries(Object.entries(r.classification).map(([id,x])=>[id,Object.fromEntries(Object.entries(x.labels).filter(([d])=>inMonth(d)))])),
+   staffing:r.staffing,rules:r.rules,noteItems:r.noteItems.filter(x=>x.text||x.prefix),changed:await changedKeys(this.db,storeId,month)};
  }
  async attendance(id:number,monthValue:string){
   const a=await new HrAttendanceService(this.db).get(id,monthValue);

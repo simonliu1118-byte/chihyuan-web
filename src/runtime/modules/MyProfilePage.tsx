@@ -12,11 +12,12 @@ import {useLatestRequest} from "../../ui/foundation/useLatestRequest";
 import {Loading} from "../../ui/feedback/Loading";
 import {formatDate} from "../../ui/foundation/format";
 import {taipeiToday} from "../../../shared/erp-query-history";
+import {HrRosterReadonly,type SelfRosterData} from "./HrRosterReadonly";
 import "./my-profile.css";
 
 /** 我的資料 (V0.21.1): the signed-in person's own HR records, read only; password／Email sit beside 員工編號 in 基本資料. */
-type Tab="profile"|"leave"|"salary";
-const TABS:readonly {key:Tab;label:string}[]=[{key:"profile",label:"基本資料"},{key:"leave",label:"假勤"},{key:"salary",label:"薪資"}];
+type Tab="profile"|"leave"|"roster"|"salary";
+const TABS:readonly {key:Tab;label:string}[]=[{key:"profile",label:"基本資料"},{key:"leave",label:"假勤"},{key:"roster",label:"班表"},{key:"salary",label:"薪資"}];
 interface Profile {
  bound:true;
  employee:{employee_no:string;name:string;status:string;gender:string|null;birth_date:string|null;mobile:string|null;phone:string|null;
@@ -101,8 +102,21 @@ export function MyProfilePage({session}:{session:AuthSession}){
     {TABS.map(t=><button key={t.key} type="button" role="tab" aria-selected={tab===t.key} className={tab===t.key?"active":""} onClick={()=>setTab(t.key)}>{t.label}</button>)}
    </div>}
   {tab==="profile"?<SelfServicePanel session={session} render={cells=><ProfileTab profile={profile} account={cells} accountNo={session.user.employeeNo} compact={compact}/>}/>
-   :tab==="leave"?<LeaveTab since={profile.employee.seniority_start_date||profile.employee.hire_date}/>:<SalaryTab profile={profile}/>}
+   :tab==="leave"?<LeaveTab since={profile.employee.seniority_start_date||profile.employee.hire_date}/>:tab==="roster"?<RosterTab/>:<SalaryTab profile={profile}/>}
  </div>;
+}
+
+/** 班表: the whole store roster of the signed-in person's store, only once that month is confirmed (班表確認). Read only. */
+function RosterTab(){
+ const [month,setMonth]=useState(taipeiToday().slice(0,7)),[data,setData]=useState<SelfRosterData|{confirmed:false;storeName:string|null;month:string}|null>(null),[error,setError]=useState("");
+ const request=useLatestRequest(month);
+ useEffect(()=>{const t=request.begin();setData(null);setError("");
+  void apiRequest<SelfRosterData|{confirmed:false;storeName:string|null;month:string}>("/api/business/hr/me/roster?month="+month).then(r=>{if(t.current())setData(r)}).catch(e=>{if(t.current())setError(String(e instanceof Error?e.message:e))});},[month,request]);
+ return <section className="cy-op-panel">
+  <div className="cy-my-profile-head"><h2>{(data?.storeName?data.storeName+" ":"")+"班表"}</h2>
+   <span className="cy-my-profile-nav"><MonthPicker value={month} onChange={setMonth}/></span></div>
+  {error?<p role="alert" className="cy-op-notice danger">{error}</p>:!data?<Loading/>:data.confirmed?<HrRosterReadonly data={data}/>:<p className="cy-my-profile-empty">本月班表尚未確認</p>}
+ </section>;
 }
 
 function LeaveTab({since}:{since:string}){

@@ -181,3 +181,6 @@
 .cy-hr-bonus-link:focus-visible{outline:2px solid var(--cy-focus,currentColor);outline-offset:2px}
 /* 獎金卡: 隨薪 note trails the amount on the same line in smaller (not grey) text. */
 .cy-customer-card-row .cy-hr-bonus-note{display:inline;font-size:var(--cy-fs-sm);color:var(--cy-text)}
+/* 銷假視窗的員工、日期是唯讀文字，不沿用表格第一欄的淡灰序號色。 */
+.hr-leave-cancel-form .cy-entry-table td:first-child{color:var(--cy-text)}
+.hr-leave-cancel-form .cy-entry-table .cy-f-cell>span:not(.cy-f-label){display:block;box-sizing:border-box;min-height:34px;padding:6px 8px;color:var(--cy-text)}

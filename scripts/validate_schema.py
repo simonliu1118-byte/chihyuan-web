@@ -73,6 +73,8 @@ EXPECTED_TABLES = {
     "hr_comp_time_settlements",
     "hr_stores",
     "hr_month_closes",
+    "hr_roster_confirmations",
+    "hr_roster_confirm_cells",
     "hr_job_titles",
     "hr_shift_types",
     "hr_leave_types",

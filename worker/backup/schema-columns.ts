@@ -497,6 +497,8 @@ export const BACKUP_COLUMNS: Record<string, string[]> = {
     "monthly_amount"
   ],
   "hr_month_closes": ["closed_at","closed_by","month","revision","store_id"],
+  "hr_roster_confirm_cells": ["employee_id","end_time","hours","kind","leave_type_id","marker","month","note","off_mark","rest_label","shift_type_id","start_time","store_id","store_support","work_date"],
+  "hr_roster_confirmations": ["confirmed_at","confirmed_by","month","store_id"],
   "hr_overtime_days": [
     "comp_expires_on",
     "comp_extended_count",

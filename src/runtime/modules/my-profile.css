@@ -20,3 +20,4 @@
 .cy-my-cards-label{color:var(--cy-text-muted);font-size:var(--cy-fs-sm)}
 .cy-my-cards-value{overflow-wrap:anywhere;min-height:24px;display:flex;align-items:center;flex-wrap:wrap}
 .cy-my-cards-value.mono{font-family:var(--cy-font-mono);font-size:var(--cy-fs-sm)}
+.cy-my-profile-empty{margin:0;color:var(--cy-text)}

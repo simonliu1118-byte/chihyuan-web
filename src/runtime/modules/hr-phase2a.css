@@ -206,3 +206,17 @@ td.hr-sheet-cell>textarea.cy-sheet-input{min-height:64px}
  .hr-roster-text-grid{position:sticky;left:0;width:calc(100vw - 34px);grid-template-columns:minmax(0,1fr)}
  .hr-roster-text-block+.hr-roster-text-block{border-left:0;border-top:1px solid var(--cy-border)}
 }
+
+/* 班表確認後，與確認當下不同的格子（異動、確認後請假或銷假、新增、刪除）一律紅字；員工檢視與列印相同。 */
+.hr-roster-table td.hr-roster-changed,.hr-roster-table td.hr-roster-changed .hr-roster-cell,.hr-roster-table td.hr-roster-changed small{color:var(--cy-danger);font-weight:700}
+.hr-roster-print-sheet .hr-roster-table td.hr-roster-changed{color:#c62828;font-weight:700}
+.hr-cell-original,.hr-cell-form-note{margin:0;font-size:var(--cy-fs-md);font-weight:600;color:var(--cy-text)}
+.hr-cell-form-note{font-weight:400}
+.hr-roster-cell-static{cursor:default}
+.hr-roster-readonly-text{display:grid;gap:12px;margin-top:12px}
+.hr-roster-readonly-text h3{margin:0 0 6px;font-size:var(--cy-fs-md);font-weight:700}
+.hr-roster-readonly-text ol{margin:0;padding-left:1.5em}
+.hr-roster-readonly-text .hr-roster-rules{white-space:pre-wrap}
+/* 改成休息的格子沒有文字，斜線也跟著紅。 */
+.hr-roster-table td.hr-roster-changed.hr-roster-off{--hr-roster-slash:var(--cy-danger)}
+.hr-roster-print-sheet .hr-roster-table td.hr-roster-changed.hr-roster-off{--hr-roster-slash:#c62828}

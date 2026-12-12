@@ -665,6 +665,9 @@ GraphQL 結構以 [Cloudflare 官方 D1 Metrics and Analytics](https://developer
 ## WO-0.9.25 人事第二期 2b
 全部須 CYID SUPER_ADMIN。GET /api/business/hr/leave/summary?year=&storeId=；GET /api/business/hr/employees/:id/leave?year=；POST /api/business/hr/leave-requests；POST /api/business/hr/leave-requests/:batchId/cancel；POST /api/business/hr/leave-requests/:batchId/attachments；GET /api/business/hr/leave-attachments/:id；GET/POST/PATCH /api/business/hr/settings/leave-types；PATCH /api/business/hr/annual-leave-years/:id/notice；POST /api/business/hr/employees/:id/comp-time；POST /api/business/hr/comp-time/:kind/:id/extend；POST /api/business/hr/comp-time/overtime/:id/settle。補休不足 409 HR_COMP_INSUFFICIENT、假額不足 409 HR_LEAVE_QUOTA、已有正式假單擋 409 HR_LEAVE_FORM_EXISTS。R2 缺少綁定 503 HR_FILES_UNAVAILABLE。詳見 HR_MODULE_CONTRACT.md。
 
+## 班表確認與班表異動（V0.33.24）
+`POST /api/business/hr/rosters/:storeId/:month/confirm`（CYID SUPER_ADMIN，不可取消）；確認後 `PUT /api/business/hr/rosters/:storeId/:month` 必須帶 `amend:{reason}`，否則 409 `HR_CONFLICT`「班表已確認，請按「班表異動」並填寫異動原因」。`GET` 多回 `confirmation` 與 `snapshot`。`GET /api/business/hr/leave-requests/:batchId/cancel-plan`；`POST .../cancel` 新增選填 `replacements[]`、`approve[]`。任何已登入帳號 `GET /api/business/hr/me/roster?month=`：本人門市整張班表，該月未確認回 `{confirmed:false}`。月結 `POST .../close` 在該月結束前回 409「這個月還沒結束，不能月結鎖定」。詳見 HR_MODULE_CONTRACT.md「班表確認與班表異動」。
+
 ## 商品毛利查詢（V0.19.0，已審查並部署）
 
 `GET /api/business/items/:id/margin`：沿用 CYID session 及 ITEMS 模組權限；401 未登入、403 無權限、404 無商品。唯讀，無新增的 AI 或寫入權限。商品新增／更新成本稅別必填 inclusive／exclusive／no_tax，空值或舊 none 回欄位驗證 422；舊資料 NULL 仍可讀。

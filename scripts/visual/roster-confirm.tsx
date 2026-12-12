@@ -1,0 +1,17 @@
+import {StrictMode} from "react";
+import {createRoot} from "react-dom/client";
+import {HrRosterPanel} from "../../src/runtime/modules/HrRosterPanel";
+import {MyProfilePage} from "../../src/runtime/modules/MyProfilePage";
+import {UnsavedChangesBoundary} from "../../src/ui/foundation/useUnsavedChangesGuard";
+import {FeedbackProvider} from "../../src/ui/feedback/FeedbackProvider";
+import "../../src/app.css";
+import.meta.glob(["../../src/**/*.css","!../../src/**/print*.css"],{eager:true});
+import "../../src/ui/forms.css";
+import "../../src/ui/data/data-view.css";
+import "../../src/ui/overlays/overlay.css";
+import "../../src/ui/mobile/mobile.css";
+import "../../src/ui/feedback/toast.css";
+import "../../src/runtime/modules/hr-operational.css";
+const session={user:{employeeId:"e1",employeeNo:"3001",displayName:"林志明",workspaceId:"w",workspaceRole:"USER" as const,isIdentityAdmin:false,emailVerified:true,isWorkspaceSuperAdmin:false}};
+const profile=new URLSearchParams(location.search).get("view")==="profile";
+createRoot(document.getElementById("root")!).render(<StrictMode><FeedbackProvider><UnsavedChangesBoundary><main style={{maxWidth:1440,padding:16,margin:"0 auto"}}>{profile?<MyProfilePage session={session}/>:<HrRosterPanel/>}</main></UnsavedChangesBoundary></FeedbackProvider></StrictMode>);

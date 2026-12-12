@@ -40,6 +40,7 @@ EXPECTED_MIGRATIONS = {
     "0099_outsourcing_master_redesign.sql",
     "0100_erp_official_download.sql",
     "0101_item_name_tags.sql",
+    "0102_hr_roster_confirm.sql",
 }
 
 

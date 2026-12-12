@@ -36,7 +36,7 @@ export const actionLabels: Record<string,string> = {
   "hr_leave_attachment.uploaded":"上傳請假證明","hr_annual_leave.notified":"記錄特休書面通知","hr_annual_leave.adjusted":"調整特休應給時數",
   "hr_overtime.updated":"修改加班標記","hr_comp_time.granted":"給予補休或換休",
   "hr_comp_time.extended":"延長補休到期日","hr_comp_time.settled":"到期補休轉加班費",
-  "hr_roster.updated":"更新月排班表","hr_month_close.closed":"人事月結","hr_month_close.reopened":"解除人事月結","hr_attendance.updated":"更新打卡紀錄",
+  "hr_roster.updated":"更新月排班表","hr_roster.confirmed":"確認班表","hr_roster.amended":"班表異動","hr_month_close.closed":"人事月結鎖定","hr_month_close.reopened":"解除人事月結","hr_attendance.updated":"更新打卡紀錄",
   "hr_attendance.corrected":"更正誤打下班卡","hr_attendance_grant.updated":"調整指定管理員出勤更正授權",
   "hr_employee.attachment_saved":"儲存人事附件",
   "hr_payroll_correction.created":"建立前期薪資更正","hr_payroll_correction.voided":"撤銷未套用薪資更正","hr_payroll_legal.recorded":"核對法定假別計薪基準","hr_payroll_rule.imported":"導入官方薪資級距","hr_payroll_profile.created":"新增生效計薪與投保設定",
