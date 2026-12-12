@@ -275,3 +275,9 @@ test('roster: 每日門市人力 counts only 店長 and 門市',()=>{
  assert.match(roster,/hr-cell-grid/);assert.match(roster,/aria-pressed=\{showAllLeave\}/);
  assert.doesNotMatch(roster,/ExpandToggle|precision="day"/);
 });
+test('法定級距: one table, one row per item (status and current version together)',()=>{
+ const s=read('src/runtime/modules/HrPayrollSettings.tsx');
+ assert.match(s,/<SettingsTable stacked label="法定級距" head=/);
+ assert.doesNotMatch(s,/法定級距更新狀態|法定級距版本/);
+ assert.match(s,/rows\.map\(r=><tr key=\{r\.kind\}>/);
+});
