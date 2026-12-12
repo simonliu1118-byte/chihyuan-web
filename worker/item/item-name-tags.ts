@@ -62,15 +62,10 @@ export async function saveNameTag(db: D1Database, input: unknown, actorMemberId:
   return listNameTags(db);
 }
 
-/** 有「商品」且有「品名標籤通知」的啟用會員（超級管理員在矩陣上隱含全部權限，但角色不存在 D1，所以只有明確授權者在這裡）。 */
-const RECIPIENTS = `SELECT m.id FROM app_members m WHERE m.is_active=1
-  AND EXISTS(SELECT 1 FROM app_member_module_access a WHERE a.member_id=m.id AND a.module_code='ITEMS' AND a.enabled=1)
-  AND EXISTS(SELECT 1 FROM app_member_module_access a WHERE a.member_id=m.id AND a.module_code='ITEMS_NAME_TAG_NOTICE' AND a.enabled=1)`;
-
 /**
  * ERP 同步寫入品名後的標籤偵測：用已在記憶體的品名挑出開頭 <標籤>，只查一次已知標籤。
- * 新標籤 INSERT OR IGNORE 成待確認（附規則建議），並對每個新標籤發一則鈴鐺通知給有「品名標籤通知」的人；
- * 已存在（待確認或已確認）的標籤不會再通知。語句接在商品寫入之後同一批執行，所以筆數是寫入後的實際數量。
+ * 新標籤 INSERT OR IGNORE 成待確認（附規則建議）並寫一筆偵測 Audit；與商品寫入同一批，失敗一起回滾。
+ * 不發推播通知：鈴鐺由首頁提醒即時計算待確認標籤（有「品名標籤通知」權限的人，含超級管理員）。
  */
 export async function nameTagDetectionStatements(db: D1Database, names: Iterable<string | null | undefined>, now: string): Promise<D1PreparedStatement[]> {
   const found = collectLeadingNameTags(names);
@@ -80,10 +75,7 @@ export async function nameTagDetectionStatements(db: D1Database, names: Iterable
   const statements: D1PreparedStatement[] = [];
   for (const tag of found) {
     if (knownTags.has(tag)) continue;
-    const suggested = suggestItemNameTagKind(tag), noticeId = crypto.randomUUID();
-    // 鈴鐺只顯示標題，所以標題帶標籤與建議；內文再加筆數與下一步。
-    const title = `發現新的品名標籤 <${tag}>${suggested ? `（建議：${ITEM_NAME_TAG_KIND_LABELS[suggested]}）` : ""}`;
-    const body = title + "，共 ";
+    const suggested = suggestItemNameTagKind(tag);
     statements.push(
       db.prepare(`INSERT OR IGNORE INTO item_name_tags(tag,kind,status,suggested_kind,first_seen_at,updated_at)
         VALUES(?1,?2,'pending',?3,?4,?4)`).bind(tag, suggested ?? "notTag", suggested, now),
@@ -91,12 +83,6 @@ export async function nameTagDetectionStatements(db: D1Database, names: Iterable
         SELECT 'item_name_tag',?1,'item_name_tag.detected',NULL,?2,'pending',?3
         WHERE EXISTS(SELECT 1 FROM item_name_tags WHERE tag=?1 AND status='pending' AND first_seen_at=?2)`)
         .bind(tag, now, JSON.stringify({ 建議分類: suggested ? ITEM_NAME_TAG_KIND_LABELS[suggested] : "無" })),
-      db.prepare(`INSERT INTO hub_notices(id,kind,title,body,created_by,author_name,created_at)
-        SELECT ?1,'personal',?7,?2||(SELECT COUNT(*) FROM items WHERE substr(name,1,?4)=?3)||' 筆，請到商品設定確認',NULL,'系統',?5
-        WHERE EXISTS(SELECT 1 FROM item_name_tags WHERE tag=?6 AND status='pending' AND first_seen_at=?5) AND EXISTS(${RECIPIENTS})`)
-        .bind(noticeId, body, `<${tag}>`, [...`<${tag}>`].length, now, tag, title),
-      db.prepare(`INSERT INTO hub_notice_recipients(notice_id,member_id) SELECT ?1,id FROM (${RECIPIENTS})
-        WHERE EXISTS(SELECT 1 FROM hub_notices WHERE id=?1)`).bind(noticeId),
     );
   }
   return statements;

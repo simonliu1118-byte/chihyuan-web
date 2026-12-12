@@ -86,64 +86,69 @@ test('the restore guard treats exactly the 0101 seed as empty',async()=>{
  }finally{f.sql.close()}
 });
 
-test('detection creates a pending tag once with a suggestion and notifies only permitted members',async()=>{
+test('detection creates a pending tag once with a suggestion; it sends no push notice',async()=>{
  const f=botCenterFixture();
  try{
-  const permitted=addMember(f,'1001',{modules:['ITEMS','ITEMS_NAME_TAG_NOTICE']});
-  addMember(f,'1002',{modules:['ITEMS']});                                   // no notice grant
-  addMember(f,'1003',{modules:['ITEMS_NAME_TAG_NOTICE']});                   // sub-permission without 商品
-  addMember(f,'1004',{active:0,modules:['ITEMS','ITEMS_NAME_TAG_NOTICE']});  // inactive
+  addMember(f,'1001',{modules:['ITEMS','ITEMS_NAME_TAG_NOTICE']});
   await sync(f,[profile('A1','<停售>已知標籤手套'),profile('A2','<缺書特價>新標籤一'),profile('A3','<缺書特價>新標籤二'),profile('A4','<新品>沒有建議'),profile('A5','<輔行訣五臟用藥法要>解讀'),profile('A6','沒有標籤')]);
   const tags=f.sql.prepare("SELECT tag,kind,status,suggested_kind,first_seen_at,confirmed_at FROM item_name_tags WHERE status='pending' ORDER BY tag").all();
   assert.deepEqual(tags.map(row=>[row.tag,row.suggested_kind,row.kind]),[['新品',null,'notTag'],['缺書特價','outOfStock','outOfStock']]);
   assert.ok(tags.every(row=>row.first_seen_at===at&&row.confirmed_at===null));
-  const notices=f.sql.prepare("SELECT id,kind,title,body,created_by,author_name FROM hub_notices ORDER BY body").all();
-  assert.equal(notices.length,2,'one notice per new tag, not per item or per known tag');
-  assert.ok(notices.every(row=>row.kind==='personal'&&row.title.startsWith('發現新的品名標籤 <')&&row.created_by===null));
-  assert.equal(notices.find(row=>row.body.includes('<缺書特價>')).body,'發現新的品名標籤 <缺書特價>（建議：暫時沒貨），共 2 筆，請到商品設定確認');
-  assert.equal(notices.find(row=>row.body.includes('<新品>')).body,'發現新的品名標籤 <新品>，共 1 筆，請到商品設定確認');
-  for(const notice of notices)assert.deepEqual(f.sql.prepare("SELECT member_id FROM hub_notice_recipients WHERE notice_id=?").all(notice.id).map(row=>row.member_id),[permitted]);
   assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM audit_events WHERE action='item_name_tag.detected'").get().n,2);
-  // known tags (pending or confirmed) are not announced again, even when the items change
+  assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM hub_notices").get().n,0,'pull-based: nothing is pushed');
+  assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM hub_notice_recipients").get().n,0);
+  // known tags (pending or confirmed) are not detected again, even when the items change
   await sync(f,[profile('A2','<缺書特價>新標籤一','規格改了'),profile('A7','<缺書特價>新標籤三'),profile('A8','<停售>又一個')],later);
-  assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM hub_notices").get().n,2);
   assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM item_name_tags WHERE status='pending'").get().n,2);
-  assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM hub_notice_recipients").get().n,2);
+  assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM audit_events WHERE action='item_name_tag.detected'").get().n,2);
   // the stored name is never changed
   assert.equal(f.sql.prepare("SELECT name FROM items WHERE item_no='A2'").get().name,'<缺書特價>新標籤一');
  }finally{f.sql.close()}
 });
 
-test('the notice reaches the permitted member\'s bell and nobody else\'s',async()=>{
+const bell=async(f)=>code.handleHomeHubRoute(new Request('https://fixture.invalid/api/hub/reminders?limit=5',{headers:userAuth}),f.env,'bell').then(r=>r.json());
+const grant=(f,...modules)=>{for(const module of modules)f.sql.prepare("INSERT INTO app_member_module_access(member_id,module_code,enabled,updated_at,updated_by) VALUES(1,?,1,?,1)").run(module,at)};
+
+test('bell: one pull line 「品名標籤待確認 N 個」 for permitted members, counted in total, gone once confirmed',async()=>{
  const f=botCenterFixture('USER');
  try{
-  for(const module of ['ITEMS','ITEMS_NAME_TAG_NOTICE'])f.sql.prepare("INSERT INTO app_member_module_access(member_id,module_code,enabled,updated_at,updated_by) VALUES(1,?,1,?,1)").run(module,at);
-  addMember(f,'4001',{modules:['ITEMS']});
-  await sync(f,[profile('E1','<缺書特價>甲'),profile('E2','<新品>乙')]);
-  const bell=await code.handleHomeHubRoute(new Request('https://fixture.invalid/api/hub/reminders?limit=5',{headers:userAuth}),f.env,'bell').then(r=>r.json());
-  assert.equal(bell.data.counts.personal,2);
-  assert.deepEqual(bell.data.items.map(i=>i.title).sort(),['發現新的品名標籤 <新品>','發現新的品名標籤 <缺書特價>（建議：暫時沒貨）']);
-  assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM hub_notice_recipients WHERE member_id<>1").get().n,0);
+  await sync(f,[profile('E1','<缺書特價>甲'),profile('E2','<新品>乙'),profile('E3','<特價>丙'),profile('E4','<預購>丁')]);
+  // no grant: nothing
+  let r=(await bell(f)).data;assert.equal(r.counts.nameTags,0);assert.equal(r.counts.total,0);assert.equal(r.items.length,0);
+  // the sub-permission without 商品 does not count (needs its parent)
+  grant(f,'ITEMS_NAME_TAG_NOTICE');
+  r=(await bell(f)).data;assert.equal(r.counts.nameTags,0);
+  grant(f,'ITEMS');
+  r=(await bell(f)).data;
+  assert.equal(r.counts.nameTags,4);assert.equal(r.counts.total,4);
+  assert.equal(r.items[0].kind,'nameTag');assert.equal(r.items[0].title,'品名標籤待確認 4 個');
+  assert.equal(r.items[0].subtitle,'<新品>、<特價>、<缺書特價> 等','first three (oldest, then by tag), then 等');
+  // it is a single line on the first page only
+  assert.equal(r.items.filter(i=>i.kind==='nameTag').length,1);
+  f.sql.prepare("UPDATE item_name_tags SET status='confirmed' WHERE tag IN ('新品','特價','預購')").run();
+  r=(await bell(f)).data;assert.equal(r.items[0].title,'品名標籤待確認 1 個');assert.equal(r.items[0].subtitle,'<缺書特價>');
+  f.sql.prepare("UPDATE item_name_tags SET status='confirmed'").run();
+  r=(await bell(f)).data;assert.equal(r.counts.nameTags,0);assert.equal(r.items.length,0);assert.equal(r.counts.total,0);
  }finally{f.sql.close()}
 });
 
-test('a new tag nobody may be told about is still recorded as pending, without a notice',async()=>{
- const f=botCenterFixture();
+test('bell: a super admin gets the line without any explicit grant',async()=>{
+ const f=botCenterFixture('SUPER_ADMIN');
  try{
-  addMember(f,'2001',{modules:['ITEMS']});
-  await sync(f,[profile('B1','<新款>手套')]);
-  assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM item_name_tags WHERE tag='新款' AND status='pending'").get().n,1);
-  assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM hub_notices").get().n,0);
+  await sync(f,[profile('S1','<新品>甲')]);
+  const r=(await bell(f)).data;
+  assert.equal(r.counts.nameTags,1);assert.equal(r.items[0].title,'品名標籤待確認 1 個');
+  const summary=await code.handleHomeHubRoute(new Request('https://fixture.invalid/api/hub/summary',{headers:userAuth}),f.env,'s').then(x=>x.json());
+  assert.equal(summary.data.counts.nameTags,1);
  }finally{f.sql.close()}
 });
 
 test('the single-item refresh path detects tags too',async()=>{
  const f=botCenterFixture();
  try{
-  addMember(f,'3001',{modules:['ITEMS','ITEMS_NAME_TAG_NOTICE']});
   await f.db.batch(await code.singleItemSyncStatements(f.db,'C1',[field('品號','C1'),field('品名','<缺貨中>單筆'),field('單位','盒')],[],at));
   assert.equal(f.sql.prepare("SELECT suggested_kind FROM item_name_tags WHERE tag='缺貨中'").get().suggested_kind,'outOfStock');
-  assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM hub_notices").get().n,1);
+  assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM hub_notices").get().n,0);
  }finally{f.sql.close()}
 });
 
@@ -179,16 +184,23 @@ test('settings: pending first, count per tag, confirm and modify with audit, adm
  }finally{f.sql.close()}
 });
 
-test('a USER cannot read or change the 品名標籤 settings',async()=>{
+test('settings access: a USER needs 品名標籤通知 (with 商品); ADMIN and super admin always',async()=>{
+ const call=(f,method,body)=>code.handleBusinessApiRoute(new Request('https://fixture.invalid/api/business/items/name-tags',{method,headers:{'content-type':'application/json',...userAuth},body:body&&JSON.stringify(body)}),f.env,'x');
  const f=botCenterFixture('USER');
  try{
-  f.sql.prepare("INSERT INTO app_member_module_access(member_id,module_code,enabled,updated_at,updated_by) VALUES(1,'ITEMS',1,?,1)").run(at);
-  for(const [method,body] of [['GET'],['PUT',{tag:'停售',kind:'notTag'}]]){
-   const r=await code.handleBusinessApiRoute(new Request('https://fixture.invalid/api/business/items/name-tags',{method,headers:{'content-type':'application/json',...userAuth},body:body&&JSON.stringify(body)}),f.env,'x');
-   assert.equal(r.status,403);
-  }
+  grant(f,'ITEMS');
+  for(const [method,body] of [['GET'],['PUT',{tag:'停售',kind:'notTag'}]]) assert.equal((await call(f,method,body)).status,403);
   assert.equal(f.sql.prepare("SELECT kind FROM item_name_tags WHERE tag='停售'").get().kind,'ended');
+  grant(f,'ITEMS_NAME_TAG_NOTICE');
+  assert.equal((await call(f,'GET')).status,200);
+  assert.equal((await call(f,'PUT',{tag:'停售',kind:'notTag'})).status,200);
+  assert.equal(f.sql.prepare("SELECT kind FROM item_name_tags WHERE tag='停售'").get().kind,'notTag');
+  // without the parent 商品 the sub-permission does not count and the route itself is refused
+  f.sql.prepare("UPDATE app_member_module_access SET enabled=0 WHERE module_code='ITEMS'").run();
+  assert.equal((await call(f,'GET')).status,403);
  }finally{f.sql.close()}
+ const admin=botCenterFixture('ADMIN');
+ try{grant(admin,'ITEMS');assert.equal((await call(admin,'GET')).status,200)}finally{admin.sql.close()}
 });
 
 test('立即更新 refreshes the item detail in the background without blanking',()=>{
@@ -198,7 +210,9 @@ test('立即更新 refreshes the item detail in the background without blanking'
 });
 
 test('the 品名標籤 settings section and the sub-permission are wired in the UI',()=>{
- assert.match(readFileSync('src/App.tsx','utf8'),/only=\{\["item_erp_sync","item_name_tag"/);
+ assert.match(readFileSync("src/App.tsx","utf8"),/\["item_erp_sync","item_name_tag","item_platform"/);
  assert.match(readFileSync('src/runtime/modules/ModuleSettingsPanel.tsx','utf8'),/key: "item_name_tag", label: "品名標籤"/);
  assert.match(readFileSync('shared/modules.ts','utf8'),/ITEMS_NAME_TAG_NOTICE: \["ITEMS"\]/);
+ assert.match(readFileSync('src/App.tsx','utf8'),/allowUser=\{allowedModules\.has\("ITEMS_NAME_TAG_NOTICE"\)\}/);
+ assert.match(readFileSync('src/App.tsx','utf8'),/only=\{role==="USER"\?\["item_name_tag"\]/,'a USER only ever sees the 品名標籤 tab');
 });

@@ -399,9 +399,9 @@ async function handleItems(
     }
   }
   if (url.pathname === "/api/business/items/name-tags") {
-    // 商品設定 › 品名標籤：與 ERP 同步同等級（管理員以上）。
-    if (guarded.gate.principal.workspaceRole === "USER")
-      return failure({code:"ACCESS_DENIED",message:"僅管理員可管理品名標籤"},requestId,403);
+    // 商品設定 › 品名標籤：管理員以上，或有「品名標籤通知」權限的人（user 2026-12-12）。
+    if (guarded.gate.principal.workspaceRole === "USER" && !(await checkModuleAccess(env.DB, guarded.gate.principal, "ITEMS_NAME_TAG_NOTICE")).allowed)
+      return failure({code:"ACCESS_DENIED",message:"沒有管理品名標籤的權限"},requestId,403);
     if (request.method === "GET") return success({tags:await listNameTags(env.DB)},requestId);
     if (request.method === "PUT") {
       try { return success({tags:await saveNameTag(env.DB,await jsonBody(request),context.actorMemberId,context.now,requestId)},requestId); }

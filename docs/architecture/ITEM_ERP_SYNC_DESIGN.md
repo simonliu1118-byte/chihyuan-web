@@ -57,8 +57,8 @@ CY Web 單位換算（ERP 匯出無此資料）、網路價／平台設定、門
 
 ### 2.1 品名標籤偵測（V0.33.22）
 - 商品品名可能以 `<標籤>` 開頭（例如 `<停售>…`）。只要 `itemMasterStatements`（全量同步每一頁、補查品號、單筆更新共用）有寫入品名，就用**記憶體中剛寫入的品名**取出開頭標籤，不另外掃商品表；只對這批標籤查一次 `item_name_tags` 找出未知的。
-- 未知標籤與商品寫入在**同一個批次**：`INSERT OR IGNORE` 成 `pending`（`suggested_kind` 由規則建議）、寫一筆 `item_name_tag.detected` Audit，並對每個新標籤發**一則**個人通知（`hub_notices`，作者「系統」，標題「發現新的品名標籤 <○○>（建議：已結束）」，內文接「，共 N 筆，請到商品設定確認」，N 是批次寫入後品名以該標籤開頭的商品數）。收件人是啟用中、同時有 `ITEMS` 與 `ITEMS_NAME_TAG_NOTICE` 的會員；沒有收件人就不建立通知。
-- 已存在的標籤（待確認或已確認）不再通知。批次失敗整批回滾，標籤與通知不會單獨留下。上線前已存在、尚未出現在這個資料表的標籤，只有在該商品下次被同步寫入品名時才會被發現（migration 只預先確認原有的白名單）。
+- 未知標籤與商品寫入在**同一個批次**：`INSERT OR IGNORE` 成 `pending`（`suggested_kind` 由規則建議）並寫一筆 `item_name_tag.detected` Audit；批次失敗整批回滾。**不發推播通知**：鈴鐺由首頁提醒即時計算（`GET /api/hub/reminders`、`/api/hub/summary`），`checkModuleAccess(ITEMS_NAME_TAG_NOTICE)` 通過的人（已含 SUPER_ADMIN，並需 ITEMS）多一行「品名標籤待確認 N 個」，副標題列前 3 個標籤，計入 `counts.nameTags` 與 `counts.total`，確認後自動消失。
+- 已存在的標籤（待確認或已確認）不再偵測。批次失敗整批回滾，標籤與通知不會單獨留下。上線前已存在、尚未出現在這個資料表的標籤，只有在該商品下次被同步寫入品名時才會被發現（migration 只預先確認原有的白名單）。
 
 ## 3. 排程與分工（使用者 2026-12-09）
 兩種同步，速度不同、分開排：

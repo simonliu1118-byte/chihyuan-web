@@ -24,9 +24,8 @@ const seed=()=>[
 ];
 let tags=seed();
 const nameTags={停售:"ended",最後一批:"lastFew",改版:"changed",特訂:"special"};
-const reminders={items:[{tier:1,kind:"personal",id:"a1",title:"發現新的品名標籤 <缺書特價>（建議：暫時沒貨）",sortAt:stamp,subtitle:"系統"},
-  {tier:1,kind:"personal",id:"a2",title:"發現新的品名標籤 <新品>",sortAt:stamp,subtitle:"系統"}],nextCursor:null,more:false,
-  counts:{overdue:0,today:0,personal:2,company:0,bot:0,botOverdue:0,total:2}};
+const reminders={items:[{tier:-1,kind:"nameTag",id:"pending",title:"品名標籤待確認 2 個",sortAt:"",subtitle:"<缺書特價>、<新品>"}],nextCursor:null,more:false,
+  counts:{overdue:0,today:0,personal:0,company:0,bot:0,botOverdue:0,nameTags:2,total:2}};
 mkdirSync(out,{recursive:true});
 const vite=spawn("npx",["vite","--config","scripts/visual/vite.config.ts","--port",String(port)],{stdio:"ignore"});
 try{
@@ -79,7 +78,7 @@ try{
     assert.ok(await page.getByText("<輔行訣五臟用藥法要>解讀").count()>0);
     await snap("list");
     await page.getByRole("button",{name:"通知提醒，2 件待處理"}).click();
-    await page.getByText("個人通知 · 系統").first().waitFor();
+    await page.getByText("商品 · <缺書特價>、<新品>").first().waitFor();
     await snap("bell");
     await page.keyboard.press("Escape");
     await page.getByRole("button",{name:"商品設定"}).click();

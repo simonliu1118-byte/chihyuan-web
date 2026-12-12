@@ -42,6 +42,8 @@ interface Draft {
   id?: number; code: string; name: string; sortOrder: number; isActive: boolean; expectedUpdatedAt?: string;
   parentId: number | null; inputMode: "boolean" | "quantity"; unitLabel: string; light: string;
 }
+const EMPTY_SNAPSHOT = { departments: [], customerCategories: [], customerStatuses: [], regions: [], itemCategories: [], itemPlatforms: [], appTags: [],
+  workLogCategories: [], workLogPlatforms: [], workLogScoringRows: [], workLogScoringConfig: null } as unknown as SettingsSnapshot;
 const blank = (): Draft => ({ code: "", name: "", sortOrder: 0, isActive: true, parentId: null, inputMode: "boolean", unitLabel: "", light: "GREEN" });
 
 function message(error: unknown): string {
@@ -85,6 +87,8 @@ export function ModuleSettingsPanel({ role, only, onDirtyChange, footerHost }: {
     setSnapshot(data); setTarget(data.workLogScoringConfig?.targetAverageDailyScore ?? ""); setMinimum(data.workLogScoringConfig?.minimumAverageDailyScore ?? "");
   }
   useEffect(() => {
+    // 只開自己載入資料的頁籤（品名標籤）時不需要全站設定，一般使用者也能開。
+    if (only.every(key => key === "item_name_tag" || key === "item_erp_sync")) { setSnapshot(EMPTY_SNAPSHOT); return; }
     let active = true;
     loadSettings().then(data => { if (active) install(data); }).catch(e => { if (active) setError(message(e)); });
     return () => { active = false; };
@@ -201,8 +205,10 @@ export function ModuleSettingsPanel({ role, only, onDirtyChange, footerHost }: {
  * Open module-specific settings in a dialog. Closing asks only about this dialog's own unsaved edits:
  * the app-wide guard ("切換模組？") is for leaving a module, not for closing a dialog (V0.9.97 bug).
  */
-export function ModuleSettingsButton({ role, label, only }: {
+export function ModuleSettingsButton({ role, label, only, allowUser = false }: {
   role: "ADMIN" | "SUPER_ADMIN" | "USER"; label: string; only: readonly SettingsSection[];
+  /** 一般使用者也能開（只放他有權限的頁籤，例如品名標籤通知權限者的「品名標籤」）。 */
+  allowUser?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const dirty = useRef(false);
@@ -215,7 +221,7 @@ export function ModuleSettingsButton({ role, label, only }: {
     dirty.current = false;
     setOpen(false);
   }
-  if (role === "USER") return null;
+  if (role === "USER" && !allowUser) return null;
   // 商品設定 is medium like other dialogs (user 2026-12-09); 平台費用與優惠 is laid out to fit 560px.
   const wide = only.includes("scoring");
   return <>
