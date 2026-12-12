@@ -171,7 +171,7 @@ test('salary dialog: no grey notice, comparison table with highlight, 實領 che
  assert.match(page,/\['生效日','異動內容','薪資內容','原因','操作'\]/);
 });
 test('settings, attendance, leave and phone fixes are in place',()=>{
- const s=read('src/runtime/modules/HrPayrollSettings.tsx');assert.equal((s.match(/empty=\{loaded&&/g)||[]).length,2);
+ const s=read('src/runtime/modules/HrPayrollSettings.tsx');assert.equal((s.match(/empty=\{loaded&&/g)||[]).length,1,'法定級距 is one table (V0.33.21), one empty message');
  assert.match(read('src/runtime/modules/HrAttendancePanel.tsx'),/<option value="">無員工<\/option>/);
  const roster=read('src/runtime/modules/HrRosterPanel.tsx');
  assert.match(roster,/\.name\?\?"無門市"/);
@@ -235,7 +235,7 @@ test("roster holiday columns, center alignment and settings shortcut",()=>{
  assert.doesNotMatch(settings,/<Field label="排序"/);
  assert.match(settings,/<ReorderHandle/);
  assert.match(settings,/<th className="cy-hrs-seq">項次<\/th><th>名稱<\/th><th className="cy-hrs-date">日期<\/th><th>備註<\/th>/);
- assert.match(read("src/runtime/modules/HrPayrollSettings.tsx"),/formatDateTime\(s.checked_at\)/);
+ assert.match(read("src/runtime/modules/HrPayrollSettings.tsx"),/formatDateTime\(r\.state\.success_at\)/);
 });
 
 test("roster text settings, monthly notes and every leave diagonal",()=>{
@@ -274,4 +274,10 @@ test('roster: 每日門市人力 counts only 店長 and 門市',()=>{
  assert.match(roster,/label="支援門市"/);
  assert.match(roster,/hr-cell-grid/);assert.match(roster,/aria-pressed=\{showAllLeave\}/);
  assert.doesNotMatch(roster,/ExpandToggle|precision="day"/);
+});
+test('法定級距: one table, one row per item (status and current version together)',()=>{
+ const s=read('src/runtime/modules/HrPayrollSettings.tsx');
+ assert.match(s,/<SettingsTable stacked label="法定級距" head=/);
+ assert.doesNotMatch(s,/法定級距更新狀態|法定級距版本/);
+ assert.match(s,/rows\.map\(r=><tr key=\{r\.kind\}>/);
 });

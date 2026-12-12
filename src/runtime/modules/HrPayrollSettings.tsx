@@ -11,6 +11,7 @@ interface Version {id:number;kind:string;effective_date:string;valid_until:strin
 interface State {kind:string;checked_at:string;success_at:string|null;error:string;waiting?:number}
 interface Grant {id:number;member_id:number;store_id:number;is_active:number;revision:number;employee_no:string;display_name:string;store_name:string}
 const ROOT='/api/business/hr',labels:Record<string,string>={labor:'勞保／就保',pension:'勞退',health:'一般健保',tax:'薪資扣繳',health_supplement:'健保補充保費'};
+const KIND_ORDER=['labor','pension','health','health_supplement','tax'];
 const message=(e:unknown,fallback:string)=>e instanceof Error?e.message:fallback;
 
 /** 法定級距（手動更新）: refresh state and the loaded official versions. */
@@ -18,17 +19,25 @@ export function HrLegalBracketSettings(){
  const [versions,setVersions]=useState<Version[]>([]),[states,setStates]=useState<State[]>([]),[loaded,setLoaded]=useState(false);
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');const writing=useRef(false);
  const request=useLatestRequest('payroll-rules');
+ const today=new Date(Date.now()+8*3600_000).toISOString().slice(0,10);
+ const rows=[...new Set([...KIND_ORDER.filter(k=>states.some(x=>x.kind===k)||versions.some(v=>v.kind===k)),...states.map(x=>x.kind),...versions.map(v=>v.kind)])].map(kind=>{
+  const own=versions.filter(v=>v.kind===kind).sort((a,b)=>a.effective_date.localeCompare(b.effective_date));
+  return {kind,state:states.find(x=>x.kind===kind),current:[...own].reverse().find(v=>v.effective_date<=today)??own[0],next:own.find(v=>v.effective_date>today&&own.some(c=>c.effective_date<=today))};
+ });
  async function load(){const ticket=request.begin();const rules=await apiRequest<{versions:Version[];states:State[]}>(ROOT+'/settings/payroll-rules');if(!ticket.current())return;setVersions(rules.versions);setStates(rules.states);setLoaded(true);}
  useEffect(()=>{let active=true;void load().catch(e=>{if(active)setError(message(e,'讀取失敗'));});return()=>{active=false;};},[]);
  async function sync(){if(writing.current)return;writing.current=true;setBusy(true);setError('');
   try{const result=await apiRequest<{kind:string;ok:boolean;message:string}[]>(ROOT+'/settings/payroll-rules',{method:'POST'});setNotice(result.map(r=>(labels[r.kind]??r.kind)+'：'+r.message).join('；'));await load();}
   catch(e){setError(message(e,'設定更新失敗'))}finally{writing.current=false;setBusy(false)}}
  return <SettingsPane title="法定級距" hint={HR_OFFICIAL_UPDATE_SCHEDULE+'（臺灣時間）；薪資依生效日取用版本。'} actionLabel="立即更新" onAction={()=>void sync()} actionDisabled={busy||!loaded} error={error} notice={notice}>
-  <SettingsTable stacked label="法定級距更新狀態" head={<><th>項目</th><th>最近檢查</th><th>最近成功</th><th>狀態</th></>} empty={loaded&&!states.length?'尚未檢查過官方表，請按「立即更新」。':undefined}>
-   {states.map(s=><tr key={s.kind}><td data-label="項目" data-priority="title">{labels[s.kind]}</td><td data-label="最近檢查">{formatDateTime(s.checked_at)}</td><td data-label="最近成功">{s.success_at?formatDateTime(s.success_at):'尚未成功'}</td><td data-label="狀態">{s.waiting?'等待公司電腦下載健保表':s.error||'正常'}</td></tr>)}
-  </SettingsTable>
-  <SettingsTable stacked label="法定級距版本" head={<><th>項目</th><th>版本</th><th>生效日</th><th>適用迄日</th><th>官方來源</th></>} empty={loaded&&!versions.length?'尚無法定級距版本，請先按「立即更新」。':undefined}>
-   {versions.map(v=><tr key={v.kind+v.id}><td data-label="項目" data-priority="title">{labels[v.kind]}</td><td data-label="版本">{v.id}</td><td data-label="生效日">{formatDate(v.effective_date)}</td><td data-label="適用迄日">{v.valid_until==='9999-12-31'?'至下次變更':formatDate(v.valid_until)}</td><td data-label="官方來源"><a href={v.source_url} target="_blank" rel="noreferrer">查看官方表</a></td></tr>)}
+  {/* One row per item (user 2026-12-12: two tables listed every item twice on the phone). */}
+  <SettingsTable stacked label="法定級距" head={<><th>項目</th><th>生效日</th><th>適用迄日</th><th>最近更新</th><th>狀態</th><th>官方來源</th></>} empty={loaded&&!rows.length?'尚未檢查過官方表，請按「立即更新」。':undefined}>
+   {rows.map(r=><tr key={r.kind}><td data-label="項目" data-priority="title">{labels[r.kind]??r.kind}</td>
+    <td data-label="生效日">{r.current?formatDate(r.current.effective_date):'尚無版本'}{r.next?'（'+formatDate(r.next.effective_date)+' 起新版）':''}</td>
+    <td data-label="適用迄日">{r.current?(r.current.valid_until==='9999-12-31'?'至下次變更':formatDate(r.current.valid_until)):'—'}</td>
+    <td data-label="最近更新">{r.state?.success_at?formatDateTime(r.state.success_at):'尚未成功'}</td>
+    <td data-label="狀態">{r.state?.waiting?'等待公司電腦下載健保表':r.state?.error||'正常'}</td>
+    <td data-label="官方來源">{r.current?<a href={r.current.source_url} target="_blank" rel="noreferrer">查看官方表</a>:'—'}</td></tr>)}
   </SettingsTable>
  </SettingsPane>;
 }
