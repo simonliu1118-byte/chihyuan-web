@@ -9,6 +9,7 @@ import { CustomerRelatedService, CustomerRelatedServiceError } from "../customer
 import { DefectService, DefectServiceError } from "../defect/defect-service";
 import { ItemService, ItemServiceError } from "../item/item-service";
 import { itemSyncSettings, startItemSync } from "../item/item-erp-sync";
+import { ItemNameTagError, listNameTags, saveNameTag } from "../item/item-name-tags";
 import { publicErpProfile, type ItemSyncRun } from "../../shared/item-erp-sync";
 import { BusinessLookupService } from "../reference/business-lookup-service";
 import { FieldValidationError } from "../validation/fields";
@@ -395,6 +396,19 @@ async function handleItems(
         ON CONFLICT(id) DO UPDATE SET detail_limit=excluded.detail_limit,detail_time=excluded.detail_time`)
         .bind(raw.detailLimit,raw.detailTime).run();
       return success(await itemSyncSettings(env.DB),requestId);
+    }
+  }
+  if (url.pathname === "/api/business/items/name-tags") {
+    // 商品設定 › 品名標籤：與 ERP 同步同等級（管理員以上）。
+    if (guarded.gate.principal.workspaceRole === "USER")
+      return failure({code:"ACCESS_DENIED",message:"僅管理員可管理品名標籤"},requestId,403);
+    if (request.method === "GET") return success({tags:await listNameTags(env.DB)},requestId);
+    if (request.method === "PUT") {
+      try { return success({tags:await saveNameTag(env.DB,await jsonBody(request),context.actorMemberId,context.now,requestId)},requestId); }
+      catch (error) {
+        if (error instanceof ItemNameTagError) return failure({code:error.code,message:error.message},requestId,error.status);
+        throw error;
+      }
     }
   }
   const platformRules = /^\/api\/business\/items\/platform-margin-rules\/(\d+)$/.exec(url.pathname);

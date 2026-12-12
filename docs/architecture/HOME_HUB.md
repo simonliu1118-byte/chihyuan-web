@@ -40,3 +40,7 @@
 - 這四表屬持久正式業務資料，納入 CYWEB 可攜備份 schema-columns；最新 migration marker 同步。備份中含私人內容，沿用既有備份保密與還原保護，不能將真實資料放入公開 Git 或測試附件。
 - 所有 API 位於 /api/hub/，先通過 CYID Identity 與 active app member，限制 JSON 大小、本文長度、收件人上限及列表頁數；不改既有 BOT、ERP、Identity、Webhook secret、Worker 與 D1 名稱。
 - 2026-11-09：Claude 依審查紀錄修正後，以最新 main 重整為 V0.13.0，經使用者授權合併部署並套用 0059。
+
+## V0.33.22 系統產生的個人通知
+
+商品 ERP 同步發現新的品名標籤時，會以 `hub_notices(kind='personal', created_by=NULL, author_name='系統')` 發通知給有「品名標籤通知」權限的會員（見 ITEM_ERP_SYNC_DESIGN.md §2.1）；鈴鐺標題帶標籤與建議分類，內文帶筆數與下一步。

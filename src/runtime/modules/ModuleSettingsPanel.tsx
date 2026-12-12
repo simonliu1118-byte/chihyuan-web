@@ -4,6 +4,7 @@ import {Icons} from "../../ui/actions/icons";
 import {RowActions,RowActionSlot,rowActionsWidth} from "../../ui/actions/RowActions";
 import { PlatformMarginSettings } from "./item/PlatformMarginSettings";
 import { ItemErpSyncPanel } from "./item/ItemErpSyncPanel";
+import { ItemNameTagSettings } from "./item/ItemNameTagSettings";
 import { ModuleSettingsGear } from "../../ui/shell/ModuleSettingsGear";
 import {Field,CheckField,FormSection} from "../../ui/forms/Field";
 import { SegmentedControl } from "../../ui/primitives/SegmentedControl";
@@ -25,12 +26,13 @@ import { deleteSetting, loadSettings, saveSetting } from "../api/settings-audit-
  * A module's own settings (BD-043 authority unchanged): structural lookups are Super Admin-only,
  * WorkLog configuration is Admin or Super Admin. Each module opens only its own sections.
  */
-export type SettingsSection = "department" | "customer_category" | "customer_status" | "item_category" | "item_erp_sync" | "item_platform" | "item_margin" | "worklog-categories" | "worklog-platforms" | "scoring";
+export type SettingsSection = "department" | "customer_category" | "customer_status" | "item_category" | "item_erp_sync" | "item_name_tag" | "item_platform" | "item_margin" | "worklog-categories" | "worklog-platforms" | "scoring";
 type Section = SettingsSection;
 const allSections: { key: Section; label: string; structural?: boolean }[] = [
   { key: "customer_category", label: "客戶分類", structural: true }, { key: "customer_status", label: "客戶狀態", structural: true },
   { key: "department", label: "負責部門", structural: true }, { key: "item_category", label: "商品分類", structural: true },
   { key: "item_erp_sync", label: "ERP 同步" },
+  { key: "item_name_tag", label: "品名標籤" },
   { key: "item_platform", label: "網路平台", structural: true },
   { key: "item_margin", label: "平台費用與優惠", structural: true },
   { key: "worklog-categories", label: "日誌類別" }, { key: "worklog-platforms", label: "日誌平台" },
@@ -148,7 +150,7 @@ export function ModuleSettingsPanel({ role, only, onDirtyChange, footerHost }: {
     {error ? <div className="cy-op-notice danger" role="alert">{error}<button className="cy-op-button" disabled={busy} onClick={() => loadSettings().then(install).then(() => setError("")).catch(e => setError(message(e)))}>重新讀取</button></div> : null}
     {notice ? <div className="cy-op-notice" role="status">{notice}</div> : null}
     <div className="cy-page-toolbar">
-      {snapshot && section !== "item_erp_sync" && (section === "scoring" || editable)
+      {snapshot && section !== "item_erp_sync" && section !== "item_name_tag" && (section === "scoring" || editable)
         ? section === "scoring"
           ? <button className="cy-op-button primary" type="button" disabled={busy} onClick={() => setScore({ workLogCategoryId: null, customName: "", scoreValue: "", description: "", note: "", sortOrder: 0, isActive: true })}>＋ 新增參考列</button>
           : structural
@@ -161,6 +163,7 @@ export function ModuleSettingsPanel({ role, only, onDirtyChange, footerHost }: {
         onClick={() => setLookupDraft({ code: "", name: "", isActive: true, light: "GREEN", parentId: null })}>＋ 新增{sections.find(row => row.key === section)?.label}</button> : null}
     </div>
     {!snapshot ? <section className="cy-op-panel"><Loading /></section> : section === "item_erp_sync" ? <ItemErpSyncPanel footerHost={footerHost} onDirtyChange={setSyncDirty} />
+      : section === "item_name_tag" ? <ItemNameTagSettings />
       : section === "item_margin" ? <PlatformMarginSettings onDirtyChange={setMarginDirty}footerHost={footerHost} /> : structural ? <>
       {!editable ? <p className="cy-settings-readonly">僅超級管理員可修改</p> : null}
       <LookupSettingsTable label={sections.find(row => row.key === section)?.label ?? ""} rows={rows} editable={editable} busy={busy}

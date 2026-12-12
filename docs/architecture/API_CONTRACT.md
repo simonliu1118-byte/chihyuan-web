@@ -686,3 +686,10 @@ GET `/api/business/items/platforms`既有平台回應新增`feeCategories: [{id,
 新增`/api/business/hr/payroll/*`、`/settings/payroll-rules`、`/settings/attendance-correction-grants`，全部超管。`/attendance-corrections`及`/attendance-corrections/capabilities`為唯一具名ADMIN門市更正例外；Session及啟用帳號仍必須驗證，USER無更正能力。完整方法、revision／來源快照／Audit、錯誤及未涵蓋情境見[HR_PAYROLL_CONTRACT](HR_PAYROLL_CONTRACT.md)。尚未合併／部署。
 
 V0.21.0 Build2：超管新增GET／POST `/payroll/legal-cases/:employeeId`（expectedId、核對來源）、GET／POST／PATCH `/payroll/corrections/:employeeId?month=YYYY-MM`（追加差額requestKey／撤銷revision）與GET `/payroll/employer-supplement?month=YYYY-MM&unit=...`；均沿前述`/api/business/hr`前綴及既有SA gate。calculate可帶非每月bonusAmount，同日給付，來源同時含給付日profile、補充保費版、已發薪年累計及差額。沒有AI寫入或政府申報接口；細節與邊界仍以[薪資契約](HR_PAYROLL_CONTRACT.md)為準。
+
+## V0.33.22 商品品名標籤與「品名標籤通知」權限
+
+- 新增 `ITEMS_NAME_TAG_NOTICE`（商品－品名標籤通知），route:null，`MODULE_REQUIREMENTS` 依附 `ITEMS`：沒有商品就不生效，授權／群組儲存缺 `ITEMS` 回 409 `MODULE_REQUIREMENT_MISSING`，關閉 `ITEMS` 時一併關閉（回應 `alsoDisabled`），機制同 `ITEMS_COST_MARGIN`。帳號與權限矩陣顯示為「└ 品名標籤通知」，排在商品的其他次級欄之後。SUPER_ADMIN 依既有隱含全授權（矩陣顯示「超級管理員擁有全部權限」）；USER／ADMIN 不自動取得。
+- 通知對象：啟用中且同時有 `ITEMS` 與 `ITEMS_NAME_TAG_NOTICE` 明確授權的會員（發在個人通知，鈴鐺與「通知」頁都看得到，作者「系統」）。超級管理員的角色不存在 D1，不在明確授權名單時收不到。
+- `GET /api/business/items/lookups` 新增 `nameTags`：已確認且非「不是標籤」的標籤 → 分類。
+- `GET /api/business/items/name-tags`（需 `ITEMS`，角色 ADMIN 以上，USER 回 403）：`{tags:[{tag,kind,status,suggestedKind,itemCount}...]}`，待確認排最前面。`PUT` 同一路徑，body `{tag,kind}`：待確認→確認，或修改已確認標籤的分類；`kind` 不合法 422 `ITEM_NAME_TAG_INVALID`、標籤不存在 404 `ITEM_NAME_TAG_NOT_FOUND`；寫 Audit `item_name_tag.confirmed`／`item_name_tag.kind_changed`。

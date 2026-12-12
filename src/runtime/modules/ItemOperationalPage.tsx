@@ -21,7 +21,7 @@ import { formatDate, formatItem } from "../../ui/foundation/format";
 import { unitFactorToBase } from "../../../shared/unit-conversion";
 import { parseScaled4, formatScaled4 } from "../../../shared/fixed-point";
 import { StatusChip } from "../../ui/primitives/StatusChip";
-import { ItemNameWithTag } from "./item/ItemNameTag";
+import { ItemNameTagsContext, ItemNameWithTag } from "./item/ItemNameTag";
 import { Loading } from "../../ui/feedback/Loading";
 import { enterAdvancesFields } from "../../ui/foundation/enter-advance";
 import { LoadMoreRow, useLoadMore } from "../../ui/data/useLoadMore";
@@ -457,7 +457,7 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
   </div>;
 
 
-  return <div className="cy-item-op">
+  return <ItemNameTagsContext.Provider value={lookups?.nameTags ?? null}><div className="cy-item-op">
     {confirmationDialog}
     {selected && relatedDialog === "defectCreate" && canViewDefects ? <DefectForm key={selected.id} mode="create"
       fixedItem={{ id: selected.id, itemNo: selected.itemNo, name: selected.name }}
@@ -642,7 +642,7 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
         )}
       </section>
     </div>
-  </div>;
+  </div></ItemNameTagsContext.Provider>;
 }
 
 function Info({ label, value }: { label: string; value: string | null | undefined }) {
