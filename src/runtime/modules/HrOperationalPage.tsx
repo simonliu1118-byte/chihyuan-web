@@ -1,4 +1,7 @@
-import {salaryAmendmentDraft} from './hr-salary-draft';
+import {OpenOnlyToggle} from "../../ui/data/OpenOnlyToggle";
+import {salaryDiffs,salaryHeadline,salaryContent,lockText,type SalaryRecordFull} from './hr-salary-diff';
+import {HrSalaryDialog} from './HrSalaryDialog';
+import {StatusChip as NetChip} from '../../ui/primitives/StatusChip';
 import {useLatestRequest} from '../../ui/foundation/useLatestRequest';
 import { DateInput } from "../../ui/forms/DateInput";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
@@ -27,7 +30,7 @@ import { RowActions, rowActionsWidth } from "../../ui/actions/RowActions";
 import { useConfirmation } from "../../ui/overlays/useConfirmation";
 import { StatusChip } from "../../ui/primitives/StatusChip";
 import { RelatedCard } from "../../ui/records/RelatedCard";
-import {HrEmployeeBonusCard} from './HrBonusPanel';
+import {HrEmployeeBonusCard,HR_CARD_ROWS} from './HrBonusPanel';
 import "./hr-operational.css";
 import {HrRosterPanel} from "./HrRosterPanel";
 import {HrAttendancePanel} from "./HrAttendancePanel";
@@ -38,7 +41,6 @@ import {HR_FILE_KINDS,HR_FILE_LABELS,HrProfileFileField,saveHrFile,type PendingH
 import {HrEmployeeSheet} from "./HrEmployeeSheet";
 import {EntryTable,EntryHeading} from "../../ui/forms/EntryTable";
 import {EntryFields} from "../../ui/forms/EntryFields";
-import {RecordRows} from "../../ui/forms/RecordSheet";
 import {HrSalaryPanel,type SalaryView} from './HrPayrollPanel';
 
 const ROOT = "/api/business/hr";
@@ -59,8 +61,7 @@ type AssignmentField = "store_id" | "job_title_id" | "employment_type" | "schedu
 interface PersonnelChange { key: string; effective_date: string; recorded_date: string; created_at: string; field: "status" | AssignmentField; previous: string | null; next: string; reason: string; noEffect: boolean }
 const FIELD_LABELS: Record<PersonnelChange["field"], string> = { status: "人事狀態", store_id: "門市", job_title_id: "職稱", employment_type: "僱用型態", schedule_mode: "排班方式" };
 const TYPE_LABELS: Record<string, string> = { full: "正職", half: "半職", casual: "兼職", shift: "班別", hours: "時段或時數", none: "不排班" };
-interface SalaryRow { id: number; effective_date: string; payment_type: HrPaymentType; base_amount: number; reason: string;
-  allowances: { item_name: string; amount: number; is_regular: number;item_type_id:number }[] }
+type SalaryRow = SalaryRecordFull;
 interface ExclusionRow { id: number; start_date: string; end_date: string; reason: string }
 export interface EmployeeDetail extends EmployeeRow {
   /** No salary, leave, roster, attendance or status record yet: a mistaken record may still be deleted. */
@@ -75,8 +76,8 @@ export interface EmployeeDetail extends EmployeeRow {
   statusChanges: StatusChangeRow[]; assignmentChanges: AssignmentChangeRow[]; salaryRecords: SalaryRow[]; seniorityExclusions: ExclusionRow[];
 }
 /** A live CYID account; memberId is the local CY Web record when one exists. */
-export interface MemberOption { employeeId: string; employeeNo: string; name: string; memberId: number | null }
-interface SalaryItem { id: number; name: string; is_active: number }
+export interface MemberOption { employeeId: string; employeeNo: string; name: string; memberId: number | null; verifiedEmail?: string | null;
+  /** The 人事資料 this account is already bound to, if any. */ boundEmployee?: { id: number; employeeNo: string; name: string } | null }
 
 export interface Draft {
   employeeNo: string; name: string; nationalId: string; gender: string; birthDate: string;
@@ -106,12 +107,6 @@ const toMonthInput = (value: string | null) => value ? value.replace("/", "-") :
 const fromMonthInput = (value: string) => value ? value.replace("-", "/") : "";
 const memberText = (member: MemberOption) => `${member.employeeNo} ${member.name}`.trim();
 const errorText = (error: unknown) => error instanceof Error && error.message ? error.message : "人事資料處理失敗，請稍後再試。";
-
-function salaryText(row: SalaryRow): string {
-  const regular = row.allowances.filter(item => item.is_regular).reduce((sum, item) => sum + item.amount, 0);
-  const base = `${row.payment_type === "hourly" ? "時薪" : "月薪"} ${money(row.base_amount)}`;
-  return regular ? `${base}＋經常性津貼 ${money(regular)}` : base;
-}
 
 function emptyDraft(): Draft {
   return { employeeNo: "", name: "", memberLabel: "", changeNationalId: true, nationalId: "", gender: "", birthDate: "", mobile: "", phone: "",
@@ -160,12 +155,15 @@ export function HrOperationalPage() {
   const [nextCursor, setNextCursor] = useState<number | null>(null);
   const [loadingList, setLoadingList] = useState(true);
   const [query, setQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState("");
+  // 人員 defaults to current staff (試用、在職); 顯示全部 adds 留職停薪 and 離職.
+  const [showAll, setShowAll] = useState(false);
+  const statusFilter = showAll ? "" : "probation,active";
   const [storeFilter, setStoreFilter] = useState(""), [typeFilter, setTypeFilter] = useState("");
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [detail, setDetail] = useState<EmployeeDetail | null>(null);
   const [leave, setLeave] = useState<AnnualLeavePeriod[]>([]);
   const [loadingDetail, setLoadingDetail] = useState(false);
+  const [detailVersion, setDetailVersion] = useState(0);
   const [members, setMembers] = useState<MemberOption[]>([]);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [creating, setCreating] = useState(false);
@@ -174,7 +172,7 @@ export function HrOperationalPage() {
   const onPreparingFile=(preparing:boolean)=>setPreparingFiles(count=>count+(preparing?1:-1));
   const [action, setAction] = useState<ActionKind | null>(null);
   const [form, setForm] = useState<Record<string, string>>({});
-  const [allowances, setAllowances] = useState<{ itemTypeId: string; amount: string; isRegular: boolean }[]>([]);
+  const [salaryDialog,setSalaryDialog]=useState<{employeeId:number;recordId:number|null}|null>(null);
   const [actionEmployeeId,setActionEmployeeId]=useState<number|null>(null);
   // 狀態異動: only ticked fields are sent. statusCurrent supplies the value shown for unticked (locked) fields.
   const [statusChecked,setStatusChecked]=useState<Partial<Record<StatusKey,boolean>>>({});
@@ -183,9 +181,7 @@ export function HrOperationalPage() {
   const [deleteRedundant,setDeleteRedundant]=useState(true);
   const [salaryRefresh,setSalaryRefresh]=useState(0);
   const actionWriting=useRef(false);
-  const [actionReady,setActionReady]=useState(false),[actionLoading,setActionLoading]=useState(false),[actionError,setActionError]=useState(""),[actionName,setActionName]=useState(""),[actionSalaryBefore,setActionSalaryBefore]=useState<SalaryRow|null>(null);
-  const [salaryItems, setSalaryItems] = useState<SalaryItem[]>([]);
-  const [minimumWageSet, setMinimumWageSet] = useState(true);
+  const [actionReady,setActionReady]=useState(false),[actionLoading,setActionLoading]=useState(false),[actionError,setActionError]=useState(""),[actionName,setActionName]=useState("");
   const [browse, setBrowse] = useState<BrowseKind | null>(null);
   const [deleteNo, setDeleteNo] = useState<string | null>(null);
   const editing = draft !== null;
@@ -219,35 +215,32 @@ export function HrOperationalPage() {
     finally { if(request.current())setLoadingList(false); }
   }
 
-  async function loadDetail(id: number) {
+  /** refresh=true re-reads the open employee in the background: the detail stays on screen and is swapped when the new data arrives. */
+  async function loadDetail(id: number, refresh = false) {
     const request=detailRequest.begin();
-    setDetail(null);setLeave([]);setLoadingDetail(true);
+    if(!refresh){setDetail(null);setLeave([]);setLoadingDetail(true);}
     try {
       const [employee, periods] = await Promise.all([
         apiRequest<EmployeeDetail>(`${ROOT}/employees/${id}`),
         apiRequest<AnnualLeavePeriod[]>(`${ROOT}/employees/${id}/annual-leave`),
       ]);
-      if(request.current()){setDetail(employee); setLeave(periods);}
+      if(request.current()){setDetail(employee); setLeave(periods); setDetailVersion(n=>n+1);}
     } catch (error) { if(request.current())reportError(errorText(error)); }
-    finally { if(request.current())setLoadingDetail(false); }
+    finally { if(request.current()&&!refresh)setLoadingDetail(false); }
   }
 
   useEffect(() => {
     const timer = window.setTimeout(() => void loadList(), 200);
     return () => window.clearTimeout(timer);
-  }, [query, statusFilter, storeFilter, typeFilter]);
+  }, [query, showAll, storeFilter, typeFilter]);
   useEffect(() => { if (selectedId) void loadDetail(selectedId); }, [selectedId]);
   useEffect(() => {
     void apiRequest<MemberOption[]>(`${ROOT}/members`).then(setMembers).catch(error => reportError(errorText(error)));
   }, []);
 
-  /** 人事狀態、門市、僱用型態: all three are matched against today's effective values on the server. */
+  /** 門市、僱用型態 are matched against today's effective values on the server; 人事狀態 follows the 顯示全部 toggle. */
   function filterControls(){
     return <>
-      <select className="cy-op-input" aria-label="人事狀態" value={statusFilter} onChange={event=>setStatusFilter(event.target.value)}>
-        <option value="">全部狀態</option>
-        {(Object.keys(statusLabels) as HrStatus[]).map(code=><option key={code} value={code}>{statusLabels[code]}</option>)}
-      </select>
       <select className="cy-op-input" aria-label="門市" value={storeFilter} onChange={event=>setStoreFilter(event.target.value)}>
         <option value="">全部門市</option>
         {stores.filter(x=>x.is_active!==0).map(x=><option key={x.id} value={String(x.id)}>{x.name}</option>)}
@@ -330,7 +323,7 @@ export function HrOperationalPage() {
         await loadList();reportError("人事資料已儲存，附件可重新儲存。"+errors.join("；"));return;
       }
       setDraft(null);
-      await Promise.all([loadList(), loadDetail(saved.id)]);
+      await Promise.all([loadList(), loadDetail(saved.id, !creating && detail?.id === saved.id)]);
       setMessage(creating ? "已新增員工。" : "人事資料已更新。");
     } catch (error) { reportError(errorText(error)); }
     finally { setBusy(false); }
@@ -385,23 +378,23 @@ export function HrOperationalPage() {
           {on&&now?<span className="cy-hr-change-now">目前：{shownValue(STATUS_KEY_FIELD[key],now)}</span>:null}
         </div></td></tr>;
     };
+    // 離職 has one date and one reason: the 離職日 is the 生效日期 of the 離職 record and the 離職原因 is its 原因 (sent to both server fields on save).
+    const leaving=!!statusChecked.nextStatus&&form.nextStatus==="terminated";
+    const dateLabel=leaving?"離職日":"生效日期",reasonLabel=leaving?"離職原因":"原因";
     return <EntryTable label="狀態異動" className="cy-hr-change-table"><tbody>
-      <tr><th scope="row"><EntryHeading required>生效日期</EntryHeading></th><td><Field label="生效日期" presentation="cell" required><DateInput density="regular" max="9999-12-31" className="cy-sheet-input" value={form.effectiveDate??""} onChange={v=>editStatus({effectiveDate:v})}/></Field></td></tr>
+      <tr><th scope="row"><EntryHeading required>{dateLabel}</EntryHeading></th><td><Field label={dateLabel} presentation="cell" required><DateInput density="regular" max="9999-12-31" className="cy-sheet-input" value={form.effectiveDate??""} onChange={v=>editStatus({effectiveDate:v})}/></Field></td></tr>
       {STATUS_KEYS.map(control)}
-      {statusChecked.nextStatus&&form.nextStatus==="terminated"?<>
-        <tr><th scope="row"><EntryHeading required>離職日</EntryHeading></th><td><Field label="離職日" presentation="cell" required><DateInput density="regular" max="9999-12-31" className="cy-sheet-input" value={form.terminationDate??""} onChange={v=>editStatus({terminationDate:v})}/></Field></td></tr>
-        <tr><th scope="row"><EntryHeading required>離職原因</EntryHeading></th><td><Field label="離職原因" presentation="cell" required><input className="cy-sheet-input" value={form.terminationReason??""} onChange={e=>editStatus({terminationReason:e.target.value})}/></Field></td></tr>
-      </>:null}
-      <tr><th scope="row"><EntryHeading required>原因</EntryHeading></th><td><Field label="原因" presentation="cell" required><input className="cy-sheet-input" value={form.reason??""} onChange={e=>setForm({...form,reason:e.target.value})}/></Field></td></tr>
+      <tr><th scope="row"><EntryHeading required>{reasonLabel}</EntryHeading></th><td><Field label={reasonLabel} presentation="cell" required><input className="cy-sheet-input" value={form.reason??""} onChange={e=>setForm({...form,reason:e.target.value})}/></Field></td></tr>
     </tbody></EntryTable>;
   }
 
   async function openAction(kind: ActionKind,employeeId?:number) {
     const targetId=employeeId??detail?.id;if(!targetId)return;
-    const request=actionRequest.begin();setActionReady(kind!=='salary');setActionEmployeeId(targetId);setActionName(detail?.id===targetId?detail.employee_no+' '+detail.name:'');setActionError('');setActionSalaryBefore(null);
-    setForm(kind==='status'?{effectiveDate:taipeiToday(),nextStatus:'',storeId:'',jobTitleId:'',employmentType:'',scheduleMode:''}:kind==='salary'?{effectiveDate:taipeiToday(),paymentType:'monthly'}:{});
+    if(kind==='salary'){setSalaryDialog({employeeId:targetId,recordId:null});return;}
+    const request=actionRequest.begin();setActionReady(true);setActionEmployeeId(targetId);setActionName(detail?.id===targetId?detail.employee_no+' '+detail.name:'');setActionError('');
+    setForm(kind==='status'?{effectiveDate:taipeiToday(),nextStatus:'',storeId:'',jobTitleId:'',employmentType:'',scheduleMode:''}:{});
     setStatusChecked({});setRedundant(null);setDeleteRedundant(true);setStatusCurrent(kind==='status'&&detail?.id===targetId?detail:null);
-    setAllowances([]);setAction(kind);
+    setAction(kind);
     if(kind==='status'&&detail?.id!==targetId){
       // Locked fields show the employee's current values, so they are read first.
       setActionReady(false);setActionLoading(true);
@@ -411,28 +404,13 @@ export function HrOperationalPage() {
        setStatusCurrent(employee);setActionName(employee.employee_no+' '+employee.name);setActionReady(true);
       }catch(error){if(request.current())setActionError(errorText(error))}finally{if(request.current())setActionLoading(false)}
     }
-    if(kind==='salary'){
-      setActionLoading(true);
-      try{
-       const [items,wages,employee]=await Promise.all([
-        apiRequest<SalaryItem[]>(`${ROOT}/settings/salary-item-types`),apiRequest<unknown[]>(`${ROOT}/settings/minimum-wages`),
-        detail?.id===targetId?Promise.resolve(detail):apiRequest<EmployeeDetail>(`${ROOT}/employees/${targetId}`),
-       ]);
-       if(!request.current())return;
-       const amendment=salaryAmendmentDraft(employee.salaryRecords,taipeiToday()),current=amendment.current;
-       setActionReady(true);setActionName(employee.employee_no+' '+employee.name);setActionSalaryBefore(current);
-       const used=new Set(current?.allowances.map(row=>row.item_type_id)??[]);
-       setSalaryItems(items.filter(item=>item.is_active===1||used.has(item.id)));setMinimumWageSet(wages.length>0);
-       setForm(amendment.form);setAllowances(amendment.allowances);
-      }catch(error){if(request.current())setActionError(errorText(error))}finally{if(request.current())setActionLoading(false)}
-    }
   }
 
   async function submitAction(event: FormEvent) {
     event.preventDefault();
     if (!action || actionEmployeeId===null||actionLoading||busy||!actionReady||actionWriting.current) return;actionWriting.current=true;setActionError("");
     const targetId=actionEmployeeId;
-    const endpoint = action === "status" ? "status-changes" : action === "salary" ? "salary-records" : "seniority-exclusions";
+    const endpoint = action === "status" ? "status-changes" : "seniority-exclusions";
     const body: Record<string, unknown> = { ...form };
     if(action==="status"){
       // Only ticked fields are sent; each becomes its own record on the effective date.
@@ -443,23 +421,18 @@ export function HrOperationalPage() {
         if(!form[key]){actionWriting.current=false;setActionError(`請選擇「${STATUS_KEY_SHORT[key]}」的新值。`);return;}
         body[key]=key==="storeId"||key==="jobTitleId"?Number(form[key]):form[key];
       }
-      if(body.nextStatus!=="terminated"){delete body.terminationDate;delete body.terminationReason;}
+      if(body.nextStatus==="terminated"){body.terminationDate=form.effectiveDate;body.terminationReason=form.reason;}
+      else{delete body.terminationDate;delete body.terminationReason;}
       if(redundant?.length){if(deleteRedundant)body.deleteRedundantIds=redundant.map(item=>item.id);else body.keepRedundant=true;}
       const known=statusCurrent?.id===targetId?statusCurrent:detail?.id===targetId?detail:null;
       if(known)body.expectedRevision=known.revision;
-    }
-    if (action === "salary") {
-      body.baseAmount = Number(form.baseAmount);
-      body.allowances = allowances.filter(row => row.itemTypeId && row.amount)
-        .map(row => ({ itemTypeId: Number(row.itemTypeId), amount: Number(row.amount), isRegular: row.isRegular }));
     }
     setBusy(true);
     try {
       await apiRequest(`${ROOT}/employees/${targetId}/${endpoint}`, { method: "POST", json: body });
       setAction(null);setActionEmployeeId(null);
-      await Promise.all([...(detail?.id===targetId?[loadDetail(targetId)]:[]),loadList()]);
-      if(action==="salary")setSalaryRefresh(n=>n+1);
-      setMessage(action === "status" ? "已新增狀態異動。" : action === "salary" ? "已新增薪資異動。" : "已新增年資不計期間。");
+      await Promise.all([...(detail?.id===targetId?[loadDetail(targetId,true)]:[]),loadList()]);
+      setMessage(action === "status" ? "已新增狀態異動。" : "已新增年資不計期間。");
     } catch (error) {
       if(action==="status"&&error instanceof ApiClientError&&error.code==="HR_REDUNDANT_LATER_CHANGES"){
         // Not a failure: the form stays open and asks what to do with the records that would become pointless.
@@ -493,7 +466,7 @@ export function HrOperationalPage() {
     setBusy(true);
     try {
       await apiRequest(`${ROOT}/employees/${detail.id}/seniority-exclusions/${row.id}`, { method: "DELETE" });
-      await loadDetail(detail.id);
+      await loadDetail(detail.id, true);
       setMessage("已刪除年資不計期間。");
     } catch (error) { reportError(errorText(error)); }
     finally { setBusy(false); }
@@ -508,6 +481,7 @@ export function HrOperationalPage() {
 
   const today = taipeiToday();
   const currentLeave = [...leave].reverse().find(period => period.periodStart <= today) ?? null;
+  const salaryAction=(row:SalaryRow)=>row.locked?<span className="cy-hr-salary-lock" role="img" title={lockText(row.lockedMonth)} aria-label={lockText(row.lockedMonth)}>{Icons.lock}</span>:<button type="button" className="cy-op-button mini soft" disabled={busy} onClick={()=>setSalaryDialog({employeeId:detail!.id,recordId:row.id})}>修改</button>;
   const currentSalary = detail?.salaryRecords.find(row => row.effective_date <= today) ?? null;
 
   return <>
@@ -519,6 +493,7 @@ export function HrOperationalPage() {
       <button type="button" className={tab==="attendance"?"active":""} onClick={()=>void switchTab("attendance")}>出勤</button>
       <button type="button" className={tab==="leave"?"active":""} onClick={()=>void switchTab("leave")}>請假</button>
       <button type="button" className={tab==="salary"?"active":""} onClick={()=>void switchTab("salary")}>薪資</button>
+      {tab==="people"?<button type="button" className="cy-op-button primary cy-hr-tab-action" disabled={busy} onClick={()=>void startCreate()}>＋ 新增員工</button>:null}
     </nav>}
     {tab==="people"?<div className="cy-op-module">
     {confirmationDialog}
@@ -528,15 +503,14 @@ export function HrOperationalPage() {
         {compact?<DataViewToolbar searchValue={query} onSearchChange={setQuery} searchLabel="搜尋員工"
           searchPlaceholder="搜尋員工編號、姓名"
           filters={filterControls()}
-          activeFilterCount={[statusFilter,storeFilter,typeFilter].filter(Boolean).length}
-          actions={<button type="button" className="cy-op-button primary" disabled={busy} onClick={()=>void startCreate()}>＋ 新增員工</button>}
+          activeFilterCount={[storeFilter,typeFilter].filter(Boolean).length}
+          actions={<><OpenOnlyToggle value={!showAll} onChange={open=>setShowAll(!open)} openLabel="顯示在職"/><button type="button" className="cy-op-button primary" disabled={busy} onClick={()=>void startCreate()}>＋ 新增員工</button></>}
           resultSummary={loadingList?"載入中":nextCursor?`已載入 ${rows.length} 筆，還有更多`:`共 ${rows.length} 筆`}/>
         :        <div className="cy-md-toolbar">
           <div className="cy-md-toolbar-lead">
-            <button type="button" className="cy-op-button primary" disabled={busy} onClick={() => void startCreate()}>＋ 新增員工</button>
             <input className="cy-op-input" type="search" aria-label="搜尋員工" placeholder="搜尋員工編號、姓名" value={query} onChange={event => setQuery(event.target.value)} />
           </div>
-          <div className="cy-md-toolbar-row cy-hr-filter-row">{filterControls()}</div>
+          <div className="cy-md-toolbar-row cy-hr-filter-row"><OpenOnlyToggle value={!showAll} onChange={open=>setShowAll(!open)} openLabel="顯示在職"/>{filterControls()}</div>
           <div className="cy-md-count">{loadingList ? <Loading inline /> : nextCursor ? `已載入 ${rows.length} 筆，還有更多` : `共 ${rows.length} 筆`}</div>
         </div>}
         <div className="cy-op-list">
@@ -573,17 +547,17 @@ export function HrOperationalPage() {
               <HrEmployeeSheet value={draftFrom(detail)} detail={detail} editing={false} creating={false} busy={busy}
                 members={members} stores={stores} jobTitles={jobTitles} patch={patch} loadNationalId={loadNationalId}/>
               <section className="cy-customer-cards" aria-label="人事紀錄">
-                <HrEmployeeLeaveOverview employeeId={detail.id} onManage={()=>{setInitialLeaveEmployeeId(detail.id);void switchTab("leave")}} />
+                <HrEmployeeLeaveOverview employeeId={detail.id} refresh={detailVersion} onManage={()=>{setInitialLeaveEmployeeId(detail.id);void switchTab("leave")}} />
                 <RelatedCard title="薪資" count={detail.salaryRecords.length} empty="尚無薪資異動。"
-                  summary={currentSalary ? <strong>目前 {salaryText(currentSalary)}</strong> : null}
-                  rows={detail.salaryRecords.slice(0, 3).map(row => <span key={row.id}>{date(row.effective_date)}　{salaryText(row)}　{row.reason}</span>)}
+                  summary={currentSalary ? <div className="cy-hr-salary-summary"><strong>目前 {salaryHeadline(currentSalary)}</strong>{currentSalary.payment_type==="monthly"&&currentSalary.net_guaranteed?<NetChip tone="success">實領</NetChip>:null}</div> : null}
+                  rows={detail.salaryRecords.slice(0, HR_CARD_ROWS).map((row,index) => <div key={row.id} className="cy-hr-salary-row"><span className="cy-hr-salary-row-date">{date(row.effective_date)}</span><span className="cy-hr-salary-row-text">{salaryDiffs(detail.salaryRecords)[index].split("、").map((part,i)=><span key={i}>{part}</span>)}</span>{salaryAction(row)}</div>)}
                   onAdd={() => void openAction("salary")} onView={() => setBrowse("salary")} />
-                <HrEmployeeBonusCard employee={detail}/>
+                <HrEmployeeBonusCard employee={detail} onOpenPayroll={(month,employeeId)=>{salaryView.current={mode:"monthly",month,employeeId};void switchTab("salary")}}/>
                 <RelatedCard className="cy-hr-status-card" title="狀態異動" count={personnelChanges(detail).length} empty="尚無狀態異動。"
-                  rows={personnelChanges(detail).length?[statusTable(personnelChanges(detail).slice(0,3))]:[]}
+                  rows={personnelChanges(detail).length?[statusTable(personnelChanges(detail).slice(0,HR_CARD_ROWS))]:[]}
                   onAdd={() => void openAction("status")} onView={personnelChanges(detail).length>3?() => setBrowse("status"):undefined} />
                 <RelatedCard title="年資不計期間" count={detail.seniorityExclusions.length} empty="沒有年資不計期間。"
-                  rows={detail.seniorityExclusions.slice(0, 3).map(row => <span key={row.id}>{date(row.start_date)}～{date(row.end_date)}　{row.reason}</span>)}
+                  rows={detail.seniorityExclusions.slice(0, HR_CARD_ROWS).map(row => <span key={row.id}>{date(row.start_date)}～{date(row.end_date)}　{row.reason}</span>)}
                   onAdd={() => void openAction("exclusion")} onView={() => setBrowse("exclusion")} />
               </section>
             </div>
@@ -596,9 +570,9 @@ export function HrOperationalPage() {
       title={`${browse === "leave" ? "特休" : browse === "salary" ? "薪資異動" : browse === "status" ? "狀態異動" : "年資不計期間"} — ${detail.employee_no} ${detail.name}`}>
       <div className="cy-op-table-wrap"><table className="cy-op-table cy-rt" aria-label="人事歷史紀錄">
        {browse==='exclusion'?<colgroup><col/><col/><col/><col style={{width:rowActionsWidth(1)}}/></colgroup>:null}
-       <thead><tr>{(browse==='leave'?['年資','應給日數','年度起訖']:browse==='salary'?['生效日','計薪／本薪','津貼','原因']:browse==='status'?['生效日期','異動日期','異動內容','原因']:['起日','迄日','原因','操作']).map(label=><th key={label} className={label==="操作"?"cy-status-head":undefined}>{label}</th>)}</tr></thead><tbody>
+       <thead><tr>{(browse==='leave'?['年資','應給日數','年度起訖']:browse==='salary'?['生效日','異動內容','薪資內容','原因','操作']:browse==='status'?['生效日期','異動日期','異動內容','原因']:['起日','迄日','原因','操作']).map(label=><th key={label} className={label==="操作"?"cy-status-head":undefined}>{label}</th>)}</tr></thead><tbody>
         {browse==='leave'?[...leave].reverse().map(row=><tr key={row.periodStart}><td data-label="年資" data-priority="title">{row.serviceYearsLabel}</td><td data-label="應給">{row.days} 日</td><td data-label="年度">{date(row.periodStart)}～{date(row.periodEnd)}</td></tr>):null}
-        {browse==='salary'?detail.salaryRecords.map(row=><tr key={row.id}><td data-label="生效日" data-priority="title">{date(row.effective_date)}</td><td data-label="計薪／本薪">{salaryText(row)}</td><td data-label="津貼">{row.allowances.map(a=>a.item_name+' '+money(a.amount)+(a.is_regular?'':'（非經常性）')).join('、')||'—'}</td><td data-label="原因" data-priority="wide">{row.reason}</td></tr>):null}
+        {browse==='salary'?detail.salaryRecords.map((row,index)=><tr key={row.id}><td data-label="生效日" data-priority="title">{date(row.effective_date)}</td><td data-label="異動內容">{salaryDiffs(detail.salaryRecords)[index]}</td><td data-label="薪資內容" data-priority="wide">{salaryContent(row)}</td><td data-label="原因" data-priority="wide">{row.reason}</td><td data-label="操作" className="cy-status-head">{row.locked?<span className="cy-hr-salary-lock" role="img" title={lockText(row.lockedMonth)} aria-label={lockText(row.lockedMonth)}>{Icons.lock}</span>:<button type="button" className="cy-op-button mini soft" disabled={busy} onClick={()=>{setBrowse(null);setSalaryDialog({employeeId:detail.id,recordId:row.id});}}>修改</button>}</td></tr>):null}
         {browse==='status'?personnelChanges(detail).map(row=><tr key={row.key}><td data-label="生效日期" data-priority="title" className="nowrap">{date(row.effective_date)}{row.effective_date>taipeiToday()?<small className="cy-hr-pending">待生效</small>:null}</td><td data-label="異動日期" className="nowrap" data-priority="wide">{date(row.recorded_date)}</td><td data-label="異動內容" data-priority="wide">{changeContent(row)}</td><td data-label="原因" data-priority="wide">{row.reason}</td></tr>):null}
         {browse==='exclusion'?detail.seniorityExclusions.map(row=><tr key={row.id}><td data-label="起日" data-priority="title">{date(row.start_date)}</td><td data-label="迄日">{date(row.end_date)}</td><td data-label="原因">{row.reason}</td><td data-label="操作"><RowActions><IconButton variant="table" icon={Icons.remove} tone="danger" label="刪除年資不計期間" disabled={busy} onClick={()=>void removeExclusion(row)}/></RowActions></td></tr>):null}
        </tbody></table></div>
@@ -621,8 +595,8 @@ export function HrOperationalPage() {
   </div>:tab==="roster"?<HrRosterPanel/>:tab==="attendance"?<HrAttendancePanel initialEmployeeId={attendanceFocus?.employeeId} initialMonth={attendanceFocus?.month} initialDate={attendanceFocus?.date}/>:tab==="leave"?<HrLeavePanel initialEmployeeId={initialLeaveEmployeeId}/>:<HrSalaryPanel refreshToken={salaryRefresh} onRaise={(id)=>void openAction("salary",id)} initialView={salaryView.current} onViewChange={view=>{salaryView.current=view}}
    onNavigate={target=>{if(target.tab==="leave")setInitialLeaveEmployeeId(target.employeeId);else setAttendanceFocus({employeeId:target.employeeId,month:target.month,date:target.date??null});void switchTab(target.tab)}}/>}
     {action&&actionEmployeeId!==null?<Dialog showCloseButton={false} open
-      size={action==="salary"?"large":action==="exclusion"?"small":"medium"} dismissible={!busy&&!actionLoading}
-      title={(action==="status"?"新增狀態異動":action==="salary"?"新增薪資異動":"新增年資不計期間")+(actionName?"｜"+actionName:"")}
+      size="small" dismissible={!busy&&!actionLoading}
+      title={(action==="status"?"新增狀態異動":"新增年資不計期間")+(actionName?"｜"+actionName:"")}
       onClose={()=>{actionRequest.invalidate();setAction(null);setActionEmployeeId(null)}}
       footer={actionLoading?undefined:<div className="cy-dialog-action-row">
         {action==="status"?<span className="cy-hr-change-summary">{statusSummary()}</span>:null}
@@ -630,40 +604,7 @@ export function HrOperationalPage() {
         <button type="submit" form={actionFormId} className="cy-op-button primary" disabled={busy||!actionReady} aria-busy={busy||undefined}>{action==="status"?"儲存":"新增"}</button>
       </div>}>
       {actionLoading?<Loading/>:<form id={actionFormId} className="cy-op-form" onKeyDown={enterAdvancesFields} onSubmit={e=>void submitAction(e)}>
-       {action==="salary"?<>
-        <p className="cy-notice cy-hr-salary-current" role="note">{actionSalaryBefore?"目前："+salaryText(actionSalaryBefore):"尚無已生效薪資設定"}。本視窗為薪資設定異動，非當月實發。</p>
-        <EntryTable label="調薪資料">
-         <thead><tr><th><EntryHeading required>生效日</EntryHeading></th><th>計薪方式</th>
-          <th><EntryHeading required>本薪</EntryHeading></th><th><EntryHeading required>原因</EntryHeading></th></tr></thead>
-         <tbody><tr>
-          <td><Field label="生效日" presentation="cell" required><DateInput density="regular" max="9999-12-31" className="cy-sheet-input" value={form.effectiveDate??""} onChange={v=>setForm({...form,effectiveDate:v})}/></Field></td>
-          <td><Field label="計薪方式" presentation="cell"><select className="cy-sheet-input" value={form.paymentType??"monthly"} onChange={e=>setForm({...form,paymentType:e.target.value})}>
-           <option value="monthly">月薪</option><option value="hourly">時薪</option></select></Field></td>
-          <td><Field label={form.paymentType==="hourly"?"時薪（元）":"本薪（元）"} presentation="cell" required><input className="cy-sheet-input" type="number" min="0" step="1" value={form.baseAmount??""} onChange={e=>setForm({...form,baseAmount:e.target.value})}/></Field></td>
-          <td><Field label="異動原因" presentation="cell" required><input className="cy-sheet-input" value={form.reason??""} onChange={e=>setForm({...form,reason:e.target.value})}/></Field></td>
-         </tr></tbody>
-        </EntryTable>
-        {allowances.length===0?<section className="cy-sheet-rows" aria-label="津貼"><h3 className="cy-sheet-rows-title">津貼</h3>
-          <p className="cy-op-empty cy-hr-allowance-empty">{salaryItems.length?"目前沒有津貼。":"尚未設定津貼項目（請先到人事設定新增）。"}</p>
-          {salaryItems.length?<button type="button" className="cy-op-button" disabled={busy} onClick={()=>setAllowances([{itemTypeId:String(salaryItems[0].id),amount:"",isRegular:true}])}>＋ 新增津貼</button>:null}</section>
-         :<RecordRows title="津貼" editing busy={busy} rows={allowances} rowKey={(_,index)=>index}
-          columns={[
-           {label:"項目",view:row=>salaryItems.find(item=>String(item.id)===row.itemTypeId)?.name??"",
-            edit:(row,index)=><select className="cy-sheet-input" aria-label="津貼項目" disabled={busy} value={row.itemTypeId}
-             onChange={e=>setAllowances(current=>current.map((x,i)=>i===index?{...x,itemTypeId:e.target.value}:x))}>
-             {salaryItems.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select>},
-           {label:"金額",view:row=>row.amount,edit:(row,index)=><input type="number" min="0" step="1"
-             aria-label="津貼金額" disabled={busy} className="cy-sheet-input" value={row.amount}
-             onChange={e=>setAllowances(current=>current.map((x,i)=>i===index?{...x,amount:e.target.value}:x))}/>},
-           {label:"經常性",view:row=>row.isRegular?"是":"否",
-            edit:(row,index)=><CheckField label="經常性" checked={row.isRegular} disabled={busy}
-             onChange={e=>setAllowances(current=>current.map((x,i)=>i===index?{...x,isRegular:e.target.checked}:x))}/>}
-          ]}
-          onInsert={index=>setAllowances(current=>[...current.slice(0,index+1),
-            {itemTypeId:String(salaryItems[0]?.id??""),amount:"",isRegular:true},...current.slice(index+1)])}
-          onRemove={index=>setAllowances(current=>current.filter((_,i)=>i!==index))}/>}
-        {!minimumWageSet?<p className="cy-notice cy-notice-warning">尚未設定最低工資，無法比對；仍可存檔。</p>:null}
-       </>:action==="status"?statusForm():<EntryFields columns={2} label="年資不計期間" rows={[
+       {action==="status"?statusForm():<EntryFields columns={2} label="年資不計期間" rows={[
         {label:"起日",required:true,content:<DateInput density="regular" max="9999-12-31" className="cy-sheet-input" value={form.startDate??""} onChange={v=>setForm({...form,startDate:v})}/>},
         {label:"迄日",required:true,content:<DateInput density="regular" max="9999-12-31" className="cy-sheet-input" value={form.endDate??""} onChange={v=>setForm({...form,endDate:v})}/>},
         {label:"原因",required:true,content:<input className="cy-sheet-input" value={form.reason??""} onChange={e=>setForm({...form,reason:e.target.value})}/>}
@@ -675,6 +616,9 @@ export function HrOperationalPage() {
        </div>:null}
       </form>}
     </Dialog>:null}
+    {salaryDialog?(()=>{const target=salaryDialog.employeeId;return <HrSalaryDialog key={target+":"+salaryDialog.recordId} employeeId={target} recordId={salaryDialog.recordId} known={detail}
+      onClose={()=>setSalaryDialog(null)}
+      onSaved={async message=>{await Promise.all([...(detail?.id===target?[loadDetail(target,true)]:[]),loadList()]);setSalaryRefresh(n=>n+1);setMessage(message);}}/>;})():null}
 </>;
 }
 

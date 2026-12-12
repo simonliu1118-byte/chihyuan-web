@@ -4,6 +4,7 @@ import { convertScaled4Exact, convertScaled4Rounded, bomConsumptionRounded, allo
 import { stockGaugeFromMovements, outsourcingLifecycle, outsourcingFlags, outsourcingProgress, roundedLineMoney2, roundedStatementMoney2, deductionAmountCents, type DeductionMode } from "../../shared/outsourcing-flow";
 import { AuditService } from "../audit/audit-service";
 import { FieldValidationError } from "../validation/fields";
+import { taipeiToday } from "../../shared/erp-query-history";
 
 export class OutsourcingFlowError extends Error {
   readonly code="OUTSOURCING_REVISION_CONFLICT";
@@ -157,8 +158,8 @@ export class OutsourcingFlowService {
         JOIN items i ON i.id=p.item_id
         JOIN outsourcing_orders o ON o.id=p.outsourcing_order_id
         LEFT JOIN bom_recipes b ON b.id=p.bom_recipe_id
-        LEFT JOIN contractor_pricing cp ON cp.contractor_id=o.contractor_id AND cp.item_id=p.item_id
-        WHERE p.outsourcing_order_id IN (SELECT value FROM json_each(?)) ORDER BY p.outsourcing_order_id,p.sort_order,p.id`).bind(json).all<Row>(),
+        LEFT JOIN contractor_price_history cp ON cp.id=(SELECT h.id FROM contractor_price_history h WHERE h.contractor_id=o.contractor_id AND h.item_id=p.item_id AND h.effective_date<=? ORDER BY h.effective_date DESC LIMIT 1)
+        WHERE p.outsourcing_order_id IN (SELECT value FROM json_each(?)) ORDER BY p.outsourcing_order_id,p.sort_order,p.id`).bind(taipeiToday(),json).all<Row>(),
       this.db.prepare(`SELECT ii.id,ii.order_product_id,ii.unit,ii.counted_qty,ii.passed_qty,ii.rework_qty,ii.deducted_qty,ii.rework_returned_qty
         FROM outsourcing_inspection_items ii JOIN outsourcing_inspections n ON n.id=ii.inspection_id
         WHERE n.outsourcing_order_id IN (SELECT value FROM json_each(?)) AND n.cancelled_at IS NULL`).bind(json).all<Row>(),
@@ -470,12 +471,19 @@ export class OutsourcingFlowService {
   }
   /** One-statement stock-in plan: price snapshot, deduction amount and BOM consumption per line. */
   private async planStockIn(o:Row,entries:{p:Row;unit:string;passed:number;deducted:number;mode:string|null;value:number|null;
-      totalDeducted:number;stockedDeducted:number;allocated:number;bom:Row;inspectionItemId:number|null;newIndex:number}[]) {
+      totalDeducted:number;stockedDeducted:number;allocated:number;bom:Row;inspectionItemId:number|null;newIndex:number}[],stockInDate:string) {
     const planned=[];
     for(const [index,e] of entries.entries()){
       const finished=(await this.itemRefs([e.p.item_id])).get(e.p.item_id)!,quantity=e.passed+e.deducted;
       const resolved=await this.resolveBom(e.bom,e.p,e.p.item_id),bomId:number|null=resolved?.bom.id??null;
-      const currentPrice=await this.db.prepare("SELECT pricing_unit,unit_price FROM contractor_pricing WHERE contractor_id=? AND item_id=?").bind(o.contractor_id,e.p.item_id).first<Row>();
+      // 單價以入庫日當天生效的價格為準（歷史調價依生效日，未來的調價尚未生效）。
+      let currentPrice=await this.db.prepare(`SELECT pricing_unit,unit_price FROM contractor_price_history
+        WHERE contractor_id=? AND item_id=? AND effective_date<=? ORDER BY effective_date DESC LIMIT 1`).bind(o.contractor_id,e.p.item_id,stockInDate).first<Row>();
+      // 入庫日當天還沒有生效的價格時，第一次設定的單價往前適用（先入庫、後訂價是常態）；
+      // 完全沒有歷史紀錄的舊資料，沿用現行單價。
+      if(!currentPrice)currentPrice=await this.db.prepare(`SELECT pricing_unit,unit_price FROM contractor_price_history
+        WHERE contractor_id=? AND item_id=? ORDER BY effective_date ASC,id ASC LIMIT 1`).bind(o.contractor_id,e.p.item_id).first<Row>();
+      if(!currentPrice)currentPrice=await this.db.prepare("SELECT pricing_unit,unit_price FROM contractor_pricing WHERE contractor_id=? AND item_id=?").bind(o.contractor_id,e.p.item_id).first<Row>();
       let pricedUnit=currentPrice?.pricing_unit??null,unitPrice=currentPrice?.unit_price??null;
       if(pricedUnit&&!allowedUnits(finished.base_unit,finished.conversions).has(pricedUnit)){pricedUnit=null;unitPrice=null;}
       const movements:{itemId:number;finishedId:number;quantity:number;rounded:boolean}[]=[];
@@ -558,7 +566,7 @@ export class OutsourcingFlowService {
       const entries=parsed.map((l,index)=>({l,index})).filter(({l})=>l.passed+l.deducted>0).map(({l,index})=>({p:ctx.map.get(l.productId)!,unit:l.unit,passed:l.passed,deducted:l.deducted,
         mode:l.mode,value:l.value,totalDeducted:l.deducted,stockedDeducted:0,allocated:0,bom:this.bomChoice(lines[index]),inspectionItemId:null,newIndex:index}));
       if(!entries.length)throw new FieldValidationError({stockIn:"沒有可入庫的數量"});
-      planned=await this.planStockIn(o,entries);
+      planned=await this.planStockIn(o,entries,header.date);
     }
     const stmts:D1PreparedStatement[]=[
       this.db.prepare("UPDATE outsourcing_orders SET revision=revision+1,updated_at=?,updated_by=? WHERE id=? AND revision=?").bind(actor.now,actor.actorMemberId,orderId,o.revision),
@@ -675,7 +683,7 @@ export class OutsourcingFlowService {
       return {p:ctx.map.get(ii.order_product_id)!,unit:ii.unit,passed,deducted,mode:ii.deduction_mode as string|null,value:ii.deduction_value as number|null,
         totalDeducted:ii.deducted_qty,stockedDeducted:s?.deducted??0,allocated:s?.amount??0,bom:this.bomChoice(x),inspectionItemId:ii.id as number,newIndex:0};
     });
-    const planned=await this.planStockIn(o,entries);
+    const planned=await this.planStockIn(o,entries,dateValue);
     const stmts=[
       this.db.prepare("UPDATE outsourcing_orders SET revision=revision+1,updated_at=?,updated_by=? WHERE id=? AND revision=?").bind(actor.now,actor.actorMemberId,orderId,o.revision),
       this.gate(),

@@ -55,7 +55,7 @@ export interface OrderDetailProps {
   onCancelIssue:(issueId:number)=>void;
   onOpenStockIn:(stockInId:number)=>void;
   onGoStatements:()=>void;
-  /** 結案／重新開啟／刪除：由頁面組成的共用 OverflowMenu。 */
+  /** 結案／重新開啟／刪除：桌面是並排的按鈕，手機收進共用 OverflowMenu。 */
   menu:ReactNode;
 }
 
@@ -91,7 +91,7 @@ export function OrderDetail(p:OrderDetailProps){
   return <div className="cy-out-detail">
     <div className="cy-record-header">
       <div><h2>{order.contractor_name_snapshot} <StatusChip tone={flowStatusTone[order.statusCode]}>{flowStatusLabel[order.statusCode]}</StatusChip></h2>
-        <p><span className="cy-mono">{order.outsourcing_ref}</span> · {formatDate(order.order_date)} 開單{order.closed_reason?" · 結案原因："+order.closed_reason:""}</p></div>
+        <p className="cy-out-order-meta">{formatDate(order.order_date)} 開單 · {order.outsourcing_ref}{order.closed_reason?" · 結案原因："+order.closed_reason:""}</p></div>
       {compact?null:<div className="cy-record-actions">{actions}</div>}
     </div>
     {compact?<ActionBar>{canEdit?button("修改",p.onEdit):null}{!order.closed_at?<>{button("發料",p.onIssue)}{button("收回驗收",p.onInspect,true)}</>:null}{p.menu}</ActionBar>:null}
@@ -108,7 +108,7 @@ export function OrderDetail(p:OrderDetailProps){
       <div className="cy-op-table-wrap"><table className="cy-op-table cy-rt cy-out-table" aria-label="成品">
         <thead><tr><th>成品</th><th>BOM</th><th className="is-number">預計</th><th className="is-number">點收</th><th className="is-number">合格</th><th className="is-number">扣款接收</th><th className="is-number">重做中</th><th className="is-number">已入庫</th><th>進度</th></tr></thead>
         <tbody>{order.products.map(x=><tr key={x.id}>
-          <td data-label="成品" data-priority="title">{x.item_no} {x.item_name}</td><td data-label="BOM" className="cy-mono">{x.recipe_ref??"—"}</td>
+          <td data-label="成品" data-priority="title">{x.item_no} {x.item_name}</td><td data-label="BOM">{x.bom_recipe_id?"有":"無"}</td>
           <td data-label="預計" className="is-number">{qtyText(x.planned_quantity)} {x.unit}</td>
           <td data-label="點收" className="is-number">{qtyText(x.counted_quantity)}</td><td data-label="合格" className="is-number">{qtyText(x.passed_quantity)}</td>
           <td data-label="扣款接收" className="is-number">{qtyText(x.deducted_quantity)}</td>

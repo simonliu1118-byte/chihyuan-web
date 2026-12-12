@@ -18,10 +18,38 @@ export interface ContractorPrice {
   itemNo: string;
   itemName: string;
   pricingUnit: string;
+  /** 計價單位加換算說明，例如「打（12 個）」；基準單位直接顯示單位。 */
+  pricingUnitLabel: string;
   unitPrice: string;
+  /** 目前生效日（現行單價的生效日期）。 */
+  effectiveDate: string;
+  /** 比現行更早的歷史筆數（0 表示沒有歷史）。 */
+  olderCount: number;
+  /** 已排定、尚未生效的調價筆數。 */
+  upcomingCount: number;
   note: string | null;
   revision: number;
   updatedAt: string;
+}
+
+export interface ContractorPriceHistoryEntry {
+  id: number;
+  effectiveDate: string;
+  unitPrice: string;
+  pricingUnit: string;
+  pricingUnitLabel: string;
+  note: string | null;
+  createdBy: string | null;
+  /** 這筆是否為今天生效的現行單價。 */
+  isCurrent: boolean;
+}
+
+export interface AdjustContractorPriceRequest {
+  itemId: number;
+  effectiveDate: string;
+  unitPrice: string;
+  pricingUnit: string;
+  note?: string | null;
 }
 
 export interface ContractorSummary {
@@ -32,12 +60,15 @@ export interface ContractorSummary {
   legalName: string | null;
   taxId: string | null;
   phone: string | null;
+  phone2: string | null;
   isActive: boolean;
   revision: number;
   updatedAt: string;
 }
 
 export interface ContractorDetail extends ContractorSummary {
+  /** 從未被代工單、對帳單、庫存異動使用過，可以刪除。 */
+  canDelete: boolean;
   address: string | null;
   note: string | null;
   contacts: readonly ContractorContact[];
@@ -63,6 +94,7 @@ export interface ContractorProfileInput {
   legalName?: string | null;
   taxId?: string | null;
   phone?: string | null;
+  phone2?: string | null;
   address?: string | null;
   note?: string | null;
   isActive?: boolean;
@@ -105,6 +137,7 @@ export interface BomComponent {
 
 export interface BomSummary {
   id: number;
+  /** 自動等於成品品號，畫面不顯示。 */
   recipeRef: string;
   finishedItemId: number;
   finishedItemNo: string;
@@ -117,6 +150,8 @@ export interface BomSummary {
 }
 
 export interface BomDetail extends BomSummary {
+  /** 從未被代工單、入庫使用過，可以刪除。 */
+  canDelete: boolean;
   components: readonly BomComponent[];
   createdAt: string;
 }
@@ -129,7 +164,8 @@ export interface BomComponentInput {
 }
 
 export interface CreateBomRequest {
-  recipeRef: string;
+  /** 已不使用，伺服器一律以成品品號為代號。 */
+  recipeRef?: string;
   finishedItemId: number;
   outputQuantity: string;
   outputUnit: string;

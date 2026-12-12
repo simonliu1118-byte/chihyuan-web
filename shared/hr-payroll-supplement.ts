@@ -6,7 +6,16 @@ export function supplementCovers(policy:NhiSupplementPolicy,at:string){
  return policy.effectiveDate<=at&&(policy.validUntil??LEGACY_NHI_POLICY_END)>=at;
 }
 export interface PayrollPaidIncome {date:string;regular:number;bonus:number;taxRegular:number;taxBonus:number;nhiIncome:number;nhiPremium?:number}
-export interface PaymentTaxContext {policy?:NhiSupplementPolicy|null;paymentProfile?:PayrollProfile;paidIncome?:readonly PayrollPaidIncome[];requirePaymentFacts?:boolean;paymentMinimum?:number}
+/**
+ * 隨薪資發放的獎金性質加給（每月薪資「本月加給」），屬同一年度獎金累計。稅額仍併入當月薪資扣繳，只有補充保費把它當獎金。
+ * `premium` 只放尚未進入 paidIncome 的已確認（未發薪）薪資已扣的補充保費；已發薪的薪資其保費已在 paidIncome，不可重複扣除。
+ */
+export interface PayrollBonusExtra {date:string;amount:number;premium?:number}
+export interface PaymentTaxContext {policy?:NhiSupplementPolicy|null;paymentProfile?:PayrollProfile;paidIncome?:readonly PayrollPaidIncome[];requirePaymentFacts?:boolean;paymentMinimum?:number;
+ /** 本次給付中已含在 regular 的獎金性質加給：稅依一般薪資扣繳，補充保費依獎金累計。 */
+ bonusInRegular?:number;
+ /** 其他已確認／已發薪薪資的獎金性質加給（同員工、不含正在計算的這一筆）。 */
+ bonusExtras?:readonly PayrollBonusExtra[]}
 export function paymentTaxes(at:string,regular:number,bonus:number,baseProfile:PayrollProfile,table:TaxTable|undefined,ctx:PaymentTaxContext,issue:(s:string)=>void){
  const p=ctx.paymentProfile??baseProfile,paid=ctx.paidIncome??[],prior=paid.filter(r=>r.date.slice(0,7)===at.slice(0,7)),sameDay=prior.filter(r=>r.date===at),category=p.nhiSupplementCategory??(p.healthEnabled?'own':null),salaryKind=p.taxSalaryKind??'primary';
  if(ctx.requirePaymentFacts&&!p.nhiUnitKey?.trim())issue('請先核對本公司投保單位代碼，以便公司補充保費彙總');
@@ -33,17 +42,18 @@ export function paymentTaxes(at:string,regular:number,bonus:number,baseProfile:P
  const income=regular+bonus;
  const policy=ctx.policy&&supplementCovers(ctx.policy,at)?ctx.policy:null;
  const missingPolicy=()=>issue(NHI_SUPPLEMENT_REVIEW+'：缺少給付日有效的官方規則，請於發薪前核對');
- if(category==='own'&&bonus>0){
-  const year=+at.slice(0,4),through=p.bonusOpeningThrough;
+ const extra=ctx.bonusInRegular??0,nhiBonus=bonus+extra,year=+at.slice(0,4),extras=(ctx.bonusExtras??[]).filter(r=>r.date.slice(0,4)===String(year)),sameDayExtras=extras.filter(r=>r.date===at);
+ if(category==='own'&&nhiBonus>0){
+  const through=p.bonusOpeningThrough;
   if(p.bonusOpeningYear!==year||!through||(through.slice(0,4)!==String(year)&&through!==String(year-1)+'-12-31')||through>=at||p.bonusOpeningAmount==null||!p.bonusOpeningReference?.trim())issue('本年獎金需先核對系統外期初累計／截止日及來源，不預設過去獎金為0');
   else{
-   const earlier=(p.bonusOpeningAmount??0)+paid.filter(r=>r.date<at&&r.date.slice(0,4)===String(year)).reduce((n,r)=>n+r.bonus,0);
-   if(bonus>0&&!p.healthBasis)issue('獎金補充保費缺少給付時（離職者為離職月）投保金額');
-   const todayBonus=bonus+sameDay.reduce((n,r)=>n+r.bonus,0);
+   const earlier=(p.bonusOpeningAmount??0)+paid.filter(r=>r.date<at&&r.date.slice(0,4)===String(year)).reduce((n,r)=>n+r.bonus,0)+extras.filter(r=>r.date<at).reduce((n,r)=>n+r.amount,0);
+   if(!p.healthBasis)issue('獎金補充保費缺少給付時（離職者為離職月）投保金額');
+   const todayBonus=nhiBonus+sameDay.reduce((n,r)=>n+r.bonus,0)+sameDayExtras.reduce((n,r)=>n+r.amount,0);
    const excess=earlier+todayBonus-p.healthBasis*(policy?.multiple??4);
    if(excess>0&&p.healthBasis>0){
     if(!policy)missingPolicy();
-    else nhiPremium=Math.max(0,Math.floor(Math.min(todayBonus,excess,policy.cap)*policy.rate/100+0.5+1e-8)-sameDay.reduce((n,r)=>n+(r.nhiPremium??0),0));
+    else nhiPremium=Math.max(0,Math.floor(Math.min(todayBonus,excess,policy.cap)*policy.rate/100+0.5+1e-8)-sameDay.reduce((n,r)=>n+(r.nhiPremium??0),0)-sameDayExtras.reduce((n,r)=>n+(r.premium??0),0));
    }
   }
  }else if(category==='other'&&income>0){

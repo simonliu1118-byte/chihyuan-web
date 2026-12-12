@@ -69,8 +69,14 @@ test("network failure and malformed responses become Chinese errors; deliberate 
   try {
     globalThis.fetch = async () => { throw new TypeError("fetch failed"); };
     await assert.rejects(apiRequest("/synthetic"), error => error.code === "NETWORK_ERROR" && /無法連線/.test(error.message));
-    globalThis.fetch = async () => new Response("invalid");
-    await assert.rejects(apiRequest("/synthetic"), error => error.code === "INVALID_API_RESPONSE" && /回應格式異常/.test(error.message));
+    let reads = 0;
+    globalThis.fetch = async () => { reads++; return new Response("invalid"); };
+    await assert.rejects(apiRequest("/synthetic"), error => error.code === "INVALID_API_RESPONSE" && /連線不穩定/.test(error.message));
+    assert.equal(reads, 2, "an unreadable GET response is retried exactly once");
+    let writes = 0;
+    globalThis.fetch = async () => { writes++; return new Response("invalid"); };
+    await assert.rejects(apiRequest("/synthetic", { method: "POST", json: {} }), error => error.code === "INVALID_API_RESPONSE");
+    assert.equal(writes, 1, "writes are never retried");
     globalThis.fetch = async () => { throw new DOMException("aborted", "AbortError"); };
     await assert.rejects(apiRequest("/synthetic"), error => error.name === "AbortError");
   } finally { globalThis.fetch = original; }

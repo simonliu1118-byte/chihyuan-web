@@ -1,4 +1,4 @@
-import {useState, type ReactNode, type ReactElement} from "react";
+import {useEffect, useState, type ReactNode, type ReactElement} from "react";
 import {RecordSheet,RecordRows,type SheetRow,type RowColumn} from "../../ui/forms/RecordSheet";
 import {DateInput} from "../../ui/forms/DateInput";
 import {CheckField} from "../../ui/forms/Field";
@@ -36,6 +36,12 @@ export function HrEmployeeSheet({value,detail,editing,creating,busy,members,stor
  const age=completedYears(value.birthDate,taipeiToday());
  const militaryLocked=isFemaleGender(value.gender);
  const patchProfile=(changes:Partial<HrEmployeeProfile>)=>patch({profileDetails:{...profile,...changes}});
+ // 電子信箱 follows the bound account's verified Email (user 2026-12-10); unbound or unverified stays a manual entry.
+ const boundMember=value.memberIdentityId!==undefined
+  ?members.find(m=>m.employeeId===value.memberIdentityId)
+  :detail?.member_id!=null?members.find(m=>m.memberId===detail.member_id):undefined;
+ const accountEmail=boundMember?.verifiedEmail??null;
+ useEffect(()=>{if(editing&&accountEmail&&profile.email!==accountEmail)patchProfile({email:accountEmail});},[editing,accountEmail]);
  const portrait=<HrProfileFileField key={creating?"new":detail?.id} kind="portrait"
   employeeId={creating?undefined:detail?.id} current={creating?undefined:detail?.files?.portrait} pending={value.pendingFiles.portrait}
   canUpload={editing} busy={busy||fileBusy} onPreparing={onPreparingFile??(()=>{})}
@@ -120,7 +126,9 @@ export function HrEmployeeSheet({value,detail,editing,creating,busy,members,stor
     ]:[]),
     cell("手機",value.mobile?<PhoneText value={value.mobile} kind="mobile"/>:"",<PhoneInput className="cy-sheet-input" kind="mobile" aria-label="手機" disabled={busy} value={value.mobile} onChange={v=>patch({mobile:v})}/>,phoneRequired),
     cell("市話",value.phone?<PhoneText value={value.phone}/>:"",<PhoneInput className="cy-sheet-input" kind="phone" aria-label="市話" disabled={busy} value={value.phone} onChange={v=>patch({phone:v})}/>,phoneRequired),
-    cell("電子信箱",profile.email,profileInput("email","電子信箱",254,{type:"email"}),false,hasDisability?1:3),
+    cell("電子信箱",profile.email,accountEmail
+      ?<input className="cy-sheet-input" aria-label="電子信箱" readOnly title="綁定帳號的已驗證 Email" value={accountEmail}/>
+      :profileInput("email","電子信箱",254,{type:"email"}),false,hasDisability?1:3),
   ]},
   {columns:grid,cells:[
     cell("戶籍地址",value.registeredAddress,<input className="cy-sheet-input" disabled={busy} value={value.registeredAddress}
@@ -156,13 +164,13 @@ export function HrEmployeeSheet({value,detail,editing,creating,busy,members,stor
   patch({[field]:(value[field] as Draft[T][number][]).filter((_,i)=>i!==index)} as Partial<Draft>);
  };
  const entry=(v:string,label:string,onChange:(next:string)=>void,type="text",maxLength?:number)=>type==="month"?
-  <DateInput precision="month" max="9999-12" className="cy-sheet-input" value={v} disabled={busy} onChange={onChange}/>:
+  <DateInput precision="year-or-month" max="9999-12" className="cy-sheet-input" value={v} disabled={busy} onChange={onChange}/>:
   <input className="cy-sheet-input" aria-label={label} type={type} maxLength={maxLength} disabled={busy} value={v} onChange={e=>onChange(e.target.value)}/>;
  const period=(start:string,end:string)=>start||end?(start?start.replace("-","/"):"")+"～"+(end?end.replace("-","/"):""):"";
  const periodEdit=(start:string,end:string,label:string,setStart:(v:string)=>void,setEnd:(v:string)=>void)=><span className="cy-hr-period">
-  <DateInput precision="month" max="9999-12" className="cy-sheet-input" aria-label={label+"起年月"} value={start} disabled={busy} onChange={setStart}/>
+  <DateInput precision="year-or-month" max="9999-12" className="cy-sheet-input" aria-label={label+"起年月"} value={start} disabled={busy} onChange={setStart}/>
   <span aria-hidden="true">～</span>
-  <DateInput precision="month" max="9999-12" className="cy-sheet-input" aria-label={label+"迄年月"} value={end} disabled={busy} onChange={setEnd}/></span>;
+  <DateInput precision="year-or-month" max="9999-12" className="cy-sheet-input" aria-label={label+"迄年月"} value={end} disabled={busy} onChange={setEnd}/></span>;
  const educationColumns:RowColumn<Draft["education"][number]>[]=[
   {label:"學校",required:true,view:r=>r.school,edit:(r,i)=>entry(r.school,"學校",v=>change("education",i,"school",v))},
   {label:"科系",view:r=>r.department,edit:(r,i)=>entry(r.department,"科系",v=>change("education",i,"department",v))},
@@ -200,31 +208,35 @@ export function HrEmployeeSheet({value,detail,editing,creating,busy,members,stor
     <div className="cy-sheet-rows-heading"><h3 className="cy-sheet-rows-title">專長</h3></div>
     <RecordSheet label="專長" editing={editing} mobileColumns={2} rows={[
       {columns:grid,cells:[cell("專長",profile.expertise,profileInput("expertise","專長",500),false,3),cell("證照",profile.certificates,profileInput("certificates","證照",500),false,3)]},
-      {columns:grid,cells:[skill("licence",3),skill("vehicle",3)]},
-      {columns:grid,cells:[skill("language",6)]},
+      {columns:grid,cells:[skill("licence",2),skill("vehicle",2),skill("language",2)]},
     ]}/>
   </section>
-  {editing&&picking?<MemberPicker members={members} employeeNo={value.employeeNo} onClose={()=>setPicking(false)}
+  {editing&&picking?<MemberPicker members={members} currentEmployeeId={detail?.id??null} selectedId={value.memberIdentityId} onClose={()=>setPicking(false)}
    onPick={member=>{patch(member?{memberIdentityId:member.employeeId,memberLabel:member.employeeNo+" "+member.name}:{memberIdentityId:null,memberLabel:""});setPicking(false)}}/>:null}
  </div>;
 }
 
-function MemberPicker({members,employeeNo,onPick,onClose}:{
- members:MemberOption[];employeeNo:string;onPick:(member:MemberOption|null)=>void;onClose:()=>void;
+function MemberPicker({members,currentEmployeeId,selectedId,onPick,onClose}:{
+ members:MemberOption[];currentEmployeeId:number|null;selectedId:string|null|undefined;onPick:(member:MemberOption|null)=>void;onClose:()=>void;
 }){
  const [query,setQuery]=useState("");
  const q=query.toLowerCase().trim();
- const found=members.filter(row=>!q||(row.employeeNo+" "+row.name).toLowerCase().includes(q))
-  .sort((a,b)=>Number(b.employeeNo===employeeNo)-Number(a.employeeNo===employeeNo)||a.employeeNo.localeCompare(b.employeeNo));
+ const found=members.filter(row=>!q||(row.employeeNo+" "+row.name).toLowerCase().includes(q));
+ /** Bound to another 人事資料: shown but not selectable. The employee being edited keeps its own account. */
+ const takenBy=(row:MemberOption)=>row.boundEmployee&&row.boundEmployee.id!==currentEmployeeId?row.boundEmployee:null;
+ const first=found.find(row=>!takenBy(row));
  return <Dialog open size="small" title="選擇綁定使用者" onClose={onClose}>
   <input className="cy-op-input" type="search" autoFocus aria-label="搜尋使用者" placeholder="搜尋員工編號、姓名"
-   value={query} onChange={e=>setQuery(e.target.value)}/>
+   value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();e.stopPropagation();if(q&&first)onPick(first);}}}/>
   <div className="cy-hr-member-list">
-   <button type="button" className="cy-op-list-row" onClick={()=>onPick(null)}><strong>不綁定</strong></button>
-   {found.map(row=><button type="button" key={row.employeeId} className="cy-op-list-row" onClick={()=>onPick(row)}>
-    <span className="cy-mono">{row.employeeNo}</span><strong>{row.name||"（未命名）"}</strong>
-    {row.employeeNo===employeeNo?<StatusChip tone="info">員工編號相同</StatusChip>:null}
-   </button>)}
+   <button type="button" className="cy-hr-member-row" onClick={()=>onPick(null)}><span className="cy-hr-member-name">不綁定</span></button>
+   {found.map(row=>{
+    const taken=takenBy(row),current=selectedId!==undefined?row.employeeId===selectedId:currentEmployeeId!==null&&row.boundEmployee?.id===currentEmployeeId;
+    return <button type="button" key={row.employeeId} className="cy-hr-member-row" disabled={!!taken} aria-current={current||undefined} onClick={()=>onPick(row)}>
+     <span className="cy-hr-member-name">{row.employeeNo} {row.name||"（未命名）"}</span>
+     {taken?<span className="cy-hr-member-note">已綁定 {taken.employeeNo} {taken.name}</span>:current?<StatusChip tone="info">目前綁定</StatusChip>:null}
+    </button>;
+   })}
    {!found.length?<p className="cy-op-empty">沒有符合的使用者。</p>:null}
   </div>
  </Dialog>;

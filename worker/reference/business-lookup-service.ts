@@ -8,6 +8,7 @@ import type {
   SalesWorkOrderModuleLookups,
 } from "../../shared/business-lookups";
 import type { LookupSetting, RegionSetting } from "../../shared/settings";
+import { unitDisplayLabel, type UnitConversionEdge } from "../../shared/unit-conversion";
 
 type LookupRow = {
   id: number;
@@ -312,19 +313,21 @@ export class BusinessLookupService {
 
     const itemRows = result.results ?? [];
     const units = new Map<number, string[]>();
+    const edges = new Map<number, UnitConversionEdge[]>();
     if (itemRows.length > 0) {
       const ids = itemRows.map((row) => row.id);
       const placeholders = ids.map(() => "?").join(", ");
       const conversions = await this.db.prepare(`
-        SELECT item_id, from_unit
+        SELECT item_id, from_unit, quantity, to_unit
           FROM item_unit_conversions
          WHERE item_id IN (${placeholders})
          ORDER BY item_id, sort_order, id
-      `).bind(...ids).all<{ item_id: number; from_unit: string }>();
+      `).bind(...ids).all<{ item_id: number; from_unit: string; quantity: number; to_unit: string }>();
       for (const row of conversions.results ?? []) {
         const list = units.get(row.item_id) ?? [];
         if (!list.includes(row.from_unit)) list.push(row.from_unit);
         units.set(row.item_id, list);
+        edges.set(row.item_id, [...(edges.get(row.item_id) ?? []), { fromUnit: row.from_unit, quantityScaled4: row.quantity, toUnit: row.to_unit }]);
       }
     }
 
@@ -337,6 +340,7 @@ export class BusinessLookupService {
         spec: row.spec,
         baseUnit: row.base_unit,
         allowedUnits: [row.base_unit, ...(units.get(row.id) ?? []).filter((unit) => unit !== row.base_unit)],
+        unitLabels: Object.fromEntries([row.base_unit, ...(units.get(row.id) ?? [])].map((unit) => [unit, unitDisplayLabel(unit, row.base_unit, edges.get(row.id) ?? [])])),
         isActive: row.is_active === 1,
       })),
     };

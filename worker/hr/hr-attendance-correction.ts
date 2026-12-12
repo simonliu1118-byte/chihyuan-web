@@ -2,6 +2,7 @@ import {AuditService} from '../audit/audit-service';
 import {evaluateAttendance,normalizePunchTime} from '../../shared/hr-attendance';
 import {HrValidationError,date,integer,object,required} from './hr-validation';
 import {payrollMonth} from './hr-payroll-service';
+import {assertMonthsOpen,guardedBatch} from './hr-month-lock';
 import type {HrContext} from './hr-service';
 type Role='SUPER_ADMIN'|'ADMIN'|'USER';
 const scope="EXISTS(SELECT 1 FROM hr_attendance_correction_grants g JOIN hr_employee_current e ON e.store_id=g.store_id WHERE e.id=? AND g.member_id=? AND g.is_active=1)";
@@ -16,6 +17,7 @@ export class HrAttendanceCorrectionService {
   const before=await this.db.prepare('SELECT a.*,e.store_id FROM hr_attendance_days a JOIN hr_employee_current e ON e.id=a.employee_id WHERE a.employee_id=? AND a.work_date=?').bind(employee,at).first<{in1:string|null;in2:string|null;out1:string|null;out2:string|null;revision:number;store_id:number}>();
   if(!before)throw new HrValidationError('date','沒有可更正的既有出勤紀錄',404);
   await this.allowedStore(before.store_id);
+  await assertMonthsOpen(this.db,{employeeId:employee},[at.slice(0,7)]);
   if(before.revision!==revision)throw new HrValidationError('revision','打卡資料已更動，請重讀',409);
   const out1=v.out1===null||v.out1===''?null:normalizePunchTime(required(v.out1,'out1',5)),out2=v.out2===null||v.out2===''?null:normalizePunchTime(required(v.out2,'out2',5));
   evaluateAttendance(null,null,{in1:before.in1,in2:before.in2,out1,out2});
@@ -25,7 +27,7 @@ export class HrAttendanceCorrectionService {
   statements.push(this.db.prepare("SELECT CASE WHEN EXISTS(SELECT 1 FROM hr_attendance_days WHERE employee_id=? AND work_date=? AND revision=?) THEN 1 ELSE json('') END").bind(employee,at,revision));
   statements.push(this.db.prepare('UPDATE hr_attendance_days SET out1=?,out2=?,revision=revision+1,updated_at=?,updated_by=? WHERE employee_id=? AND work_date=? AND revision=?').bind(out1,out2,ctx.now,ctx.actor,employee,at,revision));
   statements.push(new AuditService(this.db).prepareRecord({entityType:'hr_attendance',entityKey:employee+'|'+at,action:'hr_attendance.corrected',actorEmployeeId:ctx.actor,requestId:ctx.requestId,before:{out1:before.out1,out2:before.out2,revision},after:{out1,out2,revision:revision+1,reason}}));
-  await this.db.batch(statements);return {saved:true,changed:true};
+  await guardedBatch(this.db,{employeeId:employee},[at.slice(0,7)],statements);return {saved:true,changed:true};
  }
  async grants(){return (await this.db.prepare('SELECT g.*,m.employee_no,m.display_name,s.name AS store_name FROM hr_attendance_correction_grants g JOIN app_members m ON m.id=g.member_id JOIN hr_stores s ON s.id=g.store_id ORDER BY g.id LIMIT 201').all()).results??[];}
  async grant(raw:unknown,ctx:HrContext){

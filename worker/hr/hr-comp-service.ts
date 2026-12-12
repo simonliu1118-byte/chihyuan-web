@@ -1,6 +1,7 @@
 import {compBalances,nextMonthEnd,extendMonth,type CompCredit,type CompUse,type CompSettlement} from "../../shared/hr-overtime";
 import {AuditService} from "../audit/audit-service";
 import {date,HrValidationError,integer,object} from "./hr-validation";
+import {assertMonthsOpen,guardedBatch} from "./hr-month-lock";
 import type {HrContext} from "./hr-service";
 
 export interface CompInputs {credits:CompCredit[];uses:CompUse[];settlements:CompSettlement[]}
@@ -48,10 +49,12 @@ export class HrCompService{
    holidayName=holiday.name;
   }
   const expiresOn=nextMonthEnd(holidayDate??ctx.now.slice(0,10));
-  await this.db.batch([
+  const grantStatements=[
    this.db.prepare("INSERT INTO hr_comp_time_grants(employee_id,kind,minutes,holiday_date,holiday_name,expires_on,note,created_at,created_by) VALUES(?,?,?,?,?,?,?,?,?)").bind(id,kind,minutes,holidayDate,holidayName,expiresOn,String(v.note??"").slice(0,1000),ctx.now,ctx.actor),
    new AuditService(this.db).prepareRecord({entityType:"hr_comp_time",entityKey:String(id),action:"hr_comp_time.granted",actorEmployeeId:ctx.actor,requestId:ctx.requestId,after:{kind,minutes,holidayDate,holidayName,expiresOn}})
-  ]);
+  ];
+  // 國定假日補休屬於該假日所在月；手動給予沒有日期，不受月結鎖定。
+  if(holidayDate)await guardedBatch(this.db,{employeeId:id},[holidayDate.slice(0,7)],grantStatements);else await this.db.batch(grantStatements);
   return {saved:true};
  }
  async extend(kind:"overtime"|"grant",id:number,ctx:HrContext){
@@ -59,20 +62,23 @@ export class HrCompService{
   const row=await this.db.prepare("SELECT id,employee_id,"+field+" AS expiry FROM "+table+" WHERE id=?").bind(id).first<{id:number;employee_id:number;expiry:string|null}>();
   if(!row?.expiry)throw new HrValidationError("id","補休項目不存在",404);
   const to=extendMonth(row.expiry);
-  await this.db.batch([
+  const overtimeDay=kind==="overtime"?await this.db.prepare("SELECT employee_id,work_date FROM hr_overtime_days WHERE id=?").bind(id).first<{employee_id:number;work_date:string}>():null;
+  const extendStatements=[
    this.db.prepare("UPDATE "+table+" SET "+field+"=?,"+counter+"="+counter+"+1 WHERE id=?").bind(to,id),
    new AuditService(this.db).prepareRecord({entityType:"hr_comp_time",entityKey:String(id),action:"hr_comp_time.extended",actorEmployeeId:ctx.actor,requestId:ctx.requestId,after:{kind,from:row.expiry,to}})
-  ]);
+  ];
+  if(overtimeDay)await guardedBatch(this.db,{employeeId:overtimeDay.employee_id},[overtimeDay.work_date.slice(0,7)],extendStatements);else await this.db.batch(extendStatements);
   return {expiresOn:to};
  }
  async settle(id:number,ctx:HrContext){
-  const row=await this.db.prepare("SELECT id,employee_id,comp_expires_on,settlement FROM hr_overtime_days WHERE id=?").bind(id).first<{id:number;employee_id:number;comp_expires_on:string;settlement:string}>();
+  const row=await this.db.prepare("SELECT id,employee_id,work_date,comp_expires_on,settlement FROM hr_overtime_days WHERE id=?").bind(id).first<{id:number;employee_id:number;work_date:string;comp_expires_on:string;settlement:string}>();
   if(!row||row.settlement!=="comp")throw new HrValidationError("id","非加班補休",404);
+  await assertMonthsOpen(this.db,{employeeId:row.employee_id},[row.work_date.slice(0,7)]);
   if(row.comp_expires_on>=ctx.now.slice(0,10))throw new HrValidationError("id","未到期");
   const account=await this.get(row.employee_id,ctx.now.slice(0,10));
   const credit=account.balances.credits.find(x=>x.kind==="overtime"&&x.id===id);
   if(!credit||credit.remainingMinutes<=0)throw new HrValidationError("id","額度已使用或已結清");
-  await this.db.batch([
+  await guardedBatch(this.db,{employeeId:row.employee_id},[row.work_date.slice(0,7)],[
    this.db.prepare("INSERT INTO hr_comp_time_settlements(employee_id,overtime_day_id,minutes,created_at,created_by) VALUES(?,?,?,?,?)").bind(row.employee_id,id,credit.remainingMinutes,ctx.now,ctx.actor),
    new AuditService(this.db).prepareRecord({entityType:"hr_comp_time",entityKey:String(id),action:"hr_comp_time.settled",actorEmployeeId:ctx.actor,requestId:ctx.requestId,after:{minutes:credit.remainingMinutes}})
   ]);

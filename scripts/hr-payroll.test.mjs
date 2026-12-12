@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {botCenterFixture} from './test-support/bot-center-fixture.mjs';
+import {closeAllHrMonths} from './test-support/hr-month-close.mjs';
 import {compiled} from './test-support/hr-ui-fixture.mjs';
 import {payrollSources} from './test-support/hr-payroll-sources.mjs';
 const {calculatePayroll,insuranceDays,overtimePay,selectRule}=await compiled('shared/hr-payroll.ts');
@@ -9,9 +10,9 @@ const {HrBonusService}=await compiled('worker/hr/hr-bonus-service.ts');
 const {HrAttendanceCorrectionService}=await compiled('worker/hr/hr-attendance-correction.ts');
 const {officialUrl,officialText,normalizeTax,normalizeHealth,parseCsv,syncPayrollRules}=await compiled('worker/hr/hr-payroll-import.ts');
 const {checkLeaveQuota}=await compiled('shared/hr-leave.ts');
-const profile={attendanceEnabled:true,attendanceAmount:3000,laborEnabled:false,employmentInsurance:false,laborBasis:0,healthEnabled:false,healthBasis:0,dependents:0,healthAtMonthEnd:false,pensionEnabled:false,pensionBasis:0,pensionEmployerRate:6,pensionSelfRate:0,insuredFrom:'2025-01-01',insuredTo:null,occupationalBasis:0,occupationalRate:0,taxResidence:'resident',taxMethod:'table',taxDependents:0,taxSalaryKind:'primary',nhiSupplementCategory:'exempt',nhiExemptionReference:'合成已核對免扣資料',nhiUnitKey:'合成投保單位'};
+const profile={laborEnabled:false,employmentInsurance:false,laborBasis:0,healthEnabled:false,healthBasis:0,dependents:0,healthAtMonthEnd:false,pensionEnabled:false,pensionBasis:0,pensionEmployerRate:6,pensionSelfRate:0,insuredFrom:'2025-01-01',insuredTo:null,occupationalBasis:0,occupationalRate:0,taxResidence:'resident',taxMethod:'table',taxDependents:0,taxSalaryKind:'primary',nhiSupplementCategory:'exempt',nhiExemptionReference:'合成已核對免扣資料',nhiUnitKey:'合成投保單位'};
 const rules=[{id:1,kind:'tax',effective_date:'2026-01-01',valid_until:'2026-12-31',source_url:'https://www.ntbt.gov.tw/test',source_hash:'test',data:{rows:[{from:80001,to:500000,amounts:[2020,0]}],nonresidentThreshold:44250}},{id:2,kind:'labor',effective_date:'2026-01-01',valid_until:'2026-12-31',source_url:'https://apiservice.mol.gov.tw/test',source_hash:'test2',data:{minimum:29500,rows:[{basis:30300,laborRate:11.5,employmentRate:1,worker:758,employer:2651}]}}];
-const salary=[{id:1,effective_date:'2025-01-01',payment_type:'monthly',base_amount:30000,allowances:[]}];
+const salary=[{id:1,effective_date:'2025-01-01',payment_type:'monthly',base_amount:30000,attendance_amount:3000,allowances:[]}];
 const day=(patch={})=>({date:'2026-11-02',workedMinutes:480,lateMinutes:0,earlyMinutes:0,anomalies:[],normalMinutes:480,holiday:false,consecutiveSix:false,schedule:{kind:'shift',rest_label:null,code:null},overtime:null,...patch});
 const leave=(code,minutes,date='2026-11-02',patch={})=>({id:1,work_date:date,code,minutes,whole_day:0,pay_ratio:null,payroll_protection:null,event_date:null,event_quota_days:null,cancelled_at:null,...patch});
 const calc=(days=[day()],leaves=[],p=profile,s=salary,rs=rules)=>calculatePayroll({employeeId:1,month:'2026-11',payDate:'2026-12-05'},{hireDate:'2025-01-01',terminationDate:null},p,s,days,leaves,rs);
@@ -60,8 +61,9 @@ test('official import rejects hostile URLs, redirects, truncated CSV, missing gr
 });
 const ctx={actor:1,now:'2026-11-15T10:00:00Z',requestId:'synthetic-payroll'};
 function seed(f){
+ closeAllHrMonths(f);
  f.sql.prepare("INSERT INTO hr_employees(employee_no,name,status,hire_date,seniority_start_date,store_id,skip_roster_checks,created_at,updated_at) VALUES('SYNTHETIC-PAY','合成薪資員工','active','2025-01-01','2025-01-01',1,1,?,?)").run(ctx.now,ctx.now);
- f.sql.prepare("INSERT INTO hr_salary_records(employee_id,effective_date,payment_type,base_amount,reason,created_at,created_by) VALUES(1,'2025-01-01','monthly',30000,'合成測試',?,1)").run(ctx.now);
+ f.sql.prepare("INSERT INTO hr_salary_records(employee_id,effective_date,payment_type,base_amount,attendance_amount,reason,created_at,created_by) VALUES(1,'2025-01-01','monthly',30000,3000,'合成測試',?,1)").run(ctx.now);
  for(const r of rules)f.sql.prepare('INSERT INTO hr_payroll_rule_versions(id,kind,effective_date,valid_until,source_url,source_hash,payload_json,source_text,created_at) VALUES(?,?,?,?,?,?,?,?,?)').run(r.id,r.kind,r.effective_date,r.valid_until,r.source_url,r.source_hash,JSON.stringify(r.data),'synthetic',ctx.now);
 }
 test('actual SQLite service preserves confirmed/paid snapshots, retains void versions and rejects stale source data',async()=>{
@@ -82,7 +84,7 @@ test('confirmation atomically fences a concurrent attendance change and rolls ba
  }finally{f.sql.close();}
 });
 test('designated ADMIN correction is store-scoped, revision-guarded and audited; USER and revoked grants fail',async()=>{
- const f=botCenterFixture();try{seed(f);f.sql.prepare("INSERT INTO hr_attendance_days(employee_id,work_date,in1,out1,updated_at,updated_by) VALUES(1,'2026-11-03','09:00','17:25',?,1)").run(ctx.now);
+ const f=botCenterFixture();try{seed(f);f.sql.prepare("DELETE FROM hr_month_closes").run();f.sql.prepare("INSERT INTO hr_attendance_days(employee_id,work_date,in1,out1,updated_at,updated_by) VALUES(1,'2026-11-03','09:00','17:25',?,1)").run(ctx.now);
  const superAdmin=new HrAttendanceCorrectionService(f.db,1,'SUPER_ADMIN'),admin=new HrAttendanceCorrectionService(f.db,1,'ADMIN'),user=new HrAttendanceCorrectionService(f.db,1,'USER');
  const change={employeeId:1,date:'2026-11-03',revision:1,out1:'17:30',out2:null,reason:'核對紙卡，誤打下班'};
  await assert.rejects(admin.correct(change,ctx));await superAdmin.grant({memberId:1,storeId:1,revision:0,enabled:true,reason:'指定測試'},ctx);await assert.rejects(user.correct(change,ctx));
@@ -92,15 +94,15 @@ test('designated ADMIN correction is store-scoped, revision-guarded and audited;
 });
 test('statutory overtime is exempt from salary withholding while company-only premiums stay taxable',()=>{
  const rs=[rules[1],{...rules[0],data:{...rules[0].data,rows:[{from:0,to:120000,amounts:[0]},{from:120001,to:500000,amounts:[3000]}]}}];
- const s=[{...salary[0],base_amount:120000}];
+ const s=[{...salary[0],base_amount:120000,attendance_amount:0}];
  const overtime={minutes:120,settlement:'pay'};
- const ordinary=calc([day({workedMinutes:600,overtime})],[],{...profile,attendanceEnabled:false},s,rs);
+ const ordinary=calc([day({workedMinutes:600,overtime})],[],profile,s,rs);
  assert.equal(ordinary.lines.find(l=>l.label==='所得稅扣繳').amount,0);
- const company=calc([day({workedMinutes:600,overtime,consecutiveSix:true})],[],{...profile,attendanceEnabled:false},s,rs);
+ const company=calc([day({workedMinutes:600,overtime,consecutiveSix:true})],[],profile,s,rs);
  assert.equal(company.lines.find(l=>l.label==='所得稅扣繳').amount,3000);
 });
 test('partial worker monthly minimum uses contracted weekly hours rather than a full-time minimum',()=>{
- const r=calculatePayroll({employeeId:1,month:'2026-11',payDate:'2026-12-05'},{hireDate:'2025-01-01',terminationDate:null,employmentType:'half'}, {...profile,attendanceEnabled:false,weeklyHours:20},[{...salary[0],base_amount:15000}],[day({normalMinutes:240,workedMinutes:240})],[],rules);
+ const r=calculatePayroll({employeeId:1,month:'2026-11',payDate:'2026-12-05'},{hireDate:'2025-01-01',terminationDate:null,employmentType:'half'}, {...profile,weeklyHours:20},[{...salary[0],base_amount:15000,attendance_amount:0}],[day({normalMinutes:240,workedMinutes:240})],[],rules);
  assert.equal(r.gross,15000);assert.deepEqual(r.issues,[]);
 });
 test('actual service pays expired comp from original frozen wage/tax tiers once, and reopening releases only unissued consumption',async()=>{
@@ -191,7 +193,7 @@ test('health imports independently when supplement is challenged and a later sup
  }finally{f.sql.close()}
 });
 test('midmonth wage changes use the original daily rate for lateness and hourly work',()=>{
- const p={...profile,attendanceEnabled:false};const salaries=[...salary,{...salary[0],id:2,effective_date:'2026-11-16',base_amount:36000}];
+ const p=profile;const salaries=[{...salary[0],attendance_amount:0},{...salary[0],id:2,effective_date:'2026-11-16',base_amount:36000,attendance_amount:0}];
  const r=calculatePayroll({employeeId:1,month:'2026-11',payDate:'2026-12-05',paidDays:30},{hireDate:'2025-01-01',terminationDate:null},p,salaries,[day({lateMinutes:6}),day({date:'2026-11-18',lateMinutes:6})],[],rules);
  assert.equal(r.gross,33000);assert.equal(r.lines.find(l=>l.label==='遲到未給工資').amount,27);
  const hourly=salaries.map((s,i)=>({...s,payment_type:'hourly',base_amount:i?240:200}));
@@ -200,9 +202,9 @@ test('midmonth wage changes use the original daily rate for lateness and hourly 
 });
 test('same-effective-date corrections append a new profile without overwriting history or accepting a stale editor',async()=>{
  const f=botCenterFixture();try{seed(f);const s=new HrPayrollService(f.db);let rows=await s.saveProfile(1,{settings:profile,effectiveDate:'2026-01-01',reason:'初始',expectedId:0},ctx);
- const first=rows[0].id;rows=await s.saveProfile(1,{settings:{...profile,attendanceAmount:2000},effectiveDate:'2026-01-01',reason:'更正',expectedId:first},ctx);assert.equal(rows.length,2);assert.equal(JSON.parse(rows[1].settings_json).attendanceAmount,3000);
+ const first=rows[0].id;rows=await s.saveProfile(1,{settings:{...profile,taxDependents:1},effectiveDate:'2026-01-01',reason:'更正',expectedId:first},ctx);assert.equal(rows.length,2);assert.equal(JSON.parse(rows[1].settings_json).taxDependents,0);assert.equal(JSON.parse(rows[0].settings_json).taxDependents,1);
  await assert.rejects(s.saveProfile(1,{settings:profile,effectiveDate:'2026-01-01',reason:'舊版本',expectedId:first},ctx));
- const r=await s.calculate({employeeId:1,month:'2026-11',payDate:'2026-12-05'},ctx);assert.equal(r.result.attendanceAmount,2000);
+ const r=await s.calculate({employeeId:1,month:'2026-11',payDate:'2026-12-05'},ctx);assert.equal(r.result.attendanceAmount,3000);
  }finally{f.sql.close();}
 });
 const {handleHrRoute}=await compiled('worker/http/hr-routes.ts');
@@ -226,7 +228,7 @@ test('revoking a correction grant during the write rolls back the punch and audi
  }finally{f.sql.close();}
 });
 test('termination cashes out carried and current annual leave at their frozen bases, then prevents another payout',async()=>{
- const f=botCenterFixture();try{seed(f);const s=new HrPayrollService(f.db);await s.saveProfile(1,{settings:{...profile,attendanceEnabled:false},effectiveDate:'2026-01-01',reason:'合成',expectedId:0},ctx);
+ const f=botCenterFixture();try{seed(f);f.sql.prepare('UPDATE hr_salary_records SET attendance_amount=0').run();const s=new HrPayrollService(f.db);await s.saveProfile(1,{settings:profile,effectiveDate:'2026-01-01',reason:'合成',expectedId:0},ctx);
  const old={employeeId:1,month:'2025-12',payDate:'2026-01-05',gross:0,deductions:0,net:0,employer:0,attendanceAmount:0,lines:[],issues:[],ruleVersions:[],wageRates:[{date:'2025-12-31',hourly:125}],overtimeTaxBands:[]};
  f.sql.prepare("INSERT INTO hr_payroll_runs(employee_id,month,pay_date,status,source_hash,source_json,input_json,result_json,created_at,created_by,updated_at,updated_by) VALUES(1,'2025-12','2026-01-05','paid','synthetic','{}','{}',?,?,1,?,1)").run(JSON.stringify(old),ctx.now,ctx.now);
  f.sql.prepare("UPDATE hr_employees SET termination_date='2026-11-15',status='terminated' WHERE id=1").run();
@@ -266,7 +268,7 @@ test('five-day miscarriage maternity is unpaid without cancelling attendance; oc
  const injury=calculatePayroll({employeeId:1,month:'2026-11',payDate:'2026-12-05'},{hireDate:'2025-01-01',terminationDate:null},profile,salary,Array.from({length:30},(_,i)=>day({date:isoNext('2026-11-01',i),workedMinutes:0})),calendarLeaves('2026-11-01',30,'傷'),rules,[],[],{legalCases:[legalCase('2026-11-01',30,{kind:'occupational',offsets:{'2026-11':5000}})]});assert.deepEqual(injury.issues,[]);assert.equal(injury.net,28000);assert.equal(injury.lines.find(l=>l.label==='所得稅扣繳').amount,0);
 });
 test('midmonth insurance facts and pension bases split by date; health uses month-end facts',()=>{
- const p={...profile,attendanceEnabled:false,laborEnabled:true,employmentInsurance:true,laborBasis:30300,pensionEnabled:true,pensionBasis:30300,pensionFrom:'2025-01-01',healthEnabled:true,healthAtMonthEnd:true,healthBasis:30300};
+ const p={...profile,laborEnabled:true,employmentInsurance:true,laborBasis:30300,pensionEnabled:true,pensionBasis:30300,pensionFrom:'2025-01-01',healthEnabled:true,healthAtMonthEnd:true,healthBasis:30300};
  const rs=[...rules,{id:3,kind:'pension',effective_date:'2026-01-01',valid_until:'9999-12-31',source_url:'synthetic',data:{amounts:[30300,31800]}},{id:4,kind:'health',effective_date:'2026-01-01',valid_until:'9999-12-31',source_url:'synthetic',data:{rows:[{basis:30300,worker:[470,940,1410,1880],employer:1466},{basis:31800,worker:[493,986,1479,1972],employer:1539}]}}];rs[1]={...rules[1],data:{...rules[1].data,rows:[...rules[1].data.rows,{basis:31800,laborRate:11.5,employmentRate:1,worker:795,employer:2782}]}};
  const r=calculatePayroll({employeeId:1,month:'2026-11',payDate:'2026-12-05'},{hireDate:'2025-01-01',terminationDate:null},p,salary,[day()],[],rs,[],[],{profiles:[{effectiveDate:'2025-01-01',settings:p},{effectiveDate:'2026-11-16',settings:{...p,laborBasis:31800,pensionBasis:31800,healthBasis:31800}}]});assert.deepEqual(r.issues,[]);assert.equal(r.lines.find(l=>l.label==='雇主勞退').amount,1863);assert.equal(r.lines.find(l=>l.label==='健保').amount,493);assert.ok(r.lines.find(l=>l.label==='勞保').detail.includes('15天'));
 });
@@ -342,7 +344,7 @@ test('paid salary corrections keep the original, require recovery consent, fence
 
 test('hourly staff: a holiday on a scheduled workday keeps its usual pay, and working it adds pay on top',()=>{
  const hourly=[{id:1,effective_date:'2025-01-01',payment_type:'hourly',base_amount:200,allowances:[]}];
- const p={...profile,attendanceEnabled:false};
+ const p=profile;
  // not worked: 6 scheduled hours on the holiday are paid as usual (照給)
  const rest=calc([day({date:'2026-11-03',holiday:true,workedMinutes:0,normalMinutes:360,schedule:{kind:'hours',rest_label:null,code:null}})],[],p,hourly);
  assert.equal(rest.lines.find(l=>l.label==='國定假日工資').amount,1200);

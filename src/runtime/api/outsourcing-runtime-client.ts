@@ -1,5 +1,7 @@
 import type { OutsourcingModuleLookups } from "../../../shared/business-lookups";
 import type {
+  AdjustContractorPriceRequest,
+  ContractorPriceHistoryEntry,
   BomDetail,
   BomListResult,
   BomSearchQuery,
@@ -88,6 +90,28 @@ export function deleteContractor(
     method: "DELETE",
     json: { expectedRevision },
   });
+}
+
+export function setContractorActive(contractorId: number, expectedRevision: number, isActive: boolean): Promise<ContractorDetail> {
+  return apiRequest(`/api/business/outsourcing/contractors/${contractorId}/active`, { method: "POST", json: { expectedRevision, isActive } });
+}
+
+export function adjustContractorPrice(contractorId: number, input: AdjustContractorPriceRequest): Promise<ContractorDetail> {
+  return apiRequest(`/api/business/outsourcing/contractors/${contractorId}/price-adjustments`, { method: "POST", json: input });
+}
+
+export function loadContractorPriceHistory(contractorId: number, itemId: number): Promise<readonly ContractorPriceHistoryEntry[]> {
+  return apiRequest<{ items: readonly ContractorPriceHistoryEntry[] }>(
+    `/api/business/outsourcing/contractors/${contractorId}/prices/${itemId}/history`, { method: "GET" },
+  ).then((result) => result.items);
+}
+
+export function setBomActive(bomId: number, expectedRevision: number, isActive: boolean): Promise<BomDetail> {
+  return apiRequest(`/api/business/outsourcing/boms/${bomId}/active`, { method: "POST", json: { expectedRevision, isActive } });
+}
+
+export function deleteBom(bomId: number, expectedRevision: number): Promise<{ deleted: true; bomId: number }> {
+  return apiRequest(`/api/business/outsourcing/boms/${bomId}`, { method: "DELETE", json: { expectedRevision } });
 }
 
 export function searchBoms(query: BomSearchQuery = {}): Promise<BomListResult> {

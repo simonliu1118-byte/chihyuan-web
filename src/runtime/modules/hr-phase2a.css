@@ -58,15 +58,17 @@
 .hr-roster-cell small{display:block;font-size:12px;line-height:1.1}
 .hr-roster-cell:focus-visible{outline:2px solid var(--cy-accent)}
 .hr-cell-choices{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
-.hr-cell-title{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.hr-cell-title{display:flex;align-items:center;gap:12px;min-width:0}
+.hr-cell-date{display:inline-flex;align-items:center;gap:4px;font-weight:400}
+.hr-cell-date-text{min-width:7em;text-align:center;white-space:nowrap}
+.hr-cell-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.hr-cell-grid .cy-op-button{width:100%;justify-content:center;text-align:center;white-space:nowrap;padding-inline:4px}
+.hr-cell-form section>.cy-f,.hr-cell-form section>.hr-cell-grid+.cy-f{margin-top:8px}
+.hr-cell-note-input{width:100%}
+.hr-store-support{margin-left:2px}
+@media (max-width:640px){.hr-cell-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .hr-cell-form{display:grid;gap:12px}
 .hr-cell-form h3{margin:0 0 6px;font-size:var(--cy-fs-sm);font-weight:600}
-.hr-cell-form section .hr-cell-choices+.hr-cell-choices{margin-top:6px}
-.hr-cell-leave-row{display:flex;align-items:center;gap:4px;min-width:0}
-.hr-cell-leave-common{flex:1;min-width:0;gap:4px}
-.hr-cell-leave-common .cy-op-button{padding-inline:6px;white-space:nowrap}
-.hr-cell-leave-row .cy-expand-toggle{margin-left:auto}
-.hr-cell-leave-row+.hr-cell-choices{margin-top:6px}
 .hr-cell-actions{display:flex;justify-content:flex-end;align-items:center;gap:8px;width:100%;flex-wrap:wrap}
 .hr-roster-table td.hr-roster-off::before{content:"";position:absolute;inset:0;pointer-events:none;background-color:var(--hr-roster-slash,var(--cy-border-input));clip-path:polygon(0 0,1.2px 0,100% calc(100% - 1.2px),100% 100%,calc(100% - 1.2px) 100%,0 1.2px)}
 .hr-roster-table td.hr-roster-leave-pending{background-color:var(--cy-warning-soft)}
@@ -83,6 +85,7 @@
 .hr-attendance-table .hr-worked-cell{white-space:nowrap}
 .hr-attendance-totals{display:flex;gap:18px;flex-wrap:wrap;margin-top:14px}
 .print-only{display:none}
+.hr-roster-cell.is-closed{cursor:default}
 
 td.hr-sheet-cell{padding:0!important}
 td.hr-sheet-cell>textarea.cy-sheet-input{min-height:64px}
@@ -173,7 +176,12 @@ td.hr-sheet-cell>textarea.cy-sheet-input{min-height:64px}
 .hr-roster-print-sheet .hr-staffing-line{line-height:1.35}
 .hr-roster-print-sheet .hr-roster-table .hr-sheet-cell{vertical-align:top}
 .hr-roster-print-sheet .print-only{display:inline}
-.hr-roster-print-sheet .hr-roster-text-grid{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}
+.hr-roster-print-sheet .hr-roster-text-grid{grid-template-columns:minmax(0,1fr) minmax(0,1.7fr) minmax(0,1.1fr)}
+/* 員工簽名：姓名＋簽名線，兩欄排列。 */
+.hr-roster-print-sheet .hr-roster-sign-block{display:block}
+.hr-roster-sign-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:4mm;row-gap:3.5mm;padding-top:2mm}
+.hr-roster-sign-item{display:flex;align-items:flex-end;gap:2mm;white-space:nowrap}
+.hr-roster-sign-line{flex:1;border-bottom:1px solid #333;height:6mm}
 .hr-roster-print-sheet .hr-roster-text-block{padding:2.5mm 3mm 3mm;font-size:calc(13px * var(--hr-roster-print-density))}
 .hr-roster-print-sheet .hr-roster-text-block+.hr-roster-text-block{border-left:1px solid #888}
 .hr-roster-print-sheet .hr-roster-text-head h3{font-size:calc(14px * var(--hr-roster-print-density))}

@@ -10,10 +10,9 @@ import {enterAdvancesFields} from '../../ui/foundation/enter-advance';
 import type {PayrollProfile} from '../../../shared/hr-payroll';
 const ROOT='/api/business/hr';
 interface Profile {id:number;effective_date:string;settings_json:string;reason:string}
-const flags=new Set(['attendanceEnabled','laborEnabled','employmentInsurance','healthEnabled','healthAtMonthEnd','pensionEnabled']);
-const numeric=new Set(['attendanceAmount','laborBasis','healthBasis','dependents','pensionBasis','pensionEmployerRate','pensionSelfRate','occupationalBasis','occupationalRate','taxDependents','bonusOpeningYear','bonusOpeningAmount','weeklyHours','hourlyAllowanceHours']);
+const flags=new Set(['laborEnabled','employmentInsurance','healthEnabled','healthAtMonthEnd','pensionEnabled']);
+const numeric=new Set(['laborBasis','healthBasis','dependents','pensionBasis','pensionEmployerRate','pensionSelfRate','occupationalBasis','occupationalRate','taxDependents','bonusOpeningYear','bonusOpeningAmount','weeklyHours','hourlyAllowanceHours']);
 const fields:[keyof PayrollProfile,string,'flag'|'date'|'number'|'choice'|'text'][]=[
- ['attendanceEnabled','適用全勤','flag'],['attendanceAmount','每月全勤金額','number'],
  ['weeklyHours','半職月薪：每週約定正常時數','number'],['hourlyAllowanceHours','時薪津貼：每月約定正常時數','number'],
  ['laborEnabled','本單位投保勞保','flag'],['employmentInsurance','適用就保','flag'],['laborBasis','已申報勞保投保金額','number'],
  ['insuredFrom','勞保／職災起日','date'],['insuredTo','勞保／職災迄日（可空白）','date'],
@@ -39,17 +38,16 @@ export function ProfileEditor({employeeId,month,onClose,onSaved}:{employeeId:num
   setReady(true);setError('');
  }).catch(e=>{if(ticket.current())setError(e instanceof Error?e.message:'讀取設定失敗');}).finally(()=>{if(ticket.current())setLoading(false);});},[employeeId,month,readVersion]);
  async function submit(e:FormEvent){e.preventDefault();if(writing.current||loading||!ready)return;writing.current=true;setBusy(true);setError('');try{
-  const settings=Object.fromEntries(fields.map(([key])=>[key,flags.has(key)?(key==='attendanceEnabled'?draft[key]==='true':draft[key]===''?undefined:draft[key]==='true'):numeric.has(key)?Number(draft[key]):draft[key]||null]));
+  const settings=Object.fromEntries(fields.map(([key])=>[key,flags.has(key)?(draft[key]===''?undefined:draft[key]==='true'):numeric.has(key)?Number(draft[key]):draft[key]||null]));
   await apiRequest(ROOT+'/payroll/profiles/'+employeeId,{method:'POST',json:{settings,effectiveDate:at,reason,expectedId:Math.max(0,...history.map(r=>r.id))}});setDirty(false);onSaved();onClose();
  }catch(e){setError(e instanceof Error?e.message:'設定儲存失敗');}finally{writing.current=false;setBusy(false);}}
  const controls:EntryFieldRow[]=fields.map(([key,label,kind])=>{
   const change=(value:string)=>{setDraft(p=>({...p,[key]:value}));setDirty(true);};let content:ReactElement;
-  if(key==='attendanceEnabled')content=<CheckField label="此員工適用全勤" disabled={busy||loading} checked={draft[key]==='true'} onChange={e=>change(String(e.target.checked))}/>;
-  else if(kind==='flag')content=<select className="cy-sheet-input" disabled={busy||loading} value={draft[key]??''} onChange={e=>change(e.target.value)}><option value="">請選擇</option><option value="true">是</option><option value="false">否</option></select>;
+  if(kind==='flag')content=<select className="cy-sheet-input" disabled={busy||loading} value={draft[key]??''} onChange={e=>change(e.target.value)}><option value="">請選擇</option><option value="true">是</option><option value="false">否</option></select>;
   else if(kind==='choice')content=<select className="cy-sheet-input" disabled={busy||loading} value={draft[key]??''} onChange={e=>change(e.target.value)}><option value="">請選擇</option>{(({taxResidence:[['resident','境內居住者'],['nonresident','非居住者']],taxSalaryKind:[['primary','本職每月給付'],['secondary','兼職所得']],nhiSupplementCategory:[['own','本單位被保險人（含離職後獎金）'],['other','非本單位投保之薪資'],['exempt','依法免扣，另填證明']]} as Record<string,string[][]>)[key]??[]).map(([v,t])=><option key={v} value={v}>{t}</option>)}</select>;
   else if(kind==='date')content=<DateInput disabled={busy||loading} className="cy-sheet-input" value={draft[key]??''} onChange={change}/>;
   else content=<input className="cy-sheet-input" disabled={busy||loading} type={kind==='text'?'text':'number'} min={kind==='text'?undefined:'0'} step={key.toLowerCase().includes('rate')?'0.0001':key.endsWith('Hours')?'0.5':'1'} value={draft[key]??'0'} onChange={e=>change(e.target.value)}/>;
-  const optional=['insuredTo','healthTo','pensionTo','attendanceEnabled','bonusOpeningYear','bonusOpeningThrough','bonusOpeningAmount','bonusOpeningReference'].includes(key)||key==='nhiExemptionReference'&&draft.nhiSupplementCategory!=='exempt'||key==='insuredFrom'&&draft.laborEnabled!=='true'||key==='healthFrom'&&draft.healthEnabled!=='true'||key==='pensionFrom'&&draft.pensionEnabled!=='true';
+  const optional=['insuredTo','healthTo','pensionTo','bonusOpeningYear','bonusOpeningThrough','bonusOpeningAmount','bonusOpeningReference'].includes(key)||key==='nhiExemptionReference'&&draft.nhiSupplementCategory!=='exempt'||key==='insuredFrom'&&draft.laborEnabled!=='true'||key==='healthFrom'&&draft.healthEnabled!=='true'||key==='pensionFrom'&&draft.pensionEnabled!=='true';
   return {label,required:!optional,content};
  });
  const close=()=>{if(!busy&&!loading)void navigation.canLeave().then(ok=>{if(ok)onClose();});};

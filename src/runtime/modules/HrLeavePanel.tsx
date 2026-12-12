@@ -22,7 +22,7 @@ type Sum={employeeNo:string;name:string;id:number;storeId:number;employmentType:
 type Summary={year:number;types:LeaveTypeOption[];employees:Sum[]};
 type Entry={payroll_protection?:string|null;id:number;batch_id:string;work_date:string;start_time:string|null;end_time:string|null;minutes:number;whole_day:number;reason:string;cancelled_at:string|null;cancel_reason:string|null;leave_type_id:number;advance_holiday_name:string|null;attachmentCount:number;attachmentIds:number[]};
 type Annual={id:number;periodStart:string;periodEnd:string;entitledMinutes:number;carriedInDays:number;remainingMinutes:number;expiredUnpaidMinutes:number;notifiedOn:string|null;partTime:boolean;overridden:boolean;basis:string|null};
-type Detail={records:Entry[];pending:{work_date:string;leave_type_id:number}[];types:LeaveTypeOption[];annual:Annual[];comp:Comp};
+type Detail={closedMonths?:string[];records:Entry[];pending:{work_date:string;leave_type_id:number}[];types:LeaveTypeOption[];annual:Annual[];comp:Comp};
 const MAIN=["特","事","病","補"];
 const hrs=(minutes:number)=>(Math.round(minutes/30)/2).toFixed(1);
 const ymd=(x:string)=>x.replaceAll("-","/");
@@ -84,6 +84,7 @@ export function HrLeavePanel({initialEmployeeId}:{initialEmployeeId?:number|null
  const [search,setSearch]=useState(""),[recordQuery,setRecordQuery]=useState(""),[recordStatus,setRecordStatus]=useState("active");
  const shownPeople=(summary?.employees??[]).filter(e=>!search.trim()||(e.employeeNo+" "+e.name).includes(search.trim()));
  const shownRecords=(detail?.records??[]).filter(x=>(recordStatus==="all"||(recordStatus==="cancelled"?!!x.cancelled_at:!x.cancelled_at))&&(!recordQuery.trim()||(x.work_date+" "+x.reason+" "+detail?.types.find(t=>t.id===x.leave_type_id)?.name).includes(recordQuery.trim())));
+ const isClosed=(d:string)=>detail?.closedMonths?.includes(d.slice(0,7))===true;
  const owed=detail?.comp.advances.filter(a=>a.outstandingMinutes>0)??[];
  return <section className="cy-op-module cy-hr-leave">
   <DataViewToolbar searchValue={search} onSearchChange={setSearch} searchLabel="搜尋請假員工" searchPlaceholder="員工編號、姓名"
@@ -110,7 +111,7 @@ export function HrLeavePanel({initialEmployeeId}:{initialEmployeeId?:number|null
      <button type="button" className="cy-op-button quiet cy-md-back" onClick={()=>setPerson(null)}>← 請假總表</button>
      <div className="cy-record-header"><h3>{person.employee_no} {person.name}　{year} 年</h3>
       <button type="button" className="cy-op-button primary" onClick={()=>setRequest({person})}>＋ 請假</button></div>
-     {detail?.pending.length?<><h4>待補假單</h4><div className="hr-cell-choices">{detail.pending.map(x=><button type="button" key={x.work_date} className="cy-op-button hr-leave-pending-title"
+     {detail?.pending.length?<><h4>待補假單</h4><div className="hr-cell-choices">{detail.pending.map(x=><button type="button" key={x.work_date} disabled={isClosed(x.work_date)} className="cy-op-button hr-leave-pending-title"
       onClick={()=>setRequest({person,date:x.work_date,typeId:x.leave_type_id})}>{ymd(x.work_date)} {detail.types.find(t=>t.id===x.leave_type_id)?.code} 補假單</button>)}</div></>:null}
      <h4>假單</h4>
      <DataViewToolbar searchValue={recordQuery} onSearchChange={setRecordQuery} searchLabel="搜尋假單" searchPlaceholder="日期、假別、事由"
@@ -121,11 +122,11 @@ export function HrLeavePanel({initialEmployeeId}:{initialEmployeeId?:number|null
       <td data-label="日期" data-priority="title" className="cy-nowrap">{ymd(x.work_date)}</td><td data-label="時段">{x.whole_day?'整天':x.start_time&&x.end_time?x.start_time+'–'+x.end_time:'依分鐘請假'}</td>
       <td data-label="假別">{detail?.types.find(t=>t.id===x.leave_type_id)?.name}</td><td data-label="時數">{hrs(x.minutes)} 小時</td>
       <td data-label="事由／預支">{x.reason||'—'}{x.payroll_protection?<small>法定全勤保護</small>:null}{x.advance_holiday_name?<div>預支 {x.advance_holiday_name}</div>:null}</td>
-      <td data-label="狀態"><StatusChip tone={x.cancelled_at?'neutral':'success'}>{x.cancelled_at?'已銷假':'有效'}</StatusChip>{x.cancelled_at?<small>{x.cancel_reason}</small>:null}</td>
+      <td data-label="狀態"><StatusChip tone={x.cancelled_at?'neutral':'success'}>{x.cancelled_at?'已銷假':'有效'}</StatusChip>{isClosed(x.work_date)?<> <StatusChip tone="success">已月結</StatusChip></>:null}{x.cancelled_at?<small>{x.cancel_reason}</small>:null}</td>
       <td data-label="操作" data-priority="wide"><RowActions>
        {x.attachmentCount?<IconButton variant="table" icon={Icons.eye} label={`查看請假證明 ${x.attachmentCount} 張`} onClick={()=>setViewAttachmentIds(x.attachmentIds)}/>:<RowActionSlot/>}
        {!x.cancelled_at&&['事','病','院'].includes(detail?.types.find(t=>t.id===x.leave_type_id)?.code??'')?<IconButton variant="table" icon={Icons.verify} label="全勤保護" disabled={mutationBusy} onClick={()=>{setMutationError('');setProtectionEntry(x);setProtection(x.payroll_protection??'');setProtectionReason('');}}/>:<RowActionSlot/>}
-       {!x.cancelled_at?<IconButton variant="table" icon={Icons.cancel} tone="danger" label="銷假" tooltip="銷假" disabled={mutationBusy} onClick={()=>setRequest({person,completed:{batchId:x.batch_id,date:x.work_date,code:detail?.types.find(t=>t.id===x.leave_type_id)?.code??'',minutes:x.minutes}})}/>:<RowActionSlot/>}
+       {!x.cancelled_at?<IconButton variant="table" icon={Icons.cancel} tone="danger" label="銷假" tooltip="銷假" disabled={mutationBusy||isClosed(x.work_date)} onClick={()=>setRequest({person,completed:{batchId:x.batch_id,date:x.work_date,code:detail?.types.find(t=>t.id===x.leave_type_id)?.code??'',minutes:x.minutes}})}/>:<RowActionSlot/>}
       </RowActions></td>
      </tr>)}</tbody></table></div>
      {detail&&!shownRecords.length?<p className="cy-op-empty">沒有符合條件的假單。</p>:null}

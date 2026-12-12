@@ -1,17 +1,16 @@
 import {MAX_ROSTER_NOTES,MAX_ROSTER_NOTE_LENGTH,type RosterNoteItem} from "../../../shared/hr-roster-text";
+import {MonthPicker} from "../../ui/forms/MonthPicker";
 import {HrSettingsButton} from "./HrSettingsButton";
 import {useSettingsSaved} from "./settings-events";
-import {MonthPicker} from "../../ui/forms/MonthPicker";
 import {DataViewToolbar} from '../../ui/data/DataViewToolbar';
 import {EntryTable} from '../../ui/forms/EntryTable';
-import {Field} from '../../ui/forms/Field';
+import {Field,CheckField} from '../../ui/forms/Field';
 import {useLatestRequest} from '../../ui/foundation/useLatestRequest';
 import {useCallback,useEffect,useMemo,useRef,useState,type KeyboardEvent} from "react";
 import {apiRequest} from "../../api/client";
 import {taipeiToday} from "../../../shared/erp-query-history";
 import {useUnsavedChangesGuard} from "../../ui/foundation/useUnsavedChangesGuard";
 import {Dialog} from "../../ui/overlays/Dialog";
-import {ExpandToggle} from "../../ui/data/ExpandToggle";
 import {IconButton} from "../../ui/actions/IconButton";
 import {Icons} from "../../ui/actions/icons";
 import {OverflowMenu} from "../../ui/mobile/OverflowMenu";
@@ -20,17 +19,21 @@ import {enterAdvancesFields} from "../../ui/foundation/enter-advance";
 import {useConfirmation} from "../../ui/overlays/useConfirmation";
 import {HrLeaveDialog,type LeavePerson,type LeaveTypeOption,type CompletedLeaveInfo} from "./HrLeaveDialog";
 import {classifyRoster,type RosterDay,type RosterResult,type RosterViolation} from "../../../shared/hr-roster";
-import {createRosterPrintSheet} from "./hr-roster-print";
+import {createRosterPrintSheet,rosterPrintTitle} from "./hr-roster-print";
+import {StatusChip} from "../../ui/primitives/StatusChip";
+import {HrMonthCloseButton} from "./HrMonthCloseButton";
 import "./hr-phase2a.css";
 type Store={id:number;name:string;cycle_anchor_date:string;rules_template:string};
+/** 每日門市人力 counts only the people who staff the store floor (user 2026-12-11). */
+const STORE_STAFF_TITLES=new Set(["店長","門市"]);
 type Staff={id:number;employee_no:string;name:string;job_title_id:number|null;job_title_name:string|null;roster_sort:number;employment_type:"full"|"half"|"casual";schedule_mode:"shift"|"hours"|"none";skip_roster_checks:number;hire_date?:string|null;termination_date?:string|null};
 type Shift={id:number;code:string;name:string;is_active:number;normal_minutes:number};
 type Leave={id:number;code:string;name:string;is_active:number};
-type Cell={employee_id:number;work_date:string;kind:"shift"|"hours"|"off"|"leave";rest_label?:string|null;shift_type_id:number|null;leave_type_id:number|null;off_mark:string|null;hours:number|null;marker:string|null;note:string};
-type Change={employeeId:number;date:string;kind:"shift"|"hours"|"off"|"leave"|null;offMark?:string;shiftTypeId?:number;leaveTypeId?:number;hours?:number;startTime?:string;endTime?:string;marker?:string;note?:string};
+type Cell={employee_id:number;work_date:string;kind:"shift"|"hours"|"off"|"leave";rest_label?:string|null;shift_type_id:number|null;leave_type_id:number|null;off_mark:string|null;hours:number|null;marker:string|null;note:string;store_support?:number};
+type Change={employeeId:number;date:string;kind:"shift"|"hours"|"off"|"leave"|null;offMark?:string;shiftTypeId?:number;leaveTypeId?:number;hours?:number;startTime?:string;endTime?:string;marker?:string;note?:string;storeSupport?:boolean};
 type Approval={employeeId:number;kind:"consecutive"|"over_eight";startDate:string;endDate:string;suggestion:string};
 type Ro={classificationContext:{start:string;end:string;asOf:string;previousRegular:Record<string,string>};leaveForms:{employee_id:number;work_date:string;whole_day:number;minutes:number;code:string;batch_id:string}[];store:Store;month:string;bounds:{start:string;finish:string;first:string;end:string};employees:Staff[];shifts:Shift[];leaveTypes:Leave[];
- holidays:{date:string;name:string}[];days:Cell[];classification:Record<string,RosterResult>;staffing:Record<string,Record<string,number>>;actualHours:Record<string,Record<string,number>>;notes:string;rules:string;noteItems:RosterNoteItem[];legacyNotes:string;ruleDefault:string;employeeNotes:Record<string,string>;approvals:unknown[]};
+ holidays:{date:string;name:string}[];days:Cell[];classification:Record<string,RosterResult>;staffing:Record<string,Record<string,number>>;actualHours:Record<string,Record<string,number>>;notes:string;rules:string;noteItems:RosterNoteItem[];legacyNotes:string;ruleDefault:string;employeeNotes:Record<string,string>;approvals:unknown[];monthClose:{closed:boolean;closedAt:string|null;closedBy:string|null}};
 const ROOT="/api/business/hr",dayMs=86400000,weekdays=["日","一","二","三","四","五","六"];
 const isWeekend=(d:string)=>[0,6].includes(new Date(d+"T00:00:00Z").getUTCDay());
 const monthDates=(m:string)=>{const [y,n]=m.split("-").map(Number);return Array.from({length:new Date(Date.UTC(y,n,0)).getUTCDate()},(_,i)=>m+"-"+String(i+1).padStart(2,"0"))};
@@ -104,7 +107,7 @@ export function HrRosterPanel() {
  const originals=useMemo(()=>new Map((data?.days??[]).map(x=>[x.employee_id+"|"+x.work_date,x])),[data]);
  const staged=useMemo(()=>{const result=new Map(originals);for(const [key,change] of Object.entries(changes)){
   if(change.kind===null)result.delete(key);
-  else result.set(key,{employee_id:change.employeeId,work_date:change.date,kind:change.kind,rest_label:change.kind==="off"&&originals.get(key)?.off_mark===change.offMark?originals.get(key)?.rest_label:null,shift_type_id:change.shiftTypeId??null,leave_type_id:change.leaveTypeId??null,off_mark:change.offMark??null,hours:change.hours??null,marker:change.marker??null,note:change.note??""});
+  else result.set(key,{employee_id:change.employeeId,work_date:change.date,kind:change.kind,rest_label:change.kind==="off"&&originals.get(key)?.off_mark===change.offMark?originals.get(key)?.rest_label:null,shift_type_id:change.shiftTypeId??null,leave_type_id:change.leaveTypeId??null,off_mark:change.offMark??null,hours:change.hours??null,marker:change.marker??null,note:change.note??"",store_support:change.kind==="shift"&&change.storeSupport?1:0});
  }return result},[originals,changes]);
  // Use the same classification core and look-around inputs as the Worker, only for changed employees.
  const draftClassification=useMemo(()=>{
@@ -131,17 +134,18 @@ export function HrRosterPanel() {
   return result;
  },[data,changes,staged]);
  const emp=data?.employees.find(x=>x.id===cell?.employeeId);
- function edit(x:Change){updateChanges({...live.current.changes,[x.employeeId+"|"+x.date]:x});setCell(null);setPending([]);setViolations([]);void submit();}
- function open(id:number,d:string){const x=staged.get(id+"|"+d);setCell({employeeId:id,date:d});setHours(String(x?.hours??""));setNote(x?.note??"");setShowAllLeave(false);
-  setChoice(x?{kind:x.kind as Change["kind"],shiftTypeId:x.shift_type_id??undefined,leaveTypeId:x.leave_type_id??undefined,offMark:x.off_mark??undefined}:null);
+ function edit(x:Change){if(live.current.data?.monthClose?.closed)return;updateChanges({...live.current.changes,[x.employeeId+"|"+x.date]:x});setCell(null);setPending([]);setViolations([]);void submit();}
+ function open(id:number,d:string){if(data?.monthClose?.closed)return;const x=staged.get(id+"|"+d);setCell({employeeId:id,date:d});setHours(String(x?.hours??""));setNote(x?.note??"");setShowAllLeave(false);
+  setChoice(x?{kind:x.kind as Change["kind"],shiftTypeId:x.shift_type_id??undefined,leaveTypeId:x.leave_type_id??undefined,offMark:x.off_mark??undefined,storeSupport:x.kind==="shift"&&x.store_support===1}:null);
  }
+ const canSupport=!!emp&&!STORE_STAFF_TITLES.has(emp.job_title_name??"");
  const validChoice=!!choice&&(choice.kind!=="hours"||(Number(hours)>0&&Number(hours)<=24&&Number(hours)*4===Math.trunc(Number(hours)*4)));
  const cellIndex=cell?dates.indexOf(cell.date):-1;
  function navigateCell(target:string){if(cell&&dates.includes(target))open(cell.employeeId,target)}
  function applyCell(next=false){
   if(!cell||!choice||!validChoice)return;
   const current=staged.get(cell.employeeId+"|"+cell.date);
-  edit({employeeId:cell.employeeId,date:cell.date,...choice,kind:choice.kind,note:choice.kind===null?"":note,marker:choice.kind==="off"||choice.kind===null?undefined:current?.marker??undefined,...(choice.kind==="hours"?{hours:Number(hours)}:{})});
+  edit({employeeId:cell.employeeId,date:cell.date,...choice,kind:choice.kind,storeSupport:choice.kind==="shift"&&canSupport&&!!choice.storeSupport,note:choice.kind===null?"":note,marker:choice.kind==="off"||choice.kind===null?undefined:current?.marker??undefined,...(choice.kind==="hours"?{hours:Number(hours)}:{})});
   if(next&&dates[cellIndex+1]){
    const target=dates[cellIndex+1],existing=staged.get(cell.employeeId+"|"+target);
    open(cell.employeeId,target);
@@ -150,7 +154,8 @@ export function HrRosterPanel() {
  }
  function clearCell(){if(cell)edit({employeeId:cell.employeeId,date:cell.date,kind:null})}
  const commonLeaveLabels:Record<string,string>={"特":"特休","事":"事假","病":"病假","補":"補休","國":"國定假日"};
- const commonLeaves=["國","特","事","病","補"].flatMap(code=>{const item=data?.leaveTypes.find(x=>x.is_active&&x.code===code);return item?[item]:[]});
+ const holidayLeaves=["國"].flatMap(code=>{const item=data?.leaveTypes.find(x=>x.is_active&&x.code===code);return item?[item]:[]});
+ const commonLeaves=["特","事","病","補"].flatMap(code=>{const item=data?.leaveTypes.find(x=>x.is_active&&x.code===code);return item?[item]:[]});
  const otherLeaves=(data?.leaveTypes??[]).filter(x=>x.is_active&&!commonLeaveLabels[x.code]);
  function leaveButton(x:Leave,short=false){const selected=choice?.kind==="leave"&&choice.leaveTypeId===x.id;
   return <button type="button" key={x.id} aria-pressed={selected} className={"cy-op-button compact"+(selected?" primary":"")} onClick={()=>setChoice({kind:"leave",leaveTypeId:x.id})}>{short?commonLeaveLabels[x.code]:x.name}</button>
@@ -249,6 +254,7 @@ export function HrRosterPanel() {
  const holidays=new Map(data?.holidays.map(x=>[x.date,x.name])??[]);
  // One class set per date, used by the header, every employee row and 每日人力, so shading and the 雙週 line run through the whole column.
  const dayClass=(d:string)=>(holidays.has(d)?"hr-national-holiday ":isWeekend(d)?"hr-holiday ":"")+(data&&new Date(d+"T00:00:00Z").getUTCDay()===1&&(Date.parse(d+"T00:00:00Z")-Date.parse(data.store.cycle_anchor_date+"T00:00:00Z"))%(14*dayMs)===0?"hr-cycle ":"");
+ const closed=data?.monthClose?.closed===true;
  const storeName=stores.find(store=>store.id===storeId)?.name??"無門市";
  return <section className="cy-op-module cy-hr-phase2a cy-hr-roster" aria-label="月排班表">
   <div className="no-print hr-roster-bar"><DataViewToolbar searchValue={search} onSearchChange={setSearch} searchLabel="搜尋排班員工" searchPlaceholder="員工編號、姓名或職稱"
@@ -256,51 +262,56 @@ export function HrRosterPanel() {
     <MonthPicker variant="title" value={month} disabled={loading} label="班表月份" onChange={target=>void chooseMonth(target)}
      before={stores.length?<OverflowMenu label={"排班門市："+storeName} triggerText={storeName} disabled={loading}
       items={stores.map(store=>({label:store.name,selected:store.id===storeId,onClick:()=>void chooseStore(store.id)}))}/>:<span className="hr-roster-heading-text">{storeName}</span>}
-     after={<span className="hr-roster-heading-text">班表</span>}/>
+     after={<><span className="hr-roster-heading-text">班表</span>{closed?<StatusChip tone="success">已月結</StatusChip>:null}</>}/>
    </div>}
    actions={<>
     <span role="status" className="hr-roster-save-status">{notice}</span>
     <button type="button" disabled={loading||autoBusy||!data} className="cy-op-button" onClick={()=>{setStaff((data?.employees??[]).map(x=>({...x})));setStaffError("")}}>人員設定</button>
+    <HrMonthCloseButton storeId={storeId} month={month} closed={closed} disabled={loading||autoBusy||!data||dirty} onChanged={()=>reload()}/>
     <HrSettingsButton holidayYear={Number(month.slice(0,4))} disabled={loading}/>
     <button type="button" disabled={loading||!data} className="cy-op-button" onClick={()=>window.print()}>列印目前顯示</button>
     {dirty?<><button type="button" className="cy-op-button primary" disabled={loading||autoBusy} onClick={()=>void submit()}>重試儲存</button><button type="button" className="cy-op-button" disabled={loading||autoBusy} onClick={()=>void confirm({title:"放棄未儲存修改？",description:"已自動儲存的內容不會復原。",confirmLabel:"放棄",confirmTone:"danger"}).then(ok=>{if(ok&&!saveLane.current)void reload()})}>取消未存修改</button></>:null}
    </>}/></div>
 
   {error?<p role="alert" className="cy-notice cy-notice-danger no-print">{error}</p>:null}
-  {data?<><h2 ref={printTitle} className="hr-roster-print-title cy-visually-hidden">{data.store.name} {month.slice(0,4)}年{Number(month.slice(5))}月 班表</h2>
+  {data?<><h2 ref={printTitle} className="hr-roster-print-title cy-visually-hidden">{rosterPrintTitle(data.store.name,month,closed)}</h2>
    <div className="hr-roster-scroll cy-mobile-matrix" role="region" aria-label="月排班表，可左右捲動" tabIndex={0}><table ref={printTable} className="hr-roster-table"><colgroup><col className="hr-col-title"/><col className="hr-col-name"/>{dates.map(d=><col key={d}/>)}<col className="hr-col-note"/></colgroup><thead><tr><th rowSpan={2}>職稱</th><th rowSpan={2}>人員姓名</th>
     {dates.map(d=><th key={d} title={holidays.get(d)??""} className={dayClass(d)}>{Number(d.slice(-2))}</th>)}
-    <th rowSpan={2}>備註</th></tr><tr>{dates.map(d=><th key={d} className={dayClass(d)}>{weekdays[new Date(d+"T00:00:00Z").getUTCDay()]}</th>)}</tr></thead>
+    <th rowSpan={2} className="hr-note-head">備註</th></tr><tr>{dates.map(d=><th key={d} className={dayClass(d)}>{weekdays[new Date(d+"T00:00:00Z").getUTCDay()]}</th>)}</tr></thead>
     <tbody>{shownEmployees.map(staff=><tr className="hr-roster-employee" key={staff.id}>
      <td>{staff.job_title_name??"未設定"}</td><th scope="row">{staff.name}</th>
      {dates.map(d=>{const value=staged.get(staff.id+"|"+d),form=data.leaveForms.find(x=>x.employee_id===staff.id&&x.work_date===d&&x.whole_day===1),partial=data.leaveForms.filter(x=>x.employee_id===staff.id&&x.work_date===d&&x.whole_day===0),bad=shown.some(x=>x.employeeId===staff.id&&x.dates.includes(d)),sixth=data.classification[String(staff.id)]?.sixthDays.includes(d);
       const pendingLeave=value?.kind==="leave"&&!form&&data.leaveTypes.find(x=>x.id===value.leave_type_id)?.code!=="國";
       const cellLabel=staff.schedule_mode==="none"&&value?.kind!=="off"?(data.actualHours[String(staff.id)]?.[d]?.toFixed(1)??""):label(value,staff,d);
       return <td key={d} className={dayClass(d)+(bad?"hr-invalid ":"")+(sixth?"hr-sixth ":"")+(pendingLeave?"hr-roster-leave-pending ":"")+(value?.kind==="leave"?"hr-roster-leave ":"")+(value?.kind==="leave"||value?.kind==="off"&&value.off_mark!=="x"?"hr-roster-off":"")}>
-       <button type="button" title={pendingLeave?"尚未補假單":form?"已完成假單":""} id={"hr-roster-"+staff.id+"-"+d} disabled={loading} className={"hr-roster-cell no-print "+(pendingLeave?"hr-leave-pending":"")} onClick={()=>open(staff.id,d)} onKeyDown={e=>keyDown(e,staff,d)} aria-label={staff.name+" "+d}><span className="hr-roster-cell-label">{cellLabel}</span>{value?.marker?<small>{value.marker==="home"?"居":"擺攤"}</small>:null}{partial.map(x=><small key={x.batch_id}>{x.code+(x.minutes/60)}</small>)}</button>
-       <span className="print-only">{partial.map(x=>x.code+(x.minutes/60)).join(" ")}<span className="hr-roster-cell-label">{cellLabel}</span></span></td>})}
+       <button type="button" title={pendingLeave?"尚未補假單":form?"已完成假單":""} id={"hr-roster-"+staff.id+"-"+d} disabled={loading} className={"hr-roster-cell no-print "+(closed?"is-closed ":"")+(pendingLeave?"hr-leave-pending":"")} onClick={()=>open(staff.id,d)} onKeyDown={e=>keyDown(e,staff,d)} aria-label={staff.name+" "+d}><span className="hr-roster-cell-label">{cellLabel}</span>{value?.marker?<small>{value.marker==="home"?"居":"擺攤"}</small>:null}{value?.kind==="shift"&&value.store_support===1?<small className="hr-store-support">門</small>:null}{partial.map(x=><small key={x.batch_id}>{x.code+(x.minutes/60)}</small>)}</button>
+       <span className="print-only">{partial.map(x=>x.code+(x.minutes/60)).join(" ")}<span className="hr-roster-cell-label">{cellLabel}</span>{value?.kind==="shift"&&value.store_support===1?<small className="hr-store-support">門</small>:null}</span></td>})}
      {(()=>{const note=employeeNotes[String(staff.id)]??"",total=staff.schedule_mode==="hours"||staff.schedule_mode==="none"?"合計 "+dates.reduce((sum,d)=>sum+(staff.schedule_mode==="none"?(data.actualHours[String(staff.id)]?.[d]??0):(staged.get(staff.id+"|"+d)?.hours??0)),0).toFixed(1)+"h":"";
       return <td className={"hr-person-note"+(note?"":" is-empty")} onClick={e=>e.currentTarget.querySelector("input")?.focus()}><div className="hr-person-note-content">
       {total?<span className="hr-person-total">{total}</span>:null}
-      <input className="hr-person-note-input no-print" aria-label={staff.name+"本月備註"} disabled={loading} maxLength={500} value={note} onChange={e=>{const next={...live.current.employeeNotes},key=String(staff.id);if(e.target.value)next[key]=e.target.value;else delete next[key];updatePersonNotes(next)}} onBlur={()=>void submit()}/>
+      <input className="hr-person-note-input no-print" aria-label={staff.name+"本月備註"} disabled={loading} readOnly={closed} maxLength={500} value={note} onChange={e=>{const next={...live.current.employeeNotes},key=String(staff.id);if(e.target.value)next[key]=e.target.value;else delete next[key];updatePersonNotes(next)}} onBlur={()=>void submit()}/>
       {note?<span className="print-only hr-person-note-text">{note}</span>:null}
      </div></td>})()}
     </tr>)}
-    <tr className="hr-staffing"><th colSpan={2}>每日人力</th>{dates.map(d=><td key={d} className={dayClass(d)}>{data.shifts.map(s=>({code:s.code,count:data.employees.filter(e=>{const x=staged.get(e.id+"|"+d);return x?.kind==="shift"&&x.shift_type_id===s.id}).length})).filter(s=>s.count>0).map(s=><div className="hr-staffing-line" key={s.code}>{s.code}{s.count}</div>)}</td>)}<td/></tr>
+    <tr className="hr-staffing"><th colSpan={2}>每日門市人力</th>{dates.map(d=><td key={d} className={dayClass(d)}>{data.shifts.map(s=>({code:s.code,count:data.employees.filter(e=>{const x=staged.get(e.id+"|"+d);return x?.kind==="shift"&&x.shift_type_id===s.id&&(STORE_STAFF_TITLES.has(e.job_title_name??"")||x.store_support===1)}).length})).filter(s=>s.count>0).map(s=><div className="hr-staffing-line" key={s.code}>{s.code}{s.count}</div>)}</td>)}<td className="hr-person-note"/></tr>
     <tr className="hr-roster-text"><td colSpan={dates.length+3} className="hr-sheet-cell"><div className="hr-roster-text-grid">
-     <section className="hr-roster-text-block" aria-label="本月備註"><div className="hr-roster-text-head"><h3>備註</h3>{noteItems.length<MAX_ROSTER_NOTES?<button type="button" className="hr-roster-text-link no-print" disabled={loading} onClick={()=>{if(live.current.noteItems.length<MAX_ROSTER_NOTES)updateNotes([...live.current.noteItems,{prefix:null,text:""}]);void submit()}}>＋ 新增備註</button>:null}</div>
+     <section className="hr-roster-text-block" aria-label="本月備註"><div className="hr-roster-text-head"><h3>備註</h3>{noteItems.length<MAX_ROSTER_NOTES&&!closed?<button type="button" className="hr-roster-text-link no-print" disabled={loading} onClick={()=>{if(live.current.noteItems.length<MAX_ROSTER_NOTES)updateNotes([...live.current.noteItems,{prefix:null,text:""}]);void submit()}}>＋ 新增備註</button>:null}</div>
       <ol className="hr-roster-note-list">{noteItems.map((item,i)=><li className="hr-roster-note-item" key={i}>
        <span className="hr-roster-note-no">{i+1}.</span>
        <span className="hr-roster-note-body">{item.prefix!==null?<b>{item.prefix}</b>:null}
-        <input className="hr-roster-note-input no-print" disabled={loading} aria-label={"備註 "+(i+1)} maxLength={MAX_ROSTER_NOTE_LENGTH} value={item.text} onChange={e=>updateNotes(live.current.noteItems.map((x,j)=>j===i?{...x,text:e.target.value}:x))} onBlur={()=>void submit()}/>
+        <input className="hr-roster-note-input no-print" disabled={loading} readOnly={closed} aria-label={"備註 "+(i+1)} maxLength={MAX_ROSTER_NOTE_LENGTH} value={item.text} onChange={e=>updateNotes(live.current.noteItems.map((x,j)=>j===i?{...x,text:e.target.value}:x))} onBlur={()=>void submit()}/>
         <span className="print-only">{item.text}</span></span>
-       {item.prefix===null?<span className="no-print hr-roster-note-del"><IconButton variant="table" tone="danger" icon={Icons.remove} label={"刪除備註 "+(i+1)} disabled={loading} onClick={()=>{updateNotes(live.current.noteItems.filter((_,j)=>j!==i));void submit()}}/></span>:<span/>}
+       {item.prefix===null&&!closed?<span className="no-print hr-roster-note-del"><IconButton variant="table" tone="danger" icon={Icons.remove} label={"刪除備註 "+(i+1)} disabled={loading} onClick={()=>{updateNotes(live.current.noteItems.filter((_,j)=>j!==i));void submit()}}/></span>:<span/>}
       </li>)}{Array.from({length:Math.max(0,MAX_ROSTER_NOTES-noteItems.length)},(_,i)=><li className="hr-roster-note-item is-empty" key={"empty-"+i} aria-hidden="true"><span className="hr-roster-note-no">{noteItems.length+i+1}.</span></li>)}</ol>
       {data.legacyNotes?<div className="hr-legacy-notes">{data.legacyNotes}</div>:null}
      </section>
      <section className="hr-roster-text-block" aria-label="本月注意事項"><div className="hr-roster-text-head"><h3>注意事項</h3>
-      {data.ruleDefault!==rules&&month>=thisMonth?<button type="button" className="hr-roster-text-link no-print" disabled={loading} title="人事設定的注意事項已變更，套用到這個月" onClick={()=>{updateRules(data.ruleDefault);void submit()}}>更新預設</button>:null}</div>
+      {data.ruleDefault!==rules&&month>=thisMonth&&!closed?<button type="button" className="hr-roster-text-link no-print" disabled={loading} title="人事設定的注意事項已變更，套用到這個月" onClick={()=>{updateRules(data.ruleDefault);void submit()}}>更新預設</button>:null}</div>
       <div className="hr-roster-rules">{rules}</div>
+     </section>
+     {/* 列印版才有：員工在最終版班表上簽名認可（user 2026-12-11：簽名不佔表格欄位，備註欄保留）。 */}
+     <section className="hr-roster-text-block hr-roster-sign-block print-only" aria-label="員工簽名"><div className="hr-roster-text-head"><h3>員工簽名</h3></div>
+      <div className="hr-roster-sign-grid">{shownEmployees.map(e=><div className="hr-roster-sign-item" key={e.id}><span>{e.name}</span><span className="hr-roster-sign-line"/></div>)}</div>
      </section>
     </div></td></tr></tbody></table></div>
    {compAlerts.length?<div className="cy-op-panel no-print hr-comp-alerts"><h3>補休提醒</h3>{compAlerts.map(x=><p key={x}>{x}</p>)}</div>:null}
@@ -308,29 +319,25 @@ export function HrRosterPanel() {
    {pending.length?<div className="cy-op-panel no-print"><h3>主管核准</h3>{pending.map((x,i)=><p key={i}>{data.employees.find(e=>e.id===x.employeeId)?.name??x.employeeId}　{x.startDate}～{x.endDate}　{x.kind==="over_eight"?"兼職超過八小時":"連六"}。{x.suggestion}</p>)}
     <button type="button" className="cy-op-button primary" disabled={loading||autoBusy} onClick={()=>void submit(pending)}>核准並儲存</button></div>:null}
   </>:<p>正在讀取排班…</p>}
-  <Dialog open={cell!==null} title={emp&&cell?<span className="hr-cell-title"><span>{emp.name}</span><MonthPicker precision="day" value={cell.date} min={dates[0]} max={dates[dates.length-1]} onChange={navigateCell}/></span>:"排班格"} size="small" className="hr-cell-dialog" onClose={()=>setCell(null)}
+  <Dialog open={cell!==null} title={emp&&cell?<span className="hr-cell-title"><span className="hr-cell-name">{emp.name}</span><span className="hr-cell-date"><IconButton icon={Icons.chevronLeft} label="前一天" tooltip="前一天" disabled={cellIndex<=0} onClick={()=>navigateCell(dates[cellIndex-1])}/><span className="hr-cell-date-text">{cell.date.slice(5,7)+"/"+cell.date.slice(8)+"（"+weekdays[new Date(cell.date+"T00:00:00Z").getUTCDay()]+"）"}</span><IconButton icon={Icons.chevronRight} label="後一天" tooltip="後一天" disabled={cellIndex<0||cellIndex>=dates.length-1} onClick={()=>navigateCell(dates[cellIndex+1])}/></span></span>:"排班格"} size="small" className="hr-cell-dialog" onClose={()=>setCell(null)}
    footer={<div className="hr-cell-actions"><button type="button" className="cy-op-button" onClick={clearCell}>清除</button><button type="submit" form="hr-roster-cell-form" className="cy-op-button" disabled={!validChoice}>套用</button><button type="button" className="cy-op-button primary" disabled={!validChoice||cellIndex>=dates.length-1} onClick={()=>applyCell(true)}>套用並下一格</button></div>}>
    {cell&&emp&&data?<form id="hr-roster-cell-form" onKeyDown={enterAdvancesFields} className="cy-op-form hr-cell-form" onSubmit={e=>{e.preventDefault();applyCell()}}>
-    {emp.schedule_mode==="shift"||emp.employment_type==="casual"?<section aria-label="班別"><h3>班別</h3><div className="hr-cell-choices">
-     {emp.schedule_mode==="shift"?data.shifts.filter(x=>x.is_active).map(x=>{const selected=choice?.kind==="shift"&&choice.shiftTypeId===x.id;return <button type="button" key={x.id} aria-pressed={selected} className={"cy-op-button compact"+(selected?" primary":"")} onClick={()=>setChoice({kind:"shift",shiftTypeId:x.id})}>{x.name}</button>}):null}
-      {emp.employment_type==="casual"?<button type="button" aria-pressed={choice?.kind==="off"&&choice.offMark==="x"} className={"cy-op-button compact"+(choice?.kind==="off"&&choice.offMark==="x"?" primary":"")} onClick={()=>setChoice({kind:"off",offMark:"x"})}>不用來</button>:null}
+    {emp.schedule_mode==="shift"||emp.schedule_mode==="hours"?<section aria-label="上班"><h3>上班</h3>
+     {emp.schedule_mode==="shift"?<div className="hr-cell-grid">{data.shifts.filter(x=>x.is_active).map(x=>{const selected=choice?.kind==="shift"&&choice.shiftTypeId===x.id;return <button type="button" key={x.id} aria-pressed={selected} className={"cy-op-button compact"+(selected?" primary":"")} onClick={()=>setChoice({kind:"shift",shiftTypeId:x.id,storeSupport:choice?.kind==="shift"?choice.storeSupport:false})}>{x.name}</button>})}</div>:null}
+     {emp.schedule_mode==="shift"&&canSupport&&choice?.kind==="shift"?<CheckField size="l" label="支援門市" checked={!!choice.storeSupport} onChange={e=>setChoice({...choice,storeSupport:e.target.checked})}/>:null}
+     {emp.schedule_mode==="hours"?<Field label="排定時數" size="s"><input className="cy-op-input" type="number" step=".25" min=".25" max="24" value={hours} onChange={e=>{setHours(e.target.value);setChoice({kind:"hours"})}}/></Field>:null}
+    </section>:null}
+    <section aria-label="休假"><h3>休假</h3><div className="hr-cell-grid">
+     {emp.schedule_mode!=="none"?<button type="button" aria-pressed={choice?.kind==="off"&&choice.offMark==="slash"} className={"cy-op-button compact"+(choice?.kind==="off"&&choice.offMark==="slash"?" primary":"")} onClick={()=>setChoice({kind:"off",offMark:"slash"})}>例休日</button>:null}
+     {emp.employment_type==="casual"?<button type="button" aria-pressed={choice?.kind==="off"&&choice.offMark==="x"} className={"cy-op-button compact"+(choice?.kind==="off"&&choice.offMark==="x"?" primary":"")} onClick={()=>setChoice({kind:"off",offMark:"x"})}>不用來</button>:null}
+     {emp.schedule_mode!=="none"?holidayLeaves.map(x=>leaveButton(x,true)):null}
+    </div></section>
+    {emp.schedule_mode!=="none"?<section aria-label="請假"><h3>請假</h3><div className="hr-cell-grid">
+     {commonLeaves.map(x=>leaveButton(x,true))}
+     {otherLeaves.length>0?<button type="button" aria-pressed={showAllLeave} className={"cy-op-button compact"+(showAllLeave?" primary":"")} onClick={()=>setShowAllLeave(v=>!v)}>其他假別</button>:null}
+     {showAllLeave?otherLeaves.map(x=>leaveButton(x)):choice?.kind==="leave"?otherLeaves.filter(x=>x.id===choice.leaveTypeId).map(x=>leaveButton(x)):null}
     </div></section>:null}
-    {emp.schedule_mode==="hours"?<Field label="排定時數" size="l"><input className="cy-op-input" type="number" step=".25" min=".25" max="24" value={hours} onChange={e=>{setHours(e.target.value);setChoice({kind:"hours"})}}/></Field>:null}
-    <section aria-label="休假／請假"><h3>休假／請假</h3>
-     <div className="hr-cell-leave-row">
-      {emp.schedule_mode!=="none"?<>
-       <div className="hr-cell-choices hr-cell-leave-common">
-        <button type="button" aria-pressed={choice?.kind==="off"&&choice.offMark==="slash"} className={"cy-op-button compact"+(choice?.kind==="off"&&choice.offMark==="slash"?" primary":"")} onClick={()=>setChoice({kind:"off",offMark:"slash"})}>例休日</button>
-        {commonLeaves.map(x=>leaveButton(x,true))}
-       </div>
-       {otherLeaves.length>0?<ExpandToggle variant="down" expanded={showAllLeave} label="其他假別" onToggle={()=>setShowAllLeave(v=>!v)}/>:null}
-      </>:null}
-
-     </div>
-     {emp.schedule_mode!=="none"&&showAllLeave?<div id="hr-roster-other-leaves" className="hr-cell-choices">{otherLeaves.map(x=>leaveButton(x))}</div>:null}
-     {emp.schedule_mode!=="none"&&choice?.kind==="leave"&&!showAllLeave?otherLeaves.filter(x=>x.id===choice.leaveTypeId).map(x=>leaveButton(x)):null}
-    </section>
-    {emp.schedule_mode!=="none"?<div className="hr-cell-note"><Field label="備註" size="l"><input className="cy-op-input" value={note} maxLength={500} onChange={e=>setNote(e.target.value)}/></Field></div>:null}
+    {emp.schedule_mode!=="none"?<section aria-label="備註"><h3>備註</h3><input className="cy-op-input hr-cell-note-input" aria-label="備註" value={note} maxLength={500} onChange={e=>setNote(e.target.value)}/></section>:null}
     {staged.get(cell.employeeId+"|"+cell.date)?.kind==="leave"?<button type="button" className="cy-op-button soft compact" onClick={async()=>{
      if(!await submit()||hasEdits())return;
      setLeaveInitialDate(cell.date);

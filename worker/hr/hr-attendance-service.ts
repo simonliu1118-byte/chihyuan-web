@@ -3,6 +3,7 @@ import {AuditService} from "../audit/audit-service";
 import {HrCompService} from "./hr-comp-service";
 import {overtimeSuggestion,overtimeWarnings,nextMonthEnd} from "../../shared/hr-overtime";
 import {HrValidationError,date,integer,object,optional} from "./hr-validation";
+import {assertMonthsOpen,guardedBatch,isMonthClosed} from "./hr-month-lock";
 import type {HrContext} from "./hr-service";
 interface Staff {id:number;store_id:number|null;employment_type:string;schedule_mode:string}
 interface Punch {work_date:string;in1:string|null;out1:string|null;in2:string|null;out2:string|null;revision:number;note:string;source:string}
@@ -47,11 +48,11 @@ export class HrAttendanceService {
    const p=punch.get(d),r=roster.get(d),shift=r?.shift_type_id?shifts.get(r.shift_type_id):null;
    const schedule:AttendanceSchedule|null=r?{kind:r.kind,offMark:r.off_mark==="x"?"x":"slash",restLabel:r.rest_label as "regular"|"rest"|null,
      marker:r.marker as "home"|"booth"|null,leaveCode:r.leave_type_id?leave.get(r.leave_type_id):null}:null;
-   const shiftData:AttendanceShift|null=shift?{startTime:String(shift.start_time),endTime:String(shift.end_time),breakStart:shift.break_start?String(shift.break_start):null,breakEnd:shift.break_end?String(shift.break_end):null,normalMinutes:Number(shift.normal_minutes)}:null;
+   const shiftData:AttendanceShift|null=shift?{startTime:String(shift.start_time),endTime:String(shift.end_time),breakStart:shift.break_start?String(shift.break_start):null,breakEnd:shift.break_end?String(shift.break_end):null,normalMinutes:Number(shift.normal_minutes),flexible:shift.is_flexible===1}:null;
    const result=evaluateAttendance(schedule,shiftData,p??{}, {approvedLeave:approvedLeave.get(id+"|"+d),noRosterPartTime:staff.employment_type==="casual"&&staff.schedule_mode==="none"});
    const suggestion=overtimeSuggestion({workDate:d,workedMinutes:result.workedMinutes,out1:p?.out1,out2:p?.out2,
     employmentType:staff.employment_type as "full"|"half"|"casual",marker:r?.marker??null,hasPunch:!!(p?.in1||p?.in2)},
-    shiftData?{endTime:shiftData.endTime,normalMinutes:shiftData.normalMinutes}:null,holidaysSet,r?.rest_label==="regular"?"regular_off":r?.kind==="off"?"rest_day":null);
+    shiftData?{endTime:shiftData.endTime,normalMinutes:shiftData.normalMinutes,flexible:shiftData.flexible}:null,holidaysSet,r?.rest_label==="regular"?"regular_off":r?.kind==="off"?"rest_day":null);
    return {overtimeSuggestion:suggestion,overtime:overtime.get(d)??null,date:d,schedule:r?{...r,code:shift?String(shift.code):r.leave_type_id?leave.get(r.leave_type_id)??null:null}:null,punches:p??null,...result};
   });
   const totals={workedMinutes:days.reduce((n,x)=>n+x.workedMinutes,0),lateCount:days.filter(x=>x.lateMinutes>0).length,
@@ -59,10 +60,11 @@ export class HrAttendanceService {
    absent:days.filter(x=>x.anomalies.includes("曠職")).length};
   const overtimeMinutes=days.reduce((n,d)=>n+(d.overtime?.minutes??0),0);
   const warnings=overtimeWarnings(days.map(d=>({date:d.date,workedMinutes:d.workedMinutes,normalMinutes:Math.max(0,d.workedMinutes-(d.overtime?.minutes??0)),overtimeMinutes:d.overtime?.minutes??0})));
-  return {employeeId:id,storeId:staff.store_id,month,days,totals:{...totals,overtimeMinutes},overtimeWarnings:warnings};
+  return {employeeId:id,storeId:staff.store_id,month,monthClosed:await isMonthClosed(this.db,staff.store_id,month),days,totals:{...totals,overtimeMinutes},overtimeWarnings:warnings};
  }
  async put(id:number,month:string,input:unknown,ctx:HrContext){
   await this.staff(id);monthDates(month);
+  await assertMonthsOpen(this.db,{employeeId:id},[month]);
   const raw=object(input),submitted=Array.isArray(raw.days)?raw.days:null;
   if(!submitted||submitted.length>31)throw new HrValidationError("days","一次最多 31 天");
   const overtimeInputs=Array.isArray(raw.overtime)?raw.overtime:[];
@@ -127,7 +129,7 @@ export class HrAttendanceService {
    if(updates.length)stmts.push(new AuditService(this.db).prepareRecord({entityType:"hr_attendance",entityKey:id+"|"+month,action:"hr_attendance.updated",
      actorEmployeeId:ctx.actor,requestId:ctx.requestId,after:{days:updates.map(x=>({date:x.date,before:x.before?{in1:x.before.in1,out1:x.before.out1,in2:x.before.in2,out2:x.before.out2}:null,
        after:{in1:x.after.in1,out1:x.after.out1,in2:x.after.in2,out2:x.after.out2}}))}}));
-   await this.db.batch(stmts);
+   await guardedBatch(this.db,{employeeId:id},[month],stmts);
   }
   return {saved:true,changedDays:updates.length,attendance:await this.get(id,month)};
  }
@@ -156,7 +158,7 @@ export class HrAttendanceService {
     leaveCode:r.leave_type_id?leave.get(r.leave_type_id):null}:null;
    const shift:AttendanceShift|null=row?{startTime:String(row.start_time),endTime:String(row.end_time),
     breakStart:row.break_start?String(row.break_start):null,breakEnd:row.break_end?String(row.break_end):null,
-    normalMinutes:Number(row.normal_minutes)}:null;
+    normalMinutes:Number(row.normal_minutes),flexible:row.is_flexible===1}:null;
    const anomalies=evaluateAttendance(scheduled,shift,p??{},{approvedLeave:approvedLeave.get(employee.id+"|"+day),noRosterPartTime:employee.employment_type==="casual"&&employee.schedule_mode==="none"}).anomalies;
    if(anomalies.length)result.push({employeeId:employee.id,employeeNo:employee.employee_no,name:employee.name,date:day,anomalies});
   }

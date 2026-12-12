@@ -59,7 +59,7 @@ test('RecordRows honours the shared grid and column spans',()=>{
 test('education 備註: migration 0084, saved and returned, 200-character limit, optional',async t=>{
  const names=readdirSync(new URL('../migrations/',import.meta.url));assert.ok(names.includes('0084_hr_education_note.sql'));
  assert.match(read('migrations/0084_hr_education_note.sql'),/ALTER TABLE hr_education ADD COLUMN note TEXT;/);
- assert.equal(CURRENT_MIGRATION,'0094_hr_split_health_sync');
+ assert.equal(CURRENT_MIGRATION,'0099_outsourcing_master_redesign');
  const f=botCenterFixture();t.after(()=>f.sql.close());
  assert.ok(f.sql.prepare('PRAGMA table_info(hr_education)').all().some(c=>c.name==='note'&&c.notnull===0));
  const edu=[{school:'合成大學',department:'合成系',startMonth:'2010/09',endMonth:'2014/06',note:'學士，輔系'},{school:'合成高中',department:'',startMonth:'',endMonth:''}];
@@ -75,7 +75,7 @@ test('education 備註 survives backup and restore; a pre-0084 backup (no note c
  const f=botCenterFixture(),target=botCenterFixture('SUPER_ADMIN',false,{seedMember:false}),older=botCenterFixture('SUPER_ADMIN',false,{seedMember:false});t.after(()=>{f.sql.close();target.sql.close();older.sql.close()});
  const {id}=await created(f,{education:[{school:'合成大學',department:'合成系',startMonth:'2010/09',endMonth:'2014/06',note:'學士'}]});
  const bundle=await exportPortableBackup(f.db,{workspaceScope:'synthetic',appVersion:'0.29.2'});
- assert.equal(JSON.parse(new TextDecoder().decode(bundle.manifestBytes)).schemaMigration,'0094_hr_split_health_sync');
+ assert.equal(JSON.parse(new TextDecoder().decode(bundle.manifestBytes)).schemaMigration,'0099_outsourcing_master_redesign');
  await restoreIntoEmptyDatabase(target.db,bundle,'synthetic');
  assert.deepEqual(target.sql.prepare('SELECT * FROM hr_education').all(),f.sql.prepare('SELECT * FROM hr_education').all());
  assert.equal(target.sql.prepare('SELECT note FROM hr_education WHERE employee_id=?').get(id).note,'學士');
@@ -162,17 +162,20 @@ test('money: a zero deduction is 0, never −0 or $-0, in every HR formatter',()
  for(const f of ['HrPayrollMonthly','HrPayrollDetail']){const src=read('src/runtime/modules/'+f+'.tsx');assert.match(src,/const minus=\(v:number\)=>v\?'−'\+money\(v\)\.slice\(1\):'0'/,f);assert.doesNotMatch(src,/'−'\+money\(run\.deductions\)|−\{money\(summary/,f)}
  assert.equal((-0||0).toLocaleString('zh-TW'),'0');
 });
-test('salary dialog: current-pay line is a notice above the form; empty 津貼 shows one message and 「＋ 新增津貼」',()=>{
- const src=read('src/runtime/modules/HrOperationalPage.tsx');
- assert.match(src,/<p className="cy-notice cy-hr-salary-current" role="note">/);assert.doesNotMatch(src,/colSpan=\{4\} data-label="目前設定"/);
- assert.match(src,/allowances\.length===0\?<section className="cy-sheet-rows" aria-label="津貼">/);assert.match(src,/＋ 新增津貼/);
+test('salary dialog: no grey notice, comparison table with highlight, 實領 checkbox, 刪除此筆 only when editing',()=>{
+ const src=read('src/runtime/modules/HrSalaryDialog.tsx'),page=read('src/runtime/modules/HrOperationalPage.tsx');
+ assert.doesNotMatch(src+page,/本視窗為薪資設定異動/);assert.doesNotMatch(src,/cy-hr-salary-current/);
+ assert.match(src,/showCloseButton=\{false\}/);assert.match(src,/＋ 新增津貼/);assert.match(src,/約定實領（勞保、就保、健保自付額由公司負擔，系統每月自動計算）/);
+ assert.match(src,/\{edit\?<button type="button" className="cy-op-button danger cy-hr-salary-delete"[\s\S]*?刪除此筆<\/button>:null\}/);
+ assert.match(src,/cy-hr-salary-changed/);assert.match(read('src/runtime/modules/hr-operational.css'),/\.cy-hr-salary-changed\{background:var\(--cy-warning-soft\)\}/);
+ assert.match(page,/\['生效日','異動內容','薪資內容','原因','操作'\]/);
 });
 test('settings, attendance, leave and phone fixes are in place',()=>{
  const s=read('src/runtime/modules/HrPayrollSettings.tsx');assert.equal((s.match(/empty=\{loaded&&/g)||[]).length,2);
  assert.match(read('src/runtime/modules/HrAttendancePanel.tsx'),/<option value="">無員工<\/option>/);
  const roster=read('src/runtime/modules/HrRosterPanel.tsx');
  assert.match(roster,/\.name\?\?"無門市"/);
-assert.match(roster,/beforeSearch=\{<div className="hr-roster-heading">[\s\S]*?<MonthPicker variant="title"[\s\S]*?before=\{[\s\S]*?<OverflowMenu[\s\S]*?triggerText=\{storeName\}[\s\S]*?after=\{<span className="hr-roster-heading-text">班表<\/span>\}/);
+assert.match(roster,/beforeSearch=\{<div className="hr-roster-heading">[\s\S]*?<MonthPicker variant="title"[\s\S]*?before=\{[\s\S]*?<OverflowMenu[\s\S]*?triggerText=\{storeName\}[\s\S]*?after=\{<><span className="hr-roster-heading-text">班表<\/span>/);
  assert.match(roster,/<th rowSpan=\{2\}>人員姓名<\/th>/);
  const leave=read('src/runtime/modules/HrLeavePanel.tsx');assert.doesNotMatch(leave,/"／"\+period/);assert.match(leave,/" "\+period/);
  const op=read('src/runtime/modules/HrOperationalPage.tsx');assert.equal((op.match(/data-label="異動日期" className="nowrap" data-priority="wide"/g)||[]).length,2,'日期 cell spans the card so no blank block appears beside it');
@@ -184,7 +187,7 @@ assert.match(roster,/beforeSearch=\{<div className="hr-roster-heading">[\s\S]*?<
 test("roster quick picker and staff table use agreed compact controls",()=>{
  const roster=read("src/runtime/modules/HrRosterPanel.tsx"),css=read("src/runtime/modules/hr-phase2a.css");
  const picker=roster.slice(roster.indexOf('<Dialog open={cell!==null}'),roster.indexOf('<Dialog dismissible={!loading} open={staff'));
- assert.match(picker,/size="small"/);assert.match(picker,/休假／請假/);assert.match(picker,/例休日/);assert.doesNotMatch(picker,/例假日|休假日/);assert.match(picker,/<MonthPicker precision="day"/);assert.match(picker,/<ExpandToggle variant="down"/);assert.match(picker,/className="hr-cell-actions"/);assert.match(picker,/套用並下一格/);assert.match(picker,/label="備註"/);assert.doesNotMatch(picker,/註記|EntryFields/);
+ assert.match(picker,/size="small"/);assert.match(picker,/<h3>上班<\/h3>/);assert.match(picker,/<h3>休假<\/h3>/);assert.match(picker,/<h3>請假<\/h3>/);assert.match(picker,/<h3>備註<\/h3>/);assert.match(picker,/例休日/);assert.doesNotMatch(picker,/例假日|休假日/);assert.match(picker,/label="前一天"/);assert.match(picker,/label="後一天"/);assert.doesNotMatch(picker,/<MonthPicker/);assert.match(picker,/aria-pressed=\{showAllLeave\}[\s\S]*?>其他假別</);assert.match(picker,/className="hr-cell-actions"/);assert.match(picker,/套用並下一格/);assert.match(picker,/aria-label="備註"/);assert.doesNotMatch(picker,/註記|EntryFields/);
  assert.match(roster,/<th aria-label="拖拉排序"><\/th><th className="hr-staff-center">項次<\/th><th className="hr-staff-center">員工編號<\/th><th>姓名<\/th><th>職稱<\/th>/);
  assert.match(roster,/title="門市人員設定" size="medium"/);
  assert.match(roster,/const movable=staff\.length>1/);
@@ -203,7 +206,7 @@ test("roster draft off classification and repeat choice retain existing next cel
  assert.match(roster,/classificationMonth:data.month/);
  assert.match(roster,/value\?\.kind==="leave"\|\|value\?\.kind==="off"&&value.off_mark!=="x"\?"hr-roster-off"/);
  assert.match(css,/\.hr-cell-actions\{display:flex;justify-content:flex-end/);
- assert.match(css,/\.hr-cell-leave-row \.cy-expand-toggle\{margin-left:auto\}/);
+ assert.match(css,/\.hr-cell-grid\{display:grid;grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);assert.match(css,/@media \(max-width:640px\)\{\.hr-cell-grid\{grid-template-columns:repeat\(3,/);
  assert.match(css,/td\.hr-roster-off::before\{[^}]*pointer-events:none;[^}]*clip-path:polygon\(0 0,/);
 });
 
@@ -239,9 +242,9 @@ test("roster text settings, monthly notes and every leave diagonal",()=>{
  const ui=read("src/runtime/modules/HrRosterPanel.tsx"),css=read("src/runtime/modules/hr-phase2a.css");
  assert.match(ui,/value\?\.kind==="leave"\|\|value\?\.kind==="off"&&value.off_mark!=="x"/);
  assert.match(ui,/"國":"國定假日"/);
- assert.ok(ui.indexOf(">不用來</button>")<ui.indexOf('<section aria-label="休假／請假">'));
+ assert.ok(ui.indexOf('<section aria-label="休假">')<ui.indexOf(">不用來</button>")&&ui.indexOf(">不用來</button>")<ui.indexOf('<section aria-label="請假">'));
  assert.match(ui,/noteItems.length<MAX_ROSTER_NOTES/);
- assert.match(ui,/item.prefix===null\?<span className="no-print hr-roster-note-del"><IconButton variant="table" tone="danger" icon=\{Icons.remove\}/);
+ assert.match(ui,/item.prefix===null&&!closed\?<span className="no-print hr-roster-note-del"><IconButton variant="table" tone="danger" icon=\{Icons.remove\}/);
  assert.match(ui,/className="hr-roster-rules">\{rules\}/);
  assert.match(ui,/staff.name\+"本月備註"/);
  assert.match(css,/\.hr-roster-note-item\{display:grid/);
@@ -260,4 +263,15 @@ test("roster autosave serializes and acknowledges only submitted revisions; staf
  assert.match(read("src/runtime/modules/hr-roster-print.ts"),/hr-roster-blank/);
  const save=ui.slice(ui.indexOf(" async function saveSnapshot"),ui.indexOf(" async function chooseMonth"));
  assert.doesNotMatch(save,/await reload\(|setLoading\(true\)|setData\(null\)/);
+});
+test('roster: 每日門市人力 counts only 店長 and 門市',()=>{
+ const roster=read('src/runtime/modules/HrRosterPanel.tsx');
+ assert.match(roster,/<th colSpan=\{2\}>每日門市人力<\/th>/);
+ assert.match(roster,/STORE_STAFF_TITLES=new Set\(\["店長","門市"\]\)/);
+ assert.match(roster,/STORE_STAFF_TITLES\.has\(e\.job_title_name\?\?""\)\|\|x\.store_support===1/);
+ assert.match(roster,/<small className="hr-store-support">門<\/small>/);
+ assert.equal((roster.match(/hr-store-support/g)||[]).length,2,'badge on screen and in the print copy');
+ assert.match(roster,/label="支援門市"/);
+ assert.match(roster,/hr-cell-grid/);assert.match(roster,/aria-pressed=\{showAllLeave\}/);
+ assert.doesNotMatch(roster,/ExpandToggle|precision="day"/);
 });

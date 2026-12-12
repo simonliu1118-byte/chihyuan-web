@@ -5,6 +5,8 @@ export function dateInputDisplay(digits:string,expandMonthDay=true,today=taipeiT
 }
 export function monthInputDisplay(digits:string){return digits.slice(0,4)+(digits.length>4?"/"+digits.slice(4,6):"")}
 export function parseMonthInput(value:string){const m=/^(\d{4})[-/](0[1-9]|1[0-2])$/.exec(value.normalize("NFKC").trim());if(!m)return "";const first=dateValue(Number(m[1]),Number(m[2]),1);return first?first.slice(0,7):""}
+/** "2020" → "2020"; "2020/05" → "2020-05". Used where only the year may be known (學歷、工作經歷). */
+export function parseYearOrMonthInput(value:string){const t=value.normalize("NFKC").trim();if(/^\d{4}$/.test(t))return Number(t)>=1?t:"";return parseMonthInput(t)}
 export function shiftMonthInput(value:string,delta:number){const iso=parseMonthInput(value);if(!iso||!Number.isInteger(delta))return "";const n=(Number(iso.slice(0,4))-1)*12+Number(iso.slice(5))-1+delta;if(n<0||n>=9999*12)return "";return dateValue(Math.floor(n/12)+1,n%12+1,1).slice(0,7)}
 export function dateValue(year:number,month:number,day:number){
  if(!Number.isInteger(year)||year<1||year>9999||month<1||month>12||day<1||day>31)return "";

@@ -110,6 +110,7 @@ export const BACKUP_COLUMNS: Record<string, string[]> = {
     "sort_order",
     "title"
   ],
+  "contractor_price_history": ["contractor_id","created_at","created_by","effective_date","id","item_id","note","pricing_unit","unit_price"],
   "contractor_pricing": [
     "contractor_id",
     "id",
@@ -140,6 +141,7 @@ export const BACKUP_COLUMNS: Record<string, string[]> = {
     "legal_name",
     "note",
     "phone",
+    "phone2",
     "revision",
     "stock_revision",
     "tax_id",
@@ -493,6 +495,7 @@ export const BACKUP_COLUMNS: Record<string, string[]> = {
     "id",
     "monthly_amount"
   ],
+  "hr_month_closes": ["closed_at","closed_by","month","revision","store_id"],
   "hr_overtime_days": [
     "comp_expires_on",
     "comp_extended_count",
@@ -526,18 +529,23 @@ export const BACKUP_COLUMNS: Record<string, string[]> = {
     "created_at",
     "id",
     "is_active",
+    "kind",
     "name",
     "updated_at"
   ],
   "hr_salary_records": [
+    "attendance_amount",
     "base_amount",
     "created_at",
     "created_by",
     "effective_date",
     "employee_id",
     "id",
+    "net_guaranteed",
     "payment_type",
-    "reason"
+    "reason",
+    "updated_at",
+    "updated_by"
   ],
   "hr_schedule_days": [
     "employee_id",
@@ -553,6 +561,7 @@ export const BACKUP_COLUMNS: Record<string, string[]> = {
     "shift_type_id",
     "start_time",
     "store_id",
+    "store_support",
     "updated_at",
     "updated_by",
     "work_date"
@@ -585,6 +594,7 @@ export const BACKUP_COLUMNS: Record<string, string[]> = {
     "end_time",
     "id",
     "is_active",
+    "is_flexible",
     "name",
     "normal_minutes",
     "sort_order",

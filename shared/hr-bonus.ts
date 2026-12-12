@@ -14,3 +14,7 @@ export interface BonusBatch {
 export interface BonusHistoryRow extends BonusPayment {
  batch_id:number;pay_date:string;category:string;attribution_year:number|null;status:BonusBatch['status'];
 }
+/** 隨薪資發放的獎金（每月薪資「本月加給」，已確認或已發薪）；唯讀，在獎金卡與獎金發放並列顯示。 */
+export interface SalaryBonusRow {run_id:number;month:string;pay_date:string;status:'confirmed'|'paid';item_type_id:number;item_name:string;amount:number}
+/** 年度累計＝已發放獎金＋隨薪資發放的獎金；門檻＝投保金額×補充保費倍數，投保金額未知時為 null。 */
+export interface BonusSummary {year:number;cumulative:number;threshold:number|null}

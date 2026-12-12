@@ -2,7 +2,7 @@ import {createRequire} from "node:module";
 import {spawn} from "node:child_process";
 import {mkdirSync} from "node:fs";
 import {setTimeout as delay} from "node:timers/promises";
-// V0.32.0 委外代工流程改版截圖：node scripts/visual/outsourcing-capture.mjs <輸出資料夾>（PW=playwright 路徑、PORT=埠）。
+// V0.32.0／V0.33.18 委外代工截圖（五頁籤：代工單、對帳付款、代工庫存、協力廠商、BOM）：node scripts/visual/outsourcing-capture.mjs <輸出資料夾>（PW=playwright 路徑、PORT=埠）。
 const {chromium}=createRequire(import.meta.url)(process.env.PW??"playwright");
 const out=process.argv[2]??"artifacts/outsourcing-v2",port=Number(process.env.PORT??5011),base="http://127.0.0.1:"+port+"/scripts/visual/outsourcing.html";
 mkdirSync(out,{recursive:true});
@@ -26,26 +26,54 @@ const order1={id:1,outsourcing_ref:"M20261201001",contractor_id:1,contractor_nam
    stocked_passed_qty:Q(296),stocked_deducted_qty:Q(4),remaining_passed_qty:0,remaining_deducted_qty:0})]}],
  stockIns:[{...ref,erp_no:"341A-20261205-0012",note:null,cancelled_at:null,items:[{id:201,inspection_item_id:101,order_product_id:1,item_id:1,item_no:"F001",name:item.name,
   passed_qty:Q(296),deducted_qty:Q(4),unit:"個",pricing_unit:"個",unit_price:83333,deduction_amount:2000,statement_id:null,statement_status:null}]}]};
-const row=(id,ref_,contractor,date,status,flags,product_name,planned,stocked,rework=0)=>({id,outsourcing_ref:ref_,contractor_id:id,contractor_name_snapshot:contractor,order_date:date,statusCode:status,flags,
+const row=(id,ref_,contractor,date,status,flags,product_name,planned,stocked,rework=0,contractorId=id)=>({id,outsourcing_ref:ref_,contractor_id:contractorId,contractor_name_snapshot:contractor,order_date:date,statusCode:status,flags,
  products:[{id:id*10,item_no:"F00"+id,item_name:product_name,unit:"個",planned_quantity:Q(planned),stocked_quantity:Q(stocked),progress:Math.round(stocked*100/planned),rework_quantity:Q(rework)}]});
-const orders=[row(1,"M20261201001","王小姐","2026-12-01","reworking",["in_production","reworking","pending_stock_in"],"拔罐杯組（大）",500,300,20),
- row(2,"M20261125002","林師傅","2026-11-25","pending_stock_in",["in_production","pending_stock_in"],"刮痧板",200,180),
- row(3,"M20261120001","陳記加工","2026-11-20","in_production",["in_production"],"艾灸盒",100,0),
- row(4,"M20261118003","王小姐","2026-11-18","delivered",["delivered"],"拔罐杯組（大）",300,300),
- row(5,"M20261210001","林師傅","2026-12-08","pending_issue",["pending_issue"],"精油瓶",150,0)];
+const orders=[row(1,"M20261201001","王小姐","2026-12-01","reworking",["in_production","reworking","pending_stock_in"],"拔罐杯組（大）",500,300,20,1),
+ row(6,"M20261201002","王小姐","2026-12-01","pending_issue",["pending_issue"],"艾灸盒",120,0,0,1),
+ row(2,"M20261125002","林師傅","2026-11-25","pending_stock_in",["in_production","pending_stock_in"],"刮痧板",200,180,0,2),
+ row(3,"M20261120001","陳記加工","2026-11-20","in_production",["in_production"],"艾灸盒",100,0,0,3),
+ row(4,"M20261118003","王小姐","2026-11-18","delivered",["delivered"],"拔罐杯組（大）",300,300,0,1),
+ row(7,"M20261020001","林師傅","2026-10-20","closed",["closed"],"刮痧板",100,100,0,2),
+ row(5,"M20261210001","林師傅","2026-12-08","pending_issue",["pending_issue"],"精油瓶",150,0,0,2)];
 orders[0].products[0].id=1;
-const contractors=[1,2,3].map(id=>({id,entityType:"organization",displayName:["王小姐","林師傅","陳記加工"][id-1],billingMethod:id===1?"monthly":"single",legalName:null,taxId:null,phone:"02-2345-67"+id+"0",isActive:true,revision:1,updatedAt:at}));
+const contractors=[
+ {id:1,entityType:"organization",displayName:"王小姐",billingMethod:"monthly",legalName:"王小姐加工坊",taxId:"12345678",phone:"0223456780",phone2:"0912345678",isActive:true,revision:3,updatedAt:at,canDelete:false},
+ {id:2,entityType:"organization",displayName:"林師傅",billingMethod:"single",legalName:null,taxId:null,phone:"0223456790",phone2:null,isActive:true,revision:1,updatedAt:at,canDelete:true},
+ {id:3,entityType:"person",displayName:"陳記加工",billingMethod:"single",legalName:null,taxId:null,phone:"0223456700",phone2:null,isActive:false,revision:2,updatedAt:at,canDelete:false}];
+const unitLabels={個:"個",打:"打（12 個）"};
+const lookupItems=[{id:1,itemNo:"F001",name:item.name,spec:null,baseUnit:"個",allowedUnits:["個","打"],unitLabels,isActive:true},
+ {id:2,itemNo:"M001",name:"矽膠圈",spec:null,baseUnit:"個",allowedUnits:["個","盒"],unitLabels:{個:"個",盒:"盒（100 個）"},isActive:true},
+ {id:3,itemNo:"M002",name:"矽膠吸盤",spec:"大",baseUnit:"個",allowedUnits:["個"],unitLabels:{個:"個"},isActive:true},
+ {id:4,itemNo:"M003",name:"矽膠墊片",spec:null,baseUnit:"片",allowedUnits:["片","箱"],unitLabels:{片:"片",箱:"箱（200 片）"},isActive:true},
+ {id:5,itemNo:"F003",name:"艾灸盒",spec:null,baseUnit:"個",allowedUnits:["個"],unitLabels:{個:"個"},isActive:true}];
+const boms=[
+ {id:1,recipeRef:"F001",finishedItemId:1,finishedItemNo:"F001",finishedItemName:item.name,outputQuantity:"1",outputUnit:"個",isActive:true,revision:2,updatedAt:at,canDelete:false,
+  components:[{id:1,itemId:2,itemNo:"M001",itemName:"矽膠圈",quantity:"2",unit:"個",sortOrder:0},{id:2,itemId:3,itemNo:"M002",itemName:"矽膠吸盤",quantity:"1",unit:"個",sortOrder:1}]},
+ {id:2,recipeRef:"F003",finishedItemId:5,finishedItemNo:"F003",finishedItemName:"艾灸盒",outputQuantity:"1",outputUnit:"個",isActive:true,revision:1,updatedAt:at,canDelete:true,
+  components:[{id:3,itemId:4,itemNo:"M003",itemName:"矽膠墊片",quantity:"4",unit:"片",sortOrder:0}]},
+ {id:3,recipeRef:"F002",finishedItemId:6,finishedItemNo:"F002",finishedItemName:"刮痧板",outputQuantity:"1",outputUnit:"個",isActive:false,revision:4,updatedAt:at,canDelete:false,
+  components:[{id:4,itemId:3,itemNo:"M002",itemName:"矽膠吸盤",quantity:"1",unit:"個",sortOrder:0}]}];
+const pricing=[{id:1,itemId:1,itemNo:"F001",itemName:item.name,pricingUnit:"打",pricingUnitLabel:"打（12 個）",unitPrice:"100",effectiveDate:"2026-11-01",olderCount:2,upcomingCount:1,note:null,revision:3,updatedAt:at},
+ {id:2,itemId:5,itemNo:"F003",itemName:"艾灸盒",pricingUnit:"個",pricingUnitLabel:"個",unitPrice:"8.5",effectiveDate:"2026-09-15",olderCount:0,upcomingCount:0,note:null,revision:1,updatedAt:at}];
 const statementLine=(id,date,ref_,amount,unit_price=83333,qty=Q(296))=>({id,statement_id:7,stock_in_item_id:id,quantity:qty,pricing_unit:"個",unit_price,amount,item_no:"F001",item_name:item.name,stock_in_date:date,stock_in_ref:ref_,erp_no:null,outsourcing_ref:"M20261201001",deduction_amount:0});
 const statement={id:7,contractor_id:1,contractor_name:"王小姐",billing_method:"monthly",statement_date:"2026-12-31",period_month:"2026-12",revision:3,status_code:"draft",total_amount:2609700,paid_amount:0,paymentStatus:"draft",
  lines:[statementLine(201,"2026-12-05","MI20261205001",2466700,83333,Q(300)),statementLine(202,"2026-12-07","MI20261207001",150000,83333,Q(18))],
  adjustments:[{id:1,description:"扣款：F001 拔罐杯組（大）（MI20261205001，外觀瑕疵）",amount:-2000,source_stock_in_item_id:201},{id:2,description:"運費",amount:-5000,source_stock_in_item_id:null}],payments:[]};
 function respond(url,method){
- const u=new URL(url),p=u.pathname.replace("/api/business/outsourcing","");
- if(p==="/lookups")return {actor:{},items:[{id:1,itemNo:"F001",name:item.name,spec:null,baseUnit:"個",allowedUnits:["個","打"],isActive:true},{id:2,itemNo:"M001",name:"矽膠圈",spec:null,baseUnit:"個",allowedUnits:["個"],isActive:true}]};
+ const u=new URL(url),p=u.pathname.replace("/api/business/outsourcing",""),q=u.searchParams.get("itemQ");
+ if(p==="/lookups"){const ids=(u.searchParams.get("itemIds")??"").split(",").filter(Boolean).map(Number);
+  const rows=ids.length?lookupItems.filter(i=>ids.includes(i.id)):q?lookupItems.filter(i=>(i.itemNo+i.name).toLowerCase().includes(q.toLowerCase())):lookupItems;
+  return {actor:{},items:rows};}
  if(p==="/contractors")return {items:contractors,nextCursor:null};
- if(/^\/contractors\/\d+$/.test(p)){const c=contractors[Number(p.split("/")[2])-1];return {...c,address:"台北市中山區",note:null,createdAt:at,contacts:[{id:1,name:"王小姐",title:"負責人",phone:null,mobile:"0912-345-678",note:null,sortOrder:0,isActive:true}],
-  pricing:[{id:1,itemId:1,itemNo:"F001",itemName:item.name,pricingUnit:"個",unitPrice:"8.3333",note:null,revision:1,updatedAt:at}]};}
- if(p==="/boms")return {items:[{id:1,recipeRef:"R-01",finishedItemId:1,finishedItemNo:"F001",finishedItemName:item.name,outputQuantity:"1",outputUnit:"個",isActive:true,revision:1,updatedAt:at}],nextCursor:null};
+ if(/^\/contractors\/\d+\/prices\/\d+\/history$/.test(p))return {items:[
+  {id:5,effectiveDate:"2026-12-20",unitPrice:"110",pricingUnit:"打",pricingUnitLabel:"打（12 個）",note:"原料漲價",createdBy:"劉建昌",isCurrent:false},
+  {id:3,effectiveDate:"2026-11-01",unitPrice:"100",pricingUnit:"打",pricingUnitLabel:"打（12 個）",note:null,createdBy:"劉建昌",isCurrent:true},
+  {id:2,effectiveDate:"2026-06-01",unitPrice:"95",pricingUnit:"打",pricingUnitLabel:"打（12 個）",note:"年度議價",createdBy:"劉建昌",isCurrent:false},
+  {id:1,effectiveDate:"2026-01-01",unitPrice:"8.3333",pricingUnit:"個",pricingUnitLabel:"個",note:null,createdBy:"王小明",isCurrent:false}]};
+ if(/^\/contractors\/\d+$/.test(p)){const c=contractors[Number(p.split("/")[2])-1];return {...c,address:"台北市中山區民生東路一段 1 號",note:"月底前請款",createdAt:at,contacts:[{id:1,name:"王小姐",title:"負責人",phone:null,mobile:"0912-345-678",note:null,sortOrder:0,isActive:true}],
+  pricing:c.id===1?pricing:[]};}
+ if(p==="/boms")return {items:boms.map(({components,...b})=>b),nextCursor:null};
+ if(/^\/boms\/\d+$/.test(p))return {...boms[Number(p.split("/")[2])-1],createdAt:at};
  if(p==="/orders")return {items:orders,nextCursor:null};
  if(/^\/orders\/\d+$/.test(p))return order1;
  if(p.endsWith("/consumption-preview"))return {items:[{itemId:2,itemNo:"M001",itemName:"矽膠圈",unit:"個",quantity:"-18"}]};
@@ -70,9 +98,15 @@ try{
  };
  const wide=await open(1440);
  await wide.screenshot({path:out+"/01-orders-empty-detail.png"});
- await wide.locator(".cy-op-list-row").first().click();await delay(700);
+ await wide.locator(".cy-result-row").first().click();await delay(700);
  await wide.screenshot({path:out+"/02-order-detail.png"});
  await wide.screenshot({path:out+"/02b-order-detail-full.png",fullPage:true});
+ await wide.getByRole("button",{name:/新增代工單/}).first().click();await delay(500);
+ await wide.getByRole("combobox",{name:"商品"}).first().fill("F001");await delay(1200);
+ await wide.locator(".cy-entity-picker-option").first().click();await delay(500);
+ await wide.screenshot({path:out+"/08-order-create-bom-auto.png"});
+ await wide.getByRole("button",{name:"取消",exact:true}).first().click();await delay(400);
+ await wide.locator(".cy-result-row").first().click();await delay(500);
  await wide.getByRole("button",{name:"收回驗收",exact:true}).first().click();await delay(500);
  const fill=async(label,value)=>{const box=wide.getByRole("textbox",{name:label,exact:true}).first();await box.fill(value);};
  await fill("點收","100");await fill("退回重做","10");await fill("接收扣款","5");
@@ -102,13 +136,70 @@ try{
  await wide.getByRole("button",{name:/建立對帳單/}).first().click();await delay(700);
  await wide.screenshot({path:out+"/05c-statement-create.png"});
  await wide.getByRole("button",{name:"取消"}).last().click();await delay(300);
- await wide.getByRole("tab",{name:"基本資料",exact:true}).first().click();await delay(800);
- await wide.screenshot({path:out+"/06-master-data.png"});
+const tab=name=>wide.getByRole("tab",{name,exact:true}).first().click();
+ const clickRow=async text=>{await wide.locator(".cy-result-row").filter({hasText:text}).first().click();await delay(600);};
+ await tab("協力廠商");await delay(800);
+ await wide.screenshot({path:out+"/10-contractor-view-used.png"});
+ await wide.getByRole("button",{name:"修改",exact:true}).click();await delay(500);
+ await wide.screenshot({path:out+"/11-contractor-edit.png"});
+ await wide.getByRole("button",{name:"取消",exact:true}).first().click();await delay(400);
+ await wide.getByRole("button",{name:"調價",exact:true}).first().click();await delay(500);
+ await wide.getByRole("textbox",{name:"新單價",exact:true}).fill("110");await delay(200);
+ await wide.screenshot({path:out+"/12-contractor-adjust-dialog.png"});
+ await wide.getByRole("button",{name:"取消",exact:true}).last().click();await delay(300);
+ await wide.getByRole("button",{name:/^歷史/}).first().click();await delay(500);
+ await wide.screenshot({path:out+"/13-contractor-price-history.png"});
+ await wide.getByRole("button",{name:"關閉",exact:true}).last().click();await delay(300);
+ await wide.getByRole("button",{name:"停用",exact:true}).click();await delay(400);
+ await wide.screenshot({path:out+"/14-contractor-disable-confirm.png"});
+ await wide.getByRole("button",{name:"取消",exact:true}).last().click();await delay(300);
+ await clickRow("林師傅");
+ await wide.screenshot({path:out+"/15-contractor-view-unused-delete.png"});
+ await wide.getByRole("button",{name:"顯示全部",exact:true}).click();await delay(400);
+ await clickRow("陳記加工");
+ await wide.screenshot({path:out+"/16-contractor-disabled-show-all.png"});
+ await tab("BOM");await delay(800);
+ await wide.screenshot({path:out+"/20-bom-view.png"});
+ await wide.getByRole("button",{name:"修改",exact:true}).click();await delay(600);
+ await wide.getByRole("textbox",{name:"品名",exact:true}).nth(1).fill("矽膠");await delay(900);
+ await wide.screenshot({path:out+"/21-bom-edit-name-search.png"});
+ await wide.locator(".cy-out-floating-option").first().click();await delay(400);
+ await wide.screenshot({path:out+"/21b-bom-edit-name-picked.png"});
+ await wide.getByRole("button",{name:"選擇單位"}).nth(1).click();await delay(300);
+ await wide.screenshot({path:out+"/22-bom-edit-unit-dropdown.png"});
+ await wide.keyboard.press("Escape");
+ await wide.getByRole("button",{name:"取消",exact:true}).first().click();await delay(400);
+ await wide.getByRole("button",{name:"放棄修改"}).click();await delay(400);
+ await wide.getByRole("button",{name:"複製成新 BOM"}).click();await delay(600);
+ await wide.screenshot({path:out+"/23-bom-copy.png"});
+ await wide.getByRole("button",{name:"取消",exact:true}).first().click();await delay(400);
+ await wide.getByRole("button",{name:"顯示全部",exact:true}).click();await delay(400);
+ await wide.locator(".cy-result-row").filter({hasText:"刮痧板"}).first().click();await delay(600);
+ await wide.screenshot({path:out+"/24-bom-disabled-enable.png"});
+ await wide.locator(".cy-result-row").filter({hasText:"艾灸盒"}).first().click();await delay(600);
+ await wide.screenshot({path:out+"/25-bom-unused-delete.png"});
+ await tab("代工單");await delay(500);
+ await wide.locator(".cy-op-list select, .cy-md-toolbar select").first().selectOption("all");await delay(400);
+ await wide.screenshot({path:out+"/26-orders-filter-all.png"});
  await wide.close();
  const phone=await open(390,844);
- await phone.screenshot({path:out+"/07-phone-list.png"});
- await phone.getByText("M20261201001").first().click();await delay(700);
+await phone.screenshot({path:out+"/07-phone-list.png"});
+ await phone.locator(".cy-list-row").first().click();await delay(700);
  await phone.screenshot({path:out+"/07-phone-order-detail.png",fullPage:true});
+ const ptab=async name=>{await phone.getByRole("tab",{name,exact:true}).first().click().catch(async()=>{await phone.getByText(name,{exact:true}).first().click();});await delay(700);};
+ await ptab("協力廠商");
+ await phone.screenshot({path:out+"/17-phone-contractor-list.png"});
+ await phone.locator(".cy-list-row").first().click();await delay(700);
+ await phone.screenshot({path:out+"/17-phone-contractor-view.png",fullPage:true});
+ await phone.getByRole("button",{name:"修改",exact:true}).click();await delay(500);
+ await phone.screenshot({path:out+"/17-phone-contractor-edit.png",fullPage:true});
+ await phone.getByRole("button",{name:"取消",exact:true}).first().click();await delay(400);
+ await phone.getByRole("button",{name:/協力廠商清單/}).first().click().catch(()=>{});await delay(400);
+ await ptab("BOM");
+ await phone.screenshot({path:out+"/27-phone-bom-list.png"});
+ await phone.locator(".cy-list-row").first().click();await delay(700);
+ await phone.getByRole("button",{name:"修改",exact:true}).click();await delay(600);
+ await phone.screenshot({path:out+"/27-phone-bom-edit.png",fullPage:true});
  await phone.close();
  await browser.close();
 }finally{vite.kill()}

@@ -7,7 +7,7 @@ import { HrService } from "../hr/hr-service";
 import { HrSelfService, selfYear } from "../hr/hr-self-service";
 import { handleHrPhase2aRoute } from "./hr-phase2a-routes";
 import {handleHrPhase2bRoute,type HrFilesEnv} from "./hr-phase2b-routes";
-import { HrValidationError, date, integer, object, required } from "../hr/hr-validation";
+import { HrValidationError, date, integer, itemKind, object, required } from "../hr/hr-validation";
 import { AuditService } from "../audit/audit-service";
 import { failure, success } from "./response";
 import {handleHrPayrollRoute,handleHrCorrectionRoute} from './hr-payroll-routes';
@@ -15,6 +15,9 @@ import {handleHrPayrollRoute,handleHrCorrectionRoute} from './hr-payroll-routes'
 function bad(message:string,requestId:string,status=422,code="HR_VALIDATION_ERROR"):Response {
  return failure({code,message},requestId,status);
 }
+/** 薪資項目（?1）是否已被薪資異動的津貼或薪資單的本月加給使用。 */
+const USED_BODY="EXISTS(SELECT 1 FROM hr_salary_allowances WHERE item_type_id=?1) OR EXISTS(SELECT 1 FROM hr_payroll_runs r,json_each(r.input_json,'$.extraEarnings') x WHERE json_extract(x.value,'$.itemTypeId')=?1)";
+const USED_SQL="SELECT ("+USED_BODY+") AS n";
 export async function handleHrRoute(request:Request,env:IdentityRuntimeEnv & HrFilesEnv,requestId:string):Promise<Response|null>{
  const url=new URL(request.url);
  if(!url.pathname.startsWith("/api/business/hr/"))return null;
@@ -85,9 +88,14 @@ export async function handleHrRoute(request:Request,env:IdentityRuntimeEnv & HrF
     if(snapshot.status==="unauthorized")return failure({code:"ACCESS_DENIED",message:"帳號服務授權失敗"},requestId,403);
     if(snapshot.status!=="ok")return failure({code:"IDENTITY_UNAVAILABLE",message:"帳號服務暫時無法使用"},requestId,503);
     const local=new Map(((await env.DB.prepare("SELECT id,identity_employee_id FROM app_members").all<{id:number;identity_employee_id:string}>()).results??[]).map(x=>[x.identity_employee_id,x.id]));
+    // Which 人事資料 each local account is already bound to (hr_employees.member_id is unique), so the picker can lock those accounts.
+    const bound=new Map(((await env.DB.prepare("SELECT member_id,id,employee_no,name FROM hr_employees WHERE member_id IS NOT NULL").all<{member_id:number;id:number;employee_no:string;name:string}>()).results??[]).map(x=>[x.member_id,{id:x.id,employeeNo:x.employee_no,name:x.name}]));
     const items=(snapshot.employees as Record<string,unknown>[])
       .filter(x=>x&&typeof x.employee_id==="string"&&typeof x.employee_no==="string"&&x.enabled!==0)
-      .map(x=>({employeeId:x.employee_id as string,employeeNo:x.employee_no as string,name:typeof x.name==="string"?x.name:"",memberId:local.get(x.employee_id as string)??null}))
+      .map(x=>({employeeId:x.employee_id as string,employeeNo:x.employee_no as string,name:typeof x.name==="string"?x.name:"",memberId:local.get(x.employee_id as string)??null,
+        boundEmployee:bound.get(local.get(x.employee_id as string)??-1)??null,
+        // Only a verified account Email fills 人事資料 (user 2026-12-10).
+        verifiedEmail:x.email_verified_at&&typeof x.email_normalized==="string"?x.email_normalized:null}))
       .sort((a,b)=>a.employeeNo.localeCompare(b.employeeNo));
     return success(items,requestId);
   }
@@ -95,6 +103,7 @@ export async function handleHrRoute(request:Request,env:IdentityRuntimeEnv & HrF
   if(url.pathname==="/api/business/hr/employees"){
     if(request.method==="GET"){
       const q=url.searchParams.get("q")?.trim()??"";
+      // status may list several codes, e.g. status=probation,active (人員 default view).
       const status=url.searchParams.get("status")??undefined;
       const cursor=Number(url.searchParams.get("cursor")??0);
       const limit=Number(url.searchParams.get("limit")??40);
@@ -118,6 +127,9 @@ export async function handleHrRoute(request:Request,env:IdentityRuntimeEnv & HrF
     const exclusion=/^seniority-exclusions\/(\d+)$/.exec(path);
     if(exclusion && request.method==="DELETE"){await service.removeExclusion(employeeId,Number(exclusion[1]),ctx);return success({deleted:true},requestId);}
     if(path==="salary-records" && request.method==="POST")return success(await service.salary(employeeId,await body(),ctx),requestId);
+    const salaryRecord=/^salary-records\/(\d+)$/.exec(path);
+    if(salaryRecord && request.method==="PATCH")return success(await service.updateSalary(employeeId,Number(salaryRecord[1]),await body(),ctx),requestId);
+    if(salaryRecord && request.method==="DELETE")return success(await service.deleteSalary(employeeId,Number(salaryRecord[1]),ctx),requestId);
     if(path==="annual-leave" && request.method==="GET"){
       const asOf=url.searchParams.get("asOf")??ctx.now.slice(0,10);
       return success(await service.leave(employeeId,date(asOf,"asOf")),requestId);
@@ -126,21 +138,49 @@ export async function handleHrRoute(request:Request,env:IdentityRuntimeEnv & HrF
       return success(await service.reveal(employeeId,ctx),requestId);
   }
   if(url.pathname==="/api/business/hr/settings/salary-item-types"){
-    if(request.method==="GET")return success((await env.DB.prepare("SELECT id,name,is_active FROM hr_salary_item_types ORDER BY id").all()).results??[],requestId);
+    if(request.method==="GET"){
+      const items=(await env.DB.prepare("SELECT id,name,is_active,kind FROM hr_salary_item_types ORDER BY id").all<{id:number}>()).results??[];
+      const used=new Set<number>([
+        ...((await env.DB.prepare("SELECT DISTINCT item_type_id AS id FROM hr_salary_allowances").all<{id:number}>()).results??[]).map(r=>Number(r.id)),
+        ...((await env.DB.prepare("SELECT DISTINCT json_extract(x.value,'$.itemTypeId') AS id FROM hr_payroll_runs r,json_each(r.input_json,'$.extraEarnings') x").all<{id:number}>()).results??[]).map(r=>Number(r.id)),
+      ]);
+      // used：已被薪資紀錄或薪資單使用；已使用的項目只能停用／啟用，不可修改或刪除。
+      return success(items.map(x=>({...x,used:used.has(Number(x.id))})),requestId);
+    }
     if(request.method==="POST"){
-      const v=await body(),name=required(v.name,"name",100);
+      const v=await body(),name=required(v.name,"name",100),kind=itemKind(v.kind);
       const now=ctx.now;
       await env.DB.batch([
-        env.DB.prepare("INSERT INTO hr_salary_item_types(name,created_at,updated_at) VALUES(?,?,?)").bind(name,now,now),
-        new AuditService(env.DB).prepareRecord({entityType:"hr_setting",entityKey:"salary_item_types",action:"hr_setting.updated",actorEmployeeId:ctx.actor,requestId,after:{name}})
+        env.DB.prepare("INSERT INTO hr_salary_item_types(name,kind,created_at,updated_at) VALUES(?,?,?,?)").bind(name,kind,now,now),
+        new AuditService(env.DB).prepareRecord({entityType:"hr_setting",entityKey:"salary_item_types",action:"hr_setting.updated",actorEmployeeId:ctx.actor,requestId,after:{name,kind}})
       ]);return success({saved:true},requestId);
     }
     if(request.method==="PATCH"){
       const v=await body(),id=integer(v.id,"id",true),name=required(v.name,"name",100),active=v.isActive===true?1:0;
+      const current=await env.DB.prepare("SELECT name,kind FROM hr_salary_item_types WHERE id=?").bind(id).first<{name:string;kind:string}>();
+      if(!current)throw new HrValidationError("id","薪資項目不存在",404);
+      const kind=v.kind===undefined?current.kind:itemKind(v.kind);
+      if(kind!==current.kind||name!==current.name){
+        // 已被使用的項目不可改名稱或性質，否則既有薪資異動／薪資單會與新設定矛盾；仍可停用／啟用。
+        const used=await env.DB.prepare(USED_SQL).bind(id).first<{n:number}>();
+        if(used?.n)throw new HrValidationError("kind","此項目已被薪資紀錄或薪資單使用，無法修改，可改為停用",409);
+      }
       await env.DB.batch([
-        env.DB.prepare("UPDATE hr_salary_item_types SET name=?,is_active=?,updated_at=? WHERE id=?").bind(name,active,ctx.now,id),
-        new AuditService(env.DB).prepareRecord({entityType:"hr_setting",entityKey:"salary_item_types",action:"hr_setting.updated",actorEmployeeId:ctx.actor,requestId,after:{itemTypeId:id,name,isActive:!!active}})
+        env.DB.prepare("UPDATE hr_salary_item_types SET name=?,is_active=?,kind=?,updated_at=? WHERE id=?").bind(name,active,kind,ctx.now,id),
+        new AuditService(env.DB).prepareRecord({entityType:"hr_setting",entityKey:"salary_item_types",action:"hr_setting.updated",actorEmployeeId:ctx.actor,requestId,before:{kind:current.kind},after:{itemTypeId:id,name,kind,isActive:!!active}})
       ]);return success({saved:true},requestId);
+    }
+    if(request.method==="DELETE"){
+      const id=integer(Number(url.searchParams.get("id")),"id",true);
+      const current=await env.DB.prepare("SELECT name,kind FROM hr_salary_item_types WHERE id=?").bind(id).first<{name:string;kind:string}>();
+      if(!current)throw new HrValidationError("id","薪資項目不存在",404);
+      const used=await env.DB.prepare(USED_SQL).bind(id).first<{n:number}>();
+      if(used?.n)throw new HrValidationError("id","此項目已被薪資紀錄或薪資單使用，無法刪除，可改為停用",409);
+      await env.DB.batch([
+        // 刪除與使用檢查在同一筆寫入內再確認一次，避免檢查後才被使用。
+        env.DB.prepare("DELETE FROM hr_salary_item_types WHERE id=?1 AND NOT ("+USED_BODY+")").bind(id),
+        new AuditService(env.DB).prepareRecord({entityType:"hr_setting",entityKey:"salary_item_types",action:"hr_setting.deleted",actorEmployeeId:ctx.actor,requestId,before:{itemTypeId:id,name:current.name,kind:current.kind}})
+      ]);return success({deleted:true},requestId);
     }
   }
   if(url.pathname==="/api/business/hr/settings/minimum-wages"){

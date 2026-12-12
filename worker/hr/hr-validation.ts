@@ -29,7 +29,7 @@ export function nullableDate(value: unknown, field: string): string | null {
 }
 export function month(value: unknown, field: string): string | null {
   const text=optional(value,field,7);
-  if (text && !/^\d{4}\/(0[1-9]|1[0-2])$/.test(text)) throw new HrValidationError(field,"年月格式須為 YYYY/MM");
+  if (text && !/^\d{4}(\/(0[1-9]|1[0-2]))?$/.test(text)) throw new HrValidationError(field,"年月格式須為 YYYY 或 YYYY/MM");
   return text;
 }
 export function integer(value: unknown, field: string, positive=false): number {
@@ -54,4 +54,11 @@ export function rows(value: unknown, field: string, max=50): Record<string, unkn
   if (value === undefined || value === null) return [];
   if (!Array.isArray(value) || value.length>max) throw new HrValidationError(field,"資料筆數或格式錯誤");
   return value.map(object);
+}
+/** 薪資項目性質：allowance 津貼（薪資異動設定）、bonus 獎金（每月薪資「本月加給」）；未帶入時視為津貼。 */
+export type SalaryItemKind='allowance'|'bonus';
+export function itemKind(v:unknown):SalaryItemKind{
+  if(v===undefined||v===null)return "allowance";
+  if(v!=="allowance"&&v!=="bonus")throw new HrValidationError("kind","薪資項目性質須為津貼或獎金",400);
+  return v;
 }
