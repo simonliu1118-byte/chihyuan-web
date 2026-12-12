@@ -4,6 +4,7 @@ import {botCenterFixture} from './test-support/bot-center-fixture.mjs';
 import {closeAllHrMonths} from './test-support/hr-month-close.mjs';
 import {compiled} from './test-support/hr-ui-fixture.mjs';
 import {payrollSources} from './test-support/hr-payroll-sources.mjs';
+import {companyPcAgent} from './test-support/company-pc-agent.mjs';
 const {calculatePayroll,insuranceDays,overtimePay,selectRule}=await compiled('shared/hr-payroll.ts');
 const {HrPayrollService}=await compiled('worker/hr/hr-payroll-service.ts');
 const {HrBonusService}=await compiled('worker/hr/hr-bonus-service.ts');
@@ -129,31 +130,43 @@ test('source anomalies block confirmation instead of falling back to zero or a s
  }finally{f.sql.close();}
 });
 test('full official-shaped discovery/import is idempotent, prefills next-year minimum wages, and quarantines a broken update',async()=>{
- const f=botCenterFixture(),sources=payrollSources();try{
+ const f=botCenterFixture(),sources=payrollSources(),agent=companyPcAgent(f.db,f.sql),healthCsv=()=>Buffer.from(sources.bodies.get('https://info.nhi.gov.tw/health'));try{
  const first=await syncPayrollRules(f.db,ctx.now,sources.fetcher);assert.ok(first.every(r=>r.ok),JSON.stringify(first));
+ // The Worker never fetches info.nhi.gov.tw itself: 一般健保 waits for the company PC.
+ assert.equal(sources.calls.includes('https://info.nhi.gov.tw/health'),false);
+ assert.equal(f.sql.prepare('SELECT COUNT(*) n FROM hr_payroll_rule_versions').get().n,3);
+ assert.equal(f.sql.prepare("SELECT error FROM hr_payroll_sync_state WHERE kind='health'").get().error,'等待公司電腦下載健保表');
+ const imported=await agent.download(healthCsv());assert.equal(imported.completed.status,200,JSON.stringify(imported.completed));
  assert.equal(f.sql.prepare('SELECT COUNT(*) n FROM hr_payroll_rule_versions').get().n,4);
+ assert.equal(JSON.parse(f.sql.prepare("SELECT payload_json FROM hr_payroll_rule_versions WHERE kind='health'").get().payload_json).rows.length,58);
  const archive=JSON.parse(f.sql.prepare("SELECT source_text FROM hr_payroll_rule_versions WHERE kind='health'").get().source_text);assert.equal(archive.parserVersion,1);assert.ok(archive.resourceContext.includes('115年1月'));
+ assert.equal(archive.download.via,'company-pc-agent');assert.equal(archive.download.agentVersion,'V1.4.6');assert.equal(archive.download.finalUrl,'https://info.nhi.gov.tw/health');assert.equal(archive.download.sha256.length,64);
  const future=f.sql.prepare("SELECT monthly_amount,hourly_amount FROM hr_minimum_wages WHERE effective_date='2027-01-01'").get();assert.equal(future.monthly_amount,30900);assert.equal(future.hourly_amount,205);
- const again=await syncPayrollRules(f.db,'2026-11-16T10:00:00Z',sources.fetcher);assert.ok(again.every(r=>r.ok));assert.equal(f.sql.prepare('SELECT COUNT(*) n FROM hr_payroll_rule_versions').get().n,4);
+ const again=await syncPayrollRules(f.db,'2026-11-16T10:00:00Z',sources.fetcher);assert.ok(again.every(r=>r.ok));
+ assert.equal((await agent.download(healthCsv())).completed.status,200);assert.equal(f.sql.prepare('SELECT COUNT(*) n FROM hr_payroll_rule_versions').get().n,4);
  const audits=f.sql.prepare("SELECT COUNT(*) n FROM audit_events WHERE action='hr_payroll_rule.imported'").get().n;assert.equal(audits,5);
- sources.bodies.set('https://info.nhi.gov.tw/health','<html>site error</html>');await syncPayrollRules(f.db,'2026-11-17T10:00:00Z',sources.fetcher);
+ await syncPayrollRules(f.db,'2026-11-17T10:00:00Z',sources.fetcher);
+ const broken=await agent.download(Buffer.from('<html>site error</html>'));assert.equal(broken.completed.status,200);
+ assert.equal(f.sql.prepare("SELECT status,error_code FROM erp_item_queries WHERE id=?").get(broken.job.id).status,'FAILED');
  assert.equal(f.sql.prepare("SELECT blocking FROM hr_payroll_sync_state WHERE kind='health'").get().blocking,1);assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM hr_payroll_rule_versions WHERE kind='health'").get().n,1);
  const taxSource='https://www.etax.nat.gov.tw/etwmain/tax-info/understanding/tax-q-and-a/national/individual-income-tax/withheld-rule/rule/NM11BZY';sources.bodies.set(taxSource,sources.bodies.get(taxSource).replace('扣繳5%','扣繳7%'));await syncPayrollRules(f.db,'2026-11-18T10:00:00Z',sources.fetcher);assert.equal(f.sql.prepare("SELECT blocking FROM hr_payroll_sync_state WHERE kind='tax'").get().blocking,1);
  }finally{f.sql.close();}
 });
-test('health imports independently when supplement is challenged and a later supplement success clears its own error',async()=>{
- const f=botCenterFixture(),sources=payrollSources();
+test('health is queued independently when supplement is challenged and a later supplement success clears its own error',async()=>{
+ const f=botCenterFixture(),sources=payrollSources(),agent=companyPcAgent(f.db,f.sql);
  try{
   const rate=[...sources.bodies.keys()].find(url=>url.includes('service.mohw.gov.tw')),body=sources.bodies.get(rate);
   for(const [time,status] of [['2026-12-10T10:00:00Z',403],['2026-12-11T10:00:00Z',520]]){
    const results=await syncPayrollRules(f.db,time,(url,init)=>url===rate?Promise.resolve(new Response('',{status})):sources.fetcher(url,init));
    assert.equal(results.find(r=>r.kind==='health').ok,true);
    assert.equal(results.find(r=>r.kind==='health_supplement').ok,false);
-   assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM hr_payroll_rule_versions WHERE kind='health'").get().n,1);
+   assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM erp_item_queries WHERE query_type='OFFICIAL_DOWNLOAD' AND status='QUEUED'").get().n,1);
    assert.equal(f.sql.prepare('SELECT COUNT(*) n FROM hr_payroll_supplement_versions').get().n,0);
-   assert.equal(f.sql.prepare("SELECT success_at FROM hr_payroll_sync_state WHERE kind='health'").get().success_at,time);
    assert.match(f.sql.prepare("SELECT error FROM hr_payroll_sync_state WHERE kind='health_supplement'").get().error,new RegExp(String(status)));
   }
+  assert.equal((await agent.download(Buffer.from(sources.bodies.get('https://info.nhi.gov.tw/health')))).completed.status,200);
+  assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM hr_payroll_rule_versions WHERE kind='health'").get().n,1);
+  assert.equal(f.sql.prepare("SELECT success_at FROM hr_payroll_sync_state WHERE kind='health'").get().success_at.length>10,true);
   sources.bodies.set(rate,body);
   const results=await syncPayrollRules(f.db,'2026-12-12T10:00:00Z',sources.fetcher);
   assert.equal(results.find(r=>r.kind==='health_supplement').ok,true);

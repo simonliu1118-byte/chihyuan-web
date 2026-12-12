@@ -1,6 +1,8 @@
 import { AuditService } from "../audit/audit-service";
 import { erpHousekeepingPhases } from "../../shared/erp-housekeeping";
 import { scheduleItemSync } from "../item/item-erp-sync";
+import { healthDownloadFailureStatements } from "../hr/hr-payroll-import";
+import { HEALTH_DOWNLOAD_PURPOSE, HEALTH_OFFLINE_TEXT } from "../../shared/official-download";
 
 // Finished queries are kept 7 days (user 2026-10-29): the cross-device recent list needs 24 hours
 // and the 排程佇列 estimate has its own running averages.
@@ -46,7 +48,7 @@ export async function expireStaleErpQueries(db: D1Database, nowMs: number, onlyI
     const rows = await db.prepare(
       `UPDATE erp_item_queries SET status='EXPIRED', completed_at=?1
        WHERE status='QUEUED' AND (expires_at<=?1 OR (COALESCE(not_before,created_at)<=?2
-         AND item_sync_run_id IS NULL AND NOT EXISTS(SELECT 1 FROM erp_item_queries WHERE status='RUNNING')
+         AND item_sync_run_id IS NULL AND query_type<>'OFFICIAL_DOWNLOAD' AND NOT EXISTS(SELECT 1 FROM erp_item_queries WHERE status='RUNNING')
          AND NOT EXISTS(SELECT 1 FROM erp_item_agent_status WHERE id=1 AND last_seen_at>?3)))${one.replace("?9", "?4")}
        RETURNING id,owner_member_id,item_no,query_type,target_code`
     ).bind(...[nowIso, ago(120), ago(60), ...(onlyId ? [onlyId] : [])]).all<ChangedJob>();
@@ -72,6 +74,9 @@ export async function expireStaleErpQueries(db: D1Database, nowMs: number, onlyI
       statusFrom: "QUEUED", statusTo: "EXPIRED", metadata: { itemNo: job.item_no } });
     if (job.query_type === "STOCKTAKE_WRITE" && job.target_code)
       await failExpiredStocktakeWrite(db, job.target_code, job.id, nowIso, "等待 ERP 處理逾時");
+    // A download nobody claimed in 24 hours: the company PC is off or its Agent is too old; the next schedule asks again.
+    if (job.query_type === "OFFICIAL_DOWNLOAD" && job.item_no === HEALTH_DOWNLOAD_PURPOSE)
+      await db.batch(healthDownloadFailureStatements(db, HEALTH_OFFLINE_TEXT, nowIso, false));
   }
   for (const job of timedOut) {
     await audit.record({ entityType: "erp_item_query", entityKey: job.id,
@@ -80,6 +85,8 @@ export async function expireStaleErpQueries(db: D1Database, nowMs: number, onlyI
       metadata: { itemNo: job.item_no, outcome: "AGENT_TIMEOUT" } });
     if (job.query_type === "STOCKTAKE_WRITE" && job.target_code)
       await failExpiredStocktakeWrite(db, job.target_code, job.id, nowIso, "ERP 寫回逾時，請管理員核對後重新寫回");
+    if (job.query_type === "OFFICIAL_DOWNLOAD" && job.item_no === HEALTH_DOWNLOAD_PURPOSE)
+      await db.batch(healthDownloadFailureStatements(db, "公司電腦下載逾時，健保表尚未下載", nowIso, false));
   }
 }
 

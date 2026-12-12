@@ -754,3 +754,5 @@ V0.32.0：migration `0091_outsourcing_flow_v2.sql` 委外代工改版（收回�
 `0098_hr_month_close.sql` 新增 `hr_month_closes(store_id,month)`：一列即該門市該月已月結，解除月結時刪除該列並寫 `hr_month_close.reopened` 稽核（含原因）。月結後該門市員工在該月的班表、出勤打卡、加班與補休結清、請假與銷假一律拒絕（409），檢查同時放進寫入的同一個 `db.batch`；確認薪資須先月結。
 
 `0099_outsourcing_master_redesign.sql` 新增 `contractors.phone2`、`contractor_price_history`（由現行單價補一筆歷史）與 `bom_recipes(finished_item_id)` 唯一索引（一個成品一份 BOM）。
+
+`0100_erp_official_download.sql` 重建 `erp_item_queries`，`query_type` 加入 `OFFICIAL_DOWNLOAD`（公司電腦代下載官方檔案；無擁有者、`item_no='HR_HEALTH_PREMIUM'`、參數 JSON 在 `keyword`、不保存下載內容），並以唯一索引 `idx_erp_official_download_pending` 限制同一網址一筆 `QUEUED`／`RUNNING`。

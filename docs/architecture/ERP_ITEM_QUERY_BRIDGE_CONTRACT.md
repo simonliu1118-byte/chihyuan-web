@@ -293,3 +293,44 @@ CYapps `apps/CYERPAutoQuery/ItemFieldCatalog.cs`：
 - 查詢已 DONE、伺服器只剩狀態（`resultCleared:true`）時，若當前瀏覽器分頁的 `sessionStorage` 仍留有相同查詢 ID 的結果，沿用那份結果。
 - 若伺服器已清理且本機 Session 無同 ID 結果，隱藏該筆「查詢完成」空白卡；不要求使用者在一個無意義的結果卡裡再次查詢。
 - 不改動伺服器清理期限、查詢歷程、Agent、登入／登出、資料復原規則。進行中、失敗、查無資料等狀態照常顯示。
+
+## 官方檔案經公司電腦代下載（OFFICIAL_DOWNLOAD，V0.33.20）
+
+**為什麼：** 一般健保費負擔金額表（資料集 [20246](https://data.gov.tw/dataset/20246) 的 CSV，`https://info.nhi.gov.tw/api/iode0000s01/Dataset?rId=…`）所在的 info.nhi.gov.tw 會直接中斷來自雲端機房 IP 的連線：Cloudflare Worker 得到 HTTP 520，Google Cloud 與一般瀏覽器代理同樣失敗；公司電腦（台灣寬頻，ERP Agent 所在）可以下載。網站因此不直接抓取，也**不內嵌任何 CSV 快照**，而是把官方網址交給公司電腦的 Agent 下載，再自行驗證、解析、匯入。Agent 端說明見 CYapps `apps/CYERPAutoQuery` README「官方檔案代下載」（Agent V1.4.6）。
+
+**佇列：** 沿用 ERP Agent 橋接的 `erp_item_queries`（migration 0100 把 `OFFICIAL_DOWNLOAD` 加進 `query_type`）。工作無擁有者（`owner_member_id` 為 NULL）、`item_no='HR_HEALTH_PREMIUM'`、參數以 JSON 存在 `keyword`（`url`、`purpose`、`maxBytes`，以及匯入要用的官方頁佐證文字）。同一網址同時只有一筆 `QUEUED`／`RUNNING`（唯一索引 `idx_erp_official_download_pending`）。會員不能建立這個類型（`MODULES_FOR_TYPE` 為空），也不出現在會員的排程佇列。只派給在 claim 的 `queryTypes` 列出 `OFFICIAL_DOWNLOAD` 的 Agent；舊版 Agent 不列出就領不到。不受 ERP 暫停（`hold_until`）影響，Agent 在 ERP 未開啟（`NOT_OPEN`）時也會執行；只有本機正在做手動查詢時 Agent 暫停領取。
+
+**claim 回傳的工作：**
+
+```json
+{"id":"…","queryType":"OFFICIAL_DOWNLOAD","url":"https://info.nhi.gov.tw/…","purpose":"HR_HEALTH_PREMIUM","maxBytes":2000000}
+```
+
+**complete 成功：**
+
+```json
+{
+  "outcome": "FOUND", "fields": [], "warehouses": [], "errorCode": null, "errorMessage": null,
+  "elapsedMs": 800, "agentVersion": "V1.4.6", "purpose": "HR_HEALTH_PREMIUM",
+  "download": {
+    "httpStatus": 200, "finalUrl": "https://info.nhi.gov.tw/…", "contentType": "text/csv; charset=utf-8",
+    "byteLength": 12345, "sha256": "<原始位元組的 64 位小寫十六進位 SHA-256>", "bodyBase64": "…"
+  }
+}
+```
+
+**complete 失敗：** `outcome:"FAILED"`；`errorCode` 為 `DOWNLOAD_REJECTED`（不是 https／443、主機不在 Agent 白名單 info.nhi.gov.tw／www.nhi.gov.tw、重新導向到白名單外）或 `DOWNLOAD_FAILED`（非 2xx、網路錯誤、逾時、超過 `maxBytes`、重新導向超過 4 次）；`errorMessage` 為 200 字以內的簡短中文。兩個新代碼和既有 FAILED 代碼一樣被接受，並有固定中文標籤（「公司電腦拒絕下載此網址」、「公司電腦下載官方檔案失敗」）；Agent 的簡短中文訊息會寫到一般健保的更新狀態（長度、控制字元先檢查，其他 Agent 文字不保存）。
+
+**網站收到成功回報後的驗證（任何一項不符，整筆當作失敗工作，不匯入任何東西）：**
+
+1. `purpose` 與工作相符（有帶時）；`download.httpStatus` 為 2xx。
+2. `finalUrl` 必須是 https、無埠號與帳密、主機為 info.nhi.gov.tw 或 www.nhi.gov.tw。
+3. `byteLength` 為 1 到 `maxBytes`；`bodyBase64` 為嚴格 base64 且長度不超過 `maxBytes` 對應上限，解碼後位元組數必須等於 `byteLength`。
+4. 網站重新計算解碼位元組的 SHA-256，必須等於 `download.sha256`（小寫 64 位十六進位）。
+5. 通過後以同一個一般健保解析、驗證、hash、版本、Audit 路徑匯入：UTF-8 嚴格解碼、失敗時 Big5、去 BOM，再交給 `normalizeHealth`。同生效日、同內容 hash 的重複下載不新增版本。
+
+驗證失敗工作標為 `FAILED`／`DATA_INVALID`（內容無法解析時一般健保標為待核對，傳輸驗證失敗不阻擋薪資）。下載內容**不寫入佇列列**：`fields_json`、`result_json` 等都是空的，原始位元組只在這次回報的記憶體中處理；官方原文依 HR 規則留在 `hr_payroll_rule_versions.source_text`，並附上「公司電腦下載」佐證（`agentVersion`、`finalUrl`、原始位元組 SHA-256、位元組數、下載時間），Audit 的匯入事件帶同樣欄位。佇列列依既有保留期限（7 天）刪除。
+
+**時限與狀態：** 工作 24 小時內沒有 Agent 領取就 `EXPIRED`（不套用 ERP 查詢「Agent 已離線 2 分鐘就逾時」的規則），一般健保更新狀態寫「公司電腦未在線，健保表尚未下載」；領取後 3 分鐘沒回報為 `AGENT_TIMEOUT`，狀態寫「公司電腦下載逾時，健保表尚未下載」。等待期間 `GET /settings/payroll-rules` 的 health 狀態帶 `waiting:1`，法定級距畫面顯示「等待公司電腦下載健保表」。失敗或逾時都不阻擋薪資、不刪除既有版本，下一次排程或管理員按「立即更新」重新排入。
+
+**稽核：** 排入與回報分別記 `erp_item_query.created`／`erp_item_query.completed`（後者帶 `purpose`、`finalUrl`、`sha256`、`byteLength`、`agentVersion`，不含檔案內容）。

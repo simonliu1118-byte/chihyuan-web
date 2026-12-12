@@ -9,7 +9,7 @@ const subject: Record<ErpQueryType, string> = {
   ITEM_NO: "品號", ITEM_NAME: "品名關鍵字", CUSTOMER_NO: "客戶代號", CUSTOMER_NAME: "客戶名稱關鍵字",
   SUPPLIER_NO: "廠商代號", SUPPLIER_NAME: "廠商名稱關鍵字", PURCHASES: "廠商代號",
   SALES: "客戶代號", RECEIVABLE: "範圍", ORDER: "單號", RESTOCK: "單據日期", STOCKTAKE_SYNC: "盤點單", STOCKTAKE_WRITE: "底稿",
-  ITEM_SYNC: "全部品號",
+  ITEM_SYNC: "全部品號", OFFICIAL_DOWNLOAD: "官方檔案",
 };
 const notFound: Record<ErpQueryType, string> = {
   ITEM_NO: "找不到此品號。", ITEM_NAME: "沒有符合的品名。", CUSTOMER_NO: "找不到此客戶代號。",
@@ -17,7 +17,7 @@ const notFound: Record<ErpQueryType, string> = {
   SALES: "此期間沒有銷貨單或銷退單。", RECEIVABLE: "沒有未收款。", ORDER: "ERP 查無此單號。",
   RESTOCK: "此期間沒有銷貨單或銷退單。",
   STOCKTAKE_SYNC: "沒有新盤點單。", STOCKTAKE_WRITE: "沒有需要寫回的列。",
-  ITEM_SYNC: "沒有品號。",
+  ITEM_SYNC: "沒有品號。", OFFICIAL_DOWNLOAD: "沒有檔案。",
 };
 function describe(result: ErpQueryResult): string {
   if (result.queryType === "RECEIVABLE")

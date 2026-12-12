@@ -10,6 +10,8 @@ import { expireStaleErpQueries } from "./erp-housekeeping";
 import { completeItemSyncRun, singleItemSyncStatements } from "../item/item-erp-sync";
 import { ErpSyncInputError, parseItemSyncTarget } from "../../shared/item-erp-sync";
 import { AuditService } from "../audit/audit-service";
+import { OFFICIAL_DOWNLOAD_BODY_LIMIT, OfficialDownloadInvalid, agentDownloadMessage, officialDownloadParams, validateOfficialDownload } from "./erp-official-download";
+import { healthDownloadFailureStatements, healthImportStatements } from "../hr/hr-payroll-import";
 import {validateSyncResult,validateWriteResult,syncStatements,writeResultStatements,StocktakeInputError} from "./stocktake-erp";
 import {stocktakeArchiveStatements} from "./stocktake-records";
 import type {StocktakeKnownSheet} from "../../shared/stocktake";
@@ -52,6 +54,7 @@ const MODULES_FOR_TYPE: Record<ErpQueryType, readonly CyWebModuleCode[]> = {
   RESTOCK: ["ERP_RESTOCK_ASSIST"],
   STOCKTAKE_SYNC: ["STORE_STOCKTAKE"], STOCKTAKE_WRITE: ["STORE_STOCKTAKE"],
   ITEM_SYNC: [],
+  OFFICIAL_DOWNLOAD: [],
 };
 /** The grants that may see the Agent's status (every page that sends ERP jobs). */
 const ERP_QUERY_MODULES: readonly CyWebModuleCode[] = ["ERP_ITEM_QUERY", "ERP_CUSTOMER_QUERY", "ERP_RECEIVABLE_QUERY", "ERP_SUPPLIER_QUERY", "ERP_RESTOCK_ASSIST", "STORE_STOCKTAKE"];
@@ -82,7 +85,7 @@ const DEFAULT_SECONDS: Record<ErpQueryType, number> = {
   ITEM_NO: 40, ITEM_NAME: 30, CUSTOMER_NO: 30, CUSTOMER_NAME: 30, SUPPLIER_NO: 30, SUPPLIER_NAME: 30,
   PURCHASES: 120, SALES: 120, RECEIVABLE: 90, ORDER: 60, RESTOCK: 400,
   STOCKTAKE_SYNC: 600, STOCKTAKE_WRITE: 900,
-  ITEM_SYNC: 90,
+  ITEM_SYNC: 90, OFFICIAL_DOWNLOAD: 30,
 };
 const ITEM_FIELD_SET = new Set<string>(ERP_ITEM_FIELDS);
 const COST_FIELD_SET = new Set<string>(ERP_ITEM_COST_FIELDS);
@@ -110,6 +113,8 @@ const ERROR_TEXT: Record<ErpQueryErrorCode, string> = {
   CANCELLED: "查詢已取消", INTERNAL: "查詢程式發生錯誤",
   AGENT_TIMEOUT: "查詢程式逾時，請重新查詢",
   DATA_INVALID: "ERP 資料格式不符",
+  // OFFICIAL_DOWNLOAD (Agent V1.4.6): the company PC refused or failed to fetch an official file.
+  DOWNLOAD_REJECTED: "公司電腦拒絕下載此網址", DOWNLOAD_FAILED: "公司電腦下載官方檔案失敗",
 };
 const VALID_AGENT_ERRORS = new Set(Object.keys(ERROR_TEXT).filter(v => v !== "AGENT_TIMEOUT" && v !== "DATA_INVALID"));
 // The Agent claims every 2-3 s; the heartbeat row is rewritten at most every 10 s (or when
@@ -504,7 +509,7 @@ function parseResult(body: Record<string, unknown>, job: JobRow): ParsedResult {
   const elapsedMs = body.elapsedMs;
   if (typeof elapsedMs !== "number" || !Number.isSafeInteger(elapsedMs) || elapsedMs < 0 || elapsedMs > 3600000)
     return bad("INVALID_AGENT_RESULT", "查詢耗時不正確");
-  const parsed = job.query_type === "STOCKTAKE_SYNC" || job.query_type === "STOCKTAKE_WRITE" || job.query_type === "ITEM_SYNC"
+  const parsed = job.query_type === "STOCKTAKE_SYNC" || job.query_type === "STOCKTAKE_WRITE" || job.query_type === "ITEM_SYNC" || job.query_type === "OFFICIAL_DOWNLOAD"
     ? { ...EMPTY, resultCount: 0, truncated: false }
     : job.query_type === "ITEM_NO" || job.query_type === "ITEM_NAME"
       ? parseItemResult(body, job, outcome) : parseBusinessResult(body, job, outcome);
@@ -582,7 +587,7 @@ const KEYS: Record<ErpQueryType, readonly string[]> = {
   ORDER: ["queryType", "orderNo"],
   RESTOCK: ["queryType", "dateFrom", "dateTo"],
   STOCKTAKE_SYNC: ["queryType"], STOCKTAKE_WRITE: ["queryType"],
-  ITEM_SYNC: ["queryType"],
+  ITEM_SYNC: ["queryType"], OFFICIAL_DOWNLOAD: ["queryType"],
 };
 type NewJob = {
   itemNo: string; keyword: string | null; targetCode: string | null; scope: ErpReceivableScope | null;
@@ -615,6 +620,7 @@ function parseRequest(queryType: ErpQueryType, body: Record<string, unknown>): N
       case "STOCKTAKE_SYNC": case "STOCKTAKE_WRITE":
         return bad("INVALID_QUERY", "庫存盤點工作只能從門市盤點功能提出");
       case "ITEM_SYNC": return bad("INVALID_QUERY", "全量同步只能從商品設定提出");
+      case "OFFICIAL_DOWNLOAD": return bad("INVALID_QUERY", "官方檔案代下載只能由法定級距更新提出");
       case "RESTOCK": {
         const range = resolveRestockRange(body.dateFrom, body.dateTo, ERP_RESTOCK_MAX_DAYS);
         return { ...base, from: range.from, to: range.to };
@@ -808,7 +814,7 @@ async function userRoutes(request: Request, env: ErpBridgeEnv, requestId: string
               q.receivable_scope,q.include_history,q.history_from,q.history_to,q.progress_stage,q.progress_done,q.progress_total,q.not_before,
               m.display_name,m.employee_no
          FROM erp_item_queries q LEFT JOIN app_members m ON m.id=q.owner_member_id
-        WHERE q.status IN ('QUEUED','RUNNING') ORDER BY q.status='QUEUED', ${QUEUE_ORDER}`
+        WHERE q.status IN ('QUEUED','RUNNING') AND q.query_type<>'OFFICIAL_DOWNLOAD' ORDER BY q.status='QUEUED', ${QUEUE_ORDER}`
     ).all<QueueRow>();
     // One small row per query type (kept by each completion), and none read for an empty queue.
     const took = rows.results?.length ? await env.DB.prepare(
@@ -935,6 +941,8 @@ function claimedJob(job: ClaimRow) {
     case "RECEIVABLE": return { ...base, scope: job.receivable_scope, code: job.target_code };
     case "ORDER": return { ...base, orderNo: job.target_code };
     case "RESTOCK": return { ...base, dateFrom: job.history_from, dateTo: job.history_to };
+    case "OFFICIAL_DOWNLOAD": { const v = officialDownloadParams(job.keyword);
+      return { id: job.id, queryType: job.query_type, url: v.url, purpose: v.purpose, maxBytes: v.maxBytes }; }
     case "ITEM_SYNC": return {...base,...parseItemSyncTarget(JSON.parse(job.keyword??"{}")),includeCost:job.include_cost===1};
     case "STOCKTAKE_SYNC": { const v=JSON.parse(job.keyword??"{}") as {skipSheets:string[];onlySheet:string|null};
       return { ...base, skipSheets:v.skipSheets, onlySheet:v.onlySheet }; }
@@ -1013,7 +1021,7 @@ async function agentRoutes(request: Request, env: ErpBridgeEnv, requestId: strin
     if (!row) return failure({ code: "QUERY_NOT_FOUND", message: "查無此查詢工作" }, requestId, 404);
     if (row.status !== "RUNNING" || row.claim_hash !== auth.digest)
       return failure({ code: "QUERY_NOT_RUNNING", message: "工作不在可回報狀態，或不是此 Agent 領取" }, requestId, 409);
-    const limit = row.query_type === "ITEM_SYNC" ? 6 * 1024 * 1024 : REPORT_TYPES.has(row.query_type) ? 900 * 1024
+    const limit = row.query_type === "OFFICIAL_DOWNLOAD" ? OFFICIAL_DOWNLOAD_BODY_LIMIT : row.query_type === "ITEM_SYNC" ? 6 * 1024 * 1024 : REPORT_TYPES.has(row.query_type) ? 900 * 1024
       : row.include_history || NAME_TYPES.has(row.query_type) ? 256 * 1024 : 96 * 1024;
     const body = await readJsonObject(request, limit);
     const stocktakeInput = row.query_type === "STOCKTAKE_SYNC" || row.query_type === "STOCKTAKE_WRITE"
@@ -1031,6 +1039,28 @@ async function agentRoutes(request: Request, env: ErpBridgeEnv, requestId: strin
       result.errorMessage = ERROR_TEXT.ERP_STATE;
     }
     const completedAt = new Date().toISOString();
+    // OFFICIAL_DOWNLOAD: the body is checked, imported through the HR path and dropped; only the outcome is kept on the row.
+    let download: D1PreparedStatement[] = [];
+    let downloadAudit: Record<string, unknown> = {};
+    if (row.query_type === "OFFICIAL_DOWNLOAD") {
+      const failed = (message: string, blocking: boolean) => {
+        result.status = "FAILED"; result.errorCode = result.errorCode ?? "DATA_INVALID"; result.errorMessage = result.errorCode === "DATA_INVALID" ? message.slice(0, 200) : ERROR_TEXT[result.errorCode];
+        download = healthDownloadFailureStatements(env.DB, message, completedAt, blocking);
+      };
+      if (result.status === "DONE") {
+        try {
+          const params = officialDownloadParams(row.keyword);
+          const checked = await validateOfficialDownload(body, params, completedAt);
+          downloadAudit = { purpose: params.purpose, finalUrl: checked.evidence.finalUrl, sha256: checked.evidence.sha256, byteLength: checked.evidence.byteLength, agentVersion: checked.evidence.agentVersion };
+          try { download = (await healthImportStatements(env.DB, params, checked.bytes, checked.evidence, completedAt)).statements; }
+          catch (error) { failed(error instanceof Error ? error.message : "健保表匯入失敗", true); }
+        } catch (error) {
+          if (!(error instanceof OfficialDownloadInvalid)) throw error;
+          failed(error.message, false);
+        }
+      } else if (result.status === "FAILED") failed(agentDownloadMessage(body.errorMessage) ?? result.errorMessage ?? ERROR_TEXT.DOWNLOAD_FAILED, false);
+      else failed("公司電腦回報了無法辨識的結果", false);
+    }
     let itemSync: D1PreparedStatement[] = [];
     if (row.query_type === "ITEM_NO" || row.query_type === "ITEM_SYNC") {
       const fields = parsedJson<ErpField[]>(result.fieldsJson) ?? [];
@@ -1084,10 +1114,10 @@ async function agentRoutes(request: Request, env: ErpBridgeEnv, requestId: strin
         metadata: { queryType:row.query_type, itemNo:row.query_type === "ITEM_NO" ? row.item_no : null,
           // Stocktake keyword carries the complete write payload with quantities; never
           // duplicate it into the long-lived common Audit event.
-          keyword:row.query_type === "STOCKTAKE_SYNC" || row.query_type === "STOCKTAKE_WRITE" || row.query_type === "ITEM_SYNC" || row.keyword===MASTER_REFRESH
+          keyword:row.query_type === "STOCKTAKE_SYNC" || row.query_type === "STOCKTAKE_WRITE" || row.query_type === "ITEM_SYNC" || row.query_type === "OFFICIAL_DOWNLOAD" || row.keyword===MASTER_REFRESH
             ? null : row.keyword, code:row.target_code, scope:row.receivable_scope,
           resultCount:result.resultCount, truncated:result.truncated,
-          outcome:result.status, elapsedMs:result.elapsedMs,
+          outcome:result.status, elapsedMs:result.elapsedMs, ...downloadAudit,
           includeHistory:row.include_history===1,historyFrom:row.history_from,historyTo:row.history_to },
       }, {
         sql: "EXISTS (SELECT 1 FROM erp_item_queries WHERE id=? AND status=? AND completed_at=?)",
@@ -1110,6 +1140,10 @@ async function agentRoutes(request: Request, env: ErpBridgeEnv, requestId: strin
       statements.splice(1,0,env.DB.prepare("SELECT CASE WHEN changes()=1 THEN 1 ELSE json('ITEM_SYNC_ALREADY_COMPLETED') END"));
       statements.push(...itemSync);
     }
+    if (download.length) {
+      statements.splice(1,0,env.DB.prepare("SELECT CASE WHEN changes()=1 THEN 1 ELSE json('DOWNLOAD_ALREADY_COMPLETED') END"));
+      statements.push(...download);
+    }
     if(syncResult?.listComplete&&result.status!=="FAILED"&&!stocktakeInput?.onlySheet)
       statements.push(...stocktakeArchiveStatements(env.DB,stocktakeInput?.knownSheets??[],syncResult.sheets.map(s=>s.sheetNo),row.id,completedAt));
     if(writeResult)statements.push(...await writeResultStatements(env.DB,writeResult,row.id,completedAt));
@@ -1122,7 +1156,7 @@ async function agentRoutes(request: Request, env: ErpBridgeEnv, requestId: strin
     let updates;
     try { updates = await env.DB.batch(statements); }
     catch (error) {
-      if (!itemSync.length || await env.DB.prepare("SELECT 1 FROM erp_item_queries WHERE id=? AND status='RUNNING'").bind(row.id).first()) throw error;
+      if (!(itemSync.length || download.length) || await env.DB.prepare("SELECT 1 FROM erp_item_queries WHERE id=? AND status='RUNNING'").bind(row.id).first()) throw error;
       return failure({ code: "QUERY_NOT_RUNNING", message: "工作已結束" }, requestId, 409);
     }
     if (updates[0].meta.changes !== 1)
