@@ -41,6 +41,7 @@ import {HomePage} from "./runtime/modules/HomePage";
 import {MyTodosPage} from "./runtime/modules/MyTodosPage";
 import {AnnouncementsPage} from "./runtime/modules/AnnouncementsPage";
 import {NotificationBell} from "./runtime/modules/NotificationBell";
+import {ConnectionIndicator} from "./ui/shell/ConnectionIndicator";
 import { HrOperationalPage } from "./runtime/modules/HrOperationalPage";
 import {HrAttendanceCorrections} from './runtime/modules/HrAttendanceCorrections';
 import { HrSettingsButton } from "./runtime/modules/HrSettingsButton";
@@ -497,7 +498,7 @@ function OperationalApp({
       activeNavigationKey={route==="defects"?"items":route}
       onHome={()=>navigate("home")}
        onNavigate={item => navigate(item.key)}
-       notifications={<NotificationBell onNavigate={navigate}/>}
+       notifications={<><ConnectionIndicator/><NotificationBell onNavigate={navigate}/></>}
        appearance={compact ? undefined : <ThemeSwitch />}
       account={<AccountMenu displayName={session.user.displayName}
         role={session.user.workspaceRole} roleLabel={accountPermissionLabel(session.user.workspaceRole)} compact={compact}

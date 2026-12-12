@@ -7,6 +7,7 @@ import { ThemeToggle } from "../ui/foundation/ThemeToggle";
 import { ApiClientError } from "../api/client";
 import { subscribeAuthorityRefresh } from "../api/authority-events";
 import { createAuthorityMonitor } from "./authority-monitor";
+import { setConnectionDown } from "./connection-status";
 import { clearErpResults } from "../runtime/modules/erp-result-cache";
 import {
   confirmPasswordRecovery,
@@ -122,12 +123,13 @@ export function AuthGate({ children }: AuthGateProps) {
   const sessionKey = authenticated ? `${state.session.user.workspaceId}:${state.session.user.employeeId}` : "";
   useEffect(() => {
     if (!authenticated) return;
-    let unavailable = false;
+    // A failing background check only lights the header 連線異常 icon; the monitor retries and a success clears it.
+    // No dialog: nothing is lost and the user can't act on it (user 2026-12-12).
     const monitor = createAuthorityMonitor({
       load: loadCurrentSession,
       visible: () => document.visibilityState !== "hidden",
       onValue: (session) => {
-        unavailable = false;
+        setConnectionDown(false);
         if (`${session.user.workspaceId}:${session.user.employeeId}` !== sessionKey) {
           expire("登入帳號已變更，請重新登入。");
           monitor.stop();
@@ -140,8 +142,7 @@ export function AuthGate({ children }: AuthGateProps) {
           expire(error.code === "ACCESS_DENIED" ? "此帳號目前已無法使用系統，請聯絡管理員。" : "為了帳號安全，登入一段時間後會自動登出，請重新輸入密碼登入。");
           return true;
         }
-        if (!unavailable) notify("目前無法更新登入與權限狀態，請確認網路連線。系統會於恢復連線後重新確認。", "連線提醒");
-        unavailable = true;
+        setConnectionDown(true);
         return false;
       },
     });
@@ -160,7 +161,7 @@ export function AuthGate({ children }: AuthGateProps) {
     document.addEventListener("visibilitychange", refresh);
     monitor.start(!state.session.moduleAccess);
     return () => {
-      monitor.stop(); unsubscribe();
+      monitor.stop(); unsubscribe(); setConnectionDown(false);
       window.removeEventListener("focus", refresh);
       window.removeEventListener("online", refresh);
       document.removeEventListener("visibilitychange", refresh);
