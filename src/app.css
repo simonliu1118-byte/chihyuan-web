@@ -278,6 +278,8 @@ h1, h2, h3, h4, h5 { line-height: 1.35; }
 .cy-shell-topbar-title { margin: 0; font-size: var(--cy-fs-2xl); font-weight: 700; white-space: nowrap; }
 .cy-shell-page-tools { min-width: 0; display: flex; align-items: center; gap: 8px; }
 .cy-shell-topbar-end { margin-left: auto; display: flex; align-items: center; gap: 12px; flex: 0 0 auto; }
+.cy-connection-indicator { display: inline-flex; align-items: center; gap: 4px; height: 40px; padding: 0 4px; color: var(--cy-danger); font-size: 14px; white-space: nowrap; }
+.cy-connection-indicator .cy-icon { width: 19px; height: 19px; }
 .cy-shell-main { width: 100%; padding: 16px var(--cy-gutter) 32px; min-width: 0; }
 .cy-shell-main:focus { outline: none; }
 
@@ -573,6 +575,7 @@ a.cy-op-button, a.cy-button { text-decoration: none; }
   .cy-shell-topbar-title { font-size: var(--cy-fs-xl); overflow: hidden; text-overflow: ellipsis; }
   .cy-shell-topbar-heading { flex: 1 1 auto; }
   .cy-shell-topbar-end { gap: 4px; }
+  .cy-connection-indicator-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .cy-account-trigger { padding: 3px; border-color: transparent; }
   .cy-shell-nav-item { min-height: 44px; }
   .cy-shell-main { padding: 12px var(--cy-gutter) 28px; }
