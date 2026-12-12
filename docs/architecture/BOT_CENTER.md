@@ -1,6 +1,6 @@
 # BOT 管理中心
 
-## V0.30.0 巡視場次狀態、補送、保存期與送出內容（工程實作，未部署，migration 0085）
+## V0.30.0 巡視場次狀態、補送、保存期與送出內容（migration 0085；已合併 main，審查與部署狀態見 TODO）
 
 以下優先於 V0.22.0 的「巡視場次狀態」與 V0.21.3 的場次摘要說明。
 
@@ -12,7 +12,7 @@
 - **備份**：0085 新增 `bot_patrol_sessions` 五欄、`bot_deliveries` 三欄，`schema-columns.ts` 與 `CURRENT_MIGRATION=0085_bot_patrol_status` 同步；舊備份缺欄位採預設（則數 NULL＝沿用舊推算、原文空字串），不需新的 UPGRADES 步驟。
 - 技能包 5 檔同步（patrol-session 則數、delivery 原文與補送、升級步驟）；WEB 需先部署。
 
-## V0.22.0 改版（工程實作，未部署，與 V0.21.6 一起部署）
+## V0.22.0 改版（已部署 2026-11-19，與 V0.21.6 一起）
 
 以下為現行契約，優先於下方歷史沿革（0079）。
 
@@ -59,7 +59,7 @@
 | POST | `/api/bot-ingest/deliveries/:id/images?uploadRef=` | 成果圖片 |
 | POST | `/api/bot-ingest/patrol-sessions` | `{sessionRef,label,day?,note?,completed?}` |
 
-## V0.21.3 成果與手機審稿（工程實作，未部署）
+## V0.21.3 成果與手機審稿（已部署 2026-11-17）
 
 以下為本版現行契約，優先於下方歷史沿革。
 
@@ -76,7 +76,7 @@
 
 沿用 CYWEB 殼層、`#bot-center` 路由及 `BOT_CENTER` 模組，在左側 ERP 查詢下一項。SUPER_ADMIN 自動具有模組權限；其他人須取得模組權限。以下為目前 V0.15.0 介面契約與既有 V0.12.4 伺服端推播契約；正式部署狀態以根 TODO 為準。
 
-## V0.18.13 工作卡片與送出內容（已部署，待Claude事後審查）
+## V0.18.13 工作卡片與送出內容（已部署；Claude 事後審查完成，修正於 V0.21.6）
 
 - Threads卡片維持「今日巡視N則」，N是台北當日實際sent_at海巡回覆數，不是巡視完成批次。點N開啟共用Dialog，逐則呈現已送出全文／送出時間；未送出或退回項目不列入。
 - N下方呈現當日threads_patrol完成回報的title與detail（最新在上，最多50筆）；早巡／午巡／晚巡及已送出等文字由BOT自行回報，CYWEB不依時間猜名稱、不把巡視完成自動當作已送出。過多回報在卡內捲動，沒有展開收合。巡視的count／latest／toSend欄位保留；V0.21.6起已移除未使用的articles.latest、articles.reviewed、patrols.reviewed。
@@ -85,7 +85,7 @@
 - 主頁articles.published首批只取標題／識別，完整內容點開才查；巡視全文也只在點N時讀取。多頁由使用者按載入更多，不先載入全部歷史。主頁巡視回報查詢取代原latest巡視查詢；新增文章逐則metadata一個有界查詢，30秒progress輪詢不變，不增加背景歷史／送出明細輪詢。
 - 待核准N以var(--cy-danger)紅字顯示，沿用既有字級。FINANCE卡片仍只讀當日progress摘要，不改財務BOT設定或憑證。
 
-## V0.18.12 目前改稿／發布契約（已部署，待Claude事後審查）
+## V0.18.12 目前改稿／發布契約（已部署；Claude 事後審查完成，修正於 V0.21.6）
 
 以下變更優先於後文的歷史沿革；未列出的既有權限、推播與完成回報契約不變。
 
@@ -177,7 +177,7 @@ V0.12.4 Build 1 在審核落庫後喚醒既有 Grok routine；推播沒有核准
 協定依據：[Grok webhooks](https://docs.x.ai/grok-bot/skills-routines-and-automations#webhooks)、[Cloudflare waitUntil](https://developers.cloudflare.com/workers/runtime-apis/context/#waituntil)。交接與啟用證據見 [V0.12.4 Build 1 handoff](../handoff/CYWEB-BOT-REVIEW-PUSH-0124-20261108.md)。
 
 
-## V0.12.5 BOT 管理中心版面修訂（PR #453 已合併、尚未部署）
+## V0.12.5 BOT 管理中心版面修訂（PR #453，已合併並隨後續版本部署）
 
 - 主頁維持既有 CYWEB 外層標題，頂部工作總覽卡不重複寫標題與日期；三個狀態計數及每個 BOT 名稱／狀態以 `StatusChip` 顯示，**沒有 BOT 身份篩選器**。審稿狀態（全部／待審／通過／退回）仍保留操作，原來「全部 BOT」範圍字樣刪除；後端既有 `botCode` 篩選 API 不移除、不更改權限。
 - 今日完成移到頂部總覽卡，主頁只呈現依 `completed_at DESC,id DESC` 排序的最新五個事件，不是五個時間群組。「查看全部」使用共用 `Dialog`，載入既有首批 50 筆與 `timelineBefore` 續頁。用 `formatDateTime` 的台北年月日＋分鐘群組，同分鐘事件在一個時間與一個藍點下各自展示，事件不去重、不隱藏。

@@ -1,6 +1,14 @@
 # CY Web Item Module Contract
 
-> V0.33.0 的商品主檔改由高雄 ERP 同步，以 [商品同步設計](ITEM_ERP_SYNC_DESIGN.md) 為準。建立、停用、改號及 ERP 欄位編輯的網站 API 對所有角色回 403。歷史品號與既有商品 ID 保留。可編輯的網站欄位，以及舊版歷史背景，分別見設計稿 §0.1 與下文。
+> **現行商品行為以本節與 [商品同步設計](ITEM_ERP_SYNC_DESIGN.md) 為準（V0.33.0 起）。** 商品主檔由高雄 ERP 同步；建立、停用、改號、刪除及 ERP 欄位編輯的網站 API 對所有角色（含超級管理員）回 403 `ERP_ITEM_READ_ONLY`。歷史品號與既有商品 ID 保留。網站可修改的欄位只有：診所價、批發價（各單位）、網路價（各平台）、蝦皮／Mo+ 平台品類、成本稅別、單位換算、備註。下文 §1–§9 的「網站新增／登記／改號」流程是 V0.33.0 之前的歷史背景，不再是現行行為。
+
+**V0.33.x 商品頁現況（摘要，細節見 CHANGELOG V0.33.0–V0.33.6）**
+- **清單**：依品號由小到大排序與分頁；Z 開頭的 ERP 費用／折讓／POS 代碼（運費、訂金、優惠券、折讓…）不顯示；分類篩選用 ERP 商品分類；清單列只顯示品號、品名、分類（有預定新品號另列）。
+- **門市價**由 ERP「售價定價一」帶入（空白、0 或負數視為未設定），網站不可修改（送出 `storePrice` 被拒）；成本取 ERP「標準進價」，唯讀並依 `ERP_ITEM_COST` 過濾。
+- **明細**：「商品」一張表（品號、單位、單位換算、庫存數量、品名、規格、條碼、商品／會計／POS 分類以「代碼 名稱」顯示、備註）加右側整欄 ERP 商品描述；「售價與成本」分為售價、網路價、進價與成本三張卡片；「▲ 可在網站修改」標示可修改欄位，修改時格子本身就是輸入框；單位換算以 ✎ 開小視窗編輯。庫存數量、各種售價、進價、毛利金額以千分位顯示（共用元件 `GroupedNumber`，複製數字不帶逗號）。
+- **毛利區**（V0.33.6）：標題旁 ⓘ 開「毛利計算說明」；毛利以「$1.53（1.16%）」表示、負值紅字；上方並排「毛利計算成本」卡片與「實體通路」表；「網路平台」為單一比較表（每平台一欄）；「明細」開 xlarge（1180px）視窗。
+- **商品設定**（管理員）：第一個頁籤「ERP 同步」（全量同步、庫別設定輪替兩張狀態卡與最近紀錄），其後為平台費用與優惠等；網站自建「商品分類」頁籤已移除。
+- **修改紀錄**只列網站修改；ERP 同步（含成本、停用）不寫修改紀錄。
 
 > Status: first business/service contract for Item master before protected HTTP route wiring.
 
@@ -175,7 +183,7 @@ This foundation does not yet expose protected Item HTTP routes and does not writ
 - 商品側邊入口同時提供 ITEMS/DEFECTS 權限的主頁，頁內二分頁；各自的權限獨立檢查，舊 `#defects` 深連結不變。瑕疵原版面及業務處理不在本次範圍。
 - migration `0061_item_price_tables` 同步 portable backup schema/seed guard，舊備份缺新表以預設種子和空表對應。
 
-## V0.19.0 第一階段商品毛利分析（待 Claude 審查，未合併／部署）
+## V0.19.0 第一階段商品毛利分析（已審查並部署）
 
 - 商品主檔成本稅別改為必填三選一：inclusive＝含稅、exclusive＝未稅（外加）、no_tax＝不計稅；不預設。DB 允許舊待補 NULL，新建／更新由 Worker 與共用表單要求明確選擇。
 - migration 0069 以 rename/add/copy/drop column 置換 CHECK，沒有 DROP items／重建親表或刪除子表；舊 none 轉 NULL，其他兩種保留。可攜備份的舊 none 同樣升級 NULL，新 no_tax 原值保留。發布前須估算整張 items 掃描／寫入與內部 DROP COLUMN 重寫成本。
@@ -194,7 +202,7 @@ This foundation does not yet expose protected Item HTTP routes and does not writ
 
 無次級權限的一般商品PATCH不得提供cost／costTaxMode（即使null）；由server保留現存值，舊待補NULL亦不猜測，其他欄位／售價仍可更新。具權限者成本稅別維持三選一必填。新增商品需選成本稅別，故無成本權限者新增停用、POST403，交具權限者建立。0070擴充既有授權表CHECK且保留原授權，不自動替員工加授權；由既有權限管理者自行設定。
 
-## V0.20.0 網路毛利與同頁閱讀（待Claude審查，未合併／部署）
+## V0.20.0 網路毛利與同頁閱讀（已審查並部署）
 
 本節取代V0.19.0的商品資料／毛利子頁切換：詳情下方同頁顯示毛利，瑕疵獨立。詳情GET同次回應包含Worker權威計算，不額外查商品；無ITEMS_COST_MARGIN仍成本及稅別留白、毛利完全隱藏。
 
@@ -202,7 +210,7 @@ This foundation does not yet expose protected Item HTTP routes and does not writ
 
 0071新增共用規則及歷史版本，revision／Audit原子寫入。費率基礎、門檻比例、最後理論界及運費約定完整見[當前規格](../development/ITEM_MARGIN_PHASE2_DESIGN.md)；原第一階段「全部網路留下一階段」現在由本節接續，AI仍延後。
 
-## V0.20.1 商品平台品類與獨立費率（待Claude審查）
+## V0.20.1 商品平台品類與獨立費率（已審查並部署）
 
 商品主檔RecordSheet新增蝦皮品類、Mo+品類選填下拉；兩平台獨立清單、先完成費率設定才能選。普通商品分類不等於平台品類。所選品類費率僅加入該平台基本費率，兩費率欄均計入；同時只套用一個品類，不加總所有品類。未選蝦皮只隱藏蝦皮毛利並提示「請先選擇品類」，Mo+及其他通路照常；Mo+同理。
 

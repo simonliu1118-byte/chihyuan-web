@@ -227,6 +227,8 @@ Corrections of an existing quote-history record are permitted only as explicit a
 
 Formal Item master creation remains conceptually ERP-owned (BD-004). Per BD-052, the **initial CY Web field set follows the validated Legacy/GAS business fields now**; exact `ERP-owned / CY Web extension / read-only / synchronized` classification is deferred until the future SMART ERP integration project inspects the real approved ERP interface.
 
+**ERP 同步後的欄位歸屬（V0.33.0 起，migration 0092）**：商品主檔由高雄 ERP 建立與更新，ERP 欄位在網站唯讀；`cost` 取 ERP「標準進價」，`store_price` 取 ERP「售價定價一」（V0.33.4），皆由同步寫入。保留網站維護的欄位為診所價、批發價、網路價、平台品類、成本稅別、單位換算與備註。`items` 另有同步欄位：`erp_barcode`、`erp_category_code`／`erp_category_name`（商品分類）、`erp_supplier_code`／`erp_supplier_name`、`erp_standard_price`、`erp_item_attribute`、`erp_profile_json`（完整「ERP 品號資料」結構化 JSON，成本欄位依 `ERP_ITEM_COST` 權限過濾後才回傳）、`erp_synced_at`、`erp_missing_since`（全量同步後以品號再向 ERP 確認仍查不到而標為停用的時間；之後 ERP 又出現則清空並恢復使用中）與 `planned_item_no`（預定新品號，唯一，部分索引）。附屬表：`item_erp_warehouses`（每商品每庫別的儲位、安全存量、補貨點、經濟批量、庫性，`PRIMARY KEY(item_id,warehouse_code)`）、`item_erp_detail_checks`（庫別輪替的檢查／嘗試時間）、`item_erp_sync_settings`（單列，每晚輪替筆數 1–1000 與開始時間）、`item_erp_sync_runs`（每次單頭全量、庫別輪替或單筆同步一列：種類 `ITEM_SYNC／ITEM_DETAIL_SYNC／ITEM_NO`、觸發 `scheduled／manual／single`、讀到／新增／更新／停用／恢復／失敗筆數與錯誤；同種類同日排程唯一、同種類同時只有一筆 `running`）、`item_erp_sync_pages`（全量同步各範圍的暫存證據，用於結尾偵測缺漏）。ERP 同步不寫商品修改紀錄。語意見 [ITEM_ERP_SYNC_DESIGN.md](ITEM_ERP_SYNC_DESIGN.md)。
+
 ### `item_number_history`
 
 Supports ERP-authorized Item-number changes (BD-004/011):
@@ -357,10 +359,11 @@ A resolved record may be explicitly reopened to processing (BD-028). Edit/delete
 - `display_name`
 - `legal_name` nullable
 - `tax_id` nullable
-- `phone` nullable
+- `phone` nullable — 連絡電話1
+- `phone2` nullable — 連絡電話2（0099）
 - `address` nullable
 - `note` nullable
-- `is_active`
+- `is_active` — 停用不刪除；從未被代工單、對帳單、庫存異動使用過的廠商才可刪除
 - latest-modified metadata/revision
 
 ### `contractor_contacts`
@@ -386,17 +389,17 @@ One current price per Contractor + Item (BD-038):
 - `note`
 - updated timestamp/actor/revision
 
-Historical paid/priced outsourcing records retain their transaction-time pricing facts.
+Historical paid/priced outsourcing records retain their transaction-time pricing facts. V0.33.18（0099）起現行價只是「今天生效的價格」的鏡像，生效日歷史見下節 `contractor_price_history`。
 
 ### `contractor_price_history` (0099)
 
-`id`, `contractor_id`, `item_id`, `effective_date` (YYYY-MM-DD), `unit_price` (scaled4 per pricing unit), `pricing_unit`, `note`, `created_at`, `created_by`; `UNIQUE(contractor_id,item_id,effective_date)`. Seeded from `contractor_pricing` (effective date = `date(updated_at)`). The effective price on a date is the latest entry with `effective_date <= date`; `contractor_pricing` mirrors the price effective on the day of the last adjustment. `contractors.phone2` (0099) is the second contact phone.
+`id`, `contractor_id`, `item_id`, `effective_date` (YYYY-MM-DD), `unit_price` (scaled4 per pricing unit), `pricing_unit`, `note`, `created_at`, `created_by`; `UNIQUE(contractor_id,item_id,effective_date)`. Seeded from `contractor_pricing` (effective date = `date(updated_at)`). The effective price on a date is the latest entry with `effective_date <= date`; when no entry is effective yet on that date (入庫先於訂價), the earliest entry applies backwards (V0.33.18); only a contractor/item with no history rows at all falls back to `contractor_pricing`. `contractor_pricing` mirrors the price effective on the day of the last adjustment (a future-dated adjustment becomes the current price only on that day). Stock-in lines keep the price snapshot of the stock-in date.
 
 ## 11. BOM / recipe domain
 
 ### `bom_recipes`
 
-V0.33.18 (0099): `UNIQUE(finished_item_id)` — one BOM per finished item; `recipe_ref` is kept for compatibility and always equals the finished item's item_no.
+V0.33.18 (0099): `UNIQUE(finished_item_id)` — one BOM per finished item; `recipe_ref` is kept for compatibility and always equals the finished item's item_no. There is no separate BOM name; the BOM is identified by the finished item (品號＋品名). Delete is allowed only for a BOM never used by an outsourcing order/receipt/stock-in, otherwise it is deactivated.
 
 - `id`
 - system/display reference separate from the technical PK
@@ -406,7 +409,7 @@ V0.33.18 (0099): `UNIQUE(finished_item_id)` — one BOM per finished item; `reci
 - active metadata
 - latest-modified metadata/revision
 
-Multiple BOM variants are allowed for the same finished Item (BD-036).
+~~Multiple BOM variants are allowed for the same finished Item (BD-036).~~ 已由 V0.33.18（0099）取代：一個成品只有一份 BOM（`UNIQUE(finished_item_id)`）。
 
 ### `bom_components`
 
@@ -435,6 +438,8 @@ Receiving records preserve which BOM was actually selected so later BOM edits do
 - latest-modified metadata/revision
 
 Lifecycle:
+
+> **已由 V0.32.0（0091）取代。** 下列 `pending_outbound -> outbound -> received -> priced -> paid` 是 BD-026／040 時期的單一狀態欄設計，現行實作不存狀態欄：代工單狀態由資料即時算出（待發料／生產中／待入庫／重做中／已交齊／已結案），計價與付款屬對帳單。流程為發料 → 收回驗收 → 入庫 → 計價（對帳單）→ 付款，見 `CONTRACTOR_OUTSOURCING_MODULE_CONTRACT.md`；本節的 `outsourcing_receipts`／`outsourcing_receipt_items`／`outsourcing_pricings` 已停止新增並保留作歷史。V0.32.0 之後新增的表見文末 0091 段落。
 
 ```text
 pending_outbound -> outbound -> received -> priced -> paid
@@ -473,7 +478,7 @@ The initial workflow represents one completed receipt per order; partial/multipl
 - `id`
 - `receipt_id`
 - `item_id`
-- `bom_recipe_id` — selected BOM where required by BD-036
+- `bom_recipe_id` — the finished item's BOM (一成品一份 since V0.33.18; BD-036's "multiple variants" no longer applies)
 - `quantity`
 - `unit_snapshot`
 - applicable Item snapshots
@@ -735,7 +740,7 @@ D1 migration `0017_hr_phase1.sql` 新增 `hr_employees`、`hr_emergency_contacts
 
 `stocktake_records` 保留 ERP 已清除底稿的單號、日期、原代次、來源狀態、歸檔同步 ID、確認者／時間及 ERP 完成時間；`stocktake_record_items` 每個品號一筆名稱摘要；`stocktake_record_participants` 保留參與者名稱快照及初盤／複盤時間；`stocktake_record_differences` 只保存差異／未完成列及填寫人，精確萬分位合計存 TEXT。四表納入 portable backup。完整欄位／FK 以 `migrations/0055_stocktake_records.sql` 為準；歸檔條件、清除邊界及 API 見 [盤點契約](STORE_STOCKTAKE.md#erp-已清除的盤點單與過去盤點紀錄v0121)。
 
-## V0.21.0 每月薪資（0073～0076，Build2工作分支待審）
+## V0.21.0 每月薪資（0073～0076；已審查並部署）
 
 新增`hr_payroll_profiles`追加式生效設定（同日更正以id版序取最後版本）、`hr_payroll_rule_versions`官方表／原文／生效／內容hash、`hr_payroll_sync_state`有界同步租約與隔離狀態、`hr_payroll_runs`來源及計算快照／revision／狀態、`hr_payroll_consumptions`結清唯一消耗、`hr_payroll_day_reviews`特殊出勤確認與`hr_attendance_correction_grants`帳號／門市能力；`hr_leave_records.payroll_protection`結構化保護事由。最低工資仍沿原表追加，不複製主檔。新增表及欄納入同一可攜備份／空庫復原，舊備份缺表為空、缺欄為NULL；已發薪快照不覆寫。詳見[HR_PAYROLL_CONTRACT](HR_PAYROLL_CONTRACT.md)。
 
@@ -756,5 +761,21 @@ V0.32.0：migration `0091_outsourcing_flow_v2.sql` 委外代工改版（收回�
 `0099_outsourcing_master_redesign.sql` 新增 `contractors.phone2`、`contractor_price_history`（由現行單價補一筆歷史）與 `bom_recipes(finished_item_id)` 唯一索引（一個成品一份 BOM）。
 
 `0100_erp_official_download.sql` 重建 `erp_item_queries`，`query_type` 加入 `OFFICIAL_DOWNLOAD`（公司電腦代下載官方檔案；無擁有者、`item_no='HR_HEALTH_PREMIUM'`、參數 JSON 在 `keyword`、不保存下載內容），並以唯一索引 `idx_erp_official_download_pending` 限制同一網址一筆 `QUEUED`／`RUNNING`。
+
+V0.33.0（0092）商品 ERP 同步：`items` 新增 `erp_barcode`、`erp_category_code`、`erp_category_name`、`erp_supplier_code`、`erp_supplier_name`、`erp_standard_price`、`erp_item_attribute`、`erp_profile_json`（`json_valid`）、`erp_synced_at`、`erp_missing_since`、`planned_item_no`（唯一部分索引 `idx_items_planned_item_no`）；新增 `item_erp_warehouses`、`item_erp_detail_checks`、`item_erp_sync_settings`、`item_erp_sync_runs`、`item_erp_sync_pages`（欄位見 §7）。`erp_item_queries` 重建：`query_type` 加入 `ITEM_SYNC`，新增 `item_sync_run_id`（FK `item_erp_sync_runs`），並加上索引 `idx_item_erp_sync_jobs`、`idx_erp_query_priority`。既有商品 ID、網站欄位與關聯保留；`item_erp_detail_checks` 為每個既有商品補一列。五張新表納入 portable backup。
+
+V0.33.8（0093）人事主檔與掃描留檔：`hr_employees.profile_details`（可空 JSON 物件，人事選填欄位、專長與條件）、`hr_education.graduation`（`畢業`／`肄業`，可空）；新增 `hr_employee_files(employee_id,kind)`（`kind` 為 `portrait`／`personnel-form`，每員工每類一列；`file_id` UNIQUE、`file_name`、`created_at`、`created_by`；員工刪除時 CASCADE）。檔案本體（JPEG）在私有 R2 `HR_FILES`，路徑在每位員工自己的下方；D1 備份只含中繼資料。
+
+V0.33.10（0094）一般健保與補充保費分開更新：`hr_payroll_sync_state` 重建，`kind` 由四類（`labor／pension／health／tax`）擴為五類，加入 `health_supplement`；原有檢查時間、成功時間、錯誤、阻擋旗標、租約與 revision 逐列保留，不改任何版本資料。
+
+V0.33.11（0095）薪資紀錄實領、全勤與修改紀錄：`hr_salary_records` 新增 `net_guaranteed`（0／1，約定實領，只有月薪可選）、`attendance_amount`（整數 ≥ 0，全勤獎金，0＝不適用）、`updated_at`、`updated_by`（修改薪資紀錄時寫入）。
+
+V0.33.12（0096）薪資項目性質：`hr_salary_item_types.kind`（`allowance` 津貼／`bonus` 獎金，預設 `allowance`，既有項目維持津貼）。津貼只能放進薪資異動，獎金只能放進每月薪資的「本月加給」；已被薪資異動或薪資單使用的項目不可改名稱／性質或刪除，只能停用。
+
+V0.33.15（0097）彈性班別：`hr_shift_types.is_flexible`（0／1）與新增班別「彈」（名稱「彈性」，名義時間 09:00–18:00、休息 12:00–13:00、正常工時 480 分鐘，程式不使用這些時間）；`hr_schedule_days.store_support`（0／1，非店長／門市人員在班別日勾選「支援門市」，該日才計入每日門市人力）。
+
+V0.33.16（0098）人事月結：`hr_month_closes(store_id,month)`（`closed_at`、`closed_by`、`revision`；一列即已月結）。解除月結刪除該列並寫 `hr_month_close.reopened` 稽核。
+
+0099 與 0100 見上段；V0.33.18 的協力廠商與 BOM 欄位語意見 §10、§11。
 
 `0101_item_name_tags.sql` 新增 `item_name_tags(tag PK, kind, status, suggested_kind, first_seen_at, confirmed_at, confirmed_by→app_members ON DELETE SET NULL, updated_at)`：`kind` 為 `ended／outOfStock／lastFew／changed／special／notTag`，`status` 為 `confirmed／pending`；種子為原有 25 個標籤（`confirmed`，`confirmed_by` NULL）加「輔行訣五臟用藥法要」（`notTag`）。同時重建 `app_member_module_access`，`module_code` CHECK 加入 `ITEMS_NAME_TAG_NOTICE`（既有授權原樣保留）。備份新增 `item_name_tags`（CURRENT_MIGRATION＝`0101_item_name_tags`）。

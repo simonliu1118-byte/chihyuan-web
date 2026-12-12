@@ -170,6 +170,8 @@ Referenced lookup rows are normally disabled rather than hard-deleted. Fixed wor
 
 The initial field set follows validated GAS/Legacy business semantics. Exact future ERP-owned/read-only/synchronized classification is deferred by BD-052.
 
+**V0.33.0（0092）起新增 ERP 同步欄位**（高雄 ERP 寫入，網站唯讀）：`erp_barcode`、`erp_category_code`、`erp_category_name`、`erp_supplier_code`、`erp_supplier_name`、`erp_standard_price`、`erp_item_attribute`（皆 TEXT 可空）、`erp_profile_json`（TEXT，`json_valid`，完整 ERP 品號資料）、`erp_synced_at`、`erp_missing_since`（TEXT 可空）、`planned_item_no`（TEXT 可空，非 NULL 時 UNIQUE）。`cost` 取 ERP 標準進價、`store_price` 取 ERP 售價定價一（V0.33.4）。附屬表見文末 0092 段落。
+
 ### `item_number_history`
 
 `id`, `item_id`, `item_no`, `valid_from`, `valid_to`, `change_source`, `is_searchable`, `created_at`.
@@ -338,7 +340,7 @@ Explicit `resolved -> processing` reopen is allowed. Edit/delete boundaries foll
 
 ### `contractors`
 
-`id`, `entity_type (person / organization)`, `display_name`, `legal_name`, `tax_id`, `phone`, `address`, `note`, `is_active`, creation/update actor/timestamps, `revision`.
+`id`, `entity_type (person / organization)`, `display_name`, `legal_name`, `tax_id`, `phone`, `phone2`（0099，連絡電話2）, `address`, `note`, `is_active`, creation/update actor/timestamps, `revision`.
 
 ### `contractor_contacts`
 
@@ -350,13 +352,17 @@ Explicit `resolved -> processing` reopen is allowed. Edit/delete boundaries foll
 
 Unique `(contractor_id, item_id)` — one current price per Contractor + Item.
 
+### `contractor_price_history`（0099）
+
+`id`, `contractor_id` FK RESTRICT, `item_id` FK RESTRICT, `effective_date`（`YYYY-MM-DD`）, `unit_price`（INTEGER，`>= 0`，與 `contractor_pricing.unit_price` 同為每計價單位單價）, `pricing_unit`（非空）, `note`, `created_at`, `created_by` FK `app_members`。`UNIQUE(contractor_id,item_id,effective_date)`，索引 `idx_contractor_price_history_lookup(contractor_id,item_id,effective_date)`。migration 為每筆既有 `contractor_pricing` 補一列（生效日＝`date(updated_at)`）。某日適用價格＝生效日 ≤ 該日的最新一列；該日之前沒有任何生效價格時，第一列往前適用；完全沒有歷史列才退回 `contractor_pricing`。
+
 ## 10. BOM / recipe domain
 
 ### `bom_recipes`
 
 `id`, `recipe_ref UNIQUE`, `finished_item_id`, `output_quantity scaled4 > 0`, `output_unit`, `is_active`, creation/update actor/timestamps, `revision`.
 
-Multiple recipe variants may exist for the same finished Item.
+V0.33.18（0099）起一個成品只有一份 BOM：唯一索引 `ux_bom_recipes_finished_item(finished_item_id)`；`recipe_ref` 保留為相容欄位，伺服器一律設為成品品號，畫面不顯示。（原「同成品可有多個配方」已取消。）
 
 ### `bom_components`
 
@@ -780,13 +786,13 @@ Since V0.9.81 a portable backup records the source database's last migration and
 
 `stocktake_records` 保留 ERP 已清除底稿的單號、日期、原代次、來源狀態、歸檔同步 ID、確認者／時間及 ERP 完成時間；`stocktake_record_items` 每個品號一筆名稱摘要；`stocktake_record_participants` 保留參與者名稱快照及初盤／複盤時間；`stocktake_record_differences` 只保存差異／未完成列及填寫人，精確萬分位合計存 TEXT。四表納入 portable backup。完整欄位／FK 以 `migrations/0055_stocktake_records.sql` 為準；歸檔條件、清除邊界及 API 見 [盤點契約](STORE_STOCKTAKE.md#erp-已清除的盤點單與過去盤點紀錄v0121)。
 
-## V0.20.0 平台費用及優惠規則（0071，待審查／未部署）
+## V0.20.0 平台費用及優惠規則（0071）
 
 `item_platform_margin_rules`：platform_id INTEGER PRIMARY KEY FK→item_web_platforms(id)，revision INTEGER>0，rules_json TEXT且json_valid，updated_at TEXT，updated_by INTEGER FK→app_members(id)。`item_platform_margin_rule_versions`同欄位，主鍵(platform_id,revision)，作完整不可覆寫歷史。
 
 rules_json為`shared/item-online-margin.ts`的PlatformMarginRules：基本／活動費目、shipping、滿件折扣及互斥券，數值以最多四位小數字串傳輸，revision與平台id冗餘供快照追溯。完整白名單與驗證在Worker；沒有商品成本／售價複本、AI憑證或提案表。兩表納入可攜備份，舊備份補空表。更新current、版本、Audit為同批原子操作。
 
-## V0.20.1 平台品類鍵與商品選擇（0072，待審查／未部署）
+## V0.20.1 平台品類鍵與商品選擇（0072）
 
 `item_platform_fee_categories`：platform_id INTEGER FK→item_web_platforms(id)，category_id TEXT（1至80字元），聯合主鍵(platform_id,category_id)。這是目前rules_json.categoryFees的鍵投影，供商品外鍵約束；名稱、金額及方式仍只存版本化rules_json，不在投影重複。
 
@@ -795,6 +801,31 @@ rules_json為`shared/item-online-margin.ts`的PlatformMarginRules：基本／活
 ## V0.32.0 委外代工收回驗收／入庫單（0091）
 
 V0.32.0：migration `0091_outsourcing_flow_v2.sql` 委外代工改版（收回驗收／入庫單）。新增 `outsourcing_inspections`（`outsourcing_order_id`、`inspected_date`、`note`、`cancelled_at`、`source_receipt_id`、建立者）、`outsourcing_inspection_items`（`order_product_id`、`item_id`、`unit`、`counted_qty`、`passed_qty`、`rework_qty`、`deducted_qty`、`rework_returned_qty`、`deduction_mode` per_unit／percent／lump、`deduction_value`、`reason`；CHECK 合格＋重做＋扣款＝點收）、`outsourcing_stock_ins`（`stock_in_ref` UNIQUE，`MI`+yyyymmdd+3 位流水號、`stock_in_date`、`erp_no`、`note`、`cancelled_at`）、`outsourcing_stock_in_items`（`inspection_item_id`、`passed_qty`、`deducted_qty`、`bom_recipe_id`、`unit`、`pricing_unit`、`unit_price` 快照、`deduction_amount` money2）。`contractor_stock_movements` 新增 `stock_in_id`（BOM 扣料改在入庫）；`outsourcing_statement_lines.receipt_item_id` 改為 `stock_in_item_id`（UNIQUE，表重建、列 id 與金額不變）；`outsourcing_statement_adjustments` 新增 `source_stock_in_item_id`（非 NULL＝自動扣款列，同一入庫明細至多一列）。舊 `outsourcing_receipts`／`outsourcing_receipt_items` 停止新增、保留作歷史；每筆有效舊交貨轉成「合格＝點收」的驗收＋一張入庫單，已取消者轉為已取消的驗收，轉換前後各工單已交數量、廠商料件結餘、對帳單總額完全一致。同步 portable backup 欄位、升級步驟與 `CURRENT_MIGRATION`。
+
+## V0.33.0 商品 ERP 同步（0092）
+
+- `items` 新增欄位見 §4。`item_erp_warehouses`：`item_id`（FK `items`，CASCADE）、`warehouse_code`、`warehouse_name`、`warehouse_kind`、`location`、`safety_stock`、`reorder_point`、`economic_quantity`（皆 TEXT）、`read_at`；`PRIMARY KEY(item_id,warehouse_code)`。
+- `item_erp_detail_checks`：`item_id` PK（FK `items`，CASCADE）、`checked_at`、`attempted_at`、`header_checked_at`（TEXT，預設空字串）；索引 `idx_item_erp_detail_rotation(attempted_at,item_id)`、`idx_item_erp_detail_oldest(checked_at,item_id)`。
+- `item_erp_sync_settings`：單列（`id=1`），`detail_limit`（1–1000）、`detail_time`（`HH:mm`）。
+- `item_erp_sync_runs`：`id` TEXT PK、`kind`（`ITEM_SYNC／ITEM_DETAIL_SYNC／ITEM_NO`）、`trigger_type`（`scheduled／manual／single`）、`scheduled_day`、`started_at`、`completed_at`、`status`（`running／succeeded／failed`）、`read_count／added_count／updated_count／retired_count／restored_count／failed_count`、`error_message`、`work_json`（`json_valid`）；`UNIQUE(kind,scheduled_day)`，並以部分唯一索引 `idx_item_erp_sync_running(kind) WHERE status='running'` 限制同種類同時一筆執行中。
+- `item_erp_sync_pages`：`(run_id,lower_code)` PK、`upper_code`、`codes_json`（`json_valid`）；全量同步各品號範圍的暫存證據，用來在結尾偵測缺漏。
+- `erp_item_queries` 重建：`query_type` 加入 `ITEM_SYNC`，新增 `item_sync_run_id`（FK `item_erp_sync_runs`）；索引 `idx_item_erp_sync_jobs(item_sync_run_id,status)`、`idx_erp_query_priority(status,(item_sync_run_id IS NOT NULL),created_at,id)`。
+- 以上新表納入 portable backup，`CURRENT_MIGRATION` 同步。
+
+## V0.33.8–V0.33.16 人事（0093–0098）
+
+- 0093：`hr_employees.profile_details`（TEXT 可空，`json_valid` 且為物件）、`hr_education.graduation`（`畢業／肄業`）、`hr_employee_files(employee_id,kind)`（PK；`kind IN ('portrait','personnel-form')`；`file_id` UNIQUE、`file_name`、`created_at`、`created_by`）。
+- 0094：`hr_payroll_sync_state.kind` 允許 `labor／pension／health／tax／health_supplement`；表重建，原列保留。
+- 0095：`hr_salary_records.net_guaranteed`（0／1）、`attendance_amount`（`>= 0`，預設 0）、`updated_at`、`updated_by`。
+- 0096：`hr_salary_item_types.kind`（`allowance／bonus`，預設 `allowance`）。
+- 0097：`hr_shift_types.is_flexible`（0／1）與新增班別「彈」；`hr_schedule_days.store_support`（0／1）。
+- 0098：`hr_month_closes`：`(store_id,month)` PK（`store_id` FK `hr_stores`、`month` 長度 7）、`closed_at`、`closed_by`、`revision`。
+
+## V0.31.4 / V0.33.18 / V0.33.20（0090、0099、0100）
+
+- 0090：`erp_sales_items` 主鍵改為 `(item_code,unit)`，`erp_sales_daily` 主鍵改為 `(item_code,unit,sale_date)`，索引 `idx_erp_sales_daily_date(sale_date,item_code,unit)`；單位缺值存空字串，舊資料沿用各品號原單位。
+- 0099：`contractors.phone2`、`contractor_price_history`、`ux_bom_recipes_finished_item`（見 §9、§10）。
+- 0100：`erp_item_queries` 重建，`query_type` 加入 `OFFICIAL_DOWNLOAD`；部分唯一索引 `idx_erp_official_download_pending(json_extract(keyword,'$.url')) WHERE query_type='OFFICIAL_DOWNLOAD' AND status IN ('QUEUED','RUNNING')`。該類型工作無擁有者、`item_no='HR_HEALTH_PREMIUM'`，下載內容不存入佇列。
 
 ## V0.33.22 商品品名標籤（0101）
 
