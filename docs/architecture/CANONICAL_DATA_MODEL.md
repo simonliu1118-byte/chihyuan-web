@@ -756,3 +756,5 @@ V0.32.0：migration `0091_outsourcing_flow_v2.sql` 委外代工改版（收回�
 `0099_outsourcing_master_redesign.sql` 新增 `contractors.phone2`、`contractor_price_history`（由現行單價補一筆歷史）與 `bom_recipes(finished_item_id)` 唯一索引（一個成品一份 BOM）。
 
 `0100_erp_official_download.sql` 重建 `erp_item_queries`，`query_type` 加入 `OFFICIAL_DOWNLOAD`（公司電腦代下載官方檔案；無擁有者、`item_no='HR_HEALTH_PREMIUM'`、參數 JSON 在 `keyword`、不保存下載內容），並以唯一索引 `idx_erp_official_download_pending` 限制同一網址一筆 `QUEUED`／`RUNNING`。
+
+`0101_item_name_tags.sql` 新增 `item_name_tags(tag PK, kind, status, suggested_kind, first_seen_at, confirmed_at, confirmed_by→app_members ON DELETE SET NULL, updated_at)`：`kind` 為 `ended／outOfStock／lastFew／changed／special／notTag`，`status` 為 `confirmed／pending`；種子為原有 25 個標籤（`confirmed`，`confirmed_by` NULL）加「輔行訣五臟用藥法要」（`notTag`）。同時重建 `app_member_module_access`，`module_code` CHECK 加入 `ITEMS_NAME_TAG_NOTICE`（既有授權原樣保留）。備份新增 `item_name_tags`（CURRENT_MIGRATION＝`0101_item_name_tags`）。

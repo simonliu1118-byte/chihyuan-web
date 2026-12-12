@@ -207,3 +207,14 @@ This foundation does not yet expose protected Item HTTP routes and does not writ
 商品主檔RecordSheet新增蝦皮品類、Mo+品類選填下拉；兩平台獨立清單、先完成費率設定才能選。普通商品分類不等於平台品類。所選品類費率僅加入該平台基本費率，兩費率欄均計入；同時只套用一個品類，不加總所有品類。未選蝦皮只隱藏蝦皮毛利並提示「請先選擇品類」，Mo+及其他通路照常；Mo+同理。
 
 選項由既有platforms資料owner取得（僅id／name），商品選擇與詳情同次回應，不為品類另查一次商品。商品revision／成本次級權限／SUPER_ADMIN設定權限不變。品類以平台身分＋穩定字串id關聯，平台或品類改名不重選；使用中品類不可直接刪除。完整契約見[第二階段規格](../development/ITEM_MARGIN_PHASE2_DESIGN.md)與[handoff](../handoff/CYWEB-ITEM-MARGIN-CATEGORIES-20261114.md)。
+
+## V0.33.22 品名標籤（資料化，migration 0101）
+
+ERP 品名開頭可有 `<停售>勤達 PVC無粉手套(M)` 這種標籤（只在最開頭、半形 `< >`，標籤文字 1～20 字、不含巢狀 `< >`）。**只影響畫面，品名本身（`items.name`）永遠不改。**
+
+- 資料表 `item_name_tags`：`tag`（主鍵）、`kind`（`ended` 已結束／`outOfStock` 暫時沒貨／`lastFew` 剩最後幾個／`changed` 有變更／`special` 特殊處理／`notTag` 不是標籤）、`status`（`confirmed`／`pending`）、`suggested_kind`、`first_seen_at`、`confirmed_at`、`confirmed_by`、`updated_at`。migration 0101 以正式環境原有的 25 個標籤預先確認，並把「輔行訣五臟用藥法要」（書名「<輔行訣五臟用藥法要>解讀」的一部分）放成 `notTag`。
+- 顯示：只有 `status='confirmed'` 且 `kind≠notTag` 的標籤才顯示成彩色標籤（顏色沿用：已結束灰、暫時沒貨橘、剩最後幾個紅、有變更藍、特殊處理紫）；待確認、不是標籤與未知標籤一律照原樣當文字。已確認對照由 `GET /api/business/items/lookups` 的 `nameTags`（標籤 → 分類）一次送出，清單不逐列查詢。
+- 建議規則（`shared/item-name-tag.ts` 的 `suggestItemNameTagKind`，依序、先符合先用）：①含「最後」→剩最後幾個；②含「缺」「無貨」「再版」「未出版」→暫時沒貨；③含「絕版」「停售」「停產」，或整個標籤等於「無代理」「無經銷」「無生產」→已結束；④以「改」開頭或含「升級」→有變更；⑤含「特訂」「需確認」→特殊處理；都不符合沒有建議。
+- 偵測：見 [商品同步設計](ITEM_ERP_SYNC_DESIGN.md) §2.1。新標籤先是待確認（附建議）；鈴鐺即時顯示「品名標籤待確認 N 個」給有「品名標籤通知」權限的人（含超級管理員）。
+- 商品設定 › 品名標籤（管理員以上，或有「品名標籤通知」權限的人；後者的商品設定只有這一個頁籤，不載入全站設定）：表格 標籤｜分類｜狀態｜筆數｜操作；待確認排最前面並預選建議分類，按「確認」生效；已確認的可「修改分類」（含改成「不是標籤」）。筆數＝品名以該標籤開頭的商品數，一次 GROUP BY 取得。確認與修改寫 Audit（`item_name_tag.confirmed`／`item_name_tag.kind_changed`，記前後分類與操作者；同值不寫）。
+- 新增次級權限 `ITEMS_NAME_TAG_NOTICE`（商品－品名標籤通知，route:null、依附 ITEMS）；見 API_CONTRACT.md「品名標籤」。

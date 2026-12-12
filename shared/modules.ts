@@ -2,6 +2,8 @@ export const CYWEB_MODULES = [
   { code: "CUSTOMERS", route: "customers", label: "客戶" },
   { code: "ITEMS", route: "items", label: "商品" },
   { code: "ITEMS_COST_MARGIN", route: null, label: "商品－成本及毛利分析" },
+  // 商品次級權限（user 2026-12-12）：收到「發現新的品名標籤」鈴鐺通知；需先有商品，關掉商品時一併關閉。
+  { code: "ITEMS_NAME_TAG_NOTICE", route: null, label: "商品－品名標籤通知" },
   { code: "DEFECTS", route: "defects", label: "瑕疵" },
   { code: "ORDERS", route: "orders", label: "銷售工單" },
   { code: "OUTSOURCING", route: "outsourcing", label: "委外/代工" },
@@ -57,6 +59,7 @@ export const MODULE_REQUIREMENTS: Partial<Record<CyWebModuleCode, readonly CyWeb
   ERP_RESTOCK_ASSIST: ["ERP_ITEM_QUERY", "ERP_CUSTOMER_QUERY"],
   ORDERING_CN_PURCHASE: ["ORDERING"],
   ITEMS_COST_MARGIN: ["ITEMS"],
+  ITEMS_NAME_TAG_NOTICE: ["ITEMS"],
 };
 
 export function moduleLabel(code: CyWebModuleCode): string {

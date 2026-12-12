@@ -795,3 +795,9 @@ rules_json為`shared/item-online-margin.ts`的PlatformMarginRules：基本／活
 ## V0.32.0 委外代工收回驗收／入庫單（0091）
 
 V0.32.0：migration `0091_outsourcing_flow_v2.sql` 委外代工改版（收回驗收／入庫單）。新增 `outsourcing_inspections`（`outsourcing_order_id`、`inspected_date`、`note`、`cancelled_at`、`source_receipt_id`、建立者）、`outsourcing_inspection_items`（`order_product_id`、`item_id`、`unit`、`counted_qty`、`passed_qty`、`rework_qty`、`deducted_qty`、`rework_returned_qty`、`deduction_mode` per_unit／percent／lump、`deduction_value`、`reason`；CHECK 合格＋重做＋扣款＝點收）、`outsourcing_stock_ins`（`stock_in_ref` UNIQUE，`MI`+yyyymmdd+3 位流水號、`stock_in_date`、`erp_no`、`note`、`cancelled_at`）、`outsourcing_stock_in_items`（`inspection_item_id`、`passed_qty`、`deducted_qty`、`bom_recipe_id`、`unit`、`pricing_unit`、`unit_price` 快照、`deduction_amount` money2）。`contractor_stock_movements` 新增 `stock_in_id`（BOM 扣料改在入庫）；`outsourcing_statement_lines.receipt_item_id` 改為 `stock_in_item_id`（UNIQUE，表重建、列 id 與金額不變）；`outsourcing_statement_adjustments` 新增 `source_stock_in_item_id`（非 NULL＝自動扣款列，同一入庫明細至多一列）。舊 `outsourcing_receipts`／`outsourcing_receipt_items` 停止新增、保留作歷史；每筆有效舊交貨轉成「合格＝點收」的驗收＋一張入庫單，已取消者轉為已取消的驗收，轉換前後各工單已交數量、廠商料件結餘、對帳單總額完全一致。同步 portable backup 欄位、升級步驟與 `CURRENT_MIGRATION`。
+
+## V0.33.22 商品品名標籤（0101）
+
+`item_name_tags`：`tag` TEXT 主鍵（1～20 字，品名開頭 `<` `>` 之間的文字）、`kind` TEXT NOT NULL（`ended`／`outOfStock`／`lastFew`／`changed`／`special`／`notTag`）、`status` TEXT NOT NULL（`confirmed`／`pending`）、`suggested_kind` TEXT（規則建議，無建議為 NULL，只允許前五種）、`first_seen_at` TEXT NOT NULL、`confirmed_at` TEXT、`confirmed_by` INTEGER FK→app_members(id) ON DELETE SET NULL、`updated_at` TEXT NOT NULL；索引 `idx_item_name_tags_status(status, first_seen_at)`。待確認列的 `kind` 先放建議分類（無建議為 `notTag`），不影響顯示——只有 `confirmed` 且非 `notTag` 才顯示成標籤。
+
+`app_member_module_access.module_code` CHECK 新增 `ITEMS_NAME_TAG_NOTICE`（商品－品名標籤通知）。

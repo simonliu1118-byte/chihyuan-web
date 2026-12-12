@@ -103,6 +103,7 @@ EXPECTED_TABLES = {
     "item_erp_sync_settings",
     "item_erp_sync_runs",
     "item_erp_sync_pages",
+    "item_name_tags",
     "erp_item_agent_status",
     "erp_item_agent_control",
     "erp_query_duration_stats",
