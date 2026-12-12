@@ -217,6 +217,21 @@ test('a cell with a completed whole-day leave form cannot be changed in 異動; 
  }finally{f.sql.close()}
 });
 
+test('before confirmation a leave form can be created, its cell cannot be edited, and a scheduled-only leave cell can', async () => {
+ const f=botCenterFixture();try{
+  const a=add(f,'A'),early=shift(f,'早'),late=shift(f,'晚'),leave=new HrLeaveService(f.db),svc=new HrRosterService(f.db);
+  cell(f,a,'2026-12-07',early);
+  f.sql.prepare("INSERT INTO hr_schedule_days(employee_id,store_id,work_date,kind,leave_type_id,updated_at,updated_by) VALUES(?,1,'2026-12-08','leave',?,?,1)").run(a,leaveType(f,'事'),ctx.now);
+  await leave.create(leaveBody(f,a,'2026-12-07'),ctx);
+  assert.equal(cellOf(f,a,'2026-12-07').kind,'leave');
+  await assert.rejects(svc.put(1,MONTH,{changes:[{employeeId:a,date:'2026-12-07',kind:'shift',shiftTypeId:late}]},ctx),e=>e instanceof HrRosterError&&e.code==='HR_LEAVE_FORM_EXISTS');
+  assert.equal(cellOf(f,a,'2026-12-07').kind,'leave');
+  await svc.put(1,MONTH,{changes:[{employeeId:a,date:'2026-12-08',kind:'shift',shiftTypeId:late}]},ctx);
+  assert.equal(cellOf(f,a,'2026-12-08').shift_type_id,late);
+  assert.equal((await changedKeys(f.db,1,MONTH)).length,0);
+ }finally{f.sql.close()}
+});
+
 test('the self roster is hidden before confirm, shows the whole store after, flags changes, and never leaks other stores', async () => {
  const f=botCenterFixture();try{
   f.sql.prepare("INSERT INTO hr_stores(name,cycle_anchor_date,created_at,updated_at) VALUES('二店','2026-11-30',?,?)").run(ctx.now,ctx.now);

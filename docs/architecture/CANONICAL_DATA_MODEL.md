@@ -758,7 +758,7 @@ V0.32.0：migration `0091_outsourcing_flow_v2.sql` 委外代工改版（收回�
 
 `0098_hr_month_close.sql` 新增 `hr_month_closes(store_id,month)`：一列即該門市該月已月結，解除月結時刪除該列並寫 `hr_month_close.reopened` 稽核（含原因）。月結後該門市員工在該月的班表、出勤打卡、加班與補休結清、請假與銷假一律拒絕（409），檢查同時放進寫入的同一個 `db.batch`；確認薪資須先月結。
 
-`0102_hr_roster_confirm.sql`（0101 為其他未合併分支所用）新增 `hr_roster_confirmations(store_id,month)`（一列即該門市該月班表已確認，沒有取消確認）與 `hr_roster_confirm_cells(store_id,month,employee_id,work_date,…)`（確認當下每一格的快照）。確認後的班表只能經 `PUT` 帶異動原因修改；銷假時格子還原成快照內容。已列入備份欄位表與 `validate_schema.py`。
+`0102_hr_roster_confirm.sql`新增 `hr_roster_confirmations(store_id,month)`（一列即該門市該月班表已確認，沒有取消確認）與 `hr_roster_confirm_cells(store_id,month,employee_id,work_date,…)`（確認當下每一格的快照）。確認後的班表只能經 `PUT` 帶異動原因修改；銷假時格子還原成快照內容。已列入備份欄位表與 `validate_schema.py`。
 
 `0099_outsourcing_master_redesign.sql` 新增 `contractors.phone2`、`contractor_price_history`（由現行單價補一筆歷史）與 `bom_recipes(finished_item_id)` 唯一索引（一個成品一份 BOM）。
 
