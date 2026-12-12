@@ -96,3 +96,33 @@ test("invalid Session clears cookie; provider outage preserves cookie and never 
     assert.equal((response.headers.get("set-cookie")??"").includes("Max-Age=0"),clears);
   }
 });
+test("a failed read retries after 5 seconds instead of waiting the 30-second cadence", async () => {
+  let fail=true; const f=fixture(() => fail ? Promise.reject("offline") : Promise.resolve("back"));
+  f.monitor.start(true); await f.tick(); assert.deepEqual(f.errors,["offline"]);
+  await f.tick(4999); assert.equal(f.calls.length,1);
+  fail=false; await f.tick(1); assert.equal(f.calls.length,2); assert.deepEqual(f.values,["back"]);
+  await f.tick(29999); assert.equal(f.calls.length,2); await f.tick(1); assert.equal(f.calls.length,3);
+  f.monitor.stop();
+});
+test("repeated failures back off 5, 10, 20 seconds and then keep the normal 30-second cadence", async () => {
+  const f=fixture(() => Promise.reject("offline"));
+  f.monitor.start(true); await f.tick(); assert.equal(f.calls.length,1);
+  await f.tick(5000); assert.equal(f.calls.length,2);
+  await f.tick(9999); assert.equal(f.calls.length,2); await f.tick(1); assert.equal(f.calls.length,3);
+  await f.tick(19999); assert.equal(f.calls.length,3); await f.tick(1); assert.equal(f.calls.length,4);
+  await f.tick(29999); assert.equal(f.calls.length,4); await f.tick(1); assert.equal(f.calls.length,5);
+  await f.tick(30000); assert.equal(f.calls.length,6);
+  f.monitor.stop();
+});
+test("a failing background check lights the header 連線異常 icon instead of a dialog", async () => {
+  const { readFileSync } = await import("node:fs");
+  const gate=readFileSync("src/auth/AuthGate.tsx","utf8"), app=readFileSync("src/App.tsx","utf8"), indicator=readFileSync("src/ui/shell/ConnectionIndicator.tsx","utf8");
+  assert.doesNotMatch(gate,/連線提醒/);
+  assert.match(gate,/setConnectionDown\(true\);\s*return false;/);
+  assert.match(gate,/setConnectionDown\(false\);\s*if \(`/);
+  assert.match(gate,/unsubscribe\(\); setConnectionDown\(false\);/);
+  assert.match(app,/<ConnectionIndicator\/><NotificationBell/);
+  assert.match(indicator,/連線異常/);
+  const { setConnectionDown } = await compile("src/auth/connection-status.ts");
+  assert.equal(typeof setConnectionDown,"function");
+});
