@@ -5,7 +5,7 @@ import {closeMonth,guardedBatch,monthLabel} from "./hr-month-lock";
 import type {HrContext} from "./hr-service";
 
 /**
- * 班表確認 (V0.33.23)：(門市, 月份) 一列即已確認，沒有取消確認。確認當下的每一格存成快照，
+ * 班表確認 (V0.33.24)：(門市, 月份) 一列即已確認，沒有取消確認。確認當下的每一格存成快照，
  * 之後班表與快照不同的格子顯示紅字。確認後的班表只能走「班表異動」（PUT 帶異動原因）。
  * 月結仍然優先：已月結的月份不能確認，也不能異動、請假或銷假。
  */

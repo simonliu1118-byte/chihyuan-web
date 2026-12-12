@@ -329,20 +329,24 @@ CY Web implements the shared outer `CYBackupSet / formatVersion 1` for new packa
 
 Current per-application implementation progress is intentionally excluded from this document. Use each application's current `main`/`TODO` and deployment-private operational records.
 
-### 商品成本稅別升級（0069，V0.19.0 待審查）
+### 商品成本稅別升級（0069，V0.19.0）
 
 CURRENT_MIGRATION 為 0069_item_cost_tax_modes；資料表／備份欄位名稱未變，無新增成本主檔。restore 的既有版本升級鏈將 0069 之前 items.cost_tax_mode 的 none 轉 NULL（待補），不猜為 no_tax；inclusive／exclusive 保留。當前版本明確 no_tax 可完整往返。校驗仍先驗來源 hash／count，再升級並依欄位名還原及對帳。舊 Worker 不認 no_tax，未來回退部署須另核對 schema 相容性，不能只退版本。未執行正式備份／還原或正式 migration。
 
 V0.19.0 Build1的CURRENT_MIGRATION更新為0070_item_cost_margin_permission，授權表欄位及備份表集不變；0069之前none轉NULL的升級仍有效。0070只擴充可接受權限碼，完整保留原授權，不自動產生ITEMS_COST_MARGIN。
 
-### 平台費用與優惠版本（0071，V0.20.0待審查）
+### 平台費用與優惠版本（0071，V0.20.0）
 
 CURRENT_MIGRATION為`0071_item_platform_margin_rules`。`item_platform_margin_rules`及`item_platform_margin_rule_versions`均納入可攜備份，欄位platform_id、revision、rules_json、updated_at、updated_by；先還原平台及成員，再還原兩表。完整規則快照保留每版，Audit只記版號。不含AI憑證、第二份商品價格或試算收據。
 
 0070及更早備份升級時兩張新表為空（沿用按欄位補表機制），不補猜費率。測試涵蓋當前完整備份往返及0070備份升級。只新增migration檔及本機驗證，未對正式D1執行。
 
-### 平台品類費率（0072，V0.20.1待審查）
+### 平台品類費率（0072，V0.20.1）
 
 CURRENT_MIGRATION更新為0072_item_platform_fee_categories。納入item_platform_fee_categories(category_id,platform_id)及item_platform_fee_selections(category_id,item_id,platform_id)；恢復時依外鍵順序處理平台／商品、品類鍵、商品選擇。完整費率／名稱仍在既有rules_json及版本快照。
 
 新包驗證完整費率、品類鍵及選擇往返；0071及0070舊包補空新表，不猜品類。舊規則缺categoryFees由服務讀為空清單，不覆寫歷史版本。未對正式D1執行migration或還原。
+
+### 0090–0100 的可攜備份範圍（V0.33.21 現況）
+
+`CURRENT_MIGRATION` 目前為 `0100_erp_official_download`（`worker/backup/portable-backup.ts`；測試要求它等於 `migrations/` 最後一個檔）。這段期間新增並**納入**可攜備份的表：`item_erp_warehouses`、`item_erp_detail_checks`、`item_erp_sync_settings`、`item_erp_sync_runs`（0092）、`hr_employee_files`（只有檔案中繼資料；JPEG 本體在私有 R2 `HR_FILES`，不在備份內）（0093）、`hr_month_closes`（0098）、`contractor_price_history`（0099）以及 0091 的委外驗收／入庫四表；既有表新增的欄位（`items` ERP 欄位、`hr_salary_records`、`hr_salary_item_types.kind`、`hr_shift_types.is_flexible`、`hr_schedule_days.store_support`、`contractors.phone2` 等）依欄位名稱還原，舊備份缺欄時取預設或 NULL。**不納入**（屬暫存／可重建）：`erp_item_queries`（含 `ITEM_SYNC`、`OFFICIAL_DOWNLOAD` 工作）、`item_erp_sync_pages`、`erp_sales_items`／`erp_sales_daily`／`erp_sales_days`（進貨輔助銷售歷史，重跑進貨輔助可重建）。

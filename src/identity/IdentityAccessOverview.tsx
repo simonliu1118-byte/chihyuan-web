@@ -21,7 +21,7 @@ export interface AccessColumn {
 
 /** Short table headers (the full name stays in the header tooltip). Sub-permissions read 「└xx」. */
 const SHORT_LABELS: Readonly<Record<string, string>> = {
-  CUSTOMERS: "客戶", ITEMS: "商品", ITEMS_COST_MARGIN: "毛利", DEFECTS: "瑕疵", ORDERS: "工單", OUTSOURCING: "委外", WORKLOGS: "日誌",
+  CUSTOMERS: "客戶", ITEMS: "商品", ITEMS_COST_MARGIN: "毛利", ITEMS_NAME_TAG_NOTICE: "標籤通知", DEFECTS: "瑕疵", ORDERS: "工單", OUTSOURCING: "委外", WORKLOGS: "日誌",
   ERP_ITEM_QUERY: "商品查", ERP_CUSTOMER_QUERY: "客戶查", ERP_RECEIVABLE_QUERY: "未收款", ERP_SUPPLIER_QUERY: "供應商",
   ERP_RESTOCK_ASSIST: "進貨", ERP_ITEM_COST: "進價",
   ORDERING: "叫貨", ORDERING_CN_PURCHASE: "中國",

@@ -93,3 +93,22 @@ test('item cost/margin is a secondary grant with the same dependency behavior as
  assert.match(moduleChangeProblem(new Set(), 'ITEMS_COST_MARGIN', true),/商品/);
  assert.deepEqual(modulesDroppedWith(new Set(['ITEMS','ITEMS_COST_MARGIN']), 'ITEMS'),['ITEMS_COST_MARGIN']);
 });
+
+test('品名標籤通知 is a secondary grant under 商品: needs ITEMS, goes off with it, server enforced',async()=>{
+ assert.deepEqual(effectiveModules(['ITEMS_NAME_TAG_NOTICE']),[]);
+ assert.deepEqual(effectiveModules(['ITEMS','ITEMS_NAME_TAG_NOTICE']),['ITEMS','ITEMS_NAME_TAG_NOTICE']);
+ assert.match(moduleChangeProblem(new Set(), 'ITEMS_NAME_TAG_NOTICE', true),/商品/);
+ assert.deepEqual(modulesDroppedWith(new Set(['ITEMS','ITEMS_COST_MARGIN','ITEMS_NAME_TAG_NOTICE']), 'ITEMS'),['ITEMS_COST_MARGIN','ITEMS_NAME_TAG_NOTICE']);
+ const { sql, set } = fixture();
+ try {
+  const refused = await set('ITEMS_NAME_TAG_NOTICE', true);
+  assert.equal(refused.status, 409, JSON.stringify(refused.body));
+  assert.equal(refused.body.error.code, 'MODULE_REQUIREMENT_MISSING');
+  assert.equal((await set('ITEMS', true)).status, 200);
+  assert.equal((await set('ITEMS_NAME_TAG_NOTICE', true)).status, 200);
+  const removing = await set('ITEMS', false);
+  assert.equal(removing.status, 200, JSON.stringify(removing.body));
+  assert.deepEqual(removing.body.data.alsoDisabled, ['ITEMS_NAME_TAG_NOTICE']);
+  assert.deepEqual(sql.prepare("SELECT module_code,enabled FROM app_member_module_access ORDER BY module_code").all().map(r=>[r.module_code,r.enabled]),[['ITEMS',0],['ITEMS_NAME_TAG_NOTICE',0]]);
+ } finally { sql.close(); }
+});

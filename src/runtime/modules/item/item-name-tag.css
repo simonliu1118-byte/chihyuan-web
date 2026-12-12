@@ -1,0 +1,7 @@
+/* 品名開頭標籤：緊貼品名、不換行；紫色給「特殊處理」（特訂、需確認）。 */
+.cy-status-chip.cy-item-name-tag{margin-right:6px;vertical-align:1px;white-space:nowrap}
+.cy-status-chip.cy-item-name-tag-special{background:color-mix(in srgb,#7048e8 14%,transparent);color:#5f3dc4}
+:root[data-theme="dark"] .cy-status-chip.cy-item-name-tag-special{color:#b197fc}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .cy-status-chip.cy-item-name-tag-special{color:#b197fc}}
+.cy-item-title-text{display:inline;min-width:0}
+.cy-item-title-text>.cy-item-name-tag{margin-left:2px}

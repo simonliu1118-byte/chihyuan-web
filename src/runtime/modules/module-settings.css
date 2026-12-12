@@ -42,3 +42,6 @@
 /* Footer right-aligned like every dialog: 關閉設定 sits next to the tab's own buttons (V0.33.1). */
 @media (min-width: 821px) { .cy-module-settings-dialog .cy-settings-footer-host { width: auto; } }
 .cy-module-settings-dialog .cy-settings-footer-host:empty { display: none; }
+
+/* 商品設定 › 品名標籤：筆數靠右。 */
+@media (min-width: 821px) { .cy-name-tag-table th.cy-name-tag-count, .cy-name-tag-table td.cy-name-tag-count { text-align: right; } }

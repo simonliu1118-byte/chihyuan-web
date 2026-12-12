@@ -2,6 +2,8 @@
 
 > Status: **initial relational business schema frozen** after source validation plus Wrangler local D1 + Worker runtime acceptance through the `0.1.41` domain gate. The frozen baseline has not been applied to production D1. `0.1.42` adds the first explicit post-freeze forward migration for the temporary CY Web browser-session projection without rewriting the frozen baseline.
 
+> 更新（V0.33.21）：本文件記錄的是 `0001 + 0002` 初始凍結基準與當時的驗收閘門，不是逐版 migration 清單。其後的 forward migration 已到 `0100_erp_official_download`（`migrations/` 為唯一來源；各 migration 的表與欄位見 `CANONICAL_DATA_MODEL.md` 與 `FINAL_DATA_DICTIONARY.md` 文末依版本分段的說明）。正式 D1 已套用到哪一版以 `TODO.md` 與 `CHANGELOG.md` 的部署紀錄為準，不在本檔維護。
+
 ## Current authoritative artifacts
 
 - `docs/architecture/FINAL_DATA_DICTIONARY.md` — physical/business data contract.
@@ -95,6 +97,24 @@ Purpose:
 The migration adds `web_sessions` with constrained shared-role values, expiry metadata and local identity linkage. The Wrangler local D1 gate applies `0003` and verifies a real D1 session row round-trip.
 
 Provider ownership remains outside this schema: CY Web does not read the current provider database and the current provider Service Binding/application target is injected by deployment configuration.
+
+## Post-freeze migrations 0090–0100（摘要）
+
+這些 migration 都是新的 forward migration，不改寫已套用的檔案，並同步 portable backup 欄位與 `CURRENT_MIGRATION`：
+
+| Migration | 內容 |
+| --- | --- |
+| 0090 | 進貨輔助銷售歷史依「品號＋單位」分列（表重建） |
+| 0091 | 委外代工收回驗收／入庫單（四張新表、`stock_in_id`、對帳明細改指入庫明細；舊交貨轉換前後數量與金額一致） |
+| 0092 | 商品 ERP 同步（`items` ERP 欄位、五張同步表、`erp_item_queries` 加 `ITEM_SYNC`） |
+| 0093 | 人事主檔選填欄位、學歷畢肄業、員工相片／人事資料表中繼資料 |
+| 0094 | 薪資官方表同步狀態加入 `health_supplement` |
+| 0095 | 薪資紀錄約定實領、全勤獎金金額、修改紀錄 |
+| 0096 | 薪資項目性質（津貼／獎金） |
+| 0097 | 彈性班別與排班日「支援門市」 |
+| 0098 | 人事月結 `hr_month_closes` |
+| 0099 | 協力廠商電話 2、代工單價歷史、一成品一份 BOM |
+| 0100 | `erp_item_queries` 加 `OFFICIAL_DOWNLOAD` 與同網址單筆待處理索引 |
 
 ## Production boundary
 

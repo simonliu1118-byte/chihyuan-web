@@ -11,11 +11,16 @@
 
 ## 目前仍開放
 
-- [V0.33.8 人事主檔與掃描留檔](CYWEB-HR-EMPLOYEE-PROFILE-20261210.md)
+> 2026-12-12 整理：下列「索引補列」是目錄內已存在、先前未列入本索引的交接，審查狀態以各檔「Claude 審查」欄為準，此處不代填。V0.33.11–V0.33.21 沒有另建 handoff（完成內容見 CHANGELOG）。
+
+- [V0.33.10 健保更新拆分](CYWEB-HR-HEALTH-SYNC-20261211.md)（索引補列）：一般健保與補充保費分開保存狀態（migration 0094）；檔內寫「等待 Claude 審查」。
+- [V0.33.8 人事主檔與掃描留檔](CYWEB-HR-EMPLOYEE-PROFILE-20261210.md)：「Claude 審查」欄尚無內容。
+- [V0.33.0 商品 ERP 同步](CYWEB-ITEM-ERP-SYNC-20261209.md)（索引補列）：Claude 2026-12-09 審查通過（附一項小修），可於下次文件整理移出主線。
+- 排班／官方人事資料（索引補列，檔內「Claude 審查」均待填）：[V0.30.1](CYWEB-ROSTER-DIALOGS-0301-20261127.md)、[V0.30.2](CYWEB-ROSTER-QUICK-PICKER-0302-20261127.md)、[V0.30.3](CYWEB-ROSTER-STAFF-ORDER-0303-20261127.md)、[V0.30.4](CYWEB-ROSTER-QUICK-ENTRY-0304-20261127.md)、[V0.30.6](CYWEB-HR-SETTINGS-ROSTER-0306-20261128.md)、[V0.30.7 官方人事資料半年更新](CYWEB-HR-OFFICIAL-UPDATES-0307-20261128.md)（使用者授權先合併部署，補審待補）、[V0.30.8 班表列印與備註版面](CYWEB-HR-ROSTER-PRINT-0308-20261129.md)。
 
 - [V0.31.0 全系統介面盤點](CYWEB-UI-AUDIT-0310-20261130.md)：首批完成指定寬版視窗與結構設定表，附雙尺寸截圖與待複核清單。
 
-- [V0.30.0 BOT 巡視場次狀態與補送](CYWEB-BOT-PATROL-STATUS-20261125.md)：場次狀態改由則數驅動、補送較早場次、90 天保存、送出內容原文並排（migration 0085）。
+- [V0.30.0 BOT 巡視場次狀態與補送](CYWEB-BOT-PATROL-STATUS-20261125.md)：場次狀態改由則數驅動、補送較早場次、90 天保存、送出內容原文並排（migration 0085）。**狀態更新：檔內 Claude 審查結論為通過（2026-11-25）。**
 - [V0.29.4 薪資月份任用值](CYWEB-PAYROLL-MONTH-ASSIGNMENTS-20261125.md)：薪資讀月底任用值、月中異動出待補、薪資到出勤定位日期。
 - [V0.29.3 視窗寬度全面盤點](CYWEB-DIALOG-WIDTH-AUDIT-20261125.md)：93 個視窗依 400／560／860 規則盤點，移除 8 個專屬寬度、改 6 個尺寸，保留 5 個寬表並寫明理由。
 - [V0.29.2 身分證就地顯示與我的資料重排](CYWEB-PROFILE-ID-REVEAL-20261125.md)：共用身分證就地顯示、本人取號端點（無稽核）、我的資料重排、獎金單人視窗、關閉確認文案修正；基於 V0.29.1，未合併、未部署。 **狀態更新 2026-11-25：已審查並合併部署（見 CHANGELOG）。**

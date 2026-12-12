@@ -488,7 +488,8 @@ function OperationalApp({
         : route === "erp-item-query"
         ? <ErpAgentCredentialControl isSuperAdmin={session.user.workspaceRole === "SUPER_ADMIN"} />
         : route === "customers" ? <ModuleSettingsButton key={route} role={role} label="客戶" only={["customer_category","customer_status","department"]} />
-        : route === "items" || route === "defects" ? <ModuleSettingsButton key="items" role={role} label="商品" only={["item_erp_sync","item_platform",...(role==="SUPER_ADMIN"?["item_margin" as const]:[])]} />
+        : route === "items" || route === "defects" ? <ModuleSettingsButton key="items" role={role} label="商品" allowUser={allowedModules.has("ITEMS_NAME_TAG_NOTICE")}
+          only={role==="USER"?["item_name_tag"]:["item_erp_sync","item_name_tag","item_platform",...(role==="SUPER_ADMIN"?["item_margin" as const]:[])]} />
         : route === "worklogs" ? <ModuleSettingsButton key={route} role={role} label="工作日誌" only={["worklog-categories","worklog-platforms","scoring"]} />
         : undefined}
       subtitle="志遠企業管理系統"

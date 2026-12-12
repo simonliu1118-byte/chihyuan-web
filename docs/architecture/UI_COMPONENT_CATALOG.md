@@ -37,6 +37,7 @@
 - `forms/StatusToggle.tsx`：狀態按鈕，啟用時顯示綠色「啟用中」，按一下變灰色「停用」；設定表的「狀態」欄一律用它。
 - `forms/PresetTextInput.tsx`：預設選項＋「其他」自填（例：付款條件、發票開立；選其他沒填就存「其他」）。
 - `primitives/TextInput`、`TextArea`、`SelectField`、`SegmentedControl`（2–4 個互斥選項）。
+- `primitives/GroupedNumber.tsx`：千分位數字顯示（V0.33.6）。逗號由樣式用 `::before` 畫，選取複製得到不含逗號的數字；非純數字原樣輸出。商品明細與毛利區的庫存、售價、進價、毛利金額使用它。
 - textarea 不可手動拉大，會隨內容自動長高（`foundation/text-autosize.ts` 全域安裝，不用另外處理）。
 - 鍵盤：每個資料輸入 `<form>` 必須 `onKeyDown={enterAdvancesFields}`（或 `enterAdvancesThenSubmits`），查詢表單用 `role="search"`。`scripts/form-keyboard.test.mjs` 會檢查。中文輸入法組字中的 Enter 要忽略（`isComposing`）。
 
@@ -170,20 +171,20 @@
 - BOT 審稿與憑證表在手機用 cy-rt data-label，動作 handler 不變；桌機仍原表格和按鈕。避免把 BOT 審核的 approve/reject 改成非原生權限流程。
 
 ### WO-0.14.1 第六批（系統管理／首頁）
-- 帳號與權限：手機 ModuleSections 分頁、使用者 DataViewToolbar/ListRow，原權限抽屜控制依業務 owner 不變；群組矩陣 cy-rt 並以 shared CSS 還原每個 checkbox 的操作能力，維持桌機的權限 table。
+- 帳號與權限：手機 ModuleSections 分頁、使用者 DataViewToolbar/ListRow，原權限抽屜控制依業務 owner 不變；群組矩陣 cy-rt 並以 shared CSS 還原每個 checkbox 的操作能力，維持桌機的權限 table。使用者權限總表為單列加橫向捲動（V0.31.3）；權限格與其他欄一樣畫列間實線，超級管理員那列的上框線不消失（V0.33.15）。
 - 異動紀錄以 DataViewToolbar 和 cy-rt，備份共用 LineTable cy-rt，保留記錄展開和安全確認。首頁待辦／通知預覽 ListRow，其他模組原有 DataView renderCard、Dialog/Field/EntryTable 已符合共用策略，不新增替身。
 
 ### WO-0.18.0 委外代工庫存／產出進度
 - `src/ui/data/StockGauge.tsx`：`StockGauge` 是廠商庫存電池條（綠／黃／紅、整數百分比、負庫存顯示「—」）；baseline 與顏色由 `shared/outsourcing-flow.ts` 算，元件不儲存庫存 authority。
 - `ProductionGauge` 共用同樣的條狀元件樣式，成品進度 = 實交／預計，最多 100%。
 - 代工資料單使用 `RecordSheet`＋`RecordRows`，新增發料、交貨、退料、盤點、對帳與付款視窗用 `Dialog`＋`EntryTable`；手機沿用單一 820px 共用排法，不得另建一套 business state。
-- **本項仍在 V0.18.0 開發分支，尚待 CI 與 Claude 審查，不代表正式站已採用。**
+- （歷史註記）本項為 V0.18.0 當時的做法，已隨 V0.18.0 審查並上線；現行流程與畫面見下方 V0.32.0 與 V0.33.18 段落。
 
 ### V0.32.0 委外代工流程（收回驗收／入庫）
 - `src/runtime/modules/OutsourcingFlowView.tsx`：代工單右側明細（標題列、發料→收回驗收→入庫→計價四步驟、成品表、收回驗收與入庫表、可收合發料紀錄）與清單進度條 `ListProgress`；入庫進度共用 `.cy-out-progress` 條。
 - `src/runtime/modules/OutsourcingFlowDialogs.tsx`：收回驗收（`EntryTable` 列：點收｜單位｜合格｜退回重做｜接收扣款｜扣款方式｜扣款值｜原因｜其中重做回收；合格預設跟著點收算，合計不符時該列下方以紅字提示）、入庫、入庫單明細三個視窗內容。
 - 狀態標籤沿用 `StatusChip` 語氣：待發料／待入庫＝警示（等我們處理）、生產中＝資訊、重做中＝危險、已交齊＝成功、已結案＝中性；清單依旗標篩選，一張單可同時命中多個篩選。
-- 四頁籤：代工單｜對帳付款｜代工庫存｜基本資料（協力廠商與單價、BOM 以 `SegmentedControl` 切換）。
+- 五頁籤（V0.33.18 起）：代工單｜對帳付款｜代工庫存｜協力廠商｜BOM；不再有「基本資料」頁籤與其 `SegmentedControl`。協力廠商與 BOM 在 `OutsourcingMasterData.tsx`。三個左側清單（代工單、協力廠商、BOM）每筆一行；協力廠商與 BOM 預設隱藏停用項目，沿用共用資料工具列的 `openOnly` 切換（標籤「顯示使用中」，與人事員工清單同一做法）；代工單狀態為單一下拉（含筆數），預設「未結案」。協力廠商詳情標題列為「修改」＋（「刪除」或「停用／啟用」），修改模式為「取消／儲存」；主檔為六欄表格。單價欄位為品號｜成品｜單價｜計價單位｜生效日｜操作，含「調價」與「歷史」視窗；BOM 料件表使用品號品名關聯查詢與單位下拉，不顯示庫存。代工單詳情的「結案／重新開啟／刪除」桌面並排按鈕、手機收進「…」選單。
 
 ### WO-0.16.0 商品主檔與共用格子內價格表
 - 商品檢視與編輯共用 `RecordSheet` 與 `Field`；基準單位換算及批發多列價格仍由商品表單 owner 管理，不另外建立儲存層。
@@ -196,7 +197,7 @@
 - 動態資料的短視窗統一 `EntryFields`（由 `EntryTable` 與 `Field presentation=cell` 組成）；調薪的四欄一列使用 `EntryTable`，津貼採 `RecordRows`。
 - 薪資總覽桌機數字靠右、手機 `cy-rt cy-rt-list`，不複製寫入 owner。既有 `HrService.salary` POST 不修改，另加單一薪資唯讀 bulk GET。
 
-### V0.20.3 人事表格式整理（待審查）
+### V0.20.3 人事表格式整理（已部署）
 
 EntryFields新增可選columns（1至6）：分組表頭列／輸入列，最後不足格依colSpan填齊；仍由EntryTable及Field presentation=cell處理標籤、必填與手機轉置。不傳columns的既有列式呼叫不變。人事視窗統一傳columns，不複製表單外框。
 
@@ -210,7 +211,7 @@ EntryFields新增可選columns（1至6）：分組表頭列／輸入列，最後
 2. **表格**：表頭樣式一致；每張表都有 1px 橫向分隔線（多個 `tbody` 的分組表也要有）並遵守「一般表格直線」規則；內文 14px（不縮到 13px 以下）；數字靠右；日期不換行；沒有過寬或被擠扁的欄；需要對齊的兩張表共用同一組 `<colgroup>`。
 3. **切換日期／月份／年份**一律用共用 `MonthPicker`（`precision="day"` 為有上下限的單日切換，`precision="year"` 為年份），不做有框的「上一年／下一年」按鈕。
 4. **工具列**：搜尋框桌機約 240–280px、手機滿版；下拉依內容寬度；輸入框、下拉、按鈕的聚焦外框是單一完整、不被裁切的 2px 外框（`forms.css`）。
-5. **彈窗**寬度只用 400／560／860，內容不擁擠也不拉得過長。
+5. **彈窗**寬度只用 400／560／860（`small`／`medium`／`large`），內容不擁擠也不拉得過長；不常開啟的大表格可用 `xlarge`（1180px，V0.33.6 起，例：商品毛利明細），一般視窗不要用。
 6. **手機**：沒有整頁橫向捲動（刻意可捲動的表格區除外）、觸控目標 ≥ 40px、重要文字不被截斷、固定底部列不蓋住內容。
 7. **深色**：對比足夠，沒有白色區塊或白帶。
 8. **空狀態**：沒有資料時有刻意設計的說明（不是一個空表頭）。

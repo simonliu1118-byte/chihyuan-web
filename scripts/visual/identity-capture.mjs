@@ -5,7 +5,7 @@ import {setTimeout as delay} from "node:timers/promises";
 const {chromium}=createRequire(import.meta.url)(process.env.PW??"playwright");
 const out=process.argv[2]??"artifacts/identity-matrix",port=Number(process.env.PORT??4391),base="http://127.0.0.1:"+port+"/scripts/visual/identity.html";
 mkdirSync(out,{recursive:true});
-const MODS=[["CUSTOMERS","客戶"],["ITEMS","商品"],["ITEMS_COST_MARGIN","商品－成本及毛利分析"],["DEFECTS","瑕疵"],["ORDERS","銷售工單"],["OUTSOURCING","委外/代工"],["WORKLOGS","工作日誌"],
+const MODS=[["CUSTOMERS","客戶"],["ITEMS","商品"],["ITEMS_COST_MARGIN","商品－成本及毛利分析"],["ITEMS_NAME_TAG_NOTICE","商品－品名標籤通知"],["DEFECTS","瑕疵"],["ORDERS","銷售工單"],["OUTSOURCING","委外/代工"],["WORKLOGS","工作日誌"],
  ["ERP_ITEM_QUERY","ERP 商品查詢"],["ERP_CUSTOMER_QUERY","ERP 客戶查詢"],["ERP_RECEIVABLE_QUERY","ERP 未收款查詢"],["ERP_SUPPLIER_QUERY","ERP 供應商查詢"],["ERP_RESTOCK_ASSIST","進貨輔助"],
  ["ORDERING","叫貨"],["ORDERING_CN_PURCHASE","叫貨－中國貨採購"],["STORE_CUSTOMER_ORDERS","門市顧客訂購"],["STORE_REPAIRS","門市售後維修"],["STORE_STOCKTAKE","門市庫存盤點"],["STORE_MONTHLY_TODOS","門市月度待辦"],
  ["ERP_ITEM_COST","ERP 商品成本"],["BOT_CENTER","BOT 管理中心"],["ANNOUNCEMENT_PUBLISH","公司公告－發布管理"],["PERSONAL_NOTICE_SEND","個人通知－發送管理"]];
@@ -21,7 +21,7 @@ const state={
 };
 const give=(id,codes)=>codes.forEach(c=>state.grants.add(id+":"+c));
 give("E2",["CUSTOMERS","ITEMS","DEFECTS","ORDERS","OUTSOURCING","WORKLOGS","ORDERING","STORE_CUSTOMER_ORDERS","ANNOUNCEMENT_PUBLISH"]);
-give("E3",["CUSTOMERS","ITEMS","ITEMS_COST_MARGIN","DEFECTS","ORDERS","OUTSOURCING","WORKLOGS","ERP_ITEM_QUERY","ERP_CUSTOMER_QUERY","ERP_RESTOCK_ASSIST","ERP_RECEIVABLE_QUERY","ORDERING","ORDERING_CN_PURCHASE","BOT_CENTER","ANNOUNCEMENT_PUBLISH","PERSONAL_NOTICE_SEND"]);
+give("E3",["CUSTOMERS","ITEMS","ITEMS_COST_MARGIN","ITEMS_NAME_TAG_NOTICE","DEFECTS","ORDERS","OUTSOURCING","WORKLOGS","ERP_ITEM_QUERY","ERP_CUSTOMER_QUERY","ERP_RESTOCK_ASSIST","ERP_RECEIVABLE_QUERY","ORDERING","ORDERING_CN_PURCHASE","BOT_CENTER","ANNOUNCEMENT_PUBLISH","PERSONAL_NOTICE_SEND"]);
 give("E4",state.groups[0].modules);give("E5",state.groups[0].modules);
 const log=[];
 const ok=(r,data)=>r.fulfill({status:200,contentType:"application/json",body:JSON.stringify({ok:true,requestId:"v",data})});

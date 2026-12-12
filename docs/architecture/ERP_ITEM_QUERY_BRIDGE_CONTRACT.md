@@ -1,20 +1,20 @@
 # ERP 查詢 Bridge — CY Web current contract
 
-狀態：CY Web ERP 查詢實作契約（本契約最新功能更新 V0.9.43；全站目前 V0.9.47）。涵蓋 ERP 查詢頁（商品、客戶、供應商、進貨輔助、未收款、排程佇列）與 CYERPAutoQuery Agent 佇列；不改變既有 Item／Customer 主檔權威。
+狀態：CY Web ERP 查詢實作契約（總覽節的基準為 V0.9.43，其後的功能依版本在各節累積；最近更新 V0.33.20）。涵蓋 ERP 查詢頁（商品、客戶、供應商、進貨輔助、未收款、排程佇列）與 CYERPAutoQuery Agent 佇列；V0.33.0 起商品主檔由高雄 ERP 同步寫入（見「商品 ERP 同步」），V0.33.20 起人事一般健保表經公司電腦代下載（見「官方檔案經公司電腦代下載」）。ERP 仍為唯讀，不改變客戶 Item／Customer 主檔以外的資料權威。
 
 ## ERP 查詢目前狀態總覽（最近功能規格 V0.9.43）
 
 下面各節依版本累積寫成；較早的段落若與本節不同，以本節與較新的段落為準。
 
 - **頁面**：導覽只有「ERP 查詢」（route `erp-item-query`）。類別依權限顯示：商品 `ERP_ITEM_QUERY`、客戶 `ERP_CUSTOMER_QUERY`、供應商 `ERP_SUPPLIER_QUERY`、進貨輔助 `ERP_RESTOCK_ASSIST`（需同時有商品與客戶查詢權限）、未收款 `ERP_RECEIVABLE_QUERY`；類別列右側「排程佇列」按鈕打開右側欄（V0.9.43 起不遮住頁面）。標準進價另需 `ERP_ITEM_COST`。舊連結 `#restock-assist` 轉到 ERP 查詢。
-- **查詢類型**：`ITEM_NO`、`ITEM_NAME`、`CUSTOMER_NO`、`CUSTOMER_NAME`、`SALES`、`SUPPLIER_NO`、`SUPPLIER_NAME`、`PURCHASES`、`RECEIVABLE`、`ORDER`、`RESTOCK`（權限對照見 `MODULES_FOR_TYPE`）。
+- **查詢類型**：`ITEM_NO`、`ITEM_NAME`、`CUSTOMER_NO`、`CUSTOMER_NAME`、`SALES`、`SUPPLIER_NO`、`SUPPLIER_NAME`、`PURCHASES`、`RECEIVABLE`、`ORDER`、`RESTOCK`（權限對照見 `MODULES_FOR_TYPE`）。另有網站排程或系統建立、使用者不能自行送出的類型：`STOCKTAKE_SYNC`、`STOCKTAKE_WRITE`（盤點）、`ITEM_SYNC`（V0.33.0 商品單頭全量／增量同步）、`OFFICIAL_DOWNLOAD`（V0.33.20 官方檔案代下載）；`ITEM_DETAIL_SYNC`（庫別輪替）是網站內部的同步種類，送給 Agent 的是一般 `ITEM_NO` 查詢。
 - **佇列**：每位成員最多 3 筆 QUEUED／RUNNING；Agent 一次執行一筆，依送入時間領取；ERP 暫停時可加入佇列，暫停結束後才領取（V0.9.43）。排隊工作在 Agent 連線或執行中時等待，Agent 離線（無 RUNNING、60 秒內無 claim）且建立超過 120 秒才 `EXPIRED`，最長 60 分鐘。
 - **RUNNING 逾時**：一般 180 秒、含歷史異動 300 秒、報表類（SALES、PURCHASES、RECEIVABLE、ORDER）600 秒、RESTOCK 1800 秒，逾時為 `FAILED/AGENT_TIMEOUT`。
 - **保存**：結果 JSON 完成後 5 分鐘清除（`resultCleared:true`），metadata 7 天（V0.9.53 起，原 30 天）；清理由網站排程執行（V0.9.53 起；V0.9.86 起併入唯一的 `*/5` 排程：逾時與結果清除每 5 分鐘、7 天保留期每日台灣 03:15），不在 API 請求中順便執行；使用者查看自己排隊／執行中的查詢時，會當場判斷是否逾時；進貨輔助另把每日銷貨彙總寫入 `erp_sales_*`（不隨查詢清除）。
 - **使用者 API**：`POST /api/erp/item-queries`、`GET /api/erp/item-queries/:id`、`GET /api/erp/item-queries/recent`、`GET /api/erp/queue`、`GET /api/erp/agent-status`、`POST /api/erp/agent-control`、`GET|POST|DELETE /api/erp/agent-credentials`（Super Admin）。
 - **Agent API**：`POST /api/erp-agent/item-queries/claim`（回 `{job,control}`）、`POST /api/erp-agent/item-queries/:id/complete`、`POST /api/erp-agent/item-queries/:id/progress`（RESTOCK）、`POST /api/erp-agent/control`。
 - **前端**：ERP 查詢頁開過後切到其他模組仍保留；每個類別各自保留查詢與結果，每 1.5 秒輪詢；開啟時接回近 24 小時內各類別最新的查詢；類別不在畫面上時完成會出通知。查詢失敗（ERP 未開、畫面不符、匯出失敗、程式錯誤、逾時）時詢問是否強制關閉 ERP。
-- **Migration**：0009–0014、0019、0021、0025、0026、0027。
+- **Migration**：0009–0014、0019、0021、0025、0026、0027；`erp_item_queries` 其後在 0092（加 `ITEM_SYNC`、`item_sync_run_id`）與 0100（加 `OFFICIAL_DOWNLOAD`）重建，進貨輔助銷售歷史在 0090 改為依品號＋單位分列。
 
 ## V0.11.3 未收款表格呈現
 - 客戶群組仍依既有 ERP 結果計算；主表使用共用 `cy-op-table`，展開使用 `ExpandToggle`，同表中接續客戶的明細列。
@@ -61,6 +61,8 @@ CYapps `apps/CYERPAutoQuery/ItemFieldCatalog.cs`：
 | 接續 | `truncated:true` 時用最後一筆品號作為下一次含頭起點，原本重複的邊界筆略過。只在最後一頁完整結束後才套用缺漏停用。無法可靠前進時整次記為失敗，先前已提交的更新保留。 |
 | 庫別輪替 | 網站排程叫做 `ITEM_DETAIL_SYNC`，Agent 收到相同的 `ITEM_NO` 查詢，每次處理一個品號。網站把背景工作排在同一佇列的使用者查詢之後。 |
 | 商品立即更新 | 瀏覽器以 `POST /api/erp/item-queries` 傳 `{queryType:"ITEM_NO",itemNo,refreshItemMaster:true}`。需商品權限、限已建檔品號，完成時由商品 API 讀取有權限的欄位。這種工作的查詢回應只提供狀態以供輪詢。一般 ERP 即時查詢入口維持原結果與授權，成功時也回寫有回傳的商品欄位。 |
+
+**庫別輪替遇 ERP 卡住時的重試（V0.33.7，V0.33.9 改為 3 次）：** Agent 回報 FAILED 且 `errorCode` 為 `ERP_STATE`（「ERP 畫面狀態不符」）時，該品號不算失敗，網站以 `not_before`＝現在＋10 分鐘重新排同一筆 `ITEM_NO` 工作；同一品號連同第一次共試 3 次（`ITEM_DETAIL_STUCK_ATTEMPTS`），第 3 次仍失敗就停止本次輪替並把該次紀錄標示失敗。Agent V1.4.3 起，單身沒有任何庫別時回傳空的 `warehouses`，網站視為該品號已檢查完成（更新檢查時間，不當失敗）。重試工作排在使用者查詢之後（`idx_erp_query_priority`）。
 
 全量起訖採工單約定的數字到英數上限，起點 `0`、終點為連續 40 個 `z`。服務端使用相同掃描區間判斷缺漏。成本與進價只由有 `ERP_ITEM_COST` 的使用者讀取，毛利另需 `ITEMS_COST_MARGIN`。Agent 失敗原因採固定訊息。全量原始回報不放進短期工作結果或通用稽核欄位。
 

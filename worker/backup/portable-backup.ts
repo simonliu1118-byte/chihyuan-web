@@ -490,6 +490,9 @@ export async function restoreIntoEmptyDatabase(db: D1Database, bundle: PortableB
   // carries the table; older snapshots retain the migration's default platforms.
   if(data.tables.item_web_platforms?.rows.length)
     statements.push(db.prepare("DELETE FROM item_web_platforms"));
+  // 0101 seeds the confirmed 品名標籤; a backup that carries the table replaces them, an older one keeps them.
+  if(data.tables.item_name_tags?.rows.length)
+    statements.push(db.prepare("DELETE FROM item_name_tags"));
   for (const table of BACKUP_TABLES) {
     const value = data.tables[table];
     if (!value?.rows.length) continue;

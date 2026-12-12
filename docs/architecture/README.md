@@ -89,19 +89,22 @@ Archive、舊 preview、review backlog、readiness checkpoint、已結案舊 han
 - `CUSTOMER_UI_COMPOSITION.md`
 - `CUSTOMER_EDIT_INTERACTION.md`
 - `CUSTOMER_RELATED_UI.md`
-- `ERP_ITEM_QUERY_BRIDGE_CONTRACT.md` — ERP 查詢（商品、客戶、供應商、進貨輔助、未收款、排程佇列）、CYERPAutoQuery Agent 佇列、憑證、ERP 關閉／暫停與短期資料契約；開頭有目前狀態總覽。
-- `ITEM_MODULE_CONTRACT.md`
+- `ERP_ITEM_QUERY_BRIDGE_CONTRACT.md` — ERP 查詢（商品、客戶、供應商、進貨輔助、未收款、排程佇列）、CYERPAutoQuery Agent 佇列、憑證、ERP 關閉／暫停與短期資料契約；含商品 ERP 同步（`ITEM_SYNC`、庫別輪替重試）與官方檔案代下載（`OFFICIAL_DOWNLOAD`）；開頭有目前狀態總覽。
+- `ITEM_MODULE_CONTRACT.md` — 商品主檔（開頭為 V0.33.x 現行行為：ERP 同步後唯讀、網站可修改欄位）。
+- `ITEM_ERP_SYNC_DESIGN.md` — 商品主檔與高雄 ERP 同步（欄位歸屬、排程、庫別輪替重試；開頭列出實作後的差異）。
+- `../development/ITEM_MARGIN_PLAN.md`、`../development/ITEM_MARGIN_PHASE2_DESIGN.md` — 商品毛利分析兩階段規格。
 - `DEFECT_MODULE_CONTRACT.md`
 - `SALES_WORK_ORDER_MODULE_CONTRACT.md`
-- `CONTRACTOR_OUTSOURCING_MODULE_CONTRACT.md`
+- `CONTRACTOR_OUTSOURCING_MODULE_CONTRACT.md` — 委外／代工現行契約（V0.32.0 收回驗收／入庫單流程、V0.33.18 五頁籤、協力廠商停用／刪除、單價歷史、一成品一份 BOM）。
+- `OUTSOURCING_FLOW_V2_DESIGN.md` — V0.32.0 流程改版的設計過程紀錄（頁籤與清單部分已被 V0.33.18 取代，開頭有註記）。
 - `WORK_LOG_MODULE_CONTRACT.md`
 - `SETTINGS_ADMIN_MODULE_CONTRACT.md`
 - `ORDERING_MODULE.md` — 叫貨（草稿、送出、修改、到貨與到貨修改、未到貨、廠商頁、進貨輔助抽屜、可攜備份）。
 - `STORE_CUSTOMER_ORDERS.md` — 門市顧客訂購／黑名單、手動進度日期、逐筆歷程與三選一聯絡方式。叫貨連動仍為 TODO，不是現有能力。
-- `STORE_MONTHLY_TODOS.md` — 門市月度待辦、月份生效區間、項目週期、換行版面、編輯期限、管理員設定、獨立日期／無日期辦理、補漏排程與可攜備份。
+- `STORE_MONTHLY_TODOS.md` — 門市月度待辦、月份生效區間、項目週期、換行版面、編輯期限、管理員設定、獨立日期／無日期辦理、只顯示該月有紀錄的項目（V0.33.14）、補漏排程與可攜備份。
 - `STORE_EQUIPMENT_MAINTENANCE.md` — 售後維修下的出機紀錄、同客戶同月到訪彙整、共用登記與歷程。
 - `STORE_REPAIRS.md` — 門市售後維修（流程、取消、逾期、維修單照片、API 與資料）。
-- `HR_MODULE_DESIGN.md`、`HR_MODULE_CONTRACT.md` — 人事（主檔、排班出勤、請假特休加班補休）；`HR_PAYROLL_CONTRACT.md`為第三批Build2每月薪資、法定案件／補充保費／前期差額、官方表及指定更正契約（待審）；`HR_LEGAL_WATCH.md` 為每月法規檢查。
+- `HR_MODULE_DESIGN.md`、`HR_MODULE_CONTRACT.md` — 人事（主檔與掃描留檔、排班出勤、彈性班別、支援門市、月結與列印、請假特休加班補休）；`HR_PAYROLL_CONTRACT.md` 為每月薪資、薪資紀錄（約定實領、全勤、本月加給、薪資項目性質）、獎金與補充保費、法定案件／前期差額、官方表（一般健保經公司電腦 Agent 代下載）及指定更正契約（現行）；`HR_LEGAL_WATCH.md` 為每半年（6/20、12/20）法規檢查。
 - `BOT_CENTER.md` — BOT 管理中心（進度、待審稿、回報、今日完成）。通過或退回只回寫審核結果，不發布。
 - `AGENT_API_DESIGN.md` — AI 代理接口設計（草案）：代理帳號、憑證、共用伺服器端授權、高風險動作不開放、寫入待確認；開放前須完成伺服器端規則盤點。
 - [HOME_HUB.md](HOME_HUB.md) — 首頁、個人待辦、公告通知雙頁籤、站內鈴鐺提醒及權限。

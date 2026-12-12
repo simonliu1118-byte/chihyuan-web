@@ -13,11 +13,13 @@ export interface HubNotice {
 export interface HubRecipient {id:number; employeeNo:string|null; name:string;}
 export interface HubReadReceipt {id:number; employeeNo:string|null; name:string; readAt:string|null;}
 export interface HubReminder {
- id:string; kind:"todo"|NoticeKind|"bot"; title:string; subtitle:string; sortAt:string; tier:number;
+ id:string; kind:"todo"|NoticeKind|"bot"|"nameTag"; title:string; subtitle:string; sortAt:string; tier:number;
 }
 export interface HubReminderCounts {overdue:number; today:number; personal:number; company:number; total:number;
  /** BOT 待審稿件（只算有 BOT 管理中心權限的人）；botOverdue 是今天以前送來還沒審的。 */
- bot:number; botOverdue:number;}
+ bot:number; botOverdue:number;
+ /** 品名標籤待確認個數（只算有「品名標籤通知」權限的人，含超級管理員）；確認後消失。 */
+ nameTags:number;}
 export interface HubReminderPage {items:HubReminder[]; nextCursor:string|null; more:boolean; counts:HubReminderCounts;}
 export interface HubSummary {
  counts:HubReminderCounts;

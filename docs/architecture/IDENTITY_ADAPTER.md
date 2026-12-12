@@ -95,6 +95,8 @@ CY Web does not persist a duplicate Identity session table. Later requests resol
 
 A normal Session may only be created from a successful **permanent-password login**.
 
+**登入逾時提示（V0.33.12）：** Session 到期或失效時，`AuthGate` 自動登出並以對話框提示，標題「請重新登入」、內容「為了帳號安全，登入一段時間後會自動登出，請重新輸入密碼登入。」；登入表單不再以紅字重複同一段訊息。各業務頁取得 `AUTH_REQUIRED`／`AUTH_INVALID` 時的錯誤訊息統一為「登入已逾時，請重新登入。」帳號已無法使用系統時（`ACCESS_DENIED`）改提示「此帳號目前已無法使用系統，請聯絡管理員。」
+
 ## 7. First Email verification / first login
 
 New Employee flow is named **Email 驗證**. CY Web must not expose a separate「啟用帳號」entry.

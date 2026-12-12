@@ -40,3 +40,7 @@
 - 這四表屬持久正式業務資料，納入 CYWEB 可攜備份 schema-columns；最新 migration marker 同步。備份中含私人內容，沿用既有備份保密與還原保護，不能將真實資料放入公開 Git 或測試附件。
 - 所有 API 位於 /api/hub/，先通過 CYID Identity 與 active app member，限制 JSON 大小、本文長度、收件人上限及列表頁數；不改既有 BOT、ERP、Identity、Webhook secret、Worker 與 D1 名稱。
 - 2026-11-09：Claude 依審查紀錄修正後，以最新 main 重整為 V0.13.0，經使用者授權合併部署並套用 0059。
+
+## V0.33.22 品名標籤待確認（鈴鐺的即時提醒行）
+
+商品 ERP 同步發現新的品名標籤後不發推播通知（不寫 `hub_notices`）。`/api/hub/reminders` 與 `/api/hub/summary` 對 `checkModuleAccess(ITEMS_NAME_TAG_NOTICE)` 通過的人（SUPER_ADMIN 隱含、需先有 ITEMS）查 `item_name_tags` 的 `pending` 列：`counts.nameTags` 為待確認個數並計入 `counts.total`；第一頁最前面多一個 `kind:"nameTag"` 項目「品名標籤待確認 N 個」，副標題為前 3 個標籤（`<缺書特價>、<新品>`，超過 3 個加「等」）。確認後該行自己消失；點一下開商品頁。與 BOT 待審稿件同為即時計算的提醒行。
