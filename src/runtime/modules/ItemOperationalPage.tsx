@@ -21,6 +21,7 @@ import { formatDate, formatItem } from "../../ui/foundation/format";
 import { unitFactorToBase } from "../../../shared/unit-conversion";
 import { parseScaled4, formatScaled4 } from "../../../shared/fixed-point";
 import { StatusChip } from "../../ui/primitives/StatusChip";
+import { ItemNameTagsContext, ItemNameWithTag } from "./item/ItemNameTag";
 import { Loading } from "../../ui/feedback/Loading";
 import { enterAdvancesFields } from "../../ui/foundation/enter-advance";
 import { LoadMoreRow, useLoadMore } from "../../ui/data/useLoadMore";
@@ -306,9 +307,8 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
       })
       .catch((error) => {
         if (!cancelled) {
-          setSelected(null);
-          setNumberHistory([]);
-          setPriceHistory([]);
+          // A failed background refresh keeps the item on screen; only a failed switch clears it.
+          setSelected(current => current?.id === selectedId ? current : null);
           reportError(errorMessage(error));
         }
       })
@@ -457,7 +457,7 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
   </div>;
 
 
-  return <div className="cy-item-op">
+  return <ItemNameTagsContext.Provider value={lookups?.nameTags ?? null}><div className="cy-item-op">
     {confirmationDialog}
     {selected && relatedDialog === "defectCreate" && canViewDefects ? <DefectForm key={selected.id} mode="create"
       fixedItem={{ id: selected.id, itemNo: selected.itemNo, name: selected.name }}
@@ -554,12 +554,12 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
         <div className="cy-op-list">
           {!compact&&rows.some(row=>row.plannedItemNo)?<div className="cy-item-list-head"><span>商品</span><span>新品號（預定）</span></div>:null}
           {rows.map(row=>compact
-            ?<ListRow key={row.id} title={[row.itemNo,row.name].filter(Boolean).join(" ")} subtitle={row.plannedItemNo?`新品號 ${row.plannedItemNo}`:undefined}
+            ?<ListRow key={row.id} label={[row.itemNo,row.name].filter(Boolean).join(" ")} title={<>{row.itemNo?row.itemNo+" ":""}<ItemNameWithTag name={row.name}/></>} subtitle={row.plannedItemNo?`新品號 ${row.plannedItemNo}`:undefined}
                trailing={row.isActive?<small>{categoryName(row)}</small>:<StatusChip>已停用</StatusChip>}
                selected={selectedId===row.id} onClick={()=>void selectItem(row.id)}/>
             :<button key={row.id} type="button" className={`cy-op-list-row cy-item-row ${selectedId===row.id?"active":""}`}
                aria-current={selectedId===row.id?"true":undefined} onClick={()=>void selectItem(row.id)}>
-               <strong title={[row.itemNo,row.name].filter(Boolean).join(" ")}><span className="cy-list-row-no">{row.itemNo}</span>{row.name}</strong>
+               <strong title={[row.itemNo,row.name].filter(Boolean).join(" ")}><span className="cy-list-row-no">{row.itemNo}</span><ItemNameWithTag name={row.name}/></strong>
                {row.plannedItemNo?<span className="cy-nowrap" aria-label="新品號（預定）">{row.plannedItemNo}</span>:null}
                {row.isActive?<small>{categoryName(row)}</small>:<StatusChip>已停用</StatusChip>}
              </button>)}
@@ -586,14 +586,15 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
               onPatch={patch}/>
 
   </form>
-        ) : loadingDetail ? (
+        ) : loadingDetail && selected?.id !== selectedId ? (
+          // 立即更新 refreshes in the background (user 2026-12-12): the page stays and the new data swaps in.
           <Loading />
         ) : selected ? (
           <div>
             <div className="cy-record-header">
               <div>
                 {/* One line (user 2026-12-09): 品號｜品名, 已停用 when retired, and only the ERP sync time. */}
-                <h2 className="cy-item-title">{[selected.itemNo,selected.name].filter(Boolean).join("｜")}
+                <h2 className="cy-item-title"><span className="cy-item-title-text">{selected.itemNo}{selected.itemNo&&selected.name?"｜":""}<ItemNameWithTag name={selected.name}/></span>
                   {!selected.isActive ? <StatusChip>已停用</StatusChip> : null}
                   {syncedAt ? <small className="cy-nowrap">高雄 ERP 同步 {formatDateTime(syncedAt)}</small> : null}</h2>
               </div>
@@ -641,7 +642,7 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
         )}
       </section>
     </div>
-  </div>;
+  </div></ItemNameTagsContext.Provider>;
 }
 
 function Info({ label, value }: { label: string; value: string | null | undefined }) {

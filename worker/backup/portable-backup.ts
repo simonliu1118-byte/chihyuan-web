@@ -9,7 +9,7 @@ export const BACKUP_TABLES = Object.keys(BACKUP_COLUMNS).sort();
  * The latest migration in migrations/ (file name without .sql). Bump it with every migration; a test
  * keeps it in step. A backup records it, and a restore maps its data by table and column name.
  */
-export const CURRENT_MIGRATION = "0100_erp_official_download";
+export const CURRENT_MIGRATION = "0101_item_name_tags";
 /**
  * Only for a migration that changes what existing data means (moves, renames, drops or recomputes
  * values). New tables, new columns with a default, new indexes and wider checks need nothing here:
@@ -490,6 +490,9 @@ export async function restoreIntoEmptyDatabase(db: D1Database, bundle: PortableB
   // carries the table; older snapshots retain the migration's default platforms.
   if(data.tables.item_web_platforms?.rows.length)
     statements.push(db.prepare("DELETE FROM item_web_platforms"));
+  // 0101 seeds the confirmed 品名標籤; a backup that carries the table replaces them, an older one keeps them.
+  if(data.tables.item_name_tags?.rows.length)
+    statements.push(db.prepare("DELETE FROM item_name_tags"));
   for (const table of BACKUP_TABLES) {
     const value = data.tables[table];
     if (!value?.rows.length) continue;

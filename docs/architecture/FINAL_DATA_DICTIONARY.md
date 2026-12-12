@@ -826,3 +826,9 @@ V0.32.0：migration `0091_outsourcing_flow_v2.sql` 委外代工改版（收回�
 - 0090：`erp_sales_items` 主鍵改為 `(item_code,unit)`，`erp_sales_daily` 主鍵改為 `(item_code,unit,sale_date)`，索引 `idx_erp_sales_daily_date(sale_date,item_code,unit)`；單位缺值存空字串，舊資料沿用各品號原單位。
 - 0099：`contractors.phone2`、`contractor_price_history`、`ux_bom_recipes_finished_item`（見 §9、§10）。
 - 0100：`erp_item_queries` 重建，`query_type` 加入 `OFFICIAL_DOWNLOAD`；部分唯一索引 `idx_erp_official_download_pending(json_extract(keyword,'$.url')) WHERE query_type='OFFICIAL_DOWNLOAD' AND status IN ('QUEUED','RUNNING')`。該類型工作無擁有者、`item_no='HR_HEALTH_PREMIUM'`，下載內容不存入佇列。
+
+## V0.33.22 商品品名標籤（0101）
+
+`item_name_tags`：`tag` TEXT 主鍵（1～20 字，品名開頭 `<` `>` 之間的文字）、`kind` TEXT NOT NULL（`ended`／`outOfStock`／`lastFew`／`changed`／`special`／`notTag`）、`status` TEXT NOT NULL（`confirmed`／`pending`）、`suggested_kind` TEXT（規則建議，無建議為 NULL，只允許前五種）、`first_seen_at` TEXT NOT NULL、`confirmed_at` TEXT、`confirmed_by` INTEGER FK→app_members(id) ON DELETE SET NULL、`updated_at` TEXT NOT NULL；索引 `idx_item_name_tags_status(status, first_seen_at)`。待確認列的 `kind` 先放建議分類（無建議為 `notTag`），不影響顯示——只有 `confirmed` 且非 `notTag` 才顯示成標籤。
+
+`app_member_module_access.module_code` CHECK 新增 `ITEMS_NAME_TAG_NOTICE`（商品－品名標籤通知）。

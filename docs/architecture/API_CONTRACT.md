@@ -717,3 +717,10 @@ V0.21.0 Build2：超管新增GET／POST `/payroll/legal-cases/:employeeId`（exp
 | PUT | `/rosters/:storeId/:month` | V0.33.15：變動格可帶 `storeSupport`（非店長／門市人員的班別日勾選「支援門市」；店長、門市勾選回 422 欄位 `storeSupport`）；班別 `POST／PATCH /settings/shift-types` 可帶 `isFlexible` |
 | POST | `/payroll/calculate` | V0.33.11：可帶 `extraEarnings`（本月加給，最多 10 筆，`itemTypeId` 須為獎金性質） |
 | GET／POST | `/settings/payroll-rules` | V0.33.20：一般健保改經公司電腦 Agent 下載（`OFFICIAL_DOWNLOAD`），狀態可為「等待公司電腦下載健保表」；補充保費與一般健保分開保存狀態（`health_supplement`） |
+
+## V0.33.22 商品品名標籤與「品名標籤通知」權限
+
+- 新增 `ITEMS_NAME_TAG_NOTICE`（商品－品名標籤通知），route:null，`MODULE_REQUIREMENTS` 依附 `ITEMS`：沒有商品就不生效，授權／群組儲存缺 `ITEMS` 回 409 `MODULE_REQUIREMENT_MISSING`，關閉 `ITEMS` 時一併關閉（回應 `alsoDisabled`），機制同 `ITEMS_COST_MARGIN`。帳號與權限矩陣顯示為「└ 品名標籤通知」，排在商品的其他次級欄之後。SUPER_ADMIN 依既有隱含全授權（矩陣顯示「超級管理員擁有全部權限」）；USER／ADMIN 不自動取得。
+- 鈴鐺：對 `checkModuleAccess(ITEMS_NAME_TAG_NOTICE)` 通過的人（含 SUPER_ADMIN）即時多一行「品名標籤待確認 N 個」（`kind:"nameTag"`，`counts.nameTags`），不寫 `hub_notices`，見 HOME_HUB.md。
+- `GET /api/business/items/lookups` 新增 `nameTags`：已確認且非「不是標籤」的標籤 → 分類。
+- `GET /api/business/items/name-tags`（需 `ITEMS`；角色 ADMIN 以上，或有 `ITEMS_NAME_TAG_NOTICE` 的人；其他 USER 回 403）：`{tags:[{tag,kind,status,suggestedKind,itemCount}...]}`，待確認排最前面。`PUT` 同一路徑，body `{tag,kind}`：待確認→確認，或修改已確認標籤的分類；`kind` 不合法 422 `ITEM_NAME_TAG_INVALID`、標籤不存在 404 `ITEM_NAME_TAG_NOT_FOUND`；寫 Audit `item_name_tag.confirmed`／`item_name_tag.kind_changed`。

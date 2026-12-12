@@ -5,6 +5,7 @@ import {
   parseErpItemProfile, parseItemSyncTarget, parseWarehouseSettings,
   type ErpItemProfile, type ItemSyncRun, type ItemSyncTarget,
 } from "../../shared/item-erp-sync";
+import { nameTagDetectionStatements } from "./item-name-tags";
 
 const RANGE = { codeFrom: ITEM_SYNC_FIRST_CODE, codeTo: ITEM_SYNC_LAST_CODE };
 type Range = typeof RANGE;
@@ -69,6 +70,7 @@ function scaledStorePrice(profile: ErpItemProfile): number | null {
 export async function itemMasterStatements(db: D1Database, profiles: readonly ErpItemProfile[], now: string) {
   const statements: D1PreparedStatement[] = [];
   let added = 0, updated = 0, restored = 0;
+  const writtenNames: string[] = [];
   for (let i=0;i<profiles.length;i+=ITEM_SYNC_COMPARE_LIMIT) {
     const page = profiles.slice(i,i+ITEM_SYNC_COMPARE_LIMIT);
     const stored = await db.prepare(`SELECT id,item_no,name,base_unit,spec,cost,store_price,erp_profile_json,erp_missing_since
@@ -101,6 +103,7 @@ export async function itemMasterStatements(db: D1Database, profiles: readonly Er
       else updated++;
     }
     if (!writes.length) continue;
+    for (const row of writes) writtenNames.push(row.name);
     for(const json of jsonBatches(writes)) statements.push(db.prepare(`INSERT INTO items(item_no,name,base_unit,spec,erp_barcode,erp_category_code,erp_category_name,
       erp_supplier_code,erp_supplier_name,erp_standard_price,erp_item_attribute,erp_profile_json,erp_synced_at,cost,store_price,cost_tax_mode,created_at,updated_at)
       SELECT value->>'code',value->>'name',value->>'unit',value->>'spec',value->>'barcode',value->>'category',value->>'categoryName',
@@ -118,6 +121,8 @@ export async function itemMasterStatements(db: D1Database, profiles: readonly Er
       WHERE NOT EXISTS(SELECT 1 FROM item_erp_detail_checks c WHERE c.item_id=i.id)`)
       .bind(JSON.stringify(newCodes)));
   }
+  // 品名標籤偵測（V0.33.22）：用這批剛寫入的品名，新標籤成待確認並通知；接在商品寫入之後同一批。
+  statements.push(...await nameTagDetectionStatements(db, writtenNames, now));
   return {statements, added, updated, restored, read:profiles.length};
 }
 

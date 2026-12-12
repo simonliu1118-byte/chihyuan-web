@@ -1,3 +1,4 @@
+import type { ItemNameTagMap } from "./item-name-tag";
 import type { LookupSetting, RegionSetting } from "./settings";
 
 export interface BusinessActorRef {
@@ -21,6 +22,8 @@ export interface ItemModuleLookups {
   itemCategories: readonly LookupSetting[];
   /** Distinct ERP 商品分類 on synced items, for the list filter. */
   erpCategories: readonly { code: string; name: string | null }[];
+  /** 已確認要顯示成標籤的品名開頭標籤（標籤文字 → 分類），一次送出，畫面不逐列查詢。 */
+  nameTags: ItemNameTagMap;
 }
 
 export interface CustomerItemOption {

@@ -777,3 +777,5 @@ V0.33.15（0097）彈性班別：`hr_shift_types.is_flexible`（0／1）與新�
 V0.33.16（0098）人事月結：`hr_month_closes(store_id,month)`（`closed_at`、`closed_by`、`revision`；一列即已月結）。解除月結刪除該列並寫 `hr_month_close.reopened` 稽核。
 
 0099 與 0100 見上段；V0.33.18 的協力廠商與 BOM 欄位語意見 §10、§11。
+
+`0101_item_name_tags.sql` 新增 `item_name_tags(tag PK, kind, status, suggested_kind, first_seen_at, confirmed_at, confirmed_by→app_members ON DELETE SET NULL, updated_at)`：`kind` 為 `ended／outOfStock／lastFew／changed／special／notTag`，`status` 為 `confirmed／pending`；種子為原有 25 個標籤（`confirmed`，`confirmed_by` NULL）加「輔行訣五臟用藥法要」（`notTag`）。同時重建 `app_member_module_access`，`module_code` CHECK 加入 `ITEMS_NAME_TAG_NOTICE`（既有授權原樣保留）。備份新增 `item_name_tags`（CURRENT_MIGRATION＝`0101_item_name_tags`）。
