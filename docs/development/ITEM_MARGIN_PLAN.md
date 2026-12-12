@@ -1,6 +1,6 @@
 # 商品毛利分析兩階段執行計畫
 
-- 狀態：第一階段已完成工程實作與本機驗證，待 Claude 審查；未合併／未部署。第二階段 V0.20.0 工程完成，見[最新規格](ITEM_MARGIN_PHASE2_DESIGN.md)與[交接](../handoff/CYWEB-ITEM-MARGIN-ONLINE-20261114.md)；舊第二階段規劃以下述使用者後續定案取代，AI接口延後。
+- 狀態：第一階段（V0.19.0）與第二階段（V0.20.0／V0.20.1）皆已審查並合併部署（各 handoff 已標註）；V0.33.4–V0.33.6 起成本改取 ERP 標準進價、門市價取 ERP 售價定價一，毛利區畫面改版（見 `ITEM_MODULE_CONTRACT.md` 開頭與 CHANGELOG），本文件的計畫內容保留作追溯。第二階段規格見[最新規格](ITEM_MARGIN_PHASE2_DESIGN.md)與[交接](../handoff/CYWEB-ITEM-MARGIN-ONLINE-20261114.md)；舊第二階段規劃以下述使用者後續定案取代，AI接口延後。
 - 日期：2026-11-14（台灣）。
 - 核對基準：main `d1407054310d65c7cf7543153d026c3b6a84aa16`，V0.18.13／BUILD 0。
 - 原規劃 PR #513 僅提交計畫；本分支第一階段的程式、schema 與版本變更見該階段 handoff，未改正式資料或部署流程。

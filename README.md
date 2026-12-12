@@ -21,8 +21,8 @@
 - Database：Cloudflare D1；schema 以 `migrations/` 的 forward migrations 為準，正式已套用版本與發布證據見 `TODO.md`。
 - Static delivery：Workers Static Assets／SPA fallback，所有請求先經 Worker（HTTPS 轉址與 HSTS）。
 - 帳號：CYCloud Identity（CYID）管理帳號、Session 與系統使用權；CY Web 只保存模組權限（Module Access）與業務授權。
-- 模組：客戶、商品、瑕疵、銷售工單、叫貨（含進貨輔助）、門市（顧客訂購、黑名單、月度待辦、售後維修（門市送修／出機紀錄／三年定期維護矩陣）、庫存盤點）、委外/代工、工作日誌、人事、BOT 管理中心、ERP 查詢（經公司電腦上的 CYERPAutoQuery 只讀查 SMART ERP）、帳號與權限、異動紀錄、備份管理、CY 程式、我的帳號。
-- 排程：單一 `*/5` cron 依時間分派所有排程工作（`shared/cyweb-cron.ts`）。
+- 模組：客戶、商品（高雄 ERP 同步，網站唯讀）、瑕疵、銷售工單、叫貨（含進貨輔助）、門市（顧客訂購、黑名單、月度待辦、售後維修（門市送修／出機紀錄／三年定期維護矩陣）、庫存盤點）、委外/代工（代工單、對帳付款、代工庫存、協力廠商、BOM）、工作日誌、人事（人員、排班、出勤、請假、薪資）、BOT 管理中心、ERP 查詢（經公司電腦上的 CYERPAutoQuery 只讀查 SMART ERP）、帳號與權限、異動紀錄、備份管理、CY 程式、我的帳號。
+- 排程：單一 `*/5` cron 依時間分派所有排程工作（`shared/cyweb-cron.ts`）：ERP 逾時與清理、門市月度與人事目前值推進、CY 程式清單、BOT 保存期、每日備份、人事官方資料（每年 6/20、12/20）；商品 ERP 同步（全量約台灣 02:30、庫別輪替預設 03:30 起）與一般健保代下載重排（03:15）由 ERP 維護流程觸發。
 - 備份：D1 → R2（每日台灣 03:30）＋ GCS（週三／週日）；手動備份與隔離還原已驗收，自動排程已啟用（2026-11-03）。
 - 部署：合併 main 不會部署；授權後從 main 執行「CY Web Deploy」的 `deploy-development`，流程與成功判定見 `docs/development/IDENTITY_DEPLOYMENT.md`。
 

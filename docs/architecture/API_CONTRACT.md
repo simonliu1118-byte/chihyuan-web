@@ -665,7 +665,7 @@ GraphQL 結構以 [Cloudflare 官方 D1 Metrics and Analytics](https://developer
 ## WO-0.9.25 人事第二期 2b
 全部須 CYID SUPER_ADMIN。GET /api/business/hr/leave/summary?year=&storeId=；GET /api/business/hr/employees/:id/leave?year=；POST /api/business/hr/leave-requests；POST /api/business/hr/leave-requests/:batchId/cancel；POST /api/business/hr/leave-requests/:batchId/attachments；GET /api/business/hr/leave-attachments/:id；GET/POST/PATCH /api/business/hr/settings/leave-types；PATCH /api/business/hr/annual-leave-years/:id/notice；POST /api/business/hr/employees/:id/comp-time；POST /api/business/hr/comp-time/:kind/:id/extend；POST /api/business/hr/comp-time/overtime/:id/settle。補休不足 409 HR_COMP_INSUFFICIENT、假額不足 409 HR_LEAVE_QUOTA、已有正式假單擋 409 HR_LEAVE_FORM_EXISTS。R2 缺少綁定 503 HR_FILES_UNAVAILABLE。詳見 HR_MODULE_CONTRACT.md。
 
-## 商品毛利查詢（V0.19.0，第一階段待審查）
+## 商品毛利查詢（V0.19.0，已審查並部署）
 
 `GET /api/business/items/:id/margin`：沿用 CYID session 及 ITEMS 模組權限；401 未登入、403 無權限、404 無商品。唯讀，無新增的 AI 或寫入權限。商品新增／更新成本稅別必填 inclusive／exclusive／no_tax，空值或舊 none 回欄位驗證 422；舊資料 NULL 仍可讀。
 
@@ -679,7 +679,7 @@ GraphQL 結構以 [Cloudflare 官方 D1 Metrics and Analytics](https://developer
 
 無次級權限的一般商品PATCH不得提供cost／costTaxMode（即使null）；由server保留現存值，舊待補NULL亦不猜測，其他欄位／售價仍可更新。具權限者成本稅別維持三選一必填。新增商品需選成本稅別，故無成本權限者新增停用、POST403，交具權限者建立。0070擴充既有授權表CHECK且保留原授權，不自動替員工加授權；由既有權限管理者自行設定。
 
-## V0.20.0 商品網路毛利與手動設定（待審查，未合併／部署）
+## V0.20.0 商品網路毛利與手動設定（已審查並部署）
 
 GET `/api/business/items/:id` 在具有ITEMS及ITEMS_COST_MARGIN時附加`margin`（原非網路結果＋`online`）；同一商品aggregate只讀一次。`online`各平台含主檔price、rules及revision、basic／activity、basicShipping／shipping、basicTiers／tiers。兩tiers陣列分別對應基本、基本＋活動；每列含minimum／maximum及各券coupons端點，端點含門檻orderAmount、折讓比例discountRatio、商品折抵itemDiscount、result及theoretical。金額／百分比為兩位小數字串，零收入比率null。沒有設定或成本時不虛構結果。舊GET `/:id/margin`保留相同後端核心，前端不再另呼叫。
 
@@ -689,7 +689,7 @@ GET／PUT `/api/business/items/platform-margin-rules/:platformId`：GET要求商
 
 網路費用後結果型別為`ContributionValue`（`contributionAmount`／`contributionMarginPercent`），與原商品基本毛利`MarginValue`（`grossProfit`／`grossMarginPercent`）明確區分，畫面仍以「毛利」方便閱讀；兩者共用同一精確計算核心。
 
-## V0.20.1 平台獨立品類費率（待審查／未部署）
+## V0.20.1 平台獨立品類費率（已審查並部署）
 
 規則新增`categoryFees`陣列，項目為PlatformFee加穩定字串id；蝦皮與Mo+分別保存在各platformId的規則中。舊規則沒有此欄時讀為空陣列。每平台上限100品類、名稱同平台不重複、金額／上下限與普通費率同驗證，跨平台可同名。
 
@@ -697,7 +697,7 @@ GET `/api/business/items/platforms`既有平台回應新增`feeCategories: [{id,
 
 毛利每平台新增`categoryFee`（所選費率或null），加入基本及基本＋活動兩欄。該平台缺品類時status為「請先選擇品類」，該平台的basic／activity／運費結果為null、區間空；其他通路不受影響。品類變更及完整規則／版本／Audit原子提交；刪除使用中品類422並rollback，穩定id使改名不影響商品。
 
-## V0.21.0 每月薪資及指定更正（工作分支，待Claude審查）
+## V0.21.0 每月薪資及指定更正（已審查並部署；流程於 V0.28.0 重整）
 
 新增`/api/business/hr/payroll/*`、`/settings/payroll-rules`、`/settings/attendance-correction-grants`，全部超管。`/attendance-corrections`及`/attendance-corrections/capabilities`為唯一具名ADMIN門市更正例外；Session及啟用帳號仍必須驗證，USER無更正能力。完整方法、revision／來源快照／Audit、錯誤及未涵蓋情境見[HR_PAYROLL_CONTRACT](HR_PAYROLL_CONTRACT.md)。尚未合併／部署。
 
