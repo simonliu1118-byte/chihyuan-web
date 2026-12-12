@@ -47,6 +47,7 @@ export async function handleHrRoute(request:Request,env:IdentityRuntimeEnv & HrF
    if(selfReveal)return success(await self.nationalId(employee),requestId);
    if(url.pathname==="/api/business/hr/me/leave")return success(await self.leave(employee,selfYear(url.searchParams.get("year"),today),today),requestId);
    if(url.pathname==="/api/business/hr/me/attendance")return success(await self.attendance(employee,url.searchParams.get("month")??today.slice(0,7)),requestId);
+   if(url.pathname==="/api/business/hr/me/roster")return success(await self.roster(employee,url.searchParams.get("month")??today.slice(0,7)),requestId);
    return failure({code:"NOT_FOUND",message:"找不到資料"},requestId,404);
   }catch(e){
    if(e instanceof HrValidationError)return bad(e.message,requestId,e.status);

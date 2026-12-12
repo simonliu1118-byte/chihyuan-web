@@ -13,6 +13,7 @@ import {resizeToJpeg} from "../../ui/forms/photo-upload";
 type LeaveApproval={employeeId:number;kind:"consecutive"|"over_eight";startDate:string;endDate:string;suggestion:string};
 export interface LeaveTypeOption{id:number;code:string;name:string;quota_days?:number|null;requires_reason?:number;accepts_proof?:number;quota_period?:string|null;event_quota_options?:string|null;is_active?:number}
 export interface LeavePerson{id:number;name:string;employee_no:string;employment_type:"full"|"half"|"casual"}
+interface CancelPlan{days:{date:string;restores:boolean;defaultLabel:string}[];shifts:{id:number;code:string;name:string}[];scheduleMode:string;employmentType:string}
 export interface CompletedLeaveInfo{batchId:string;date:string;code:string;minutes:number}
 /** The one leave form, opened from the leave tab, the roster and the people page. With `people` the employee can be chosen. */
 export function HrLeaveDialog({person:given,people,types,initialDate,initialTypeId,completed,onClose,onSaved}:{person:LeavePerson|null;people?:LeavePerson[];types:LeaveTypeOption[];initialDate?:string;initialTypeId?:number;completed?:CompletedLeaveInfo|null;onClose:()=>void;onSaved:()=>void}){
@@ -25,7 +26,10 @@ export function HrLeaveDialog({person:given,people,types,initialDate,initialType
  useEffect(()=>setPayrollProtection(''),[given,typeId]);
  const [reason,setReason]=useState(""),[eventDate,setEventDate]=useState(""),[eventDays,setEventDays]=useState("8"),[files,setFiles]=useState<File[]>([]),[gray,setGray]=useState(false);
  const [busy,setBusy]=useState(false),[error,setError]=useState("");
- const [cancelReason,setCancelReason]=useState("");
+ const [cancelReason,setCancelReason]=useState(""),[plan,setPlan]=useState<CancelPlan|null>(null),[replacement,setReplacement]=useState("default");
+ useEffect(()=>{setPlan(null);setReplacement("default");if(!completed)return;let live=true;
+  void apiRequest<CancelPlan>("/api/business/hr/leave-requests/"+completed.batchId+"/cancel-plan?dates="+completed.date).then(x=>{if(live)setPlan(x)}).catch(e=>{if(live)setError(e instanceof Error?e.message:"讀取銷假後的排班失敗")});
+  return ()=>{live=false};},[completed?.batchId,completed?.date]);
  const [approvalItems,setApprovalItems]=useState<LeaveApproval[]>([]);
  const [createdBatchId,setCreatedBatchId]=useState<string|null>(null),[uploadedCount,setUploadedCount]=useState(0);
  const [previews,setPreviews]=useState<string[]>([]);
@@ -41,16 +45,26 @@ export function HrLeaveDialog({person:given,people,types,initialDate,initialType
  useEffect(()=>{if(!isComp||holidays.length)return;const year=Number(from.slice(0,4));
   void Promise.all([year,year+1].map(y=>apiRequest<{date:string;name:string}[]>("/api/business/hr/settings/holidays?year="+y)))
    .then(x=>setHolidays(x.flat().sort((a,b)=>a.date.localeCompare(b.date)))).catch(()=>setHolidays([]))},[isComp,from,holidays.length]);
- async function cancelCompleted(e:FormEvent){
-  e.preventDefault();if(!completed||!cancelReason.trim())return;
-  const approved=await confirm({title:"確認銷假",description:completed.date+" 的正式假單將保留銷假紀錄，整天排班格會清空。",confirmLabel:"確認銷假",confirmTone:"danger"});
+ async function cancelCompleted(e:FormEvent,approve:LeaveApproval[]=[]){
+  e.preventDefault();if(!completed||!cancelReason.trim()||writing.current)return;
+  const day=plan?.days.find(x=>x.date===completed.date);
+  const approved=approve.length||await confirm({title:"確認銷假",description:completed.date+" 的正式假單將保留銷假紀錄，這一天的排班格會"+(replacement==="default"?(day?.restores?"還原為原排（"+day.defaultLabel+"）":"清空"):replacement==="blank"?"清空":"改為你選的內容")+"。",confirmLabel:"確認銷假",confirmTone:"danger"});
   if(!approved)return;
-  setBusy(true);setError("");
+  writing.current=true;setBusy(true);setError("");
+  const picked=replacement==="default"?[]:[replacement==="blank"?{date:completed.date,kind:null}:replacement.startsWith("shift:")?{date:completed.date,kind:"shift",shiftTypeId:Number(replacement.slice(6))}:{date:completed.date,kind:"off",offMark:replacement.slice(4)}];
   try{
-   await apiRequest("/api/business/hr/leave-requests/"+completed.batchId+"/cancel",{method:"POST",json:{dates:[completed.date],reason:cancelReason.trim()}});
+   const response=await fetch("/api/business/hr/leave-requests/"+completed.batchId+"/cancel",{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json","accept":"application/json"},
+    body:JSON.stringify({dates:[completed.date],reason:cancelReason.trim(),replacements:picked,approve})});
+   const envelope=await response.json() as {ok:boolean;error?:{code:string;message:string;items?:unknown[]}};
+   if(!response.ok||!envelope.ok){
+    const code=envelope.error?.code,details=envelope.error?.items??[];
+    if(code==="HR_ROSTER_CONSECUTIVE"){setApprovalItems(details as LeaveApproval[]);setError("改排後會形成連六或兼職超時排班，請明確核准後重送。");return}
+    if(code==="HR_ROSTER_VIOLATION")throw Error("改排後違反不可核准的規則："+details.map(x=>typeof x==="object"&&x!==null&&"message" in x?String(x.message):"").filter(Boolean).join("；"));
+    throw Error(envelope.error?.message??"銷假失敗");
+   }
    onSaved();onClose();
   }catch(err){setError(err instanceof Error?err.message:"銷假失敗")}
-  finally{setBusy(false)}
+  finally{writing.current=false;setBusy(false)}
  }
 
  async function submit(e?:FormEvent,approve:LeaveApproval[]=[]){
@@ -108,7 +122,20 @@ export function HrLeaveDialog({person:given,people,types,initialDate,initialType
      {label:"日期／假別",content:<span>{completed.date.replaceAll("-","/")}　{completed.code}　{(completed.minutes/60).toFixed(1)} 小時</span>},
      {label:"銷假原因",required:true,content:<textarea disabled={busy||!!createdBatchId} className="cy-sheet-input" value={cancelReason} onChange={e=>setCancelReason(e.target.value)}/>}
     ]}/>
+    {plan?.days.length?<EntryFields columns={2} label="銷假後的排班" rows={[
+     {label:"日期",content:<span>{completed.date.replaceAll("-","/")}</span>},
+     {label:"改為",content:<select disabled={busy} className="cy-sheet-input" aria-label="銷假後這一天的排班" value={replacement} onChange={e=>setReplacement(e.target.value)}>
+       <option value="default">{plan.days[0].restores?"原排："+plan.days[0].defaultLabel:"空白"}</option>
+       {plan.shifts.map(x=><option key={x.id} value={"shift:"+x.id}>{x.name}</option>)}
+       {plan.scheduleMode!=="none"?<option value="off:slash">例休日</option>:null}
+       {plan.employmentType==="casual"?<option value="off:x">不用來</option>:null}
+       {plan.days[0].restores?<option value="blank">空白</option>:null}
+      </select>}
+    ]}/>:null}
     <p>此日已有正式假單，不能直接從排班格更改；須先銷假留下原因。</p>
+    {approvalItems.length?<div className="cy-op-panel" role="alert"><h4>排班需要主管核准</h4>
+     {approvalItems.map((x,i)=><p key={i}>{x.startDate}～{x.endDate}：{x.suggestion}</p>)}
+     <button type="button" className="cy-op-button primary" disabled={busy} onClick={e=>void cancelCompleted(e as unknown as FormEvent,approvalItems)}>核准並銷假</button></div>:null}
     {error?<p role="alert" className="cy-notice cy-notice-danger">{error}</p>:null}
   </form>:person?<form id={formId} onKeyDown={enterAdvancesFields} className="cy-op-form" onSubmit={e=>void submit(e)}>
    <EntryFields columns={2} label="請假單" rows={[

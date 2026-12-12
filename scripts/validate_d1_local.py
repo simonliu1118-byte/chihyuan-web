@@ -39,6 +39,7 @@ EXPECTED_MIGRATIONS = {
     "0098_hr_month_close.sql",
     "0099_outsourcing_master_redesign.sql",
     "0100_erp_official_download.sql",
+    "0102_hr_roster_confirm.sql",
 }
 
 

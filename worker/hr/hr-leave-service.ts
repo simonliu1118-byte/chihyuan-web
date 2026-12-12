@@ -5,12 +5,12 @@ import {compBalances,type CompUse} from "../../shared/hr-overtime";
 import {loadCompInputs} from "./hr-comp-service";
 import {classifyRoster,type RosterDay} from "../../shared/hr-roster";
 import {AuditService} from "../audit/audit-service";
-import {HrRosterService} from "./hr-roster-service";
+import {HrRosterService,type RosterCell} from "./hr-roster-service";
 import {HrValidationError,date,integer,object,required} from "./hr-validation";
 import {assertMonthsOpen,guardedBatch,monthsOf,closedMonthsInYear} from "./hr-month-lock";
 import type {HrContext} from "./hr-service";
 
-interface Employee {id:number;employee_no:string;name:string;employment_type:"full"|"half"|"casual";store_id:number;seniority_start_date:string}
+interface Employee {id:number;employee_no:string;name:string;employment_type:"full"|"half"|"casual";store_id:number;seniority_start_date:string;schedule_mode:string}
 interface TypeRow {id:number;code:string;name:string;is_active:number;quota_days:number|null;quota_period:string|null;merge_into_type_id:number|null;merge_after_days:number;counts_calendar_days:number;event_quota_options:string|null;requires_reason:number;accepts_proof:number;needs_form:number;comp_kind:string|null}
 interface RecordRow {id:number;batch_id:string;employee_id:number;leave_type_id:number;work_date:string;start_time:string|null;end_time:string|null;minutes:number;whole_day:number;reason:string;event_date:string|null;event_quota_days:number|null;cancelled_at:string|null;cancel_reason:string|null}
 interface Cell {employee_id:number;work_date:string;kind:string;off_mark:string|null;leave_type_id:number|null;shift_type_id:number|null;store_id:number;hours:number|null}
@@ -23,7 +23,7 @@ export class HrLeaveError extends Error{
 export class HrLeaveService{
  constructor(private db:D1Database){}
  private async employee(id:number){
-  const row=await this.db.prepare("SELECT id,employee_no,name,employment_type,store_id,seniority_start_date FROM hr_employee_current WHERE id=?").bind(id).first<Employee>();
+  const row=await this.db.prepare("SELECT id,employee_no,name,employment_type,store_id,seniority_start_date,schedule_mode FROM hr_employee_current WHERE id=?").bind(id).first<Employee>();
   if(!row)throw new HrValidationError("employeeId","員工不存在",404);
   return row;
  }
@@ -234,20 +234,93 @@ export class HrLeaveService{
   await guardedBatch(this.db,{employeeId},lockedMonths,statements);
   return {batchId,days:list.length,minutes:minutes.reduce((a,b)=>a+b,0)};
  }
- async cancel(batchId:string,raw:unknown,ctx:HrContext){
-  const reason=required(object(raw).reason,"reason",2000),input=object(raw);
+ /** Whole-day rows of a batch that a cancel would touch. */
+ private async cancelRows(batchId:string,dates:unknown){
   const all=(await this.db.prepare("SELECT * FROM hr_leave_records WHERE batch_id=? AND cancelled_at IS NULL ORDER BY work_date LIMIT 120").bind(batchId).all<RecordRow>()).results??[];
   if(!all.length)throw new HrValidationError("batchId","找不到可銷假的紀錄",404);
-  const dates=Array.isArray(input.dates)?input.dates.map(ymd):all.map(x=>x.work_date);
-  const rows=all.filter(x=>dates.includes(x.work_date));if(!rows.length)throw new HrValidationError("dates","銷假日期不在申請內");
+  const wanted=Array.isArray(dates)?dates.map(ymd):all.map(x=>x.work_date);
+  const rows=all.filter(x=>wanted.includes(x.work_date));if(!rows.length)throw new HrValidationError("dates","銷假日期不在申請內");
+  return rows;
+ }
+ private async snapshotCell(employeeId:number,date:string){
+  return this.db.prepare("SELECT s.* FROM hr_roster_confirm_cells s JOIN hr_schedule_days d ON d.store_id=s.store_id AND d.employee_id=s.employee_id AND d.work_date=s.work_date WHERE s.employee_id=? AND s.work_date=? AND s.month=?")
+   .bind(employeeId,date,date.slice(0,7)).first<Record<string,string|number|null>>();
+ }
+ /** 銷假前預覽：每個整天假日期銷假後的預設內容（班表已確認且確認時是班別／休息則還原，否則空白），以及可改選的班別。 */
+ async cancelPlan(batchId:string,dates?:unknown){
+  const rows=(await this.cancelRows(batchId,dates)).filter(x=>x.whole_day);
+  if(!rows.length)return {days:[],shifts:[],scheduleMode:"none",employmentType:"full"};
+  const employee=await this.employee(rows[0].employee_id);
+  const shifts=(await this.db.prepare("SELECT id,code,name,is_active FROM hr_shift_types ORDER BY sort_order,id LIMIT 100").all<{id:number;code:string;name:string;is_active:number}>()).results??[];
+  const days=[];
+  for(const row of rows){
+   const original=await this.snapshotCell(row.employee_id,row.work_date);
+   const restored=!!original&&original.kind!=="leave";
+   days.push({date:row.work_date,restores:restored,defaultLabel:!restored?"空白":original!.kind==="shift"?shifts.find(x=>x.id===original!.shift_type_id)?.name??"班別":original!.kind==="off"?(original!.off_mark==="x"?"不用來":"例休日"):(original!.hours??0)+" 小時"});
+  }
+  return {days,shifts:employee.schedule_mode==="shift"?shifts.filter(x=>x.is_active===1).map(x=>({id:x.id,code:x.code,name:x.name})):[],scheduleMode:employee.schedule_mode,employmentType:employee.employment_type};
+ }
+ async cancel(batchId:string,raw:unknown,ctx:HrContext){
+  const reason=required(object(raw).reason,"reason",2000),input=object(raw);
+  const rows=await this.cancelRows(batchId,input.dates);
   const lockedMonths=monthsOf(rows.map(x=>x.work_date));
   await assertMonthsOpen(this.db,{employeeId:rows[0].employee_id},lockedMonths);
-  const statements:D1PreparedStatement[]=[];
+  // 取消整天假後該日預設還原成班表確認時的內容或清成空白；也可以在同一次銷假指定該日要改成的班別或休息。
+  const wholeDates=new Set(rows.filter(x=>x.whole_day).map(x=>x.work_date));
+  const given=Array.isArray(input.replacements)?input.replacements.map(object):[];
+  if(given.length>120)throw new HrValidationError("replacements","替換筆數過多");
+  const replaced=new Map<string,RosterCell|null>(),replacedAudit:{date:string;kind:string|null;shiftTypeId?:number;offMark?:string}[]=[];
+  let planned:D1PreparedStatement[]=[],labels:Record<string,string>={};
+  if(given.length){
+   const employee=await this.employee(rows[0].employee_id);
+   const shiftIds=new Set(((await this.db.prepare("SELECT id FROM hr_shift_types WHERE is_active=1 LIMIT 100").all<{id:number}>()).results??[]).map(x=>x.id));
+   for(const g of given){
+    const date=ymd(g.date);
+    if(!wholeDates.has(date))throw new HrValidationError("replacements","替換日期不在這次銷假的整天假內");
+    if(replaced.has(date))throw new HrValidationError("replacements","同一天不可重複指定");
+    const base={employee_id:employee.id,store_id:employee.store_id,work_date:date,off_mark:null,shift_type_id:null,leave_type_id:null,hours:null,start_time:null,end_time:null,marker:null,rest_label:null,note:"",store_support:0};
+    if(g.kind===null){replaced.set(date,null);replacedAudit.push({date,kind:null});continue}
+    if(g.kind==="shift"){
+     const shiftTypeId=integer(g.shiftTypeId,"shiftTypeId",true);
+     if(employee.schedule_mode!=="shift")throw new HrValidationError("replacements","此人不使用班別排班");
+     if(!shiftIds.has(shiftTypeId))throw new HrValidationError("replacements","班別不存在或停用");
+     replaced.set(date,{...base,kind:"shift",shift_type_id:shiftTypeId});replacedAudit.push({date,kind:"shift",shiftTypeId});continue;
+    }
+    if(g.kind==="off"){
+     const offMark=g.offMark==="x"?"x":"slash";
+     if(employee.schedule_mode==="none"&&offMark!=="x")throw new HrValidationError("replacements","不排班兼職只能填 X");
+     if(offMark==="x"&&employee.employment_type!=="casual")throw new HrValidationError("replacements","X 僅限兼職");
+     replaced.set(date,{...base,kind:"off",off_mark:offMark});replacedAudit.push({date,kind:"off",offMark});continue;
+    }
+    throw new HrValidationError("replacements","替換內容不正確");
+   }
+   if(replaced.size){
+    const plan=await new HrRosterService(this.db).planEdit(employee.store_id,employee.id,[...replaced.keys()].sort(),d=>replaced.get(d)??null,ctx,input.approve);
+    planned=plan.statements;labels=plan.labels;
+   }
+  }
+  const statements:D1PreparedStatement[]=[...planned];
   for(const row of rows){
    statements.push(this.db.prepare("UPDATE hr_leave_records SET cancelled_at=?,cancelled_by=?,cancel_reason=? WHERE id=? AND cancelled_at IS NULL").bind(ctx.now,ctx.actor,reason,row.id));
-   if(row.whole_day)statements.push(this.db.prepare("DELETE FROM hr_schedule_days WHERE employee_id=? AND work_date=? AND kind='leave' AND leave_type_id=?").bind(row.employee_id,row.work_date,row.leave_type_id));
+   if(!row.whole_day)continue;
+   const guard="WHERE employee_id=? AND work_date=? AND kind='leave' AND leave_type_id=?";
+   if(replaced.has(row.work_date)){
+    const next=replaced.get(row.work_date);
+    if(!next)statements.push(this.db.prepare("DELETE FROM hr_schedule_days "+guard).bind(row.employee_id,row.work_date,row.leave_type_id));
+    else{
+     const label=labels[row.work_date],rest=next.kind==="off"&&next.off_mark==="slash"?(label==="regular_off"?"regular":label==="rest_day"?"rest":null):null;
+     statements.push(this.db.prepare("UPDATE hr_schedule_days SET kind=?,off_mark=?,shift_type_id=?,leave_type_id=NULL,hours=NULL,start_time=NULL,end_time=NULL,marker=NULL,rest_label=?,note='',store_support=0,updated_at=?,updated_by=? "+guard)
+      .bind(next.kind,next.off_mark,next.shift_type_id,rest,ctx.now,ctx.actor,row.employee_id,row.work_date,row.leave_type_id));
+    }
+    continue;
+   }
+   // 班表確認後銷假：格子還原成確認當下的內容（例如回到早班）；確認時本來就是假或沒有格子，就和過去一樣清成空白。
+   const original=await this.snapshotCell(row.employee_id,row.work_date);
+   if(original&&original.kind!=="leave")statements.push(this.db.prepare("UPDATE hr_schedule_days SET kind=?,off_mark=?,shift_type_id=?,leave_type_id=?,hours=?,start_time=?,end_time=?,marker=?,rest_label=?,note=?,store_support=?,updated_at=?,updated_by=? "+guard)
+    .bind(original.kind,original.off_mark,original.shift_type_id,original.leave_type_id,original.hours,original.start_time,original.end_time,original.marker,original.rest_label,original.note,original.store_support,ctx.now,ctx.actor,row.employee_id,row.work_date,row.leave_type_id));
+   else statements.push(this.db.prepare("DELETE FROM hr_schedule_days "+guard).bind(row.employee_id,row.work_date,row.leave_type_id));
   }
-  statements.push(new AuditService(this.db).prepareRecord({entityType:"hr_leave",entityKey:batchId,action:"hr_leave.cancelled",actorEmployeeId:ctx.actor,requestId:ctx.requestId,after:{dates:rows.map(x=>x.work_date),reason,roster:rows.filter(x=>x.whole_day).map(x=>x.work_date)}}));
+  statements.push(new AuditService(this.db).prepareRecord({entityType:"hr_leave",entityKey:batchId,action:"hr_leave.cancelled",actorEmployeeId:ctx.actor,requestId:ctx.requestId,after:{dates:rows.map(x=>x.work_date),reason,roster:rows.filter(x=>x.whole_day).map(x=>x.work_date),replacements:replacedAudit}}));
   await guardedBatch(this.db,{employeeId:rows[0].employee_id},lockedMonths,statements);
   return {cancelled:rows.length};
  }

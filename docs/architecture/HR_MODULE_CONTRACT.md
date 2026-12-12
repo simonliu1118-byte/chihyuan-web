@@ -109,9 +109,22 @@ V0.26.0 員工紀錄卡新增獎金，狀態異動移到年資不計左方、寬
 | GET／POST／DELETE | `/settings/holidays?year=2026` | 人工維護國定假日：日期、名稱、可選備註（500 字），依日期排序，新增／修改／刪除稽核 |
 | GET | `/rosters/:storeId/:month` | 單月及前後補齊雙週（日期由門市起算週一），員工、格子、標籤、核准、國定假日、每日人力、備註 |
 | PUT | `/rosters/:storeId/:month` | 只傳變動格及備註，`db.batch` + 一筆稽核，違規 409 `HR_ROSTER_VIOLATION`；連六及兼職超 8 小時 409 `HR_ROSTER_CONSECUTIVE`，附 `items[]`，核准再帶 `approve[]` |
+| POST | `/rosters/:storeId/:month/confirm` | 班表確認（V0.33.23）：寫入確認列（門市、月份、時間、確認人）與確認當下該月每一格的快照（同一個 `db.batch` 由 `hr_schedule_days` 複製），稽核 `hr_roster.confirmed`；沒有取消確認；已確認 409、已月結 409 |
+| GET | `/leave-requests/:batchId/cancel-plan?dates=` | 銷假前預覽：每個整天假日期銷假後預設的內容（`restores`、`defaultLabel`）與可改選的班別 |
 | PATCH | `/rosters/:storeId/:month/staff` | 本門市員工 `rosterSort` 與 `skipRosterChecks`，保留其他個資與子表 |
 | GET／PUT | `/employees/:id/attendance?month=YYYY-MM` | 一次讀／寫整月打卡（上、下各兩組）、revision 樂觀鎖、不可刪除及稽核 |
 | GET | `/attendance/anomalies?storeId=1&month=YYYY-MM` | 門市按月批次計算缺卡、遲到、早退、曠職及例休日打卡 |
+
+### 班表確認與班表異動（V0.33.23）
+- `GET /rosters/...` 多回 `confirmation{confirmed,confirmedAt,confirmedBy}` 與 `snapshot[]`（已確認才有；欄位同格子，不含備註與例／休標籤）。
+- 已確認的月份，`PUT /rosters/:storeId/:month` 必須帶 `amend:{reason}`（異動原因，必填、500 字內），否則 409 且不寫入（含備註）；有原因時照一般規則檢查、核准，稽核動作為 `hr_roster.amended`（`before` 為異動格原值，`after` 含 `reason`）。未確認的月份維持 `hr_roster.updated` 與自動儲存。寫入 batch 另帶「尚未確認」守門，避免與確認同時穿過。
+- 比對與紅字：目前格子與快照逐格比較（類型、班別、假別、休假記號、時數／時段、居／擺攤註記、支援門市；格子備註、例／休標籤不算），不同、確認後新增或被刪除的格子一律紅字；共用函式為 `shared/hr-roster-confirm.ts`。未確認前沒有紅字。已刪除的格子顯示紅色「－」，格子視窗顯示「原排：X」。
+- 前端：確認前標題列有「班表確認」；確認後格子鎖定（點擊、鍵盤都不作用，備註唯讀），按鈕變「班表異動」，進入編輯後不自動儲存，按「儲存異動」填異動原因，「取消異動」放棄全部。已有整天假單的格子（`HR_LEAVE_FORM_EXISTS`）在任何模式都不能改，格子視窗只顯示說明與「查看／補填假單」。
+- 假單：不受確認限制，確認前後都能送。確認後請假，格子寫入假別並因與快照不同而紅字；確認後銷假，格子還原成快照內容（確認時是假或沒有格子則空白，同樣紅字）；確認前銷假照舊清成空白。
+- 銷假可同時指定該日改成的班別或休息：`POST /leave-requests/:batchId/cancel` 接受 `replacements[{date,kind:"shift"|"off"|null,shiftTypeId?,offMark?}]` 與 `approve[]`，與銷假同一個 `db.batch`，用 `HrRosterService.planEdit` 做與排班相同的規則檢查（違規 409 `HR_ROSTER_VIOLATION`、連六／兼職超時 409 `HR_ROSTER_CONSECUTIVE`，不銷假），稽核 `hr_leave.cancelled.after.replacements`。
+- 月結優先：已月結不能確認、異動、請假或銷假。
+- 月結鎖定（原「月結」）：只有該月最後一天（臺灣時間）已過才能執行，伺服器拒絕 409「這個月還沒結束，不能月結鎖定」；按鈕在該月結束前整個隱藏，解除月結只要已月結就顯示。
+- 我的資料：`GET /api/business/hr/me/roster?month=YYYY-MM`（本人所屬門市整張班表，只有該門市該月已確認才回 `confirmed:true` 與資料，否則 `confirmed:false`；只回顯示欄位、`changed[]` 紅字格，不含員工備註與時數明細）。
 
 `month` 儲存 `YYYY-MM`，日期 `YYYY-MM-DD`，時間 `HH:mm`；顯示日 `YYYY/MM/DD`。備註與規則為純文字。只有排班格可刪除，打卡紀錄無 DELETE。國定假日只供顯示，不自動排假或產生換休；請假及扣抵屬 2b。
 

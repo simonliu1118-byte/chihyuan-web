@@ -10,6 +10,7 @@ export interface HrFilesEnv { HR_FILES?: R2Bucket }
 export async function handleHrPhase2bRoute(request:Request,db:D1Database,ctx:HrContext,env:HrFilesEnv):Promise<Response|null>{
  const url=new URL(request.url),path=url.pathname,id=ctx.requestId;
  const mLeave=/^\/api\/business\/hr\/employees\/(\d+)\/leave$/.exec(path);
+ const mCancelPlan=/^\/api\/business\/hr\/leave-requests\/([0-9a-f-]{36})\/cancel-plan$/.exec(path);
  const mCancel=/^\/api\/business\/hr\/leave-requests\/([0-9a-f-]{36})\/cancel$/.exec(path);
  const mUpload=/^\/api\/business\/hr\/leave-requests\/([0-9a-f-]{36})\/attachments$/.exec(path);
  const mAttachment=/^\/api\/business\/hr\/leave-attachments\/(\d+)$/.exec(path);
@@ -20,7 +21,7 @@ export async function handleHrPhase2bRoute(request:Request,db:D1Database,ctx:HrC
  const mSettle=/^\/api\/business\/hr\/comp-time\/overtime\/(\d+)\/settle$/.exec(path);
  const isSummary=path==="/api/business/hr/leave/summary",isCreate=path==="/api/business/hr/leave-requests";
  const setting=path==="/api/business/hr/settings/leave-types";
- if(!mLeave&&!mCancel&&!mUpload&&!mAttachment&&!mNotice&&!mEntitlement&&!mGrant&&!mExtend&&!mSettle&&!isSummary&&!isCreate&&!setting)return null;
+ if(!mLeave&&!mCancel&&!mCancelPlan&&!mUpload&&!mAttachment&&!mNotice&&!mEntitlement&&!mGrant&&!mExtend&&!mSettle&&!isSummary&&!isCreate&&!setting)return null;
  const body=async()=>object(await request.json().catch(()=>null));
  const leave=new HrLeaveService(db);
  try {
@@ -44,6 +45,7 @@ export async function handleHrPhase2bRoute(request:Request,db:D1Database,ctx:HrC
   if(isSummary&&request.method==="GET")return success(await leave.summary(Number(url.searchParams.get("year")),url.searchParams.has("storeId")?integer(Number(url.searchParams.get("storeId")),"storeId",true):undefined,ctx.now.slice(0,10)),id);
   if(mLeave&&request.method==="GET")return success(await leave.detail(Number(mLeave[1]),Number(url.searchParams.get("year")),ctx.now.slice(0,10)),id);
   if(isCreate&&request.method==="POST")return success(await leave.create(await body(),ctx),id);
+  if(mCancelPlan&&request.method==="GET")return success(await leave.cancelPlan(mCancelPlan[1],url.searchParams.get("dates")?.split(",")),id);
   if(mCancel&&request.method==="POST")return success(await leave.cancel(mCancel[1],await body(),ctx),id);
   if(mNotice&&request.method==="PATCH"){
    const v=await body(),notifiedOn=date(v.notifiedOn,"notifiedOn"),rowId=Number(mNotice[1]);

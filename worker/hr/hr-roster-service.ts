@@ -2,11 +2,13 @@ import {MAX_ROSTER_NOTES,MAX_ROSTER_NOTE_LENGTH,readRosterJson,type RosterNoteIt
 import {cyclesFor,classifyRoster,type RosterDay,type RosterResult,type RosterViolation} from "../../shared/hr-roster";
 import {AuditService} from "../audit/audit-service";
 import {evaluateAttendance} from "../../shared/hr-attendance";
-import {HrValidationError,date,integer,object,optional} from "./hr-validation";
+import {HrValidationError,date,integer,object,optional,required} from "./hr-validation";
 import {guardedBatch,assertMonthsOpen} from "./hr-month-lock";
+import {CONFIRMED_MESSAGE,confirmationState,notConfirmedGuard,snapshotCells} from "./hr-roster-confirm";
 import type {HrContext} from "./hr-service";
 type Emp={id:number;name:string;employee_no:string;employment_type:"full"|"half"|"casual";schedule_mode:"shift"|"hours"|"none";skip_roster_checks:number;roster_sort:number;job_title_id:number|null;job_title_name:string|null;hire_date:string|null;termination_date:string|null};
 type Cell={employee_id:number;store_id:number;work_date:string;kind:"shift"|"hours"|"off"|"leave";off_mark:string|null;shift_type_id:number|null;leave_type_id:number|null;hours:number|null;start_time:string|null;end_time:string|null;marker:string|null;rest_label:string|null;note:string;store_support?:number};
+export type RosterCell=Cell;
 type Choice={employeeId:number;date:string;kind:"shift"|"hours"|"off"|"leave"|null;offMark?:string|null;shiftTypeId?:number;leaveTypeId?:number;hours?:number;startTime?:string|null;endTime?:string|null;marker?:string|null;note?:string;storeSupport?:boolean};
 type Approval={employeeId:number;kind:"consecutive"|"over_eight";startDate:string;endDate:string;suggestion:string};
 /** 每日門市人力計入的職稱；其他職稱需勾選「支援門市」才計入。 */
@@ -140,8 +142,17 @@ export class HrRosterService {
   * them in the very same D1 batch as leave records, schedule edits and audit.
   */
  async planFormalLeave(storeId:number,employeeId:number,dates:readonly string[],typeId:number,ctx:HrContext,approvals:unknown):Promise<D1PreparedStatement[]>{
-  const at=currentDate(ctx.now),requested=new Set(dates),out:D1PreparedStatement[]=[];
-  if(!requested.size)return out;
+  const leaveCell=(date:string,current:Cell|undefined):Cell=>({employee_id:employeeId,store_id:storeId,work_date:date,kind:"leave",off_mark:null,shift_type_id:null,leave_type_id:typeId,
+   hours:null,start_time:null,end_time:null,marker:null,rest_label:null,note:current?.note??""});
+  return (await this.planEdit(storeId,employeeId,dates,leaveCell,ctx,approvals)).statements;
+ }
+ /**
+  * Same preflight for any whole-day edit of one employee (formal leave, or the replacement chosen when a leave is cancelled):
+  * `make` returns the cell the date will hold (null = blank). Returns the neighbour/approval statements plus the 例／休 label of each requested date.
+  */
+ async planEdit(storeId:number,employeeId:number,dates:readonly string[],make:(date:string,current:Cell|undefined)=>Cell|null,ctx:HrContext,approvals:unknown):Promise<{statements:D1PreparedStatement[];labels:Record<string,string>}>{
+  const at=currentDate(ctx.now),requested=new Set(dates),out:D1PreparedStatement[]=[],labels:Record<string,string>={};
+  if(!requested.size)return {statements:out,labels};
   const months=[...new Set(dates.map(x=>x.slice(0,7)))].sort();
   const granted=new Set<string>(),seen=new Set<string>(),updatedOff=new Set<string>();
   const provided=Array.isArray(approvals)?approvals.map(object):[];
@@ -156,10 +167,11 @@ export class HrRosterService {
    for(const date of dates){
     if(date<b.lookStart||date>b.lookEnd)continue;
     const key=employeeId+"|"+date,current=staged.get(key);
-    staged.set(key,{employee_id:employeeId,store_id:storeId,work_date:date,kind:"leave",off_mark:null,shift_type_id:null,leave_type_id:typeId,
-     hours:null,start_time:null,end_time:null,marker:null,rest_label:null,note:current?.note??""});
+    const next=make(date,current);
+    if(next)staged.set(key,next);else staged.delete(key);
    }
    const result=this.evaluate(b,staged,at).classification[String(employeeId)];
+   for(const date of dates)if(date.startsWith(month+"-")&&result.labels[date])labels[date]=result.labels[date];
    // A leave form is blocked only by violations it creates, not by problems already in the saved roster.
    const existing=new Set(this.evaluate(b,b.byKey,at).classification[String(employeeId)].violations.map(v=>v.code+"|"+v.from+"|"+v.to));
    for(const v of result.violations)if(v.dates.some(d=>d>=at)&&!existing.has(v.code+"|"+v.from+"|"+v.to)&&!violations.some(x=>x.code===v.code&&x.from===v.from&&x.to===v.to))
@@ -187,7 +199,7 @@ export class HrRosterService {
   }
   if(violations.length)throw new HrRosterError("HR_ROSTER_VIOLATION",violations);
   if(missing.length)throw new HrRosterError("HR_ROSTER_CONSECUTIVE",missing);
-  return out;
+  return {statements:out,labels};
  }
 
  /** 本月須主管核准但尚未核准的班表（連續上班 6 天、兼職單日超過 8 小時），供月結檢查。 */
@@ -240,12 +252,21 @@ export class HrRosterService {
   }
   const leaveForms=(await this.db.prepare("SELECT r.employee_id,r.work_date,r.batch_id,r.whole_day,r.minutes,t.code FROM hr_leave_records r JOIN hr_leave_types t ON t.id=r.leave_type_id WHERE r.cancelled_at IS NULL AND r.work_date BETWEEN ? AND ? AND r.employee_id IN (SELECT id FROM hr_employee_current WHERE store_id=?) ORDER BY r.id LIMIT 10000").bind(b.bounds.start,b.bounds.finish,storeId).all<{employee_id:number;work_date:string;batch_id:string;whole_day:number;minutes:number;code:string}>()).results??[];
   const monthClose=await closeState(this.db,storeId,month);
-  return {monthClose,leaveForms,actualHours,store:b.store,month,bounds:b.bounds,employees:b.employees,shifts:b.shifts,leaveTypes:b.leaveTypes,
+  const confirmation=await confirmationState(this.db,storeId,month);
+  const snapshot=confirmation.confirmed?(await snapshotCells(this.db,storeId,month)).map(({rest_label:_r,note:_n,...cell})=>cell):[];
+  return {monthClose,confirmation,snapshot,leaveForms,actualHours,store:b.store,month,bounds:b.bounds,employees:b.employees,shifts:b.shifts,leaveTypes:b.leaveTypes,
    holidays:b.holidays,notes:b.notes,rules:b.rules,noteItems:b.noteItems,legacyNotes:b.legacyNotes,ruleDefault:b.ruleDefault,employeeNotes:b.employeeNotes,days:b.days,approvals:b.approvals,classificationContext:{start:b.lookStart,end:b.lookEnd,asOf,previousRegular:Object.fromEntries(b.previousRegular)},...checked};
  }
  async put(storeId:number,month:string,raw:unknown,ctx:HrContext){
   const payload=object(raw);
   await assertMonthsOpen(this.db,{storeId},[month]);
+  // 班表確認後只能走「班表異動」：必須帶異動原因，否則一律拒絕（含備註）。
+  const confirmed=(await confirmationState(this.db,storeId,month)).confirmed;
+  const amendReason=confirmed?(()=>{
+   const amend=payload.amend;
+   if(!amend||typeof amend!=="object"||typeof (amend as Record<string,unknown>).reason!=="string"||!String((amend as Record<string,unknown>).reason).trim())throw new HrValidationError("amend",CONFIRMED_MESSAGE,409);
+   return required((amend as Record<string,unknown>).reason,"amend",500);
+  })():null;
   const b=await this.read(storeId,month);
   if(!Array.isArray(payload.changes)||payload.changes.length>3100)throw new HrValidationError("changes","最多 3,100 個變動格");
   const members=new Map(b.employees.map(e=>[e.id,e]));
@@ -329,7 +350,10 @@ export class HrRosterService {
   if(notesChanged||!b.monthTextSaved)stmts.push(this.db.prepare("INSERT INTO hr_schedule_months(store_id,month,notes,rules,note_items_json,employee_notes_json,updated_at,updated_by) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(store_id,month) DO UPDATE SET rules=excluded.rules,note_items_json=excluded.note_items_json,employee_notes_json=excluded.employee_notes_json,updated_at=excluded.updated_at,updated_by=excluded.updated_by").bind(storeId,month,b.notes,rules,JSON.stringify(noteItems),JSON.stringify(employeeNotes),ctx.now,ctx.actor));
   for(const a of granted)stmts.push(this.db.prepare("INSERT OR IGNORE INTO hr_roster_approvals(employee_id,kind,start_date,end_date,approved_by,approved_at) VALUES(?,?,?,?,?,?)").bind(a.employeeId,a.kind,a.startDate,a.endDate,ctx.actor,ctx.now));
   if(stmts.length){
-   stmts.push(new AuditService(this.db).prepareRecord({entityType:"hr_roster",entityKey:storeId+"|"+month,action:"hr_roster.updated",actorEmployeeId:ctx.actor,requestId:ctx.requestId,after:{days:changed.map(c=>({employeeId:c.employeeId,date:c.date,kind:c.kind,shiftTypeId:c.shiftTypeId??null,leaveTypeId:c.leaveTypeId??null,hours:c.hours??null,storeSupport:c.kind==="shift"&&c.storeSupport?true:false})),approved:granted,notesChanged,rulesChanged:rules!==b.rules}}));
+   const cellOf=(c:Cell|undefined)=>c?{kind:c.kind,shiftTypeId:c.shift_type_id,leaveTypeId:c.leave_type_id,offMark:c.off_mark,hours:c.hours,storeSupport:c.store_support===1}:null;
+   if(!confirmed)stmts.unshift(notConfirmedGuard(this.db,storeId,month));
+   stmts.push(new AuditService(this.db).prepareRecord({entityType:"hr_roster",entityKey:storeId+"|"+month,action:confirmed?"hr_roster.amended":"hr_roster.updated",actorEmployeeId:ctx.actor,requestId:ctx.requestId,
+    ...(confirmed?{before:{days:changed.map(c=>({employeeId:c.employeeId,date:c.date,...cellOf(b.byKey.get(c.employeeId+"|"+c.date))}))}}:{}),after:{...(confirmed?{reason:amendReason}:{}),days:changed.map(c=>({employeeId:c.employeeId,date:c.date,kind:c.kind,shiftTypeId:c.shiftTypeId??null,leaveTypeId:c.leaveTypeId??null,hours:c.hours??null,storeSupport:c.kind==="shift"&&c.storeSupport?true:false})),approved:granted,notesChanged,rulesChanged:rules!==b.rules}}));
    await guardedBatch(this.db,{storeId},[month],stmts);
   }
   return {saved:true,changedDays:changed.length,violations,roster:await this.get(storeId,month)};

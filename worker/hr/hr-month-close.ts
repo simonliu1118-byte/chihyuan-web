@@ -3,6 +3,7 @@ import {HrAttendanceService} from "./hr-attendance-service";
 import {HrRosterService} from "./hr-roster-service";
 import {HrValidationError,object,required} from "./hr-validation";
 import {closeMonth,monthLabel} from "./hr-month-lock";
+import {monthHasEnded} from "../../shared/hr-month-ended";
 import type {HrContext} from "./hr-service";
 
 export interface MonthBlocker {employeeId:number;name:string;date:string;kind:"absent"|"missing_punch"|"roster_approval";message:string}
@@ -45,6 +46,8 @@ export class HrMonthCloseService{
  async close(storeId:number,month:string,ctx:HrContext){
   closeMonth(month);await this.store(storeId);
   if((await this.state(storeId,month)).closed)throw new HrValidationError("month",monthLabel(month)+" 已月結",409);
+  // 月結鎖定只能在該月結束之後（臺灣時間）；該月最後一天當天或之前一律拒絕。
+  if(!monthHasEnded(month,new Date(Date.parse(ctx.now)+8*3600000).toISOString().slice(0,10)))throw new HrValidationError("month","這個月還沒結束，不能月結鎖定",409);
   const blockers=await this.blockers(storeId,month);
   if(blockers.length)throw new HrMonthCloseBlockedError(blockers);
   await this.db.batch([
