@@ -195,8 +195,11 @@ Every route below resolves the current CYID session and requires the matching **
 | PATCH | `/api/business/items/:itemId` | revision-gated update |
 | GET | `/api/business/items/:itemId/number-history` | Item number history |
 | POST | `/api/business/items/:itemId/number` | controlled Item number change |
+| GET／POST／PUT | `/api/business/items/erp-sync` | V0.33.0：商品 ERP 同步狀態與設定。GET 回 `settings`、最近一次全量、最近紀錄（最多 50 筆，執行中的先列）、`oldestCheckedAt`；POST 手動排入全量同步（已有排隊或執行中回 409 `ITEM_SYNC_ACTIVE`）；PUT 設定庫別輪替 `detailLimit`（1–1000）與 `detailTime`（`HH:mm`）。僅 ADMIN 以上 |
 
-Workflow lists (Defect, Sales Work Order, Outsourcing order, WorkLog) return optional `statusCounts` on a request without `cursor`: an object of status code → record count for the same filters and authority scope, ignoring only the status filter. Statuses with no records are omitted. Later pages never repeat it, so the counts stay those of the query that started the list.
+> **商品唯讀（V0.33.0 起）：** 商品資料由高雄 ERP 同步，`POST /api/business/items`、`POST|PUT|DELETE /api/business/items/:itemId`、`.../number` 一律回 403 `ERP_ITEM_READ_ONLY`（「商品請在 ERP 修改」），超級管理員亦同。`PATCH /api/business/items/:itemId` 只接受網站欄位（`expectedRevision`、`costTaxMode`、`clinicPrice`、`notes`、`unitConversions`、`wholesalePrices`、`onlinePrices`、`platformFeeCategories`）；其他欄位（含 `storePrice`，V0.33.4 起由 ERP 售價定價一帶入）回 403。成本與 ERP 成本欄位仍依 `ERP_ITEM_COST`／`ITEMS_COST_MARGIN` 過濾。同步與單筆「立即更新」（`POST /api/erp/item-queries` 帶 `refreshItemMaster:true`）才會寫入 ERP 欄位。
+
+Workflow lists (Defect, Sales Work Order, WorkLog) return optional `statusCounts` on a request without `cursor`: an object of status code → record count for the same filters and authority scope, ignoring only the status filter. Statuses with no records are omitted. Later pages never repeat it, so the counts stay those of the query that started the list.
 
 ### Defect — `DEFECTS`
 
@@ -253,51 +256,69 @@ Every route below resolves the current CYID session and requires the matching cu
 
 ### Outsourcing — `OUTSOURCING`
 
+> V0.32.0 起代工單沒有「確認出庫／收貨／計價／付款」狀態動作，改為發料、收回驗收、入庫、對帳單（見 [CONTRACTOR_OUTSOURCING_MODULE_CONTRACT.md](CONTRACTOR_OUTSOURCING_MODULE_CONTRACT.md)）。V0.33.18 起協力廠商可停用、BOM 一成品一份、單價有生效日歷史。下表為目前實際路由（以 `worker/http/business-api-phase2-routes.ts` 為準）；寫入皆帶 `expectedRevision`。
+
 Scoped references:
 
 | Method | Path | Purpose |
 | --- | --- | --- |
 | GET | `/api/business/outsourcing/lookups` | bounded active/selected Item projection with allowed units + current actor under OUTSOURCING authority |
 
-Contractor:
+Contractor（協力廠商）:
 
 | Method | Path | Purpose |
 | --- | --- | --- |
 | GET | `/api/business/outsourcing/contractors` | bounded contractor search/list |
-| POST | `/api/business/outsourcing/contractors` | create contractor |
-| GET | `/api/business/outsourcing/contractors/:contractorId` | detail |
+| POST | `/api/business/outsourcing/contractors` | create contractor（`phone`＝連絡電話1、`phone2`＝連絡電話2） |
+| GET | `/api/business/outsourcing/contractors/:contractorId` | detail（含各商品現行單價與歷史筆數） |
 | PATCH | `/api/business/outsourcing/contractors/:contractorId` | revision-gated update |
-| DELETE | `/api/business/outsourcing/contractors/:contractorId` | administrative hard delete when never used |
-| PUT | `/api/business/outsourcing/contractors/:contractorId/prices` | set current contractor price |
+| DELETE | `/api/business/outsourcing/contractors/:contractorId` | 僅 ADMIN 以上（否則 403 `CONTRACTOR_DELETE_NOT_ALLOWED`）；從未被代工單、對帳單、庫存異動使用才可刪除，否則 409 `CONTRACTOR_IN_USE`（「此廠商已有代工資料，無法刪除，可改為停用」）；寫稽核 |
+| POST | `/api/business/outsourcing/contractors/:contractorId/active` | 停用／啟用（`{expectedRevision,isActive}`），寫稽核；停用廠商不能被選為新單據的廠商 |
+| PUT | `/api/business/outsourcing/contractors/:contractorId/prices` | set current contractor price（同時寫入單價歷史） |
+| POST | `/api/business/outsourcing/contractors/:contractorId/price-adjustments` | 調價：新增一筆含生效日的單價歷史（`contractor_price.adjusted`）；今天生效者同步現行價，未來生效者到期才成為現行價 |
+| GET | `/api/business/outsourcing/contractors/:contractorId/prices/:itemId/history` | 該商品的單價歷史（生效日、單價、計價單位、備註、設定人） |
 
 BOM / stock:
 
 | Method | Path | Purpose |
 | --- | --- | --- |
 | GET | `/api/business/outsourcing/boms` | bounded BOM search/list |
-| POST | `/api/business/outsourcing/boms` | create BOM |
+| POST | `/api/business/outsourcing/boms` | create BOM（一成品一份；成品已有 BOM 時拒絕） |
 | GET | `/api/business/outsourcing/boms/:bomId` | detail |
 | PATCH | `/api/business/outsourcing/boms/:bomId` | revision-gated update |
-| GET | `/api/business/outsourcing/stock?contractorId=...` | contractor stock balances |
+| DELETE | `/api/business/outsourcing/boms/:bomId` | 從未被使用才可刪除，否則 409 `BOM_IN_USE` |
+| POST | `/api/business/outsourcing/boms/:bomId/active` | 停用／啟用 |
+| GET／POST | `/api/business/outsourcing/stock?contractorId=...[&showAll=true]` | GET 廠商料件結餘；POST 退料／盤點調整 |
+| GET | `/api/business/outsourcing/stock/groups?contractorId=...` | 依尚未結案代工單成品 BOM 分組的庫存（含「約能做 N」） |
+| GET | `/api/business/outsourcing/stock/history?contractorId=...` | 庫存異動歷程（最近 100 筆） |
 
-Outsourcing order:
+Outsourcing order（發料、收回驗收、入庫）:
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/api/business/outsourcing/orders` | bounded search/list; first page adds `statusCounts` |
-| POST | `/api/business/outsourcing/orders` | create pending order |
-| GET | `/api/business/outsourcing/orders/:orderId` | detail |
-| PATCH | `/api/business/outsourcing/orders/:orderId` | update pending order |
-| DELETE | `/api/business/outsourcing/orders/:orderId` | hard delete pending order under service rules |
-| POST | `/api/business/outsourcing/orders/:orderId/confirm-outbound` | confirm outbound |
-| POST | `/api/business/outsourcing/orders/:orderId/correct-outbound` | administrative outbound correction |
-| POST | `/api/business/outsourcing/orders/:orderId/cancel-outbound` | administrative outbound cancellation |
-| POST | `/api/business/outsourcing/orders/:orderId/receive` | receive returned goods |
-| POST | `/api/business/outsourcing/orders/:orderId/cancel-receipt` | cancel receipt |
-| POST | `/api/business/outsourcing/orders/:orderId/price` | price completed work |
-| POST | `/api/business/outsourcing/orders/:orderId/cancel-pricing` | cancel pricing |
-| POST | `/api/business/outsourcing/orders/:orderId/paid` | mark paid |
-| POST | `/api/business/outsourcing/orders/:orderId/cancel-payment` | cancel payment |
+| GET | `/api/business/outsourcing/orders` | search/list（`q`、`contractorId`），最多 100 筆、無游標、不回 `statusCounts`；每筆帶即時算出的 `statusCode`、`flags` 與各成品入庫進度，狀態篩選與筆數由前端依旗標計算 |
+| POST | `/api/business/outsourcing/orders` | 建立代工單（成品的 BOM 自動帶入） |
+| GET | `/api/business/outsourcing/orders/:orderId` | detail（成品、發料、收回驗收、入庫單） |
+| PATCH | `/api/business/outsourcing/orders/:orderId` | 修改（尚無發料與驗收時） |
+| DELETE | `/api/business/outsourcing/orders/:orderId` | 刪除沒有任何發料／驗收紀錄的代工單 |
+| GET | `/api/business/outsourcing/orders/:orderId/issue-suggestion` | 建議發料數量 |
+| POST | `/api/business/outsourcing/orders/:orderId/consumption-preview` | 入庫前預覽 BOM 扣料 |
+| POST | `/api/business/outsourcing/orders/:orderId/issues` | 發料 |
+| POST | `/api/business/outsourcing/orders/:orderId/inspections` | 收回驗收（可帶「直接入庫」，同一個 D1 batch 建立入庫單） |
+| PATCH | `/api/business/outsourcing/orders/:orderId/inspections/:inspectionId` | 修改驗收（已入庫的部分不可改） |
+| POST | `/api/business/outsourcing/orders/:orderId/stock-ins` | 建立入庫單（BOM 扣料、單價依入庫日解析並快照、扣款金額） |
+| POST | `/api/business/outsourcing/orders/:orderId/(issues\|inspections\|stock-ins)/:entryId/cancel` | 取消發料／驗收／入庫單（取消入庫單沖回扣料；已進已確認對帳單者拒絕） |
+| POST | `/api/business/outsourcing/orders/:orderId/(close\|reopen)` | 結案（原因必填）／重新開啟 |
+
+Statement（對帳付款）:
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET／POST | `/api/business/outsourcing/statements?contractorId=...` | 對帳單列表／建立（選入庫明細，月結依入庫日） |
+| GET | `/api/business/outsourcing/statements/unbilled?contractorId=...[&month=YYYY-MM]` | 尚未對帳的入庫明細 |
+| GET／PATCH／DELETE | `/api/business/outsourcing/statements/:statementId` | 明細／草稿修改（單價、其他費用、折讓、自動扣款列說明與金額）／刪除草稿 |
+| POST | `/api/business/outsourcing/statements/:statementId/(confirm\|unconfirm\|payments)` | 確認、取消確認（尚無付款時）、新增付款 |
+| DELETE | `/api/business/outsourcing/statements/:statementId/payments/:paymentId` | 刪除單筆付款（留 Audit） |
 
 ### WorkLog — `WORKLOGS`
 
@@ -318,7 +339,7 @@ Outsourcing order:
 ### Server-derived authority
 
 - Order hard-delete and shipment-reversal capability comes from current Workspace Role.
-- Outsourcing hard-delete / outbound-correction / outbound-cancellation capability comes from current Workspace Role.
+- Contractor hard-delete capability comes from current Workspace Role（ADMIN 以上）；V0.32.0 起已沒有「出庫更正／出庫取消」動作，取消發料／驗收／入庫單由模組授權者操作。
 - WorkLog cross-employee read, review and administrative-delete capability comes from current Workspace Role.
 - The browser cannot submit or elevate these permission flags.
 - Mutation actor is always the authorized CY Web member projection returned by the Module Access guard.
@@ -516,29 +537,24 @@ Legacy `LocalSalesOrder` fixtures may remain temporarily only because the not-ye
 
 ## 19. React transport cutover — Contractor / BOM / Outsourcing
 
-Outsourcing is the fifth business React page whose active route uses Worker API → D1 rather than browser-local business authority.
+Outsourcing is the fifth business React page whose active route uses Worker API → D1 rather than browser-local business authority. 流程於 V0.32.0、介面於 V0.33.18 改版，現行路由見 §13 Outsourcing 表。
 
 The integrated page uses:
 
 - `GET /api/business/outsourcing/lookups` for current actor and bounded active/selected Item options with allowed units;
-- Contractor list/detail/current-price reads under `/api/business/outsourcing/contractors`;
-- BOM list/detail reads under `/api/business/outsourcing/boms`;
-- `GET /api/business/outsourcing/stock?contractorId=...` for movement-derived stock balances;
-- Outsourcing order list/detail/create/update/delete and explicit lifecycle/correction endpoints from the Phase 2 table.
+- Contractor list/detail/price/price-history reads and writes under `/api/business/outsourcing/contractors`;
+- BOM list/detail reads and writes under `/api/business/outsourcing/boms`;
+- stock, order（發料／收回驗收／入庫）and statement endpoints from the §13 tables.
 
 Browser requirements:
 
 - Item selection is an `OUTSOURCING`-guarded read projection and does not require separate `ITEMS` Module Access;
-- the current authenticated actor is used as the order/receipt/pricing operator in the current React workflow; the page does not offer arbitrary Employee impersonation;
+- the current authenticated actor is used as the operator; the page does not offer arbitrary Employee impersonation;
 - quantities and Contractor Price values remain decimal strings across the API boundary;
-- pending-order edit, outbound correction, receiving, pricing, payment and reverse actions carry the current D1 revision;
-- confirmed outbound stock is represented only by `contractor_stock_movements`; the browser never maintains a second stock balance authority;
-- outbound correction/cancellation and pending hard-delete capability remain server-derived from current Workspace authority;
-- receive/BOM consumption, pricing and all reverse operations are computed/validated by the domain service;
+- edits, cancellations, stock-ins and statement actions carry the current D1 revision;
+- contractor stock is represented only by `contractor_stock_movements`; the browser never maintains a second stock balance authority;
+- BOM consumption, price resolution by stock-in date, deduction amounts and statement totals are computed/validated by the domain service;
 - API failure never falls back to browser-local Outsourcing, Contractor, BOM or stock writes.
-
-Legacy local Contractor/BOM/Outsourcing fixtures may remain temporarily only for not-yet-migrated development surfaces until the last local business page is removed. The active `#outsourcing` route does not use those fixtures as authority.
-
 
 ## WorkLog protected lifecycle transport
 
@@ -686,3 +702,18 @@ GET `/api/business/items/platforms`既有平台回應新增`feeCategories: [{id,
 新增`/api/business/hr/payroll/*`、`/settings/payroll-rules`、`/settings/attendance-correction-grants`，全部超管。`/attendance-corrections`及`/attendance-corrections/capabilities`為唯一具名ADMIN門市更正例外；Session及啟用帳號仍必須驗證，USER無更正能力。完整方法、revision／來源快照／Audit、錯誤及未涵蓋情境見[HR_PAYROLL_CONTRACT](HR_PAYROLL_CONTRACT.md)。尚未合併／部署。
 
 V0.21.0 Build2：超管新增GET／POST `/payroll/legal-cases/:employeeId`（expectedId、核對來源）、GET／POST／PATCH `/payroll/corrections/:employeeId?month=YYYY-MM`（追加差額requestKey／撤銷revision）與GET `/payroll/employer-supplement?month=YYYY-MM&unit=...`；均沿前述`/api/business/hr`前綴及既有SA gate。calculate可帶非每月bonusAmount，同日給付，來源同時含給付日profile、補充保費版、已發薪年累計及差額。沒有AI寫入或政府申報接口；細節與邊界仍以[薪資契約](HR_PAYROLL_CONTRACT.md)為準。
+
+## V0.33.x 人事 API 補充（V0.33.8–V0.33.21）
+
+皆沿用 `/api/business/hr` 前綴與 CYID `SUPER_ADMIN` gate（除非另註）；完整契約見 [HR_MODULE_CONTRACT.md](HR_MODULE_CONTRACT.md)、[HR_PAYROLL_CONTRACT.md](HR_PAYROLL_CONTRACT.md)。
+
+| 方法 | 路徑 | 說明 |
+| --- | --- | --- |
+| POST／GET | `/employees/:id/files/:kind`、`/employees/:id/files/:kind/:fileId` | V0.33.8：相片（`portrait`）與人事資料表（`personnel-form`），每類一個有效檔案，換檔以上一版 ID 防衝突（409） |
+| GET | `/members` | V0.33.11：每筆新增 `boundEmployee`（已綁定的人事資料員編與姓名）；新增／修改人事資料綁定已被綁定的帳號回 409「此帳號已綁定 XXXX 姓名」 |
+| PATCH／DELETE | `/employees/:id/salary-records/:salaryId` | V0.33.11：修改／刪除薪資紀錄（稽核 `hr_salary_record.updated`／`.deleted`）；已用於已確認或已發薪薪資的紀錄回 409 鎖定 |
+| GET／POST／PATCH／DELETE | `/settings/salary-item-types` | V0.33.12：薪資項目（`kind` 津貼／獎金）；已使用的項目不可修改名稱／性質或刪除（409），只能停用；回傳每筆 `used` |
+| GET／POST | `/rosters/:storeId/:month/close`、`/rosters/:storeId/:month/reopen` | V0.33.16：GET 讀月結狀態與阻擋項目；POST `close` 月結（有阻擋項目回 409 `HR_MONTH_CLOSE_BLOCKED`，`items` 列出阻擋項目）；POST `reopen` 解除月結，`reason` 必填，稽核 `hr_month_close.reopened`。月結後該門市員工當月的班表、打卡、加班與補休結清、請假與銷假寫入回 409「YYYY/MM 已月結，請先解除月結」；確認薪資須先月結 |
+| PUT | `/rosters/:storeId/:month` | V0.33.15：變動格可帶 `storeSupport`（非店長／門市人員的班別日勾選「支援門市」；店長、門市勾選回 422 欄位 `storeSupport`）；班別 `POST／PATCH /settings/shift-types` 可帶 `isFlexible` |
+| POST | `/payroll/calculate` | V0.33.11：可帶 `extraEarnings`（本月加給，最多 10 筆，`itemTypeId` 須為獎金性質） |
+| GET／POST | `/settings/payroll-rules` | V0.33.20：一般健保改經公司電腦 Agent 下載（`OFFICIAL_DOWNLOAD`），狀態可為「等待公司電腦下載健保表」；補充保費與一般健保分開保存狀態（`health_supplement`） |
