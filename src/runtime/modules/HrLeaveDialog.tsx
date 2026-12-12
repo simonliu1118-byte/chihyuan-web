@@ -116,7 +116,7 @@ export function HrLeaveDialog({person:given,people,types,initialDate,initialType
    <button type="submit" form={formId} className="cy-op-button primary" disabled={busy||!!completed&&!cancelReason.trim()}>{completed?"銷假":createdBatchId?"重試上傳剩餘附件":"送出假單"}</button>
   </div>:null}>
   {confirmationDialog}
-  {person&&completed?<form id={formId} onKeyDown={enterAdvancesFields} className="cy-op-form" onSubmit={e=>void cancelCompleted(e)}>
+  {person&&completed?<form id={formId} onKeyDown={enterAdvancesFields} className="cy-op-form hr-leave-cancel-form" onSubmit={e=>void cancelCompleted(e)}>
     <EntryFields columns={2} label="銷假" rows={[
      {label:"員工",content:<span>{person.employee_no}　{person.name}</span>},
      {label:"日期／假別",content:<span>{completed.date.replaceAll("-","/")}　{completed.code}　{(completed.minutes/60).toFixed(1)} 小時</span>},
@@ -132,7 +132,6 @@ export function HrLeaveDialog({person:given,people,types,initialDate,initialType
        {plan.days[0].restores?<option value="blank">空白</option>:null}
       </select>}
     ]}/>:null}
-    <p>此日已有正式假單，不能直接從排班格更改；須先銷假留下原因。</p>
     {approvalItems.length?<div className="cy-op-panel" role="alert"><h4>排班需要主管核准</h4>
      {approvalItems.map((x,i)=><p key={i}>{x.startDate}～{x.endDate}：{x.suggestion}</p>)}
      <button type="button" className="cy-op-button primary" disabled={busy} onClick={e=>void cancelCompleted(e as unknown as FormEvent,approvalItems)}>核准並銷假</button></div>:null}
