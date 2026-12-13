@@ -216,3 +216,35 @@ test('the 品名標籤 settings section and the sub-permission are wired in the 
  assert.match(readFileSync('src/App.tsx','utf8'),/allowUser=\{allowedModules\.has\("ITEMS_NAME_TAG_NOTICE"\)\}/);
  assert.match(readFileSync('src/App.tsx','utf8'),/only=\{role==="USER"\?\["item_name_tag"\]/,'a USER only ever sees the 品名標籤 tab');
 });
+
+test('the bell 品名標籤待確認 line opens 商品設定 on the 品名標籤 tab',()=>{
+ const bell=readFileSync('src/runtime/modules/NotificationBell.tsx','utf8');
+ assert.match(bell,/item\.kind==="nameTag"\)\{requestModuleSettings\("items","item_name_tag"\);onNavigate\("items"\)\}/);
+ assert.match(readFileSync('src/App.tsx','utf8'),/<ModuleSettingsButton key="items" settingsKey="items"/);
+ const panel=readFileSync('src/runtime/modules/ModuleSettingsPanel.tsx','utf8');
+ assert.match(panel,/takeModuleSettingsRequest\(settingsKey\)/);
+ assert.match(panel,/if \(!requested \|\| !allowed \|\| openRef\.current\) return;/,'never opens for someone who cannot open the gear, or over an open dialog');
+ assert.match(panel,/initialSection=\{initialSection\}/);
+ assert.match(panel,/sections\.find\(\(row\) => row\.key === initialSection\)\?\.key \?\? sections\[0\]\.key/);
+});
+
+test('an open-settings request is taken once, only by its module, and expires',async()=>{
+ const listeners=[];
+ globalThis.window={dispatchEvent:()=>{listeners.push(1);return true}};
+ globalThis.CustomEvent ??= class{constructor(type){this.type=type}};
+ const src=readFileSync('src/runtime/modules/settings-events.ts','utf8').replace(/^import[^\n]*\n/m,'').replace(/export function useSettingsSaved[\s\S]*?\n}\n/,'');
+ const {transformSync}=await import('esbuild');
+ const js=transformSync(src,{loader:'ts',format:'esm'}).code;
+ const mod=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+ mod.requestModuleSettings('items','item_name_tag');
+ assert.equal(listeners.length,1);
+ assert.equal(mod.takeModuleSettingsRequest('customers'),null,'another module does not take it');
+ assert.equal(mod.takeModuleSettingsRequest('items'),'item_name_tag');
+ assert.equal(mod.takeModuleSettingsRequest('items'),null,'taken only once');
+ const realNow=Date.now;
+ try{
+  mod.requestModuleSettings('items','item_name_tag');
+  Date.now=()=>realNow()+16_000;
+  assert.equal(mod.takeModuleSettingsRequest('items'),null,'a stale request is dropped');
+ }finally{Date.now=realNow;delete globalThis.window}
+});
