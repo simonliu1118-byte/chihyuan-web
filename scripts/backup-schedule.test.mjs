@@ -12,7 +12,7 @@ let worker;
 try {
   const outfile = join(directory, "worker.mjs");
   await build({ entryPoints: [fileURLToPath(new URL("../worker/index.ts", import.meta.url))], outfile,
-    bundle: true, platform: "node", format: "esm", logLevel: "silent" });
+    bundle: true, platform: "node", format: "esm", logLevel: "silent", alias: { "cloudflare:workers": fileURLToPath(new URL("./test-support/cloudflare-workers-shim.mjs", import.meta.url)) } });
   worker = (await import(pathToFileURL(outfile))).default;
 } finally { rmSync(directory, { recursive: true, force: true }); }
 

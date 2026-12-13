@@ -7,7 +7,7 @@ import { erpHousekeepingPhases } from "../shared/erp-housekeeping.ts";
 import { CYWEB_CRON, cywebCronTasks } from "../shared/cyweb-cron.ts";
 
 async function compile(path){
-  const output=await build({entryPoints:[path],bundle:true,write:false,platform:"node",format:"esm"});
+  const output=await build({entryPoints:[path],bundle:true,write:false,platform:"node",format:"esm",alias:{"cloudflare:workers":"./scripts/test-support/cloudflare-workers-shim.mjs"}});
   return import("data:text/javascript;base64,"+Buffer.from(output.outputFiles[0].text).toString("base64"));
 }
 const {runErpHousekeeping,expireStaleErpQueries}=await compile("worker/http/erp-housekeeping.ts");

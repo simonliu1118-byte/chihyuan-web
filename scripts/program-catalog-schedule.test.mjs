@@ -6,7 +6,7 @@ import { build } from "esbuild";
 import { verifiedProgramCatalog, programCatalogDay, nextProgramCatalogUpdate } from "../shared/program-catalog.ts";
 import { CYWEB_CRON } from "../shared/cyweb-cron.ts";
 async function compile(entry) {
-  const result=await build({entryPoints:[entry],bundle:true,write:false,platform:"node",format:"esm"});
+  const result=await build({entryPoints:[entry],bundle:true,write:false,platform:"node",format:"esm",alias:{"cloudflare:workers":"./scripts/test-support/cloudflare-workers-shim.mjs"}});
   return import("data:text/javascript;base64,"+Buffer.from(result.outputFiles[0].text).toString("base64"));
 }
 const {loadProgramCatalog,updateProgramCatalog}=await compile("worker/programs/release-catalog.ts");

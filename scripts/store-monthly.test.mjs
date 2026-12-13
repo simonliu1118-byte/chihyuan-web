@@ -6,7 +6,7 @@ import {build} from 'esbuild';
 import {monthlyEditDeadline,monthlyEditLocked,monthlyKey,setMonthlyEnabled,activeInMonth,scheduleInMonth,scheduleAppliesInMonth,setMonthlySchedule} from '../shared/store-monthly.ts';import {CYWEB_CRON} from '../shared/cyweb-cron.ts';
 const bundle=await build({entryPoints:['worker/http/store-monthly-routes.ts'],bundle:true,write:false,platform:'node',format:'esm'});
 const {handleStoreMonthlyRoute}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].text).toString('base64'));
-const workerBundle=await build({entryPoints:['worker/index.ts'],bundle:true,write:false,platform:'node',format:'esm'});
+const workerBundle=await build({entryPoints:['worker/index.ts'],bundle:true,write:false,platform:'node',format:'esm',alias:{"cloudflare:workers":"./scripts/test-support/cloudflare-workers-shim.mjs"}});
 const {default:monthlyWorker}=await import('data:text/javascript;base64,'+Buffer.from(workerBundle.outputFiles[0].text).toString('base64'));
 export function monthlyFixture(role='SUPER_ADMIN',grant=true){
  const sql=new DatabaseSync(':memory:');sql.exec('PRAGMA foreign_keys=ON');for(const f of readdirSync('migrations').filter(f=>f.endsWith('.sql')).sort())sql.exec(readFileSync('migrations/'+f,'utf8'));
