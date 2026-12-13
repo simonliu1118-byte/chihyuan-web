@@ -4,6 +4,7 @@ import type {HubReminder,HubReminderPage} from "../../../shared/home-hub";
 import {getHubReminders,HUB_UPDATED_EVENT,markPriceDeskSeen} from "../api/home-hub-client";
 import type {HubNavigate} from "./HomePage";
 import {priceDeskItemUrl,type PriceDeskLink} from "./item/price-desk-link";
+import {requestModuleSettings} from "./settings-events";
 import "./home-hub.css";
 
 const category=(item:HubReminder)=>item.kind==="bot"?"BOT 審稿":item.kind==="nameTag"?"商品":item.kind==="priceDesk"?"價格觀測室":item.kind==="todo"?"個人待辦":item.kind==="personal"?"個人通知":"公司公告";
@@ -43,7 +44,8 @@ export function NotificationBell({onNavigate,priceDesk=null}:{onNavigate:HubNavi
  function go(item:HubReminder){
   setOpen(false);
   if(item.kind==="bot")onNavigate("bot-center");
-  else if(item.kind==="nameTag")onNavigate("items");
+  // 品名標籤待確認 opens 商品設定 straight on the 品名標籤 tab (user 2026-12-13).
+  else if(item.kind==="nameTag"){requestModuleSettings("items","item_name_tag");onNavigate("items")}
   else if(item.kind==="priceDesk"){
    // 價格觀測室通知 (user 2026-12-13): open 價格觀測室 on that item (or its list for the folded line), then mark it seen.
    const nos=item.itemNos??[];
