@@ -47,7 +47,8 @@ test('fee caps, no coupons/tiers, missing rules/cost, zero price, negative profi
  const r=config();r.basicFees=[{name:'固定封頂',method:'fixed',value:'20',minimum:'5',maximum:'10'}];r.activityFees=[];r.shipping.enabled=false;r.tiers=[];r.coupons=[];
  const p=run(r);assert.equal(p.basic.contributionMarginPercent,'61.50');assert.equal(p.shipping,null);assert.equal(p.tiers.length,1);assert.equal(p.tiers[0].minimum.result.contributionMarginPercent,p.tiers[0].maximum.result.contributionMarginPercent);
  assert.equal(onlineMargins({...input,id:1,revision:1},[],[])[0].configured,false);assert.equal(run(r,{cost:null}).status,'待補成本／稅別');
- assert.equal(run(r,{onlinePrices:[{platformId:1,price:'0'}]}).basic.contributionMarginPercent,null);assert.equal(run(r,{cost:'1000'}).basic.negative,true);
+ assert.equal(run(r,{onlinePrices:[{platformId:1,price:'0'}]}),undefined);   // 0＝不比價，不算毛利（V0.33.27）
+ assert.equal(run(r,{cost:'1000'}).basic.negative,true);
  const invalid=config();invalid.basicFees[0].minimum='5';invalid.basicFees[0].maximum='1';assert.throws(()=>normalizePlatformMarginRules(1,invalid),/validation/);
  const missing=config();missing.activityFees=[];assert.throws(()=>normalizePlatformMarginRules(1,missing),/validation/);
  const excessive=config();excessive.coupons=Array.from({length:501},()=>config().coupons[0]);assert.throws(()=>normalizePlatformMarginRules(1,excessive),/validation/);
@@ -174,4 +175,10 @@ test('無門檻券 (threshold 0): the low end is a one-item order, never a zero-
  // the item already above the next threshold: the range collapses to the item price
  const big=run(r,{onlinePrices:[{platformId:1,price:'700'}]}).tiers[0].coupons[0];
  assert.equal(big.minimum.orderAmount,'700.00');assert.equal(big.maximum.orderAmount,'700.00');
+});
+test('網路價填 0 和留空一樣是不比價：不算毛利，該平台不出現在毛利結果（使用者 2026-12-13）',()=>{
+ const zero=onlineMargins({...input,id:1,revision:1,onlinePrices:[{platformId:1,price:'0'},{platformId:2,price:'0.0000'}],platformFeeCategories:[{platformId:1,categoryId:'default-category'}]},[{id:1,name:'合成平台'},{id:2,name:'合成平台二'}],[config()]);
+ assert.deepEqual(zero,[]);
+ const mixed=onlineMargins({...input,id:1,revision:1,onlinePrices:[{platformId:1,price:'300'},{platformId:2,price:'0'}],platformFeeCategories:[{platformId:1,categoryId:'default-category'}]},[{id:1,name:'合成平台'},{id:2,name:'合成平台二'}],[config()]);
+ assert.deepEqual(mixed.map(p=>p.platformId),[1]);
 });
