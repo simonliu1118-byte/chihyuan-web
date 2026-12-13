@@ -44,3 +44,12 @@
 ## V0.33.22 品名標籤待確認（鈴鐺的即時提醒行）
 
 商品 ERP 同步發現新的品名標籤後不發推播通知（不寫 `hub_notices`）。`/api/hub/reminders` 與 `/api/hub/summary` 對 `checkModuleAccess(ITEMS_NAME_TAG_NOTICE)` 通過的人（SUPER_ADMIN 隱含、需先有 ITEMS）查 `item_name_tags` 的 `pending` 列：`counts.nameTags` 為待確認個數並計入 `counts.total`；第一頁最前面多一個 `kind:"nameTag"` 項目「品名標籤待確認 N 個」，副標題為前 3 個標籤（`<缺書特價>、<新品>`，超過 3 個加「等」）。確認後該行自己消失；點一下開商品頁。與 BOT 待審稿件同為即時計算的提醒行。
+
+## V0.33.29 價格觀測室要看的商品（鈴鐺的即時提醒行）
+
+- 價格觀測室每 10 分鐘（排程查價後）經 Service Binding 呼叫具名 entrypoint `PriceDeskNotifier.replaceAlerts([{itemNo,signature}])`（`worker/index.ts`，實作 `worker/item/item-price-desk-alerts.ts`），整份取代 `price_desk_alerts`：雜湊沒變的保留原本 `flagged_at`；新的或雜湊變了的更新 `flagged_at`；不在清單的刪除（連同看過紀錄）。任一筆格式不對整批拒絕。不寫 `hub_notices`、不推播。
+- `signature` 是價格觀測室算的雜湊（紅色平台＋市場最低價），CY Web 只比對「變了沒」，看不出價格。CY Web 不存、不顯示任何市場價格。
+- `/api/hub/reminders` 與 `/api/hub/summary` 對 Workspace 角色 ADMIN／SUPER_ADMIN 且 `checkModuleAccess(ITEMS)` 通過的人，查 `price_desk_alerts` join `items`（依品號），排除自己 `price_desk_alert_reads` 裡同一雜湊的：`counts.priceDesk` 計入 `counts.total`；第一頁最前面每件一行 `kind:"priceDesk"`（標題＝CY Web 品名，副標題「價格觀測室 · 市場有更低價（品號）」，`itemNos:[品號]`），最多 5 行，其餘合成一行「價格觀測室還有 N 個商品要看」（`itemNos` 為其餘品號）。
+- 點一行：新分頁開價格觀測室 `/?cyweb=<品號>`（合成行開列表），並 `POST /api/hub/price-desk/seen {itemNos}` 記錄看過（最多 100 個；資格不符 403；品號格式不對 400 `HUB_INVALID`）。前端沒有價格觀測室 App 權限（`/api/sso/applications`）時不顯示、不計數；沒有程式目錄網址時改開商品頁。
+- 兩張表每 10 分鐘重送、看過紀錄只是方便，列在 `portable-backup.ts` 的 `EPHEMERAL_TABLES`，不進可攜備份。
+

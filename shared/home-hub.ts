@@ -13,13 +13,17 @@ export interface HubNotice {
 export interface HubRecipient {id:number; employeeNo:string|null; name:string;}
 export interface HubReadReceipt {id:number; employeeNo:string|null; name:string; readAt:string|null;}
 export interface HubReminder {
- id:string; kind:"todo"|NoticeKind|"bot"|"nameTag"; title:string; subtitle:string; sortAt:string; tier:number;
+ id:string; kind:"todo"|NoticeKind|"bot"|"nameTag"|"priceDesk"; title:string; subtitle:string; sortAt:string; tier:number;
+ /** kind "priceDesk" only: the CY Web 品號 the line is about (one item, or the rest on the summary line). */
+ itemNos?:string[];
 }
 export interface HubReminderCounts {overdue:number; today:number; personal:number; company:number; total:number;
  /** BOT 待審稿件（只算有 BOT 管理中心權限的人）；botOverdue 是今天以前送來還沒審的。 */
  bot:number; botOverdue:number;
  /** 品名標籤待確認個數（只算有「品名標籤通知」權限的人，含超級管理員）；確認後消失。 */
- nameTags:number;}
+ nameTags:number;
+ /** 價格觀測室要看的商品（還沒點過的），只算商品權限＋管理員以上；不含任何價格。 */
+ priceDesk:number;}
 export interface HubReminderPage {items:HubReminder[]; nextCursor:string|null; more:boolean; counts:HubReminderCounts;}
 export interface HubSummary {
  counts:HubReminderCounts;

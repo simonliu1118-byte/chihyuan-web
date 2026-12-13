@@ -1,5 +1,17 @@
 # CY Web 版本紀錄
 
+## CY Web V0.33.29 — 鈴鐺提醒價格觀測室要看的商品（2026-12-14）
+
+> 版本跳過 0.33.28：0.33.28 已用於尚未合併的 PR #615（鈴鐺品名標籤待確認）。兩個 PR 都改 `CHANGELOG.md`、`VERSION`、`package.json`、`TODO.md`、`HOME_HUB.md`、`NotificationBell.tsx`，後合併的一方需重新整合。
+
+- 價格觀測室連動第二階段（使用者 2026-12-13「第二階段開工」）。鈴鐺多一種提醒「價格觀測室」：標題是 CY Web 品名，副標題「價格觀測室 · 市場有更低價（品號）」；點一下用新分頁開價格觀測室的那一件，這行就消失。超過 5 件時前 5 件各一行，其餘合成一行「價格觀測室還有 N 個商品要看」，點了開價格觀測室列表。
+- 通知裡沒有任何價格，CY Web 也不存價格：價格觀測室每 10 分鐘把「要看的品號」整份送來（新的具名 entrypoint `PriceDeskNotifier.replaceAlerts`，只能經 Service Binding 呼叫），附一段看不出價格的雜湊；雜湊變了（市場最低價變了），看過的人會再收到一次。不在清單裡的就從鈴鐺消失。
+- 誰收得到：Workspace 角色 ADMIN／SUPER_ADMIN 且有「商品」權限的人；在 CY Web 看得到但沒有價格觀測室 App 權限的人，鈴鐺不顯示也不計數。
+- **需要 migration `0103_price_desk_alerts.sql`**：新增 `price_desk_alerts`（品號、雜湊、時間）與 `price_desk_alert_reads`（誰看過哪個品號的哪個雜湊）。兩張表每 10 分鐘會整份重送、看過紀錄只是方便，不列入可攜備份。
+- 新增 `POST /api/hub/price-desk/seen`（`{itemNos}`，最多 100 個）：記錄看過；沒有資格回 403。
+- 部署順序：本版（含 migration）先部署，價格觀測室 V1.11.0 再部署。
+- 測試：`scripts/price-desk-notices.test.mjs`；兩個人事測試裡寫死的最新 migration 名稱改成 `0103_price_desk_alerts`。
+
 ## CY Web V0.33.27 — 網路價填 0＝不比價（2026-12-14）
 
 - 網路價留空或填 0 都代表「這個平台不比價」（使用者 2026-12-14 決定：免費、沒上架或忘了填，意義都一樣）。毛利表不再為 0 元的平台算出負毛利；售價列顯示灰色「不比價」，不再顯示紅字「未設定售價」。
