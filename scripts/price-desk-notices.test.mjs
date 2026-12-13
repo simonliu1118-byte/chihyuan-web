@@ -58,12 +58,13 @@ test('bell: one line per item for admins with 商品, with the name only; seen h
   assert.deepEqual(lines.map(i=>i.title).sort(),['乙棉片','甲手套']);
   assert.deepEqual(lines.map(i=>i.itemNos).sort(),[['A1'],['A2']]);
   assert.ok(lines.every(i=>!/\$|\d+\s*元/.test(i.title+i.subtitle)),'no prices');
+  assert.deepEqual(lines.map(i=>i.subtitle).sort(),['售價高於市場中位數（A1）','售價高於市場中位數（A2）'],'the bell adds 價格觀測室 in front; no repeat');
   assert.equal((await seen(f,['A1'])).status,200);
   r=(await bell(f)).data;assert.equal(r.counts.priceDesk,1);assert.equal(r.items[0].itemNos[0],'A2');
   await notifier(f).replaceAlerts([{itemNo:'A1',signature:'s1'},{itemNo:'A2',signature:'s2'}]);
   assert.equal((await bell(f)).data.counts.priceDesk,1,'same signature stays seen');
   await notifier(f).replaceAlerts([{itemNo:'A1',signature:'s1-lower'},{itemNo:'A2',signature:'s2'}]);
-  assert.equal((await bell(f)).data.counts.priceDesk,2,'a new market lowest reminds again');
+  assert.equal((await bell(f)).data.counts.priceDesk,2,'a new market median reminds again');
   await seen(f,['A1','A2']);
   await notifier(f).replaceAlerts([]);await notifier(f).replaceAlerts([{itemNo:'A1',signature:'s1-lower'}]);
   assert.equal((await bell(f)).data.counts.priceDesk,1,'cleared then back is a new reminder');
