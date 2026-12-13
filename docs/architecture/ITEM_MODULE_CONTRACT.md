@@ -240,3 +240,9 @@ ERP 品名開頭可有 `<停售>勤達 PVC無粉手套(M)` 這種標籤（只在
 ## V0.33.27 網路價 0＝不比價
 
 - 網路價留空（沒有 `item_online_prices` 列）或填 0 都表示該平台不比價。`onlineMargins` 只計算售價大於 0 的平台；毛利表該平台的售價列顯示「不比價」，不算毛利、不顯示警示。資料照存，`PriceDeskReader` 照樣回傳 0，由價格觀測室自行當作不比價。
+
+## V0.33.29 價格觀測室通知（第二階段）
+
+- 具名 entrypoint `PriceDeskNotifier`（`worker/index.ts`）只有 `replaceAlerts(alerts)`：`[{itemNo,signature}]`，最多 1000 筆，`itemNo` 同 `PriceDeskReader` 的品號規則，`signature` 為 1–64 個英數、`_`、`-`。回傳 `{flagged,changed,cleared,total}`。只寫 `price_desk_alerts`／`price_desk_alert_reads`，不碰商品資料，不接收任何價格。與唯讀的 `PriceDeskReader` 分開。
+- 鈴鐺行為、收件人與看過紀錄見 HOME_HUB.md「V0.33.29」。
+

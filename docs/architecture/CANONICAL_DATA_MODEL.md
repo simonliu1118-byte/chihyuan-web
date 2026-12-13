@@ -760,6 +760,8 @@ V0.32.0：migration `0091_outsourcing_flow_v2.sql` 委外代工改版（收回�
 
 `0102_hr_roster_confirm.sql`新增 `hr_roster_confirmations(store_id,month)`（一列即該門市該月班表已確認，沒有取消確認）與 `hr_roster_confirm_cells(store_id,month,employee_id,work_date,…)`（確認當下每一格的快照）。確認後的班表只能經 `PUT` 帶異動原因修改；銷假時格子還原成快照內容。已列入備份欄位表與 `validate_schema.py`。
 
+`0103_price_desk_alerts.sql` 新增 `price_desk_alerts(item_no PK,signature,flagged_at,updated_at)`（價格觀測室每 10 分鐘整份重送的「要看的品號」，不含價格）與 `price_desk_alert_reads(member_id,item_no PK,signature,read_at)`（誰看過哪個品號的哪個雜湊；`member_id` FK `app_members` ON DELETE CASCADE）。兩表列在備份的 `EPHEMERAL_TABLES`，不進可攜備份；已列入 `validate_schema.py`。
+
 `0099_outsourcing_master_redesign.sql` 新增 `contractors.phone2`、`contractor_price_history`（由現行單價補一筆歷史）與 `bom_recipes(finished_item_id)` 唯一索引（一個成品一份 BOM）。
 
 `0100_erp_official_download.sql` 重建 `erp_item_queries`，`query_type` 加入 `OFFICIAL_DOWNLOAD`（公司電腦代下載官方檔案；無擁有者、`item_no='HR_HEALTH_PREMIUM'`、參數 JSON 在 `keyword`、不保存下載內容），並以唯一索引 `idx_erp_official_download_pending` 限制同一網址一筆 `QUEUED`／`RUNNING`。

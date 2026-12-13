@@ -838,3 +838,10 @@ V0.32.0：migration `0091_outsourcing_flow_v2.sql` 委外代工改版（收回�
 `hr_roster_confirmations`：`(store_id,month)` 複合主鍵（`store_id` FK `hr_stores`、`month` 長度 7）、`confirmed_at`、`confirmed_by`（`app_members.id`）。有一列即該門市該月班表已確認；沒有取消確認，也不刪除。
 
 `hr_roster_confirm_cells`：`(store_id,month,employee_id,work_date)` 複合主鍵；`kind`（`shift`／`hours`／`off`／`leave`）、`off_mark`、`shift_type_id`、`leave_type_id`、`hours`、`start_time`、`end_time`、`marker`、`rest_label`、`note`、`store_support`，欄位語意同 `hr_schedule_days`。確認當下由 `hr_schedule_days` 複製，與目前班表比對，不同的格子顯示紅字；銷假時用來還原格子。比對只看顯示內容，不含備註與例／休標籤。
+
+## V0.33.29 價格觀測室通知（0103）
+
+`price_desk_alerts`：`item_no` 主鍵（長度 1–64，CY Web 品號）、`signature`（長度 1–64，價格觀測室算的雜湊，看不出價格）、`flagged_at`（這個雜湊第一次送來的時間，鈴鐺依此排序）、`updated_at`。由 `PriceDeskNotifier.replaceAlerts` 整份取代；不含任何價格。
+
+`price_desk_alert_reads`：`(member_id,item_no)` 複合主鍵（`member_id` FK `app_members` ON DELETE CASCADE）、`signature`（看過時的雜湊）、`read_at`。雜湊和 `price_desk_alerts` 相同就不再提醒；品號離開清單時一併刪除。
+

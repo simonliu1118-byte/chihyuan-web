@@ -1,13 +1,14 @@
 import {useCallback,useEffect,useId,useRef,useState} from "react";
 import {Icons} from "../../ui/actions/icons";
 import type {HubReminder,HubReminderPage} from "../../../shared/home-hub";
-import {getHubReminders,HUB_UPDATED_EVENT} from "../api/home-hub-client";
+import {getHubReminders,HUB_UPDATED_EVENT,markPriceDeskSeen} from "../api/home-hub-client";
 import type {HubNavigate} from "./HomePage";
+import {priceDeskItemUrl,type PriceDeskLink} from "./item/price-desk-link";
 import {requestModuleSettings} from "./settings-events";
 import "./home-hub.css";
 
-const category=(item:HubReminder)=>item.kind==="bot"?"BOT 審稿":item.kind==="nameTag"?"商品":item.kind==="todo"?"個人待辦":item.kind==="personal"?"個人通知":"公司公告";
-export function NotificationBell({onNavigate}:{onNavigate:HubNavigate}){
+const category=(item:HubReminder)=>item.kind==="bot"?"BOT 審稿":item.kind==="nameTag"?"商品":item.kind==="priceDesk"?"價格觀測室":item.kind==="todo"?"個人待辦":item.kind==="personal"?"個人通知":"公司公告";
+export function NotificationBell({onNavigate,priceDesk=null}:{onNavigate:HubNavigate;priceDesk?:PriceDeskLink|null}){
  const [open,setOpen]=useState(false),[page,setPage]=useState<HubReminderPage|null>(null);
  const [busy,setBusy]=useState(false),[error,setError]=useState("");
  const root=useRef<HTMLDivElement>(null),openRef=useRef(false),serial=useRef(0),menuId=useId();
@@ -45,10 +46,20 @@ export function NotificationBell({onNavigate}:{onNavigate:HubNavigate}){
   if(item.kind==="bot")onNavigate("bot-center");
   // 品名標籤待確認 opens 商品設定 straight on the 品名標籤 tab (user 2026-12-13).
   else if(item.kind==="nameTag"){requestModuleSettings("items","item_name_tag");onNavigate("items")}
+  else if(item.kind==="priceDesk"){
+   // 價格觀測室通知 (user 2026-12-13): open 價格觀測室 on that item (or its list for the folded line), then mark it seen.
+   const nos=item.itemNos??[];
+   if(priceDesk&&nos.length)window.open(nos.length===1?priceDeskItemUrl(priceDesk.origin,nos[0]):priceDesk.origin+"/","_blank","noopener,noreferrer");
+   else onNavigate("items");
+   if(nos.length)void markPriceDeskSeen(nos).then(()=>refresh()).catch(()=>{});
+  }
   else if(item.kind==="todo")onNavigate("my-todos",{id:item.id});
   else onNavigate("announcements",{tab:item.kind,id:item.id});
  }
- const total=page?.counts.total??0;
+ // Without 價格觀測室 access the lines would only lead to a refusal, so they are not shown or counted.
+ const hidePrice=priceDesk?.state==="denied";
+ const total=Math.max(0,(page?.counts.total??0)-(hidePrice?page?.counts.priceDesk??0:0));
+ const items=page?.items.filter(item=>!(hidePrice&&item.kind==="priceDesk"))??[];
  return <div className="cy-hub-bell" ref={root}>
   <button type="button" className="cy-hub-bell-trigger" aria-haspopup="dialog" aria-controls={menuId} aria-expanded={open}
    aria-label={"通知提醒"+(total?"，"+total+" 件待處理":"")} title="通知提醒" onClick={()=>{setOpen(old=>!old);if(!open)void refresh()}}>
@@ -56,7 +67,7 @@ export function NotificationBell({onNavigate}:{onNavigate:HubNavigate}){
   </button>
   {open?<div id={menuId} className="cy-hub-bell-popover" role="dialog" aria-label="通知提醒">
    <div className="cy-hub-bell-heading"><strong>通知提醒</strong><span>{total} 件待處理</span></div>
-   <div className="cy-hub-bell-scroll">{page?.items.length?page.items.map(item=><button type="button" key={item.kind+item.id} className="cy-hub-bell-item" onClick={()=>go(item)}>
+   <div className="cy-hub-bell-scroll">{items.length?items.map(item=><button type="button" key={item.kind+item.id} className="cy-hub-bell-item" onClick={()=>go(item)}>
     <strong>{item.title}</strong><span>{category(item)} · {item.subtitle}</span>
    </button>):<p className="cy-hub-empty">{page?"沒有待處理提醒":"正在讀取…"}</p>}</div>
    {error?<p className="cy-hub-error" role="alert">{error}</p>:null}

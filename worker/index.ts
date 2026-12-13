@@ -32,6 +32,7 @@ import { runErpHousekeeping } from "./http/erp-housekeeping";
 import { failure, success } from "./http/response";
 import { updateProgramCatalog } from "./programs/release-catalog";
 import { readPriceDeskItems, readPriceDeskPriceChanges, type PriceDeskItem, type PriceDeskPriceChange } from "./item/item-price-desk-reader";
+import { replacePriceDeskAlerts, type PriceDeskAlertResult } from "./item/item-price-desk-alerts";
 
 interface Env extends IdentityRuntimeEnv, BackupRuntimeEnv, ErpBridgeEnv, CyInvoiceRecoveryEnv, BotPushEnv {
   ASSETS?: Fetcher;
@@ -149,6 +150,16 @@ export class PriceDeskReader extends WorkerEntrypoint<Env> {
   }
   async getPriceChanges(itemNo: string): Promise<PriceDeskPriceChange[]> {
     return readPriceDeskPriceChanges(this.env.DB, itemNo);
+  }
+}
+
+/**
+ * 價格觀測室通知（第二階段）: 價格觀測室 sends the whole list of items to look at, by Service Binding RPC only
+ * (no public route). Only 品號 and an opaque signature are stored, never a price; see worker/item/item-price-desk-alerts.ts.
+ */
+export class PriceDeskNotifier extends WorkerEntrypoint<Env> {
+  async replaceAlerts(alerts: unknown): Promise<PriceDeskAlertResult> {
+    return replacePriceDeskAlerts(this.env.DB, alerts, new Date().toISOString());
   }
 }
 
