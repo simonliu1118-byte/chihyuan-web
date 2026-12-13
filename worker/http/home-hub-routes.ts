@@ -134,10 +134,10 @@ async function reminderPage(db:Db,memberId:number,day:string,raw:string|null,n:n
  // 品名標籤待確認：點進商品頁；副標題列出前 3 個待確認標籤。
  if(!raw&&tagPending.count)items.unshift({tier:-1,kind:"nameTag",id:"pending",title:"品名標籤待確認 "+tagPending.count+" 個",sortAt:"",
   subtitle:tagPending.tags.slice(0,3).map(t=>"<"+t+">").join("、")+(tagPending.count>3?" 等":"")});
- // 價格觀測室：一件一行（只寫品名，不寫價格），點了開價格觀測室那一件；超過 5 件，其餘併成一行開價格觀測室列表。
+ // 價格觀測室：一件一行（只寫品名，不寫價格；分類「價格觀測室」由鈴鐺加在副標前），點了開價格觀測室那一件；超過 5 件，其餘併成一行開價格觀測室列表。
  if(!raw&&price.count){
   const lines:HubReminder[]=price.items.slice(0,PRICE_DESK_LINES).map(p=>({tier:-1,kind:"priceDesk",id:"price:"+p.itemNo,title:p.name,sortAt:"",
-   subtitle:"價格觀測室 · 市場有更低價（"+p.itemNo+"）",itemNos:[p.itemNo]}));
+   subtitle:"售價高於市場中位數（"+p.itemNo+"）",itemNos:[p.itemNo]}));
   const rest=price.items.slice(PRICE_DESK_LINES);
   if(rest.length)lines.push({tier:-1,kind:"priceDesk",id:"price:more",title:"價格觀測室還有 "+rest.length+" 個商品要看",sortAt:"",
    subtitle:rest.slice(0,3).map(p=>p.name).join("、")+(rest.length>3?" 等":""),itemNos:rest.map(p=>p.itemNo)});
