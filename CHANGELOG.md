@@ -1,5 +1,12 @@
 # CY Web 版本紀錄
 
+## CY Web V0.33.27 — 網路價填 0＝不比價（2026-12-14）
+
+- 網路價留空或填 0 都代表「這個平台不比價」（使用者 2026-12-14 決定：免費、沒上架或忘了填，意義都一樣）。毛利表不再為 0 元的平台算出負毛利；售價列顯示灰色「不比價」，不再顯示紅字「未設定售價」。
+- 只改顯示與計算（`worker/item/item-online-margin.ts` 的 `onlineMargins` 略過售價 ≤ 0 的平台）；資料照存，網路價輸入框仍可填 0。價格觀測室 V1.10.2 起同樣把 0 當不比價。
+- 不需要 migration，與價格觀測室的修正互不相依，部署順序不限。
+- 測試：`scripts/item-online-margin.test.mjs`。
+
 ## CY Web V0.33.26 — 商品頁連到價格觀測室（2026-12-13）
 
 > 版本跳過 0.33.25：V0.33.25 已用於尚未合併的 PR #615（鈴鐺品名標籤）。兩個 PR 都改 `CHANGELOG.md`、`VERSION`、`package.json`、`src/App.tsx`、`ITEM_MODULE_CONTRACT.md`，後合併的一方需重新整合。

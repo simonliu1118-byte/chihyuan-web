@@ -195,7 +195,7 @@ export function OnlineMarginTables({ platforms, catalog }: { platforms: OnlinePl
         <colgroup><col className="c-group" /><col className="c-label" /><col className="c-sub" />{cols.map(c => <col key={c.id} />)}</colgroup>
         <thead><tr><th colSpan={3} aria-label="項目" />{cols.map(c => <Header key={c.id} col={c} state={st(c)} />)}</tr></thead>
         <tbody>
-          {info("商品", 2, true, "售價", (c, s, p) => formatMoney(p.price), true, warn("未設定售價"))}
+          {info("商品", 2, true, "售價", (c, s, p) => formatMoney(p.price), true, <span className="cy-margin-muted">不比價</span>)}
           {info("商品", 2, false, "品類", (c, s, p) => s.needCategory ? warn("請先選擇品類") : p.categoryFee?.name ?? "")}
           {info("平台費用", 3, true, "基本費率", (c, s, p) => s.noRules ? warn("平台費用未設定") : s.showRules ? feeText([...p.rules!.basicFees, ...(p.categoryFee ? [p.categoryFee] : [])]) : "")}
           {info("平台費用", 3, false, "活動費率", (c, s, p) => s.showRules ? feeText(p.rules!.activityFees) : "")}
