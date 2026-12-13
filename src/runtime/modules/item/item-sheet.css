@@ -36,6 +36,10 @@
 .cy-item-card.prices{flex:0 0 420px}.cy-item-card.net,.cy-item-card.cost{flex:0 0 290px}
 .cy-item-card{min-width:0;border:1px solid var(--cy-border);border-radius:var(--cy-radius-md);overflow:hidden;background:var(--cy-surface);font-size:var(--cy-fs-md)}
 .cy-item-card-head{padding:6px 10px;background:var(--cy-surface-muted);font-size:var(--cy-fs-sm);font-weight:700;border-bottom:1px solid var(--cy-border)}
+.cy-item-card-head-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.cy-item-card-head-row .cy-op-button{background:var(--cy-surface);font-weight:600}
+.cy-item-price-desk-denied{display:inline-flex;align-items:center;gap:6px}
+.cy-item-price-desk-denied small{font-weight:400;color:var(--cy-text-muted)}
 .cy-item-card-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 .cy-item-card-cols>.cy-item-col+.cy-item-col{border-left:1px solid var(--cy-border)}
 .cy-item-line{display:grid;grid-template-columns:minmax(0,1fr) 96px;align-items:center;height:32px;box-sizing:border-box;border-bottom:1px solid var(--cy-border)}

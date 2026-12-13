@@ -2,11 +2,12 @@ import {ModuleSections} from "../../ui/mobile/ModuleSections";
 import {routeHref} from "../navigation/route-params";
 import {ItemOperationalPage} from "./ItemOperationalPage";
 import {DefectOperationalPage} from "./DefectOperationalPage";
+import type {PriceDeskLink} from "./item/price-desk-link";
 
 /** 商品與瑕疵為同一導覽入口；既有 #defects 深連結不改，授權各自獨立。 */
-export function ItemsModulePage({route,canItems,canDefects,canViewCustomers,canViewCost=false,canViewErpCost=false,canAdminSync=false}:{
+export function ItemsModulePage({route,canItems,canDefects,canViewCustomers,canViewCost=false,canViewErpCost=false,canAdminSync=false,priceDesk=null}:{
  route:"items"|"defects";canItems:boolean;canDefects:boolean;canViewCustomers:boolean;canViewCost?:boolean;
- canViewErpCost?:boolean;canAdminSync?:boolean;
+ canViewErpCost?:boolean;canAdminSync?:boolean;priceDesk?:PriceDeskLink|null;
 }) {
  const sections=[
   ...(canItems?[{key:"items" as const,label:"商品"}]:[]),
@@ -17,6 +18,6 @@ export function ItemsModulePage({route,canItems,canDefects,canViewCustomers,canV
   <ModuleSections label="商品功能" sections={sections} value={active}
    onChange={key=>{window.location.hash=routeHref(key)}}/>
   {active==="items"?<ItemOperationalPage canViewDefects={canDefects} canViewCustomers={canViewCustomers} canViewCost={canViewCost}
-   canViewErpCost={canViewErpCost} canAdminSync={canAdminSync}/>:<DefectOperationalPage/>}
+   canViewErpCost={canViewErpCost} canAdminSync={canAdminSync} priceDesk={priceDesk}/>:<DefectOperationalPage/>}
  </div>;
 }

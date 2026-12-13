@@ -22,6 +22,7 @@ import { ModuleSettingsButton } from "./runtime/modules/ModuleSettingsPanel";
 import { AuditOperationalPage } from "./runtime/modules/AuditOperationalPage";
 import { CustomerOperationalPage } from "./runtime/modules/CustomerOperationalPage";
 import { ItemsModulePage } from "./runtime/modules/ItemsModulePage";
+import { priceDeskLink } from "./runtime/modules/item/price-desk-link";
 import { ERP_OPEN_CATEGORY_EVENT, ErpItemQueryPage } from "./runtime/modules/ErpItemQueryPage";
 import { ERP_QUERY_DONE_EVENT, ErpPageVisibleContext, type ErpQueryDoneDetail } from "./runtime/modules/useErpJob";
 import { useToastQueue } from "./ui/feedback/useToastQueue";
@@ -184,11 +185,13 @@ function OperationalApp({
   },[session.user.workspaceRole,moduleAccess]);
   // Registered web Apps for the 工具 section: loaded once after login, no polling. A failure shows none and never breaks the nav.
   const [webApps, setWebApps] = useState<readonly WebApplicationEntry[]>([]);
+  const [webAppsLoaded, setWebAppsLoaded] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
     void apiRequest<{ applications: WebApplicationEntry[] }>("/api/sso/applications", { signal: controller.signal })
       .then(r => { if (!controller.signal.aborted && Array.isArray(r.applications)) setWebApps(r.applications); })
-      .catch(() => { if (!controller.signal.aborted) setWebApps([]); });
+      .catch(() => { if (!controller.signal.aborted) setWebApps([]); })
+      .finally(() => { if (!controller.signal.aborted) setWebAppsLoaded(true); });
     return () => controller.abort();
   }, []);
   const notify = useFeedback();
@@ -383,7 +386,8 @@ function OperationalApp({
   else if (route === "items" || route === "defects") content = <ItemsModulePage route={route}
     canItems={allowedModules.has("ITEMS")} canDefects={allowedModules.has("DEFECTS")}
     canViewCustomers={allowedModules.has("CUSTOMERS")} canViewCost={allowedModules.has("ITEMS_COST_MARGIN")}
-    canViewErpCost={allowedModules.has("ERP_ITEM_COST")} canAdminSync={adminAllowed}/>;
+    canViewErpCost={allowedModules.has("ERP_ITEM_COST")} canAdminSync={adminAllowed}
+    priceDesk={priceDeskLink(verifiedProgramCatalog.programs, webAppsLoaded ? webApps : null)}/>;
   else if (route === "orders") content = <SalesOrderOperationalPage />;
   else if (route === "outsourcing") content = <OutsourcingOperationalPage />;
   else if (route === "worklogs") content = <WorkLogOperationalPage />;

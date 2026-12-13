@@ -1,5 +1,15 @@
 # CY Web 版本紀錄
 
+## CY Web V0.33.26 — 商品頁連到價格觀測室（2026-12-13）
+
+> 版本跳過 0.33.25：V0.33.25 已用於尚未合併的 PR #615（鈴鐺品名標籤）。兩個 PR 都改 `CHANGELOG.md`、`VERSION`、`package.json`、`src/App.tsx`、`ITEM_MODULE_CONTRACT.md`，後合併的一方需重新整合。
+
+- 商品詳情「網路價」卡片右上角新增「價格觀測室」按鈕（只在檢視時顯示，修改網站欄位時不顯示）：用新分頁開 `價格觀測室/?cyweb=<品號>`；已追蹤就開該商品明細，沒追蹤就開新增追蹤並帶入 CY Web 資料（價格觀測室 V1.10.0 起）。有「商品」權限就看得到按鈕；沒有價格觀測室 App 權限（`/api/sso/applications` 沒列出）時按鈕停用並顯示「沒有價格觀測室權限」。價格觀測室網址取自已驗證程式目錄，不另寫死。CY Web 商品頁不顯示任何市場價格，也不讀價格觀測室的資料。
+- 新增唯讀內部介面 `PriceDeskReader`（Worker 具名 entrypoint，只能經 Cloudflare Service Binding 以 RPC 呼叫，沒有公開網址）：`getItemByNo`、`getItemsByNos`（一次最多 100 個）、`getPriceChanges`。只回固定欄位：品號、品名、規格、單位、是否啟用、蝦皮（1）／MO店+（2）／酷澎（3）網路售價（一般數字）；成本、毛利、批發價、門市價、診所價一律不讀也不回（測試把關）。停用商品照樣回傳並標示停用。
+- 網路價變更的 Audit 增加 `metadata.onlinePlatformId`（新增與修改都有），讓調價紀錄依平台 id 對應而不是依可改名的平台名稱；舊紀錄依原本的鍵（`網路價/平台N` 或目前平台名稱）對應。`getPriceChanges` 由此回傳各平台改前／改後、時間與操作者，價格觀測室用來畫「我的售價」線。
+- 不需要 migration。部署順序：本版先部署，價格觀測室 V1.10.0 再部署（它的 Service Binding 需要本版的 entrypoint）。
+- 測試：`scripts/price-desk-reader.test.mjs`；打包 `worker/index.ts` 的測試以 `scripts/test-support/cloudflare-workers-shim.mjs` 代替執行環境的 `cloudflare:workers`。
+
 ## CY Web V0.33.24 — 班表確認、班表異動與員工班表（2026-12-12）
 
 - 班表確認：排班完成後按標題列「班表確認」，記錄確認人與時間並存下該月每一格的快照、寫稽核；沒有取消確認。確認後格子鎖定（點擊、鍵盤、備註都不作用），按鈕變「班表異動」。

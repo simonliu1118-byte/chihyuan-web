@@ -226,3 +226,14 @@ ERP 品名開頭可有 `<停售>勤達 PVC無粉手套(M)` 這種標籤（只在
 - 偵測：見 [商品同步設計](ITEM_ERP_SYNC_DESIGN.md) §2.1。新標籤先是待確認（附建議）；鈴鐺即時顯示「品名標籤待確認 N 個」給有「品名標籤通知」權限的人（含超級管理員）。
 - 商品設定 › 品名標籤（管理員以上，或有「品名標籤通知」權限的人；後者的商品設定只有這一個頁籤，不載入全站設定）：表格 標籤｜分類｜狀態｜筆數｜操作；待確認排最前面並預選建議分類，按「確認」生效；已確認的可「修改分類」（含改成「不是標籤」）。筆數＝品名以該標籤開頭的商品數，一次 GROUP BY 取得。確認與修改寫 Audit（`item_name_tag.confirmed`／`item_name_tag.kind_changed`，記前後分類與操作者；同值不寫）。
 - 新增次級權限 `ITEMS_NAME_TAG_NOTICE`（商品－品名標籤通知，route:null、依附 ITEMS）；見 API_CONTRACT.md「品名標籤」。
+
+## V0.33.26 價格觀測室連動（第一階段）
+
+- 價格觀測室依 CY Web 品號讀商品與網路售價；售價只在 CY Web 修改，調價紀錄只存在 CY Web 的 `item.price.changed` Audit。CY Web 不讀、不顯示價格觀測室的市場價格。
+- 讀取只經 Service Binding 到具名 entrypoint `PriceDeskReader`（`worker/index.ts`，實作 `worker/item/item-price-desk-reader.ts`），沒有 HTTP 路由：
+  - `getItemByNo(itemNo)` → `{itemNo,name,spec,unit,active,prices:{"1","2","3"}}` 或 `null`；`getItemsByNos(itemNos)` 一次最多 100 個，找不到的不回。
+  - `getPriceChanges(itemNo)` → `[{platformId,at,before,after,actorName}]`，時間由舊到新，最多 500 筆，只含平台 1–3 的網路價。
+  - 欄位清單寫死（`PRICE_DESK_ITEM_COLUMNS`／`PRICE_DESK_ITEM_KEYS`）；成本、毛利、批發價、門市價、診所價不讀不回，由 `scripts/price-desk-reader.test.mjs` 把關。平台以 id 對應，不用名稱。價格由 scaled4 轉為一般數字。
+- 網路價 Audit 帶 `metadata.onlinePlatformId`；舊紀錄以 `網路價/平台N`（新增）或 `網路價/<平台名稱>`（修改，依目前名稱）對應。
+- 商品詳情「網路價」卡片的「價格觀測室」按鈕開 `<價格觀測室>/?cyweb=<品號>`（新分頁）；網址取自已驗證程式目錄 `price-desk`，App 權限依 `/api/sso/applications`。沒有權限時停用並顯示「沒有價格觀測室權限」。修改網站欄位時不顯示。
+
