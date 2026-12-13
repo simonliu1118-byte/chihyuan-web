@@ -86,7 +86,8 @@ test('downloaded content that fails an integrity check is refused as a failed jo
   }finally{t.f.sql.close();}
  }
  const t=setup();try{
-  await t.sync();const claimed=(await t.agent.claim()).body.data.job;
+  await t.sync();t.f.sql.prepare("UPDATE erp_item_queries SET expires_at='2999-01-01T00:00:00.000Z'").run();
+  const claimed=(await t.agent.claim()).body.data.job;
   const body=t.agent.success(claimed,t.csv(),{});body.purpose='SOMETHING_ELSE';
   await t.agent.complete(claimed.id,body);assert.equal(t.versions(),0);assert.match(t.health().error,/用途/);
  }finally{t.f.sql.close();}
