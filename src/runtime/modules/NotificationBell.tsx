@@ -3,6 +3,7 @@ import {Icons} from "../../ui/actions/icons";
 import type {HubReminder,HubReminderPage} from "../../../shared/home-hub";
 import {getHubReminders,HUB_UPDATED_EVENT} from "../api/home-hub-client";
 import type {HubNavigate} from "./HomePage";
+import {requestModuleSettings} from "./settings-events";
 import "./home-hub.css";
 
 const category=(item:HubReminder)=>item.kind==="bot"?"BOT 審稿":item.kind==="nameTag"?"商品":item.kind==="todo"?"個人待辦":item.kind==="personal"?"個人通知":"公司公告";
@@ -42,7 +43,8 @@ export function NotificationBell({onNavigate}:{onNavigate:HubNavigate}){
  function go(item:HubReminder){
   setOpen(false);
   if(item.kind==="bot")onNavigate("bot-center");
-  else if(item.kind==="nameTag")onNavigate("items");
+  // 品名標籤待確認 opens 商品設定 straight on the 品名標籤 tab (user 2026-12-13).
+  else if(item.kind==="nameTag"){requestModuleSettings("items","item_name_tag");onNavigate("items")}
   else if(item.kind==="todo")onNavigate("my-todos",{id:item.id});
   else onNavigate("announcements",{tab:item.kind,id:item.id});
  }

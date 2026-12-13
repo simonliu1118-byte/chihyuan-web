@@ -16,7 +16,7 @@ import { useUnsavedChangesGuard } from "../../ui/foundation/useUnsavedChangesGua
 import { useConfirmation } from "../../ui/overlays/useConfirmation";
 import "./module-settings.css";
 import { LookupSettingsTable, type LookupDraft } from "./LookupSettingsTable";
-import { SETTINGS_SAVED_EVENT } from "./settings-events";
+import { OPEN_MODULE_SETTINGS_EVENT, SETTINGS_SAVED_EVENT, takeModuleSettingsRequest } from "./settings-events";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import type { SettingsSnapshot, LookupSetting, WorkLogScoringRowSetting } from "../../../shared/settings";
 import { ApiClientError } from "../../api/client";
@@ -62,13 +62,15 @@ function rowsFor(snapshot: SettingsSnapshot, section: Section): readonly LookupS
     default: return [];
   }
 }
-export function ModuleSettingsPanel({ role, only, onDirtyChange, footerHost }: {
+export function ModuleSettingsPanel({ role, only, onDirtyChange, footerHost, initialSection }: {
   role: "ADMIN" | "SUPER_ADMIN" | "USER"; only: readonly SettingsSection[]; onDirtyChange?: (dirty: boolean) => void; footerHost?: HTMLElement | null;
+  /** Tab to open on (e.g. the bell's 品名標籤待確認 line); ignored when it is not in `only`. */
+  initialSection?: SettingsSection;
 }) {
   const formId = useId();
   const sections = allSections.filter((row) => only.includes(row.key));
   const [snapshot, setSnapshot] = useState<SettingsSnapshot | null>(null);
-  const [section, setSection] = useState<Section>(sections[0].key);
+  const [section, setSection] = useState<Section>(() => sections.find((row) => row.key === initialSection)?.key ?? sections[0].key);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, , setError] = useFeedbackMessage<string>("");
   const [busy, setBusy] = useState(false);
@@ -205,12 +207,33 @@ export function ModuleSettingsPanel({ role, only, onDirtyChange, footerHost }: {
  * Open module-specific settings in a dialog. Closing asks only about this dialog's own unsaved edits:
  * the app-wide guard ("切換模組？") is for leaving a module, not for closing a dialog (V0.9.97 bug).
  */
-export function ModuleSettingsButton({ role, label, only, allowUser = false }: {
+export function ModuleSettingsButton({ role, label, only, allowUser = false, settingsKey }: {
   role: "ADMIN" | "SUPER_ADMIN" | "USER"; label: string; only: readonly SettingsSection[];
   /** 一般使用者也能開（只放他有權限的頁籤，例如品名標籤通知權限者的「品名標籤」）。 */
   allowUser?: boolean;
+  /** Module key that other parts of the app use to open this gear on a given tab (requestModuleSettings). */
+  settingsKey?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const [initialSection, setInitialSection] = useState<SettingsSection | undefined>(undefined);
+  const openRef = useRef(false), onlyRef = useRef(only);
+  openRef.current = open;
+  onlyRef.current = only;
+  const allowed = role !== "USER" || allowUser;
+  useEffect(() => {
+    if (!settingsKey) return;
+    const check = () => {
+      const requested = takeModuleSettingsRequest(settingsKey);
+      if (!requested || !allowed || openRef.current) return;
+      const target = onlyRef.current.find((key) => key === requested);
+      if (!target) return;
+      setInitialSection(target);
+      setOpen(true);
+    };
+    check();
+    window.addEventListener(OPEN_MODULE_SETTINGS_EVENT, check);
+    return () => window.removeEventListener(OPEN_MODULE_SETTINGS_EVENT, check);
+  }, [settingsKey, allowed]);
   const dirty = useRef(false);
   const [footerHost, setFooterHost] = useState<HTMLDivElement | null>(null);
   const onDirtyChange = useCallback((value: boolean) => { dirty.current = value; }, []);
@@ -221,14 +244,14 @@ export function ModuleSettingsButton({ role, label, only, allowUser = false }: {
     dirty.current = false;
     setOpen(false);
   }
-  if (role === "USER" && !allowUser) return null;
+  if (!allowed) return null;
   // 商品設定 is medium like other dialogs (user 2026-12-09); 平台費用與優惠 is laid out to fit 560px.
   const wide = only.includes("scoring");
   return <>
-    <ModuleSettingsGear moduleLabel={label} expanded={open} onClick={() => setOpen(true)} />
+    <ModuleSettingsGear moduleLabel={label} expanded={open} onClick={() => { setInitialSection(undefined); setOpen(true); }} />
     {open ? <Dialog open title={label + "設定"} size={wide ? "large" : "medium"} className="cy-module-settings-dialog" dismissible={false} showCloseButton={false} onClose={() => void close()}
       footer={<div className="cy-dialog-action-row"><button type="button" className="cy-op-button" onClick={() => void close()}>關閉設定</button><div className="cy-dialog-action-row cy-settings-footer-host" ref={setFooterHost}/></div>}>
-      <ModuleSettingsPanel role={role} only={only} onDirtyChange={onDirtyChange} footerHost={footerHost} />
+      <ModuleSettingsPanel role={role} only={only} onDirtyChange={onDirtyChange} footerHost={footerHost} initialSection={initialSection} />
     </Dialog> : null}
     {confirmationDialog}
   </>;
