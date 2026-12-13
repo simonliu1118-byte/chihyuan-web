@@ -66,9 +66,11 @@ function createPriceStatements(db:D1Database,input:NormalizedItemProfile,context
  for(const row of input.onlinePrices??[]){
   statements.push(db.prepare("INSERT INTO item_online_prices(item_id,platform_id,price) VALUES((SELECT MAX(id) FROM items),?,?)")
     .bind(row.platformId,row.priceScaled4));
-  statements.push(db.prepare(`INSERT INTO audit_events(entity_type,entity_key,action,actor_employee_id,occurred_at,request_id,after_json)
-   SELECT 'item',CAST(MAX(id) AS TEXT),'item.price.changed',?,?,?,? FROM items`)
-   .bind(context.actorMemberId,context.now,context.requestId??null,JSON.stringify({["網路價/平台"+row.platformId]:formatScaled4(row.priceScaled4)})));
+  // metadata.onlinePlatformId lets 價格觀測室 read the history by platform id (names are editable).
+  statements.push(db.prepare(`INSERT INTO audit_events(entity_type,entity_key,action,actor_employee_id,occurred_at,request_id,after_json,metadata_json)
+   SELECT 'item',CAST(MAX(id) AS TEXT),'item.price.changed',?,?,?,?,? FROM items`)
+   .bind(context.actorMemberId,context.now,context.requestId??null,JSON.stringify({["網路價/平台"+row.platformId]:formatScaled4(row.priceScaled4)}),
+     JSON.stringify({onlinePlatformId:row.platformId})));
  }
  return statements;
 }
@@ -155,13 +157,14 @@ export class ItemPersistence {
   ): Promise<boolean> {
     assertContext(context);
     const events:D1PreparedStatement[]=[];
-    const auditValue=(key:string,before:number|null,after:number|null)=>{
+    const auditValue=(key:string,before:number|null,after:number|null,metadata?:{onlinePlatformId:number})=>{
       if(before===after)return;
       events.push(this.audit.prepareRecord({
         entityType:"item",entityKey:String(itemId),action:"item.price.changed",
         actorEmployeeId:context.actorMemberId,occurredAt:context.now,requestId:context.requestId,
         before:{[key]:before==null?null:formatScaled4(before)},
         after:{[key]:after==null?null:formatScaled4(after)},
+        metadata:metadata??null,
       },{sql:"EXISTS (SELECT 1 FROM items WHERE id = ? AND revision = ?)",values:[itemId,input.expectedRevision+1]}));
     };
     if(input.wholesalePrices){
@@ -178,7 +181,7 @@ export class ItemPersistence {
       const names=await this.db.prepare("SELECT id,name FROM item_web_platforms").all<{id:number;name:string}>();
       const byId=new Map((names.results??[]).map(row=>[row.id,row.name]));
       for(const id of new Set([...previous.keys(),...next.keys()]))
-        auditValue("網路價/"+(byId.get(id)??String(id)),previous.get(id)??null,next.get(id)??null);
+        auditValue("網路價/"+(byId.get(id)??String(id)),previous.get(id)??null,next.get(id)??null,{onlinePlatformId:id});
     }
     const previous = await this.db.prepare("SELECT cost,cost_tax_mode FROM items WHERE id=?").bind(itemId)
       .first<{cost:number|null;cost_tax_mode:string|null}>();

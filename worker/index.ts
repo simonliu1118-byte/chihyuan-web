@@ -1,3 +1,4 @@
+import { WorkerEntrypoint } from "cloudflare:workers";
 import type { HealthData } from "../shared/api";
 import { CYWEB_CRON, cywebCronTasks } from "../shared/cyweb-cron";
 import {scheduledPayrollUpdate,updateHolidays,updateLaws,officialUpdatePeriod} from "./hr/hr-official-updates";
@@ -30,6 +31,7 @@ import {deliverReviewPushes,cleanupReviewPushes,type BotPushEnv} from "./bot/rev
 import { runErpHousekeeping } from "./http/erp-housekeeping";
 import { failure, success } from "./http/response";
 import { updateProgramCatalog } from "./programs/release-catalog";
+import { readPriceDeskItems, readPriceDeskPriceChanges, type PriceDeskItem, type PriceDeskPriceChange } from "./item/item-price-desk-reader";
 
 interface Env extends IdentityRuntimeEnv, BackupRuntimeEnv, ErpBridgeEnv, CyInvoiceRecoveryEnv, BotPushEnv {
   ASSETS?: Fetcher;
@@ -132,6 +134,22 @@ async function routeRequest(request: Request, env: Env, url: URL,ctx?:ExecutionC
 
   if (env.ASSETS) return env.ASSETS.fetch(request);
   return failure({ code: "NOT_FOUND", message: "Route not found" }, requestId, 404);
+}
+
+/**
+ * 價格觀測室 reads items through a Service Binding to this named entrypoint (RPC only, no
+ * public route). Read-only, fixed field list without cost / margin / wholesale prices.
+ */
+export class PriceDeskReader extends WorkerEntrypoint<Env> {
+  async getItemByNo(itemNo: string): Promise<PriceDeskItem | null> {
+    return (await readPriceDeskItems(this.env.DB, [itemNo]))[0] ?? null;
+  }
+  async getItemsByNos(itemNos: string[]): Promise<PriceDeskItem[]> {
+    return readPriceDeskItems(this.env.DB, Array.isArray(itemNos) ? itemNos : []);
+  }
+  async getPriceChanges(itemNo: string): Promise<PriceDeskPriceChange[]> {
+    return readPriceDeskPriceChanges(this.env.DB, itemNo);
+  }
 }
 
 async function scheduledBackup(env: Env, scheduledTime: number): Promise<void> {

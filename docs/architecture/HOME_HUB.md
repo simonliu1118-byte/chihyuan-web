@@ -43,4 +43,4 @@
 
 ## V0.33.22 品名標籤待確認（鈴鐺的即時提醒行）
 
-商品 ERP 同步發現新的品名標籤後不發推播通知（不寫 `hub_notices`）。`/api/hub/reminders` 與 `/api/hub/summary` 對 `checkModuleAccess(ITEMS_NAME_TAG_NOTICE)` 通過的人（SUPER_ADMIN 隱含、需先有 ITEMS）查 `item_name_tags` 的 `pending` 列：`counts.nameTags` 為待確認個數並計入 `counts.total`；第一頁最前面多一個 `kind:"nameTag"` 項目「品名標籤待確認 N 個」，副標題為前 3 個標籤（`<缺書特價>、<新品>`，超過 3 個加「等」）。確認後該行自己消失；點一下切到商品頁並直接打開「商品設定」的「品名標籤」頁籤（V0.33.25；前端以 `requestModuleSettings("items","item_name_tag")` 通知商品頁的設定齒輪，15 秒內未被商品頁取用即作廢）。與 BOT 待審稿件同為即時計算的提醒行。
+商品 ERP 同步發現新的品名標籤後不發推播通知（不寫 `hub_notices`）。`/api/hub/reminders` 與 `/api/hub/summary` 對 `checkModuleAccess(ITEMS_NAME_TAG_NOTICE)` 通過的人（SUPER_ADMIN 隱含、需先有 ITEMS）查 `item_name_tags` 的 `pending` 列：`counts.nameTags` 為待確認個數並計入 `counts.total`；第一頁最前面多一個 `kind:"nameTag"` 項目「品名標籤待確認 N 個」，副標題為前 3 個標籤（`<缺書特價>、<新品>`，超過 3 個加「等」）。確認後該行自己消失；點一下切到商品頁並直接打開「商品設定」的「品名標籤」頁籤（V0.33.28；前端以 `requestModuleSettings("items","item_name_tag")` 通知商品頁的設定齒輪，15 秒內未被商品頁取用即作廢）。與 BOT 待審稿件同為即時計算的提醒行。

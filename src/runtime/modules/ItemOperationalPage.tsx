@@ -3,6 +3,7 @@ import { IconButton } from "../../ui/actions/IconButton";
 import { Icons } from "../../ui/actions/icons";
 import { Dialog } from "../../ui/overlays/Dialog";
 import {ItemSheet,type ItemSheetDraft} from "./item/ItemSheet";
+import type {PriceDeskLink} from "./item/price-desk-link";
 import {validateConversions} from "./item/ItemConversionDialog";
 import {createErpQuery,loadErpItemQuery} from "../api/erp-item-query-client";
 import { RelatedCard } from "../../ui/records/RelatedCard";
@@ -130,8 +131,8 @@ function categoryName(item: ItemSummary): string {
   return item.erpCategoryName ?? item.category?.name ?? "未分類";
 }
 
-export function ItemOperationalPage({ canViewDefects = false, canViewCustomers = false, canViewCost = false,canViewErpCost=false,canAdminSync=false }: {
-  canViewDefects?:boolean;canViewCustomers?:boolean;canViewCost?:boolean;canViewErpCost?:boolean;canAdminSync?:boolean;
+export function ItemOperationalPage({ canViewDefects = false, canViewCustomers = false, canViewCost = false,canViewErpCost=false,canAdminSync=false,priceDesk=null }: {
+  canViewDefects?:boolean;canViewCustomers?:boolean;canViewCost?:boolean;canViewErpCost?:boolean;canAdminSync?:boolean;priceDesk?:PriceDeskLink|null;
 }) {
   const [lookups, setLookups] = useState<ItemModuleLookups | null>(null);
   const [rows, setRows] = useState<readonly ItemSummary[]>([]);
@@ -610,7 +611,7 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
             {compact?<ActionBar><button type="button" className="cy-op-button primary" disabled={busy||refreshing} onClick={startEdit}>修改網站欄位</button></ActionBar>:null}
             <div className="cy-item-detail-body">
               <ItemSheet editing={false} item={selected} draft={null}
-                busy={busy} canViewCost={canViewCost} canViewErpCost={canViewErpCost} platforms={platforms}
+                busy={busy} canViewCost={canViewCost} canViewErpCost={canViewErpCost} platforms={platforms} priceDesk={priceDesk}
                 refreshing={refreshing} onRefresh={()=>void refreshErp()}
                 onPatch={patch}/>
               {canViewDefects || canViewCustomers ? <section className="cy-customer-cards" aria-label="商品相關紀錄">

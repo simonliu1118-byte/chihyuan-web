@@ -10,7 +10,7 @@ import { Miniflare, Log, LogLevel, convertV4MiniflareOptions } from "miniflare";
 const directory = mkdtempSync(join(tmpdir(), "cyweb-secure-entry-"));
 const scriptPath = join(directory, "worker.mjs");
 await build({ entryPoints: [new URL("../worker/index.ts", import.meta.url).pathname], outfile: scriptPath,
-  bundle: true, platform: "neutral", format: "esm", logLevel: "silent" });
+  bundle: true, platform: "neutral", format: "esm", logLevel: "silent", alias: { "cloudflare:workers": new URL("./test-support/cloudflare-workers-shim.mjs", import.meta.url).pathname } });
 const worker = (await import(pathToFileURL(scriptPath))).default;
 after(() => rmSync(directory, { recursive: true, force: true }));
 

@@ -8,7 +8,7 @@ const {HrPayrollService}=await compiled('worker/hr/hr-payroll-service.ts');
 const {rollHrCurrentValues,ROLL_BATCH}=await compiled('worker/hr/hr-current-values.ts');
 const {exportPortableBackup,restoreIntoEmptyDatabase}=await compiled('worker/backup/portable-backup.ts');
 const {CYWEB_CRON,cywebCronTasks}=await import('../shared/cyweb-cron.ts');
-let worker;{const dir=mkdtempSync(join(tmpdir(),'cyweb-hrcv-'));try{const outfile=join(dir,'worker.mjs');await build({entryPoints:['worker/index.ts'],outfile,bundle:true,platform:'node',format:'esm',logLevel:'silent'});worker=(await import(pathToFileURL(outfile))).default;}finally{rmSync(dir,{recursive:true,force:true});}}
+let worker;{const dir=mkdtempSync(join(tmpdir(),'cyweb-hrcv-'));try{const outfile=join(dir,'worker.mjs');await build({entryPoints:['worker/index.ts'],outfile,bundle:true,platform:'node',format:'esm',logLevel:'silent',alias:{"cloudflare:workers":"./scripts/test-support/cloudflare-workers-shim.mjs"}});worker=(await import(pathToFileURL(outfile))).default;}finally{rmSync(dir,{recursive:true,force:true});}}
 const ctx={actor:1,now:new Date().toISOString(),requestId:'synthetic-current-values'};
 /** Asia/Taipei calendar date n days from today. */
 const day=n=>new Date(Date.now()+8*3600_000+n*86400_000).toISOString().slice(0,10);

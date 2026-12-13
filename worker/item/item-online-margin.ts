@@ -25,7 +25,8 @@ function feeAmount(fee:PlatformFee,price:Rational):Rational {
 }
 export function onlineMargins(item:ItemDetail,platforms:readonly ItemWebPlatform[],rules:readonly PlatformMarginRules[]):OnlinePlatformMargin[] {
  const cost=itemNetCost(item);const byId=new Map(rules.map(r=>[r.platformId,r]));
- return item.onlinePrices.map(entry=>{
+ // 網路價留空或填 0 意思一樣：這個平台不比價（使用者 2026-12-13），不算毛利，畫面和留空一樣。
+ return item.onlinePrices.filter(entry=>Number(entry.price)>0).map(entry=>{
   const rule=byId.get(entry.platformId)??null;
   const selected=item.platformFeeCategories?.find(c=>c.platformId===entry.platformId);
   const categoryFee=rule?.categoryFees?.find(c=>c.id===selected?.categoryId)??null;

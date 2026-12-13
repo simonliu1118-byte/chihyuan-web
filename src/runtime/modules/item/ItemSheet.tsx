@@ -9,6 +9,7 @@ import {Icons} from "../../../ui/actions/icons";
 import {ItemConversionDialog} from "./ItemConversionDialog";
 import {GroupedNumber} from "../../../ui/primitives/GroupedNumber";
 import "./item-sheet.css";
+import {PRICE_DESK_NO_ACCESS,priceDeskItemUrl,type PriceDeskLink} from "./price-desk-link";
 
 export interface ItemSheetDraft {
  baseUnit:string;
@@ -59,9 +60,10 @@ function ConversionCell({summary,editing,busy,baseUnit,rows,onApply}:{
  </Cell>;
 }
 
-export function ItemSheet({item,draft,editing,busy,canViewCost=false,canViewErpCost=false,platforms,onPatch,refreshing,onRefresh}:{
+export function ItemSheet({item,draft,editing,busy,canViewCost=false,canViewErpCost=false,platforms,onPatch,refreshing,onRefresh,priceDesk=null}:{
  item:ItemDetail|null;draft:ItemSheetDraft|null;editing:boolean;busy:boolean;
  canViewCost?:boolean;canViewErpCost?:boolean;platforms:readonly ItemWebPlatform[];
+ priceDesk?:PriceDeskLink|null;
  refreshing?:boolean;onRefresh?:()=>void;
  onPatch:(partial:Partial<ItemSheetDraft>)=>void;
 }){
@@ -138,7 +140,12 @@ export function ItemSheet({item,draft,editing,busy,canViewCost=false,canViewErpC
  </div>;
 
  const net=<div className="cy-item-card net">
-  <div className="cy-item-card-head">網路價</div>
+  <div className="cy-item-card-head cy-item-card-head-row"><span>網路價</span>
+   {!editing&&priceDesk&&priceDesk.state!=="loading"?(priceDesk.state==="allowed"
+    ?<a className="cy-op-button compact soft" href={priceDeskItemUrl(priceDesk.origin,item.itemNo)} target="_blank" rel="noopener noreferrer">價格觀測室</a>
+    :<span className="cy-item-price-desk-denied"><button type="button" className="cy-op-button compact soft" disabled aria-describedby="cy-item-price-desk-denied">價格觀測室</button>
+      <small id="cy-item-price-desk-denied">{PRICE_DESK_NO_ACCESS}</small></span>):null}
+  </div>
   <div className="cy-item-line sub"><span>平台</span><span className="n">售價</span><span>品類</span></div>
   {effectivePlatforms.map(p=>{
    const price=online.find(row=>row.platformId===p.id)?.price??"";
