@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {compiled} from "./test-support/hr-ui-fixture.mjs";
 import {botCenterFixture} from "./test-support/bot-center-fixture.mjs";
 import {cywebCronTasks} from "../shared/cyweb-cron.ts";
-import {HR_LAW_SOURCES,HR_AUTO_LAW_SOURCES,HOLIDAY_DATASET} from "../shared/hr-official-updates.ts";
+import {HR_LAW_SOURCES,HR_DIRECT_LAW_SOURCES,HR_AGENT_LAW_SOURCES,HOLIDAY_DATASET} from "../shared/hr-official-updates.ts";
 const {normalizeHolidays,holidayResource,lawRevision,updateHolidays,updateLaws,officialUpdateStatus,acknowledgeLaw}=await compiled("worker/hr/hr-official-updates.ts");
 const {HrSettingsService}=await compiled("worker/hr/hr-settings-service.ts");
 const now="2026-11-28T04:00:00.000Z",ctx={actor:1,now,requestId:"synthetic-official-update"};
@@ -66,24 +66,40 @@ test("legal revision dates, failure retains baseline, duplicate period, review f
  assert.equal(lawRevision("<td>勞動基準法</td><td>修正日期：</td><td>民國 113 年 07 月 31 日</td>","勞動基準法"),"2024-07-31");
  assert.throws(()=>lawRevision("網站錯誤","勞動基準法"));
  const f=botCenterFixture();t.after(()=>f.sql.close());let count=0;
- const transport=async u=>{count++;const s=HR_LAW_SOURCES.find(x=>x.url===u);return new Response(s.name+" 修正日期：民國 115 年 09 月 30 日")};
+ const at=d=>async u=>{count++;const s=HR_LAW_SOURCES.find(x=>x.url===u);return new Response(s.name+" 修正日期：民國 "+d)};
+ const transport=at("115 年 09 月 30 日"),direct=rows=>rows.filter(r=>HR_DIRECT_LAW_SOURCES.some(s=>"law:"+s.key===r.key));
  assert.ok((await updateLaws(f.db,now,transport,"2026-12-20")).every(r=>r.ok));
- assert.equal(count,HR_AUTO_LAW_SOURCES.length);
- await updateLaws(f.db,now,transport,"2026-12-20");assert.equal(count,HR_AUTO_LAW_SOURCES.length);
- const rows=await officialUpdateStatus(f.db,"legal");assert.equal(rows.length,HR_AUTO_LAW_SOURCES.length);assert.ok(rows.every(r=>r.review_required===1&&r.revision==="2026-09-30"));
+ assert.equal(count,HR_DIRECT_LAW_SOURCES.length,"勞動部 sources are never fetched directly");
+ await updateLaws(f.db,now,transport,"2026-12-20");assert.equal(count,HR_DIRECT_LAW_SOURCES.length);
+ let rows=await officialUpdateStatus(f.db,"legal");assert.equal(rows.length,HR_LAW_SOURCES.length);
+ assert.ok(direct(rows).every(r=>r.review_required===0&&r.revision==="2026-09-30"),"first fetch is a baseline, not a review item");
+ const changed=await updateLaws(f.db,"2026-11-28T05:00:00.000Z",at("115 年 12 月 02 日"));
+ assert.ok(changed.filter(r=>HR_DIRECT_LAW_SOURCES.some(s=>"law:"+s.key===r.key)).every(r=>r.message==="修正日期異動，待核對"));
+ rows=direct(await officialUpdateStatus(f.db,"legal"));assert.ok(rows.every(r=>r.review_required===1&&r.revision==="2026-12-02"));
  await updateLaws(f.db,"2026-11-29T04:00:00Z",async()=>new Response("blocked",{status:403}));
- assert.ok((await officialUpdateStatus(f.db,"legal")).every(r=>r.error&&r.revision==="2026-09-30"));
+ assert.ok(direct(await officialUpdateStatus(f.db,"legal")).every(r=>r.error&&r.revision==="2026-12-02"&&r.review_required===1));
  await acknowledgeLaw(f.db,"law:labor",1);
- const after=await officialUpdateStatus(f.db,"legal");
+ const after=direct(await officialUpdateStatus(f.db,"legal"));
  assert.equal(after.find(r=>r.key==="law:labor").review_required,0);
  assert.ok(after.filter(r=>r.key!=="law:labor").every(r=>r.review_required===1));
  await assert.rejects(acknowledgeLaw(f.db,"holiday:2026",1));
 });
-test("MOL administrative rules are manual: never downloaded, shown as 需手動檢查; transport errors are Chinese",async()=>{
- const manual=HR_LAW_SOURCES.filter(s=>!HR_AUTO_LAW_SOURCES.includes(s)).map(s=>s.key).sort();
- assert.deepEqual(manual,["disaster","part-time"]);
- assert.ok(HR_AUTO_LAW_SOURCES.every(s=>!s.url.includes("laws.mol.gov.tw")));
+test("law revision parser accepts the 勞動部 page shapes and rejects wrong pages",()=>{
+ const n="僱用部分時間工作勞工應行注意事項";
+ for(const [html,want] of [
+  ["<td>修正日期：</td><td>中華民國 112 年 6 月 14 日</td>","2023-06-14"],
+  ["<span>修正日期</span><span>民國112年06月14日</span>","2023-06-14"],
+  ["<li>修正日期：113/07/31</li>","2024-07-31"],
+  ["<li>發布日期：民國 100 年 1 月 2 日</li>","2011-01-02"],
+  ["<li>發布日期：民國 100 年 1 月 2 日</li><li>修正日期：民國 105 年 3 月 4 日</li>","2016-03-04"],
+ ])assert.equal(lawRevision("<html><script>var x=1</script><h1>"+n+"</h1>"+html+"</html>",n),want,html);
+ assert.throws(()=>lawRevision("<h1>其他法規</h1>修正日期：民國 112 年 6 月 14 日",n),/名稱不符/);
+ assert.throws(()=>lawRevision("<h1>"+n+"</h1> 沒有日期",n),/無法辨識/);
+ assert.throws(()=>lawRevision("<h1>"+n+"</h1>修正日期：民國 112 年 2 月 31 日",n),/無效/);
+});
+test("transport errors are Chinese; the manual concept is gone",async()=>{
  const {readFileSync}=await import("node:fs");
  const ui=readFileSync("src/runtime/modules/HrLegalWatchSettings.tsx","utf8"),w=readFileSync("worker/hr/hr-official-updates.ts","utf8");
- assert.match(ui,/需手動檢查/);assert.match(w,/官方網站逾時沒有回應/);assert.match(w,/無法連線官方網站/);
+ assert.doesNotMatch(ui,/需手動檢查|待人工核對/);assert.doesNotMatch(w,/待人工核對/);assert.match(w,/官方網站逾時沒有回應/);assert.match(w,/無法連線官方網站/);
+ assert.deepEqual(HR_AGENT_LAW_SOURCES.map(s=>s.key).sort(),["disaster","part-time"]);
 });

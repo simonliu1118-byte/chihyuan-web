@@ -10,6 +10,9 @@ import { expireStaleErpQueries } from "./erp-housekeeping";
 import { completeItemSyncRun, singleItemSyncStatements } from "../item/item-erp-sync";
 import { ErpSyncInputError, parseItemSyncTarget } from "../../shared/item-erp-sync";
 import { AuditService } from "../audit/audit-service";
+import { LAW_DOWNLOAD_PURPOSE } from "../../shared/official-download";
+import { LAW_REJECTED_TEXT } from "../../shared/hr-official-updates";
+import { lawDownloadFailureStatements, lawDownloadStatements, lawSourceByUrl } from "../hr/hr-official-updates";
 import { OFFICIAL_DOWNLOAD_BODY_LIMIT, OfficialDownloadInvalid, agentDownloadMessage, officialDownloadParams, validateOfficialDownload } from "./erp-official-download";
 import { healthDownloadFailureStatements, healthImportStatements } from "../hr/hr-payroll-import";
 import {validateSyncResult,validateWriteResult,syncStatements,writeResultStatements,StocktakeInputError} from "./stocktake-erp";
@@ -1043,22 +1046,31 @@ async function agentRoutes(request: Request, env: ErpBridgeEnv, requestId: strin
     let download: D1PreparedStatement[] = [];
     let downloadAudit: Record<string, unknown> = {};
     if (row.query_type === "OFFICIAL_DOWNLOAD") {
+      // 勞動部法規頁（HR_LAW_REVISION）與健保表共用代下載，但各自匯入、各自顯示失敗原因。
+      let lawUrl: string | null = null;
+      try { const p = officialDownloadParams(row.keyword); if (p.purpose === LAW_DOWNLOAD_PURPOSE) lawUrl = p.url; } catch { /* checked again below */ }
+      const lawKey = lawUrl ? lawSourceByUrl(lawUrl)?.key : undefined;
       const failed = (message: string, blocking: boolean) => {
         result.status = "FAILED"; result.errorCode = result.errorCode ?? "DATA_INVALID"; result.errorMessage = result.errorCode === "DATA_INVALID" ? message.slice(0, 200) : ERROR_TEXT[result.errorCode];
-        download = healthDownloadFailureStatements(env.DB, message, completedAt, blocking);
+        download = lawUrl ? (lawKey ? lawDownloadFailureStatements(env.DB, "law:" + lawKey, message, completedAt) : []) : healthDownloadFailureStatements(env.DB, message, completedAt, blocking);
       };
       if (result.status === "DONE") {
         try {
           const params = officialDownloadParams(row.keyword);
           const checked = await validateOfficialDownload(body, params, completedAt);
           downloadAudit = { purpose: params.purpose, finalUrl: checked.evidence.finalUrl, sha256: checked.evidence.sha256, byteLength: checked.evidence.byteLength, agentVersion: checked.evidence.agentVersion };
-          try { download = (await healthImportStatements(env.DB, params, checked.bytes, checked.evidence, completedAt)).statements; }
-          catch (error) { failed(error instanceof Error ? error.message : "健保表匯入失敗", true); }
+          if (lawUrl) {
+            try { download = (await lawDownloadStatements(env.DB, lawUrl, checked.bytes, completedAt)).statements; }
+            catch (error) { failed(error instanceof Error ? error.message : "法規頁解析失敗", false); }
+          } else {
+            try { download = (await healthImportStatements(env.DB, params, checked.bytes, checked.evidence, completedAt)).statements; }
+            catch (error) { failed(error instanceof Error ? error.message : "健保表匯入失敗", true); }
+          }
         } catch (error) {
           if (!(error instanceof OfficialDownloadInvalid)) throw error;
           failed(error.message, false);
         }
-      } else if (result.status === "FAILED") failed(agentDownloadMessage(body.errorMessage) ?? result.errorMessage ?? ERROR_TEXT.DOWNLOAD_FAILED, false);
+      } else if (result.status === "FAILED") failed(lawUrl && result.errorCode === "DOWNLOAD_REJECTED" ? LAW_REJECTED_TEXT : agentDownloadMessage(body.errorMessage) ?? result.errorMessage ?? ERROR_TEXT.DOWNLOAD_FAILED, false);
       else failed("公司電腦回報了無法辨識的結果", false);
     }
     let itemSync: D1PreparedStatement[] = [];

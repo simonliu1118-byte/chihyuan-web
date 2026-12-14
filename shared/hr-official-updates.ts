@@ -15,10 +15,15 @@ export const HR_LAW_SOURCES=[
  {key:"health",name:"全民健康保險法",url:law("L0060001")},
  {key:"disaster-insurance",name:"勞工職業災害保險及保護法",url:law("N0050031")},
  {key:"withholding",name:"各類所得扣繳率標準",url:law("G0340028")},
- {key:"part-time",name:"僱用部分時間工作勞工應行注意事項",url:mol("FL072875"),manual:true},
- {key:"disaster",name:"天然災害發生事業單位勞工出勤管理及工資給付要點",url:mol("FL049533"),manual:true},
+ {key:"part-time",name:"僱用部分時間工作勞工應行注意事項",url:mol("FL072875")},
+ {key:"disaster",name:"天然災害發生事業單位勞工出勤管理及工資給付要點",url:mol("FL049533")},
 ] as const;
-/** 勞動部行政規則只在 laws.mol.gov.tw，該站拒絕雲端連線、全國法規資料庫也沒收錄，改為人工核對、不自動下載（user 2026-12-14）。 */
-export const isManualLawSource=(source:(typeof HR_LAW_SOURCES)[number])=>"manual" in source&&source.manual===true;
-export const HR_AUTO_LAW_SOURCES=HR_LAW_SOURCES.filter(source=>!isManualLawSource(source));
-export type OfficialUpdateState={key:string;checked_at:string|null;success_at:string|null;error:string;revision:string;review_required:number;source_url:string};
+/** 勞動部行政規則只在 laws.mol.gov.tw；該站拒絕雲端 IP，改由公司電腦（ERP Agent）以 OFFICIAL_DOWNLOAD 代下載（user 2026-12-14 同意此網站）。 */
+export const isAgentLawSource=(source:(typeof HR_LAW_SOURCES)[number])=>new URL(source.url).hostname==="laws.mol.gov.tw";
+export const HR_DIRECT_LAW_SOURCES=HR_LAW_SOURCES.filter(source=>!isAgentLawSource(source));
+export const HR_AGENT_LAW_SOURCES=HR_LAW_SOURCES.filter(isAgentLawSource);
+export const LAW_WAITING_TEXT="等待公司電腦下載";
+export const LAW_OFFLINE_TEXT="公司電腦未在線，尚未下載";
+export const LAW_REJECTED_TEXT="公司電腦程式尚未支援此網站，請更新";
+export const LAW_REVIEW_TEXT="待核對";
+export type OfficialUpdateState={key:string;checked_at:string|null;success_at:string|null;error:string;revision:string;review_required:number;source_url:string;/** 1 while a company-PC download job for this law is queued or running. */waiting?:number};

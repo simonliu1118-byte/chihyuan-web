@@ -1,5 +1,6 @@
-import {HOLIDAY_DATASET,HR_AUTO_LAW_SOURCES,type OfficialUpdateState} from "../../shared/hr-official-updates";
-import {officialText,officialUrl,parseCsv,resourceLinks,syncPayrollRules} from "./hr-payroll-import";
+import {HOLIDAY_DATASET,HR_AGENT_LAW_SOURCES,HR_DIRECT_LAW_SOURCES,HR_LAW_SOURCES,LAW_REVIEW_TEXT,type OfficialUpdateState} from "../../shared/hr-official-updates";
+import {LAW_DOWNLOAD_MAX_BYTES,LAW_DOWNLOAD_PURPOSE,OFFICIAL_DOWNLOAD_WAIT_MS} from "../../shared/official-download";
+import {decodeOfficialBytes,officialText,officialUrl,parseCsv,resourceLinks,syncPayrollRules} from "./hr-payroll-import";
 import {AuditService} from "../audit/audit-service";
 import {HrValidationError} from "./hr-validation";
 type Fetcher=typeof fetch;
@@ -68,7 +69,9 @@ export function holidayResource(html:string,year:number):string{
 export function lawRevision(html:string,name:string):string{
  const text=html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi," ").replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi," ").replace(/<[^>]*>/g," ").replace(/&nbsp;|&#160;/g," ").replace(/\s+/g," ");
  if(!text.includes(name))throw Error("官方法規名稱不符");
- const m=/(?:修正日期|修正公布日期)\s*[：:]?\s*民國\s*(\d{2,3})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日/.exec(text)??/(?:公布日期|發布日期|公\(發\)布日期)\s*[：:]?\s*民國\s*(\d{2,3})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日/.exec(text);
+ // 全國法規資料庫寫「民國 113 年 07 月 31 日」；勞動部法規頁可能寫「中華民國 113 年 7 月 31 日」或「113/07/31」。
+ const date="\\s*[：:]?\\s*(?:中華)?(?:民國)?\\s*(\\d{2,3})\\s*[年/.-]\\s*(\\d{1,2})\\s*[月/.-]\\s*(\\d{1,2})\\s*日?";
+ const m=new RegExp("(?:最新修正日期|修正公布日期|修正日期)"+date).exec(text)??new RegExp("(?:公\\(發\\)布日期|發布日期|公布日期)"+date).exec(text);
  if(!m)throw Error("官方法規修正日期無法辨識");
  const value=(+m[1]+1911)+"-"+m[2].padStart(2,"0")+"-"+m[3].padStart(2,"0");
  if(day(Date.parse(value+"T00:00:00Z"))!==value)throw Error("官方法規日期無效");
@@ -84,9 +87,48 @@ export async function finish(db:D1Database,key:string,lease:string,now:string,er
  await db.prepare("UPDATE hr_official_update_state SET error=?,success_at=CASE WHEN ?='' THEN ? ELSE success_at END,lease_until=NULL WHERE key=? AND lease_until=?").bind(error,error,now,key,lease).run();
 }
 export async function officialUpdateStatus(db:D1Database,kind:"holidays"|"legal"){
- return (await db.prepare("SELECT key,checked_at,success_at,error,revision,review_required,source_url FROM hr_official_update_state WHERE key LIKE ? ORDER BY key").bind(kind==="holidays"?"holiday:%":"law:%").all<OfficialUpdateState>()).results??[];
+ const rows=(await db.prepare("SELECT key,checked_at,success_at,error,revision,review_required,source_url FROM hr_official_update_state WHERE key LIKE ? ORDER BY key").bind(kind==="holidays"?"holiday:%":"law:%").all<OfficialUpdateState>()).results??[];
+ if(kind!=="legal")return rows;
+ const pending=new Set(((await db.prepare("SELECT json_extract(keyword,'$.url') AS url FROM erp_item_queries WHERE query_type='OFFICIAL_DOWNLOAD' AND item_no=? AND status IN('QUEUED','RUNNING')").bind(LAW_DOWNLOAD_PURPOSE).all<{url:string}>()).results??[]).map(r=>r.url));
+ const waitingKeys=new Set(HR_AGENT_LAW_SOURCES.filter(x=>pending.has(x.url)).map(x=>"law:"+x.key));
+ return rows.map(r=>({...r,waiting:waitingKeys.has(r.key)?1:0}));
 }
-/** Clears 待人工核對 once a person has read the changed law; the next revision change sets it again. */
+/** 鈴鐺：有修正（待核對、沒有錯誤）的法規；人事權限（超級管理員）才查。 */
+export async function legalReviewPending(db:D1Database,allowed:boolean):Promise<{count:number;names:string[]}>{
+ if(!allowed)return {count:0,names:[]};
+ const rows=(await db.prepare("SELECT key FROM hr_official_update_state WHERE key LIKE 'law:%' AND review_required=1 AND error='' ORDER BY key LIMIT 100").all<{key:string}>()).results??[];
+ const name=(key:string):string|undefined=>HR_LAW_SOURCES.find(x=>"law:"+x.key===key)?.name;
+ const names=rows.map(r=>name(r.key)).filter((n):n is string=>!!n);
+ return {count:names.length,names};
+}
+/** First fetch is a baseline (not flagged). Only a later change of revision date flags 待核對; an unacknowledged flag stays. */
+const reviewFlag=(previous:{revision:string;review_required:number}|null,revision:string)=>previous?.revision?(previous.revision!==revision||previous.review_required?1:0):0;
+const revisionMessage=(previous:{revision:string}|null,revision:string)=>!previous?.revision?"首次建立基準":previous.revision!==revision?"修正日期異動，"+LAW_REVIEW_TEXT:"修正日期未變";
+/** Phase 1 for 勞動部 laws: queue one OFFICIAL_DOWNLOAD per URL for the company PC; the site never fetches laws.mol.gov.tw itself. */
+export async function queueLawDownload(db:D1Database,source:(typeof HR_LAW_SOURCES)[number],now:string){
+ const id=crypto.randomUUID(),params={url:source.url,purpose:LAW_DOWNLOAD_PURPOSE,maxBytes:LAW_DOWNLOAD_MAX_BYTES,lawKey:source.key,lawName:source.name};
+ const made=await db.prepare("INSERT INTO erp_item_queries(id,owner_member_id,item_no,status,created_at,expires_at,query_type,keyword,target_code,include_history,include_cost) SELECT ?1,NULL,?2,'QUEUED',?3,?4,'OFFICIAL_DOWNLOAD',?5,?6,0,0 WHERE NOT EXISTS(SELECT 1 FROM erp_item_queries WHERE query_type='OFFICIAL_DOWNLOAD' AND status IN('QUEUED','RUNNING') AND json_extract(keyword,'$.url')=?7)")
+  .bind(id,LAW_DOWNLOAD_PURPOSE,now,new Date(Date.parse(now)+OFFICIAL_DOWNLOAD_WAIT_MS).toISOString(),JSON.stringify(params),source.key,source.url).run();
+ if(made.meta.changes)await new AuditService(db).record({entityType:"erp_item_query",entityKey:id,action:"erp_item_query.created",actorEmployeeId:null,statusTo:"QUEUED",metadata:{queryType:"OFFICIAL_DOWNLOAD",purpose:LAW_DOWNLOAD_PURPOSE,url:source.url}});
+ return made.meta.changes>0;
+}
+export const lawSourceByUrl=(url:string)=>HR_AGENT_LAW_SOURCES.find(x=>x.url===url);
+/** A failed or unfinished company-PC download shows its Chinese reason on the law row; an earlier revision stays. */
+export function lawDownloadFailureStatements(db:D1Database,key:string,message:string,now:string){
+ return [db.prepare("INSERT OR IGNORE INTO hr_official_update_state(key) VALUES(?)").bind(key),
+  db.prepare("UPDATE hr_official_update_state SET checked_at=?,error=?,lease_until=NULL WHERE key=?").bind(now,message.slice(0,500),key)];
+}
+/** Phase 2: the downloaded page goes through the same revision parser and baseline/review rule as a direct fetch. Throws a Chinese message on unreadable content. */
+export async function lawDownloadStatements(db:D1Database,url:string,bytes:Uint8Array,now:string){
+ const source=lawSourceByUrl(url);if(!source)throw Error("法規網址不在核准清單");
+ const key="law:"+source.key,revision=lawRevision(decodeOfficialBytes(bytes),source.name);
+ const previous=await db.prepare("SELECT revision,review_required FROM hr_official_update_state WHERE key=?").bind(key).first<{revision:string;review_required:number}>();
+ const flag=reviewFlag(previous,revision);
+ const statements=[db.prepare("INSERT OR IGNORE INTO hr_official_update_state(key) VALUES(?)").bind(key),
+  db.prepare("UPDATE hr_official_update_state SET revision=?,review_required=?,source_url=?,checked_at=?,success_at=?,error='',lease_until=NULL WHERE key=?").bind(revision,flag,source.url,now,now,key)];
+ return {statements,message:revisionMessage(previous,revision),revision};
+}
+/** Clears 待核對 once a person has read the changed law; the next revision change sets it again. */
 export async function acknowledgeLaw(db:D1Database,key:unknown,actor:number|null){
  if(typeof key!=="string"||!/^law:[a-z-]+$/.test(key))throw new HrValidationError("key","法規項目不正確");
  const row=await db.prepare("SELECT revision,review_required FROM hr_official_update_state WHERE key=?").bind(key).first<{revision:string;review_required:number}>();
@@ -116,18 +158,36 @@ export async function updateHolidays(db:D1Database,now:string,actor:number|null,
 }
 export async function updateLaws(db:D1Database,now:string,transport:Fetcher=fetch,period?:string){
  const out:{key:string;ok:boolean;message:string}[]=[];
- for(let i=0;i<HR_AUTO_LAW_SOURCES.length;i+=3)await Promise.all(HR_AUTO_LAW_SOURCES.slice(i,i+3).map(async source=>{
+ for(let i=0;i<HR_DIRECT_LAW_SOURCES.length;i+=3)await Promise.all(HR_DIRECT_LAW_SOURCES.slice(i,i+3).map(async source=>{
   const key="law:"+source.key,lease=await claim(db,key,now,period);
   if(!lease){out.push({key,ok:false,message:"已執行或更新中"});return}
   try{
    const revision=lawRevision(await officialText(source.url,transport),source.name);
    const previous=await db.prepare("SELECT revision,review_required FROM hr_official_update_state WHERE key=?").bind(key).first<{revision:string;review_required:number}>();
-   const changed=previous?.revision!==revision;
-   await db.prepare("UPDATE hr_official_update_state SET revision=?,review_required=?,source_url=?,success_at=?,error='',lease_until=NULL WHERE key=? AND lease_until=?").bind(revision,changed||previous?.review_required?1:0,source.url,now,key,lease).run();
-   out.push({key,ok:true,message:!previous?.revision?"首次建立基準，待人工核對":changed?"修正日期異動，待人工核對":"修正日期未變"});
+   await db.prepare("UPDATE hr_official_update_state SET revision=?,review_required=?,source_url=?,success_at=?,error='',lease_until=NULL WHERE key=? AND lease_until=?").bind(revision,reviewFlag(previous,revision),source.url,now,key,lease).run();
+   out.push({key,ok:true,message:revisionMessage(previous,revision)});
   }catch(e){const error=errorText(e);await finish(db,key,lease,now,error);out.push({key,ok:false,message:error})}
  }));
+ // laws.mol.gov.tw refuses cloud IPs: ask the company PC (ERP Agent) instead, never fetch directly.
+ for(const source of HR_AGENT_LAW_SOURCES){
+  const key="law:"+source.key,lease=await claim(db,key,now,period);
+  if(!lease){out.push({key,ok:false,message:"已執行或更新中"});continue}
+  try{
+   const queued=await queueLawDownload(db,source,now);
+   await db.prepare("UPDATE hr_official_update_state SET error='',lease_until=NULL WHERE key=? AND lease_until=?").bind(key,lease).run();
+   out.push({key,ok:true,message:queued?"已排入公司電腦下載，等待中":"公司電腦下載中或等待中"});
+  }catch(e){const error=errorText(e);await finish(db,key,lease,now,error);out.push({key,ok:false,message:error})}
+ }
  return out.sort((a,b)=>a.key.localeCompare(b.key));
+}
+/** Daily: a 勞動部 law whose last download failed (offline, rejected, unreadable) and has no pending job asks the company PC again. */
+export async function retryLawDownloads(db:D1Database,now:string){
+ const pending=(await db.prepare("SELECT json_extract(keyword,'$.url') AS url FROM erp_item_queries WHERE query_type='OFFICIAL_DOWNLOAD' AND item_no=? AND status IN('QUEUED','RUNNING')").bind(LAW_DOWNLOAD_PURPOSE).all<{url:string}>()).results??[];
+ for(const source of HR_AGENT_LAW_SOURCES){
+  if(pending.some(p=>p.url===source.url))continue;
+  const row=await db.prepare("SELECT error FROM hr_official_update_state WHERE key=?").bind("law:"+source.key).first<{error:string}>();
+  if(row?.error&&await queueLawDownload(db,source,now))await db.prepare("UPDATE hr_official_update_state SET error='',checked_at=? WHERE key=?").bind(now,"law:"+source.key).run();
+ }
 }
 export async function scheduledPayrollUpdate(db:D1Database,now:string,transport:Fetcher=fetch){
  const period=taipei(now),key="schedule:payroll",lease=await claim(db,key,now,period);

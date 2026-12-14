@@ -2,7 +2,9 @@ import { AuditService } from "../audit/audit-service";
 import { erpHousekeepingPhases } from "../../shared/erp-housekeeping";
 import { scheduleItemSync } from "../item/item-erp-sync";
 import { healthDownloadFailureStatements, retryHealthDownload } from "../hr/hr-payroll-import";
-import { HEALTH_DOWNLOAD_PURPOSE, HEALTH_OFFLINE_TEXT } from "../../shared/official-download";
+import { HEALTH_DOWNLOAD_PURPOSE, HEALTH_OFFLINE_TEXT, LAW_DOWNLOAD_PURPOSE } from "../../shared/official-download";
+import { LAW_OFFLINE_TEXT } from "../../shared/hr-official-updates";
+import { lawDownloadFailureStatements, retryLawDownloads } from "../hr/hr-official-updates";
 
 // Finished queries are kept 7 days (user 2026-10-29): the cross-device recent list needs 24 hours
 // and the 排程佇列 estimate has its own running averages.
@@ -77,6 +79,8 @@ export async function expireStaleErpQueries(db: D1Database, nowMs: number, onlyI
     // A download nobody claimed in 24 hours: the company PC is off or its Agent is too old; the next schedule asks again.
     if (job.query_type === "OFFICIAL_DOWNLOAD" && job.item_no === HEALTH_DOWNLOAD_PURPOSE)
       await db.batch(healthDownloadFailureStatements(db, HEALTH_OFFLINE_TEXT, nowIso, false));
+    if (job.query_type === "OFFICIAL_DOWNLOAD" && job.item_no === LAW_DOWNLOAD_PURPOSE && job.target_code)
+      await db.batch(lawDownloadFailureStatements(db, "law:" + job.target_code, LAW_OFFLINE_TEXT, nowIso));
   }
   for (const job of timedOut) {
     await audit.record({ entityType: "erp_item_query", entityKey: job.id,
@@ -87,6 +91,8 @@ export async function expireStaleErpQueries(db: D1Database, nowMs: number, onlyI
       await failExpiredStocktakeWrite(db, job.target_code, job.id, nowIso, "ERP 寫回逾時，請管理員核對後重新寫回");
     if (job.query_type === "OFFICIAL_DOWNLOAD" && job.item_no === HEALTH_DOWNLOAD_PURPOSE)
       await db.batch(healthDownloadFailureStatements(db, "公司電腦下載逾時，健保表尚未下載", nowIso, false));
+    if (job.query_type === "OFFICIAL_DOWNLOAD" && job.item_no === LAW_DOWNLOAD_PURPOSE && job.target_code)
+      await db.batch(lawDownloadFailureStatements(db, "law:" + job.target_code, "公司電腦下載逾時，尚未下載", nowIso));
   }
 }
 
@@ -99,6 +105,7 @@ export async function runErpHousekeeping(db: D1Database, scheduledTime: number, 
   await scheduleItemSync(db, scheduledTime);
   // Daily (Taiwan 03:15): ask the company PC for the 一般健保 table again while the last attempt did not finish.
   if (phases.retention) await retryHealthDownload(db, now.toISOString(), transport).catch(() => undefined);
+  if (phases.retention) await retryLawDownloads(db, now.toISOString()).catch(() => undefined);
   if (phases.purge) {
     // Every 5 minutes reads only the last hour's completions; the daily pass (lower bound '')
     // sweeps anything a missed run left, so reads do not grow with the retention.
