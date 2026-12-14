@@ -55,3 +55,22 @@
 /* 毛利明細 (user 2026-12-09): rarely opened, so it gets its own wider dialog and smaller text instead of wrapping cells. */
 .cy-margin-detail-dialog .cy-margin-detail-table{font-size:var(--cy-fs-sm)}
 .cy-margin-detail-dialog .cy-margin-detail-table :is(th,td){white-space:nowrap;padding:5px 8px}
+
+/* 網路平台毛利卡片 (V0.33.37): one card per priced platform, two columns on desktop and one on phones. Text keeps its size and wraps. */
+.cy-margin-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
+.cy-margin-card{min-width:0;border:1px solid var(--cy-border);border-radius:var(--cy-radius-md);background:var(--cy-surface);font-size:var(--cy-fs-md);overflow:hidden}
+.cy-margin-card-head{position:relative;padding:8px 10px;background:var(--cy-surface-muted);border-bottom:1px solid var(--cy-border);overflow-wrap:anywhere}
+.cy-margin-card-title{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.cy-margin-card-price{font-variant-numeric:tabular-nums;font-weight:700}
+.cy-margin-card-head .cy-op-button{margin-top:6px}
+.cy-margin-card-body{padding:8px 10px;display:grid;gap:8px}
+.cy-margin-card-body p{margin:0;overflow-wrap:anywhere;line-height:1.6}
+.cy-margin-card-table{width:100%;border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabular-nums;border:1px solid var(--cy-border)}
+.cy-margin-card-table th,.cy-margin-card-table td{padding:6px 8px;border:1px solid var(--cy-border);vertical-align:middle;text-align:left;font-weight:400;overflow-wrap:anywhere;font-size:var(--cy-fs-md)}
+.cy-margin-card-table thead th,.cy-margin-card-table tbody th{background:var(--cy-surface-muted);font-weight:600}
+.cy-margin-card-table td.n{text-align:right}
+.cy-margin-card-table thead th:not(:first-child){text-align:center}
+.cy-margin-card-table col:first-child{width:7.5em}
+.cy-margin-unpriced{margin:10px 0 0}
+@media(max-width:820px){.cy-margin-cards{grid-template-columns:minmax(0,1fr)}}
+.cy-margin-channel-table th.l{white-space:normal;overflow-wrap:anywhere}

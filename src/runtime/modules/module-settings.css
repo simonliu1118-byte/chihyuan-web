@@ -37,7 +37,10 @@
 .cy-lookup-color.closed { --pill: #a3a8b2; }
 .cy-lookup-empty { padding: 10px; text-align: center; }
 
-/* 平台費用與優惠 in the 560px 商品設定 (V0.33.1): the 運費 row is its own block, spaced like the fee tables. */
+/* 平台費用與優惠 (V0.33.37, xlarge dialog): headers never truncate; names wrap. */
+.cy-margin-settings .cy-sheet-table th { white-space: normal; overflow: visible; text-overflow: clip; }
+.cy-margin-settings textarea.cy-margin-name { resize: none; min-height: 52px; line-height: 1.4; overflow-wrap: anywhere; }
+/* (V0.33.1) 運費 row: the 運費 row is its own block, spaced like the fee tables. */
 .cy-margin-settings .cy-entry-table { margin-block: 6px; }
 /* Footer right-aligned like every dialog: 關閉設定 sits next to the tab's own buttons (V0.33.1). */
 @media (min-width: 821px) { .cy-module-settings-dialog .cy-settings-footer-host { width: auto; } }

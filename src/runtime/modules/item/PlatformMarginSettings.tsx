@@ -30,13 +30,15 @@ export function PlatformMarginSettings({onDirtyChange,footerHost}:{onDirtyChange
  const fees=(key:'basicFees'|'activityFees'|'categoryFees',title:string)=>{
   const rows=draft![key]??[];const update=(i:number,p:Partial<PlatformFee>)=>patch({[key]:rows.map((r,n)=>n===i?{...r,...p}:r)});
   const columns:RowColumn<PlatformFee>[]=[
-   {label:key==='categoryFees'?'品類名稱':'費用名稱',required:true,view:r=>r.name,edit:(r,i)=>input(r.name,v=>update(i,{name:v}),key==='categoryFees'?'品類名稱':'費用名稱')},
-   {label:'計算方式',view:r=>r.method,edit:(r,i)=><select className="cy-sheet-input" aria-label="計算方式" value={r.method} disabled={busy} onChange={e=>update(i,{method:e.target.value as PlatformFee['method']})}><option value="percent">%</option><option value="fixed">元</option></select>},
-   {label:key==='categoryFees'?'平時費率':'數值',required:true,view:r=>r.value,edit:(r,i)=>input(r.value,v=>update(i,{value:v}),key==='categoryFees'?'平時費率':'費用數值')},
+   {label:key==='categoryFees'?'品類名稱':'費用名稱',required:true,view:r=>r.name,edit:(r,i)=>key==='categoryFees'
+     ?<textarea className="cy-sheet-input cy-margin-name" rows={2} aria-label="品類名稱" disabled={busy} value={r.name} onChange={e=>update(i,{name:e.target.value})}/>
+     :input(r.name,v=>update(i,{name:v}),'費用名稱')},
+   {label:'計算方式',width:'8em',view:r=>r.method,edit:(r,i)=><select className="cy-sheet-input" aria-label="計算方式" value={r.method} disabled={busy} onChange={e=>update(i,{method:e.target.value as PlatformFee['method']})}><option value="percent">%</option><option value="fixed">元</option></select>},
+   {label:key==='categoryFees'?'平時費率':'數值',width:'8em',required:true,view:r=>r.value,edit:(r,i)=>input(r.value,v=>update(i,{value:v}),key==='categoryFees'?'平時費率':'費用數值')},
    // 品類才有「活動時費率」：平台活動（如 momo 檔期）期間改用的品類費率；留空＝活動時也用平時費率。
-   ...(key==='categoryFees'?[{label:'活動時費率',view:(r:PlatformFee)=>(r as PlatformCategoryFee).activityValue??'',edit:(r:PlatformFee,i:number)=>input((r as PlatformCategoryFee).activityValue??'',v=>update(i,{activityValue:v||null} as Partial<PlatformFee>),'活動時費率')}]:[]),
-   {label:'最低收費',view:r=>r.minimum,edit:(r,i)=>input(r.minimum??'',v=>update(i,{minimum:v||null}),'最低收費')},
-   {label:'最高收費',view:r=>r.maximum,edit:(r,i)=>input(r.maximum??'',v=>update(i,{maximum:v||null}),'最高收費')},
+   ...(key==='categoryFees'?[{label:'活動時費率',width:'9em',view:(r:PlatformFee)=>(r as PlatformCategoryFee).activityValue??'',edit:(r:PlatformFee,i:number)=>input((r as PlatformCategoryFee).activityValue??'',v=>update(i,{activityValue:v||null} as Partial<PlatformFee>),'活動時費率')}]:[]),
+   {label:'最低收費',width:'8em',view:r=>r.minimum,edit:(r,i)=>input(r.minimum??'',v=>update(i,{minimum:v||null}),'最低收費')},
+   {label:'最高收費',width:'8em',view:r=>r.maximum,edit:(r,i)=>input(r.maximum??'',v=>update(i,{maximum:v||null}),'最高收費')},
   ];
   return <RecordRows title={title} editing rows={rows} columns={columns} rowKey={(_,i)=>i} busy={busy}
    onInsert={i=>{const next=[...rows];next.splice(i+1,0,{name:'',method:'percent',value:'',minimum:null,maximum:null,...(key==='categoryFees'?{id:crypto.randomUUID()}:{})});patch({[key]:next})}}

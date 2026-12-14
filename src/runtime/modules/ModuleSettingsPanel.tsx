@@ -245,11 +245,11 @@ export function ModuleSettingsButton({ role, label, only, allowUser = false, set
     setOpen(false);
   }
   if (!allowed) return null;
-  // 商品設定 is medium like other dialogs (user 2026-12-09); 平台費用與優惠 is laid out to fit 560px.
+  // 商品設定 is medium like other dialogs (user 2026-12-09); 平台費用與優惠（超級管理員）用 xlarge，欄名不截斷、品類名稱換行。
   const wide = only.includes("scoring");
   return <>
     <ModuleSettingsGear moduleLabel={label} expanded={open} onClick={() => { setInitialSection(undefined); setOpen(true); }} />
-    {open ? <Dialog open title={label + "設定"} size={wide ? "large" : "medium"} className="cy-module-settings-dialog" dismissible={false} showCloseButton={false} onClose={() => void close()}
+    {open ? <Dialog open title={label + "設定"} size={wide ? "large" : only.includes("item_margin") ? "xlarge" : "medium"} className="cy-module-settings-dialog" dismissible={false} showCloseButton={false} onClose={() => void close()}
       footer={<div className="cy-dialog-action-row"><button type="button" className="cy-op-button" onClick={() => void close()}>關閉設定</button><div className="cy-dialog-action-row cy-settings-footer-host" ref={setFooterHost}/></div>}>
       <ModuleSettingsPanel role={role} only={only} onDirtyChange={onDirtyChange} footerHost={footerHost} initialSection={initialSection} />
     </Dialog> : null}

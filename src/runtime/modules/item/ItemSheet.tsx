@@ -126,46 +126,66 @@ export function ItemSheet({item,draft,editing,busy,canViewCost=false,canViewErpC
  const pricesRight=<div className="cy-item-col">
   <Row label="零售價" num>{dash(group(erp("零售價")))}</Row>
   <Row label="診所價" num ed>{editing?input(draft!.clinicPrice,value=>onPatch({clinicPrice:value}),"診所價",{decimal:true}):dash(group(source.clinicPrice))}</Row>
-  {wholesale.map((row,index)=>editing
-   ?<div className="cy-item-line wholesale-edit" key={index}>
-     <span className="cy-item-k">{input(row.unit,value=>updateWholesale(index,{unit:value}),"批發單位 "+(index+1))}</span>
-     <span className="cy-item-x n cy-item-ed">{input(row.price,value=>updateWholesale(index,{price:value}),"批發價格 "+(index+1),{decimal:true})}</span>
-     <IconButton variant="table" tone="danger" icon={Icons.remove} label="移除批發價" disabled={busy}
-      onClick={()=>onPatch({wholesalePrices:draft!.wholesalePrices.filter((_,i)=>i!==index).map((v,i)=>({...v,sortOrder:i}))})}/>
-    </div>
-   :<Row key={index} label={"批發價（"+row.unit+"）"} num ed>{dash(group(row.price))}</Row>)}
-  {!editing&&!wholesale.length?<Row label="批發價" num ed>—</Row>:null}
-  {editing?<div className="cy-item-line footer"><button type="button" className="cy-op-button compact soft" disabled={busy}
-    onClick={()=>onPatch({wholesalePrices:[...draft!.wholesalePrices,{unit:"",price:"",sortOrder:draft!.wholesalePrices.length}]})}>＋ 批發價</button></div>:null}
+  <div className="cy-item-line sub-head"><span className="cy-item-k">批發價</span></div>
+  {editing?<div className="cy-item-wholesale-edit">
+    <table className="cy-item-wtable" aria-label="批發價">
+     <thead><tr><th scope="col">批發條件</th><th scope="col" className="n">金額</th><th scope="col"><span className="cy-sr-only">移除</span></th></tr></thead>
+     <tbody>{wholesale.map((row,index)=><tr key={index}>
+      <td className="cy-item-ed">{input(row.unit,value=>updateWholesale(index,{unit:value}),"批發條件 "+(index+1))}</td>
+      <td className="cy-item-ed">{input(row.price,value=>updateWholesale(index,{price:value}),"批發價格 "+(index+1),{decimal:true})}</td>
+      <td className="ops"><IconButton variant="table" tone="danger" icon={Icons.remove} label="移除批發價" disabled={busy}
+       onClick={()=>onPatch({wholesalePrices:draft!.wholesalePrices.filter((_,i)=>i!==index).map((v,i)=>({...v,sortOrder:i}))})}/></td>
+     </tr>)}</tbody>
+    </table>
+    <div className="cy-item-wholesale-add"><button type="button" className="cy-op-button compact soft" disabled={busy}
+     onClick={()=>onPatch({wholesalePrices:[...draft!.wholesalePrices,{unit:"",price:"",sortOrder:draft!.wholesalePrices.length}]})}>＋ 批發價</button></div>
+   </div>
+   :wholesale.length?wholesale.map((row,index)=><div className="cy-item-wrow" key={index}>
+     <span className="cy-item-wcond">{row.unit||"—"}</span><span className="cy-item-wamt">{dash(group(row.price))}</span></div>)
+    :<div className="cy-item-wrow"><span className="cy-item-wcond">—</span><span className="cy-item-wamt"/></div>}
  </div>;
 
  const net=<div className="cy-item-card net">
   <div className="cy-item-card-head cy-item-card-head-row"><span>網路價</span>
    {!editing&&priceDesk&&priceDesk.state!=="loading"?(priceDesk.state==="allowed"
     ?<a className="cy-op-button compact soft" href={priceDeskItemUrl(priceDesk.origin,item.itemNo)} target="_blank" rel="noopener noreferrer">價格觀測室</a>
-    :<span className="cy-item-price-desk-denied"><button type="button" className="cy-op-button compact soft" disabled aria-describedby="cy-item-price-desk-denied">價格觀測室</button>
-      <small id="cy-item-price-desk-denied">{PRICE_DESK_NO_ACCESS}</small></span>):null}
+    :<span className="cy-item-price-desk-denied"><span id="cy-item-price-desk-denied">{PRICE_DESK_NO_ACCESS}</span>
+      <button type="button" className="cy-op-button compact soft" disabled aria-describedby="cy-item-price-desk-denied">價格觀測室</button></span>):null}
   </div>
-  <div className="cy-item-line sub"><span>平台</span><span className="n">售價</span><span>品類</span></div>
-  {effectivePlatforms.map(p=>{
-   const price=online.find(row=>row.platformId===p.id)?.price??"";
-   const fee=ITEM_FEE_CATEGORY_PLATFORMS.find(f=>f.platformId===p.id);
-   const options=p.feeCategories??[];
-   const selected=(source.platformFeeCategories??[]).find(c=>c.platformId===p.id)?.categoryId??"";
-   return <div className="cy-item-line" key={p.id}>
-    <span className="cy-item-k">{p.name}</span>
-    <span className="cy-item-x n cy-item-ed">{editing?input(price,value=>updateOnline(p.id,value),p.name+"售價",{decimal:true}):dash(group(price))}</span>
-    {fee?<span className="cy-item-x cy-item-ed">{editing
-     ?<Field label={fee.label} presentation="cell"><select className="cy-sheet-input" value={selected} disabled={busy||!options.length}
-       onChange={e=>onPatch({platformFeeCategories:[...(draft!.platformFeeCategories??[]).filter(c=>c.platformId!==p.id),
-        ...(e.target.value?[{platformId:p.id,categoryId:e.target.value}]:[])]})}>
-        <option value="">{options.length?"未選擇":"未設定品類費率"}</option>
-        {options.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}
-       </select></Field>
-     :dash(options.find(o=>o.id===selected)?.name)}</span>
-     :<span className="cy-item-x"/>}
-   </div>;
-  })}
+  {(()=>{
+   const catName=(p:ItemWebPlatform)=>p.feeCategories?.find(o=>o.id===(source.platformFeeCategories??[]).find(c=>c.platformId===p.id)?.categoryId)?.name;
+   const priceOf=(p:ItemWebPlatform)=>online.find(row=>row.platformId===p.id)?.price??"";
+   if(!editing){
+    const priced=effectivePlatforms.filter(p=>{const v=priceOf(p);return v!==""&&Number(v)!==0});
+    const unpriced=effectivePlatforms.filter(p=>!priced.includes(p));
+    return <>
+     {priced.map(p=><div className="cy-item-plat" key={p.id}>
+      <div className="cy-item-plat-row"><strong>{p.name}</strong><span className="n">{group(priceOf(p))}</span></div>
+      {ITEM_FEE_CATEGORY_PLATFORMS.some(f=>f.platformId===p.id)?<div className="cy-item-plat-cat">品類：{catName(p)||"—"}</div>:null}
+     </div>)}
+     {!priced.length?<div className="cy-item-plat"><div className="cy-item-plat-row"><strong>尚無網路售價</strong></div></div>:null}
+     {unpriced.length?<div className="cy-item-plat cy-item-unpriced">不比價：{unpriced.map(p=>p.name).join("、")}</div>:null}
+    </>;
+   }
+   return <table className="cy-item-ptable" aria-label="網路價">
+    <thead><tr><th scope="col">平台</th><th scope="col" className="n">售價</th><th scope="col">品類</th></tr></thead>
+    <tbody>{effectivePlatforms.map(p=>{
+     const fee=ITEM_FEE_CATEGORY_PLATFORMS.find(f=>f.platformId===p.id);
+     const options=p.feeCategories??[];
+     const selected=(source.platformFeeCategories??[]).find(c=>c.platformId===p.id)?.categoryId??"";
+     return <tr key={p.id}>
+      <th scope="row">{p.name}</th>
+      <td className="cy-item-ed">{input(priceOf(p),value=>updateOnline(p.id,value),p.name+"售價",{decimal:true})}</td>
+      <td className={fee?"cy-item-ed":undefined}>{fee?<Field label={fee.label} presentation="cell"><select className="cy-sheet-input" value={selected} disabled={busy||!options.length}
+        onChange={e=>onPatch({platformFeeCategories:[...(draft!.platformFeeCategories??[]).filter(c=>c.platformId!==p.id),
+         ...(e.target.value?[{platformId:p.id,categoryId:e.target.value}]:[])]})}>
+         <option value="">{options.length?"未選擇":"未設定品類費率"}</option>
+         {options.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}
+        </select></Field>:null}</td>
+     </tr>;
+    })}</tbody>
+   </table>;
+  })()}
  </div>;
 
  // 最近進價 on one line (user 2026-12-09): 「(USD) 33 = (NTD) 1,000」; local currency shows only 「(NTD) 100」.
@@ -202,7 +222,7 @@ export function ItemSheet({item,draft,editing,busy,canViewCost=false,canViewErpC
   ...(canViewErpCost?[{label:"進價與成本",rows:chunk(costDetail,4)}]:[]),
  ];
  return <div className={"cy-item-erp-sheet"+(editing?" is-editing":"")}>
-   <section aria-label="商品"><div className="cy-item-section-head"><h3 className="cy-item-section-title">商品</h3>{editing?null:<span className="cy-item-editable-legend">▲ 可在網站修改</span>}</div>{master}</section>
+   <section aria-label="基本資料"><div className="cy-item-section-head"><h3 className="cy-item-section-title">基本資料</h3>{editing?null:<span className="cy-item-editable-legend">▲ 可在網站修改</span>}</div>{master}</section>
    <section aria-label="售價與成本"><h3 className="cy-item-section-title">售價與成本</h3>
     <div className="cy-item-cards">
      <div className="cy-item-card prices"><div className="cy-item-card-head">售價</div>

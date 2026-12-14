@@ -23,3 +23,11 @@ export interface CouponMarginEndpoint {coupon:string;orderAmount:string|null;dis
 export interface OnlineTierMargin {quantity:number;discount:string;/** Tier discount alone, no coupon (shipping included when enabled). */tierOnly:ContributionValue;minimum:CouponMarginEndpoint|null;maximum:CouponMarginEndpoint|null;coupons:{name:string;minimum:CouponMarginEndpoint;maximum:CouponMarginEndpoint}[]}
 export interface OnlinePlatformMargin {platformId:number;name:string;price:string;configured:boolean;rules:PlatformMarginRules|null;status:string|null;categoryFee:PlatformCategoryFee|null;basic:ContributionValue|null;activity:ContributionValue|null;shipping:ContributionValue|null;basicShipping:ContributionValue|null;basicTiers:OnlineTierMargin[];tiers:OnlineTierMargin[];/** Quantity-1 coupon-only entry; present only when tiers AND coupons exist (otherwise tiers[0] already is it). */couponOnlyBasic?:OnlineTierMargin|null;couponOnly?:OnlineTierMargin|null}
 export const emptyPlatformMarginRules=(platformId:number):PlatformMarginRules=>({platformId,revision:0,basicFees:[],categoryFees:[],activityFees:[],shipping:{enabled:false,carrier:'',amount:'0'},deliveryMethods:[],tiers:[],coupons:[]});
+/** 這項費用在這個售價下相當於幾 %（含最低／最高收費）；用來顯示基本／活動合計。 */
+export function effectiveFeePercent(fee:PlatformFee,price:number):number{
+ if(!(price>0))return fee.method==='percent'?Number(fee.value):0;
+ let amount=fee.method==='fixed'?Number(fee.value):price*Number(fee.value)/100;
+ if(fee.minimum!=null)amount=Math.max(amount,Number(fee.minimum));
+ if(fee.maximum!=null)amount=Math.min(amount,Number(fee.maximum));
+ return amount/price*100;
+}
