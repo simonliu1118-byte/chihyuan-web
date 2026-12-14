@@ -1,6 +1,6 @@
 import {needsFeeCategory} from '../../shared/item-platform-fee-categories';
 import {parseScaled4} from '../../shared/fixed-point';
-import {emptyPlatformMarginRules,type PlatformMarginRules,type PlatformFee,type MarginCoupon} from '../../shared/item-online-margin';
+import {emptyPlatformMarginRules,type PlatformMarginRules,type PlatformFee,type MarginCoupon,type DeliveryMethod} from '../../shared/item-online-margin';
 import {FieldValidationError} from '../validation/fields';
 import {AuditService} from '../audit/audit-service';
 import {ItemServiceError} from './item-service';
@@ -13,7 +13,7 @@ export function normalizePlatformMarginRules(platformId:number,raw:unknown):Plat
   if(typeof v!=='string'){errors[key]='請輸入數值';return '0'}
   try{if(parseScaled4(v)<0)throw Error();return v.trim()}catch{errors[key]='請輸入0以上、最多4位小數';return '0'}
  };
- const list=(key:string)=>{const v=key==='categoryFees'?(input[key]??[]):input[key];if(!Array.isArray(v)){errors[key]='必須是清單';return []}const limit=key==='coupons'?500:100;if(v.length>limit){errors[key]=`最多${limit}筆`;return []}return v};
+ const list=(key:string)=>{const v=key==='categoryFees'||key==='deliveryMethods'?(input[key]??[]):input[key];if(!Array.isArray(v)){errors[key]='必須是清單';return []}const limit=key==='coupons'?500:100;if(v.length>limit){errors[key]=`最多${limit}筆`;return []}return v};
  const fees=(key:string):PlatformFee[]=>list(key).map((v,i)=>{
   const row=object(v),path=key+'.'+i;const method=row.method==='fixed'?'fixed':'percent';if(row.method!=='fixed'&&row.method!=='percent')errors[path+'.method']='請選計算方式';
   const result:PlatformFee={name:text(row.name,path+'.name'),method,value:decimal(row.value,path+'.value')!,minimum:decimal(row.minimum,path+'.minimum',true),maximum:decimal(row.maximum,path+'.maximum',true)};
@@ -37,14 +37,21 @@ export function normalizePlatformMarginRules(platformId:number,raw:unknown):Plat
  const coupons:MarginCoupon[]=list('coupons').map((v,i)=>{const row=object(v),key='coupons.'+i;const method=row.method==='fixed'?'fixed':'percent';if(row.method!=='fixed'&&row.method!=='percent')errors[key+'.method']='請選折數或金額';const threshold=decimal(row.threshold,key+'.threshold')!;const thresholdValue=parseScaled4(threshold);if(thresholdValue<0||thresholdValue%10000!==0)errors[key+'.threshold']='滿額門檻須為0以上整數元（無門檻填0）';return {name:text(row.name,key+'.name'),method,value:method==='percent'?fold(row.value,key+'.value'):decimal(row.value,key+'.value')!,threshold,cap:decimal(row.cap,key+'.cap',true)}});
  const shippingInput=object(input.shipping);if(typeof shippingInput.enabled!=='boolean')errors.shipping='請選是否負擔運費';const enabled=shippingInput.enabled===true;
  const shipping={enabled,carrier:enabled?text(shippingInput.carrier,'shipping.carrier'):'',amount:enabled?decimal(shippingInput.amount,'shipping.amount')!:'0'};
+ // 出貨方式（V0.33.36）：例如 momo 超商取貨／宅配；最多 5 種，名稱不可重複；跟「賣家運費」二選一，避免同一筆運費扣兩次。
+ const deliveryNames=new Set<string>();
+ const deliveryMethods:DeliveryMethod[]=list('deliveryMethods').map((v,i)=>{const row=object(v),key='deliveryMethods.'+i;const name=text(row.name,key+'.name');if(deliveryNames.has(name))errors[key+'.name']='出貨方式名稱不可重複';deliveryNames.add(name);
+  const feePercent=decimal(row.feePercent,key+'.feePercent')!;if(parseScaled4(feePercent)>1000000)errors[key+'.feePercent']='抽成須介於0至100%';
+  return {name,feePercent,shippingFee:decimal(row.shippingFee,key+'.shippingFee')!,freeThreshold:decimal(row.freeThreshold,key+'.freeThreshold',true)}});
+ if(deliveryMethods.length>5)errors.deliveryMethods='最多5種出貨方式';
+ if(deliveryMethods.length&&shipping.enabled)errors.deliveryMethods='已設出貨方式時，「賣家負擔運費」請選否（運費改寫在出貨方式裡）';
  const revision=Number(input.revision);if(!Number.isSafeInteger(revision)||revision<0)errors.revision='版本格式錯誤';
  if(Object.keys(errors).length)throw new FieldValidationError(errors);
- return {platformId,revision,basicFees,categoryFees,activityFees,shipping,tiers,coupons};
+ return {platformId,revision,basicFees,categoryFees,activityFees,shipping,deliveryMethods,tiers,coupons};
 }
 export class ItemPlatformMarginRulesService {
  constructor(private readonly db:D1Database){}
  async get(platformId:number):Promise<PlatformMarginRules>{const result=await this.list([platformId]);if(result[0])return result[0];const found=await this.db.prepare('SELECT id FROM item_web_platforms WHERE id=?').bind(platformId).first();if(!found)throw new ItemServiceError('ITEM_NOT_FOUND',404,'Platform not found');return emptyPlatformMarginRules(platformId)}
- async list(platformIds:readonly number[]):Promise<PlatformMarginRules[]>{if(!platformIds.length)return [];const rows=await this.db.prepare('SELECT rules_json FROM item_platform_margin_rules WHERE platform_id IN (SELECT value FROM json_each(?)) ORDER BY platform_id').bind(JSON.stringify(platformIds)).all<{rules_json:string}>();return (rows.results??[]).map(row=>{const r=JSON.parse(row.rules_json) as PlatformMarginRules;return {...r,categoryFees:r.categoryFees??[]}})}
+ async list(platformIds:readonly number[]):Promise<PlatformMarginRules[]>{if(!platformIds.length)return [];const rows=await this.db.prepare('SELECT rules_json FROM item_platform_margin_rules WHERE platform_id IN (SELECT value FROM json_each(?)) ORDER BY platform_id').bind(JSON.stringify(platformIds)).all<{rules_json:string}>();return (rows.results??[]).map(row=>{const r=JSON.parse(row.rules_json) as PlatformMarginRules;return {...r,categoryFees:r.categoryFees??[],deliveryMethods:r.deliveryMethods??[]}})}
  async save(platformId:number,raw:unknown,context:{actorMemberId:number;now:string;requestId?:string}):Promise<PlatformMarginRules>{
   const rules=normalizePlatformMarginRules(platformId,raw);await this.get(platformId);const next={...rules,revision:rules.revision+1},json=JSON.stringify(next);
   const audit=new AuditService(this.db);

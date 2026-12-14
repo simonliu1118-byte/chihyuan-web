@@ -11,6 +11,7 @@
 
 ## 目前仍開放
 
+- [V0.33.36 出貨方式毛利區間](CYWEB-ITEM-MARGIN-DELIVERY-RANGE-20261214.md)：平台規則新增選填「出貨方式」（momo 店+ 超取／宅配免運），毛利顯示最差～最好、可展開；無 migration；待審查、未合併部署。
 - [V0.33.35 品類活動時費率](CYWEB-ITEM-MARGIN-CATEGORY-ACTIVITY-FEE-20261214.md)：品類費率新增選填「活動時費率」（momo 檔期）；無 migration；待審查、未合併部署。
 
 > 2026-12-12 整理：下列「索引補列」是目錄內已存在、先前未列入本索引的交接，審查狀態以各檔「Claude 審查」欄為準，此處不代填。V0.33.11–V0.33.21 沒有另建 handoff（完成內容見 CHANGELOG）。

@@ -3,7 +3,7 @@ import {ITEM_FEE_CATEGORY_PLATFORMS,needsFeeCategory} from '../../../../shared/i
 import { ApiClientError } from "../../../api/client";
 import {useEffect,useId,useState,type FormEvent} from 'react';
 import type {ItemWebPlatform} from '../../../../shared/item';
-import type {PlatformMarginRules,PlatformFee,PlatformCategoryFee,QuantityDiscount,MarginCoupon} from '../../../../shared/item-online-margin';
+import type {PlatformMarginRules,PlatformFee,PlatformCategoryFee,QuantityDiscount,MarginCoupon,DeliveryMethod} from '../../../../shared/item-online-margin';
 import {loadItemPlatforms,loadPlatformMarginRules,savePlatformMarginRules} from '../../api/item-runtime-client';
 import {RecordRows,type RowColumn} from '../../../ui/forms/RecordSheet';
 import {EntryFields} from '../../../ui/forms/EntryFields';
@@ -47,6 +47,8 @@ export function PlatformMarginSettings({onDirtyChange,footerHost}:{onDirtyChange
  if(!draft)return <><FeedbackBanner message={message} tone={tone}/><button className="cy-op-button compact soft" onClick={()=>setEpoch(v=>v+1)}>重新載入</button></>;
  const updateTier=(i:number,p:Partial<QuantityDiscount>)=>patch({tiers:draft.tiers.map((r,n)=>n===i?{...r,...p}:r)});
  const updateCoupon=(i:number,p:Partial<MarginCoupon>)=>patch({coupons:draft.coupons.map((r,n)=>n===i?{...r,...p}:r)});
+ const deliveries=draft.deliveryMethods??[];
+ const updateDelivery=(i:number,p:Partial<DeliveryMethod>)=>patch({deliveryMethods:deliveries.map((r,n)=>n===i?{...r,...p}:r)});
  const actions=<><button type="button" className="cy-op-button" disabled={busy} onClick={()=>{setDraft(saved);setEpoch(v=>v+1)}}>取消並重讀</button><button type="submit" form={formId} className="cy-op-button primary" disabled={busy||(!dirty&&draft.revision>0)}>儲存平台設定</button></>;
  return <form id={formId} className="cy-op-form cy-margin-settings" onKeyDown={enterAdvancesFields} onSubmit={event=>void save(event)}>
   <FeedbackBanner message={message} tone={tone}/>
@@ -66,6 +68,14 @@ export function PlatformMarginSettings({onDirtyChange,footerHost}:{onDirtyChange
     {label:'運費金額',required:true,content:cell(draft.shipping.amount,v=>patch({shipping:{...draft.shipping,amount:v}}),'運費金額')},
    ]:[]),
   ]}/>
+  {/* 出貨方式（V0.33.36）：免運計畫按出貨方式各自抽成／付運費時用，毛利顯示成區間；運費改寫在這裡時「賣家負擔運費」要選否。 */}
+  <RecordRows title="出貨方式（免運計畫）" editing rows={deliveries} rowKey={(_,i)=>i} busy={busy}
+   columns={[
+    {label:'名稱',required:true,view:r=>r.name,edit:(r,i)=>input(r.name,v=>updateDelivery(i,{name:v}),'出貨方式名稱')},
+    {label:'抽成%',view:r=>r.feePercent,edit:(r,i)=>input(r.feePercent,v=>updateDelivery(i,{feePercent:v}),'出貨方式抽成百分比')},
+    {label:'運費',view:r=>r.shippingFee,edit:(r,i)=>input(r.shippingFee,v=>updateDelivery(i,{shippingFee:v}),'出貨方式運費')},
+    {label:'免運門檻',view:r=>r.freeThreshold??'每單都付',edit:(r,i)=>input(r.freeThreshold??'',v=>updateDelivery(i,{freeThreshold:v||null}),'免運門檻（留空＝每單都付）')},
+   ]} onInsert={i=>{const rows=[...deliveries];rows.splice(i+1,0,{name:'',feePercent:'0',shippingFee:'0',freeThreshold:null});patch({deliveryMethods:rows})}} onRemove={i=>patch({deliveryMethods:deliveries.filter((_,n)=>i!==n)})}/>
   <RecordRows title="滿件折扣" editing rows={draft.tiers} rowKey={(_,i)=>i} busy={busy}
    columns={[
     {label:'滿件數',required:true,view:r=>r.quantity,edit:(r,i)=>input(String(r.quantity),v=>updateTier(i,{quantity:Number(v)}),'滿件數')},

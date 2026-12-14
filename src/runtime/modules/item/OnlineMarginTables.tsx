@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { categoryFeeForActivity, type OnlinePlatformMargin, type OnlineTierMargin, type CouponMarginEndpoint, type PlatformFee, type ContributionValue, type MarginCoupon } from "../../../../shared/item-online-margin";
+import { categoryFeeForActivity, type OnlinePlatformMargin, type OnlineTierMargin, type CouponMarginEndpoint, type PlatformFee, type ContributionValue, type MarginCoupon, type DeliveryMethod } from "../../../../shared/item-online-margin";
 import { formatMargin, formatMoney, isNegativeAmount } from "./margin-format";
 import { MarginDialogButton } from "./MarginDialog";
 import { GroupedText } from "../../../ui/primitives/GroupedNumber";
@@ -10,22 +10,35 @@ export const T = (text: string | null | undefined) => text == null ? null : <Gro
 /** Kept for callers that formatted online amounts before the shared helper existed. */
 export const onlineMoney = formatMoney;
 
-export interface MarginAmount { amount: string | null; percent: string | null }
+/** high：有出貨方式時（V0.33.36）最好的那種出貨方式的毛利；amount／percent 是最差的那種，畫面顯示成「最差～最好」。 */
+export interface MarginAmount { amount: string | null; percent: string | null; high?: MarginAmount | null }
+const plain = (v: { contributionAmount: string; contributionMarginPercent: string | null }): MarginAmount => ({ amount: v.contributionAmount, percent: v.contributionMarginPercent });
+/** 出貨方式裡毛利最高的那種；沒有出貨方式時就是自己。 */
+const bestOf = (v: ContributionValue): MarginAmount => {
+  const rows = v.byDelivery?.length ? v.byDelivery : [v];
+  return plain(rows.reduce((a, b) => Number(b.contributionAmount) > Number(a.contributionAmount) ? b : a));
+};
 const fromContribution = (v: ContributionValue | null | undefined): MarginAmount | null =>
-  v ? { amount: v.contributionAmount, percent: v.contributionMarginPercent } : null;
+  v ? { ...plain(v), high: v.byDelivery?.length ? bestOf(v) : null } : null;
 
-/** One margin value: 「$1.53（1.16%）」, red text when negative. */
-export function MarginText({ value }: { value: MarginAmount | null | undefined }) {
-  if (!value) return <>—</>;
+function SingleMargin({ value }: { value: MarginAmount }) {
   const text = <GroupedText text={formatMargin(value.amount, value.percent)} />;
   return isNegativeAmount(value.amount) ? <span className="cy-margin-neg">{text}</span> : text;
+}
+/** One margin value: 「$1.53（1.16%）」, red text when negative; with delivery methods 「最差～最好」. */
+export function MarginText({ value }: { value: MarginAmount | null | undefined }) {
+  if (!value) return <>—</>;
+  if (value.high && !sameValue(value, value.high)) return <MarginRange min={{ amount: value.amount, percent: value.percent }} max={value.high} />;
+  return <SingleMargin value={value} />;
 }
 const sameValue = (a: MarginAmount, b: MarginAmount) => a.amount === b.amount && a.percent === b.percent;
 /** min～max on one line; when the cell is too narrow the browser breaks after ～ (min on top, max below). */
 export function MarginRange({ min, max }: { min: MarginAmount | null; max: MarginAmount | null }) {
   if (!min || !max) return <MarginText value={min ?? max} />;
-  if (sameValue(min, max)) return <MarginText value={min} />;
-  return <span className="cy-margin-range"><span className="nw"><MarginText value={min} />～</span><wbr /><span className="nw"><MarginText value={max} /></span></span>;
+  // 端點各自可能還帶出貨方式區間：最低取最差、最高取最好，攤平成一段。
+  const lo: MarginAmount = { amount: min.amount, percent: min.percent }, hi: MarginAmount = max.high ?? { amount: max.amount, percent: max.percent };
+  if (sameValue(lo, hi)) return <SingleMargin value={lo} />;
+  return <span className="cy-margin-range"><span className="nw"><SingleMargin value={lo} />～</span><wbr /><span className="nw"><SingleMargin value={hi} /></span></span>;
 }
 
 /** Tier-only and coupon-only entries come from the worker; older payloads without them show —. */
@@ -33,9 +46,9 @@ export function extremes(tiers: OnlineTierMargin[]): { min: MarginAmount | null;
   let min: CouponMarginEndpoint | null = null, max: CouponMarginEndpoint | null = null;
   for (const tier of tiers) {
     if (tier.minimum && (!min || Number(tier.minimum.result.contributionAmount) < Number(min.result.contributionAmount))) min = tier.minimum;
-    if (tier.maximum && (!max || Number(tier.maximum.result.contributionAmount) > Number(max.result.contributionAmount))) max = tier.maximum;
+    if (tier.maximum && (!max || Number(bestOf(tier.maximum.result).amount) > Number(bestOf(max.result).amount))) max = tier.maximum;
   }
-  return { min: fromContribution(min?.result), max: fromContribution(max?.result) };
+  return { min: fromContribution(min?.result), max: max ? bestOf(max.result) : null };
 }
 /** Deepest quantity tier = lowest discount number (95 折 → 85 折). */
 export function deepestTierIndex(p: OnlinePlatformMargin): number {
@@ -57,6 +70,16 @@ export const activityFeeText = (p: OnlinePlatformMargin) => {
   const swap = c && activity && activity.value !== c.value ? `${c.name}活動時改 ${percentOrAmount(activity)}${feeBounds(activity)}` : "";
   const base = feeText(p.rules?.activityFees ?? []);
   return swap ? swap + " ＋ " + base : base;
+};
+/** 出貨方式一行說明（V0.33.36）：「超商取貨 抽 6%、運費 $45」「宅配 滿 $490 付運費 $65」。 */
+export const deliveryText = (m: DeliveryMethod) => {
+  const parts = [Number(m.feePercent) ? `抽 ${m.feePercent}%` : "", Number(m.shippingFee) ? `${m.freeThreshold != null && Number(m.freeThreshold) > 0 ? "滿 " + formatMoney(m.freeThreshold) + " 付" : ""}運費 ${formatMoney(m.shippingFee)}` : ""].filter(Boolean);
+  return `${m.name} ${parts.length ? parts.join("、") : "不另收"}`;
+};
+export const sellerShippingText = (p: OnlinePlatformMargin) => {
+  const methods = p.rules?.deliveryMethods ?? [];
+  if (methods.length) return methods.map(deliveryText).join("；");
+  return p.rules!.shipping.enabled ? `${p.rules!.shipping.carrier} ${formatMoney(p.rules!.shipping.amount)}` : "不負擔";
 };
 export const tierText = (tier: { quantity: number; discount: string }) => `滿${tier.quantity}件 ${tier.discount}折`;
 export const couponText = (c: MarginCoupon) =>
@@ -165,9 +188,34 @@ export function PlatformDetail({ p }: { p: OnlinePlatformMargin }) {
   </div>;
 }
 
+/** 按出貨方式拆開的毛利（V0.33.36）：每種出貨方式一欄，列＝無折扣、最大滿件折扣，各分扣基本／扣基本＋活動。 */
+export function DeliveryDetail({ p }: { p: OnlinePlatformMargin }) {
+  const methods = p.rules?.deliveryMethods ?? [];
+  const i = deepestTierIndex(p);
+  const rows: { label: string; value: ContributionValue | null | undefined }[] = [
+    { label: "無折扣・扣基本", value: p.basicShipping ?? p.basic },
+    { label: "無折扣・扣基本＋活動", value: p.shipping ?? p.activity },
+    ...(i < 0 ? [] : [
+      { label: tierText(p.rules!.tiers[i]) + "・扣基本", value: p.basicTiers[i]?.tierOnly },
+      { label: tierText(p.rules!.tiers[i]) + "・扣基本＋活動", value: p.tiers[i]?.tierOnly },
+    ]),
+  ];
+  const cell = (v: ContributionValue | null | undefined, name: string) => { const d = v?.byDelivery?.find(x => x.name === name); return d ? <SingleMargin value={plain(d)} /> : <>—</>; };
+  return <div className="cy-margin-detail">
+    <ul className="cy-margin-help">{methods.map(m => <li key={m.name}>{T(deliveryText(m))}</li>)}</ul>
+    <div className="cy-margin-scroll"><table className="cy-margin-detail-table">
+      <thead><tr><th>條件</th>{methods.map(m => <th key={m.name}>{m.name}</th>)}</tr></thead>
+      <tbody>{rows.map(r => <tr key={r.label}><th scope="row">{r.label}</th>{methods.map(m => <td key={m.name} className="n">{cell(r.value, m.name)}</td>)}</tr>)}</tbody>
+    </table></div>
+    <p className="cy-margin-help">運費按金額比例攤到每件。未滿免運門檻時，以「跟其他商品湊單剛好滿門檻」計，是這件最多要分攤的運費；自己一張單未滿門檻時買家付運費，實際毛利會更高。</p>
+  </div>;
+}
+
 function Header({ col, state }: { col: Column; state: State }) {
+  const delivery = state.calculable && (col.p?.rules?.deliveryMethods?.length ?? 0) > 0;
   return <th scope="col" className="cy-margin-platform">
     <span>{col.name}</span>
+    {delivery && col.p ? <MarginDialogButton label={col.name + "出貨方式毛利"} buttonText="出貨" title={col.name + "・各出貨方式毛利"} size="large"><DeliveryDetail p={col.p} /></MarginDialogButton> : null}
     {state.hasDetail && col.p ? <MarginDialogButton label={col.name + "毛利明細"} buttonText="明細" title={col.name + "・毛利明細"} size="xlarge" dialogClassName="cy-margin-detail-dialog"><PlatformDetail p={col.p} /></MarginDialogButton> : null}
   </th>;
 }
@@ -206,7 +254,7 @@ export function OnlineMarginTables({ platforms, catalog }: { platforms: OnlinePl
           {info("商品", 2, false, "品類", (c, s, p) => s.needCategory ? warn("請先選擇品類") : p.categoryFee?.name ?? "")}
           {info("平台費用", 3, true, "基本費率", (c, s, p) => s.noRules ? warn("平台費用未設定") : s.showRules ? feeText([...p.rules!.basicFees, ...(p.categoryFee ? [p.categoryFee] : [])]) : "")}
           {info("平台費用", 3, false, "活動費率", (c, s, p) => s.showRules ? activityFeeText(p) : "")}
-          {info("平台費用", 3, false, "賣家運費", (c, s, p) => s.showRules ? (p.rules!.shipping.enabled ? `${p.rules!.shipping.carrier} ${formatMoney(p.rules!.shipping.amount)}` : "不負擔") : "")}
+          {info("平台費用", 3, false, "賣家運費", (c, s, p) => s.showRules ? sellerShippingText(p) : "")}
           {info("折扣", 2, true, "滿件折扣", (c, s, p) => {
             if (!s.showRules) return "";
             const tiers = p.rules!.tiers;

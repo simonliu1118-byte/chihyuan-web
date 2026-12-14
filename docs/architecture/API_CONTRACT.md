@@ -734,6 +734,14 @@ V0.21.0 Build2：超管新增GET／POST `/payroll/legal-cases/:employeeId`（exp
 - `POST /api/hub/price-desk/seen`，body `{itemNos:string[]}`（1–100 個）：把這些品號目前的提醒記為看過，回 `{ok:true}`。資格不符 403；格式不對 400 `HUB_INVALID`「品號清單不正確」。
 - Service Binding RPC `PriceDeskNotifier.replaceAlerts`（不是 HTTP），見 ITEM_MODULE_CONTRACT.md。
 
+## V0.33.36 出貨方式（免運計畫）毛利區間
+
+- 平台規則新增選填 `deliveryMethods[]`（最多 5 筆）：`{name, feePercent, shippingFee, freeThreshold}`。`name` 必填、同平台不重複；`feePercent` 0～100（最多 4 位小數）；`shippingFee` 0 以上；`freeThreshold` 0 以上或 `null`（＝每單都付運費）。舊規則沒有此欄＝`[]`，GET 一律回陣列。
+- 有 `deliveryMethods` 時 `shipping.enabled` 必須是 `false`，否則 422「已設出貨方式時，「賣家負擔運費」請選否（運費改寫在出貨方式裡）」。
+- 毛利回應每個 `ContributionValue` 在有出貨方式時多 `byDelivery[]`：`{name, netSales, contributionAmount, contributionMarginPercent, negative}`，每種出貨方式一筆。外層四個欄位＝其中毛利最低的那筆。滿件＋優惠券的 `minimum` 取外層最低、`maximum` 取 `byDelivery` 中毛利最高者所在的端點。
+- 每件扣：`單價 × feePercent%` ＋ `shippingFee × 單價 ÷ max(freeThreshold, 訂單金額)`（`freeThreshold` 為 null 或 0 時分母＝訂單金額）。訂單金額：無折扣＝單價；滿件＝單價×件數；優惠券端點＝max(券門檻或上界, 這幾件扣券後金額)；無上限端點＝不攤運費。
+- 沒有新 API、沒有 migration。
+
 ## V0.33.35 品類活動時費率
 
 - 平台規則 `categoryFees[]` 每筆新增選填 `activityValue`（字串，0 以上、最多 4 位小數，同 `value` 驗證；`null`／空字串／省略＝不存）。計算方式、`minimum`／`maximum` 與 `value` 共用。

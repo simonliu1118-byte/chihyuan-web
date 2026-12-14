@@ -108,3 +108,22 @@ test('活動費率列：品類有活動時費率時寫出活動時改用的費�
  assert.equal(activityFeeText({rules,categoryFee:{...fee,activityValue:null}}),'活動B 2%');
  assert.equal(activityFeeText({rules,categoryFee:{...fee,activityValue:'12'}}),'活動B 2%');
 });
+
+test('有出貨方式時格子顯示最差～最好，賣家運費列寫出貨方式，平台名稱旁有「出貨」按鈕（V0.33.36）',()=>{
+ const pt=(amount,pct,by)=>({netSales:'285.71',contributionAmount:amount,contributionMarginPercent:pct,negative:false,...(by?{byDelivery:by}:{})});
+ const by=(a,b)=>[{name:'超商取貨',netSales:'285.71',contributionAmount:a,contributionMarginPercent:'10.00',negative:false},{name:'宅配',netSales:'285.71',contributionAmount:b,contributionMarginPercent:'20.00',negative:false}];
+ const rules={basicFees:[],activityFees:[],shipping:{enabled:false,carrier:'',amount:'0'},deliveryMethods:[{name:'超商取貨',feePercent:'6',shippingFee:'45',freeThreshold:null},{name:'宅配',feePercent:'0',shippingFee:'65',freeThreshold:'490'}],tiers:[],coupons:[]};
+ const only={quantity:1,discount:'10',tierOnly:pt('107.71','10.00',by('107.71','130.92')),minimum:null,maximum:null,coupons:[]};
+ const p={platformId:2,name:'Mo+',price:'300',status:null,categoryFee:null,rules,basic:pt('107.71','10.00',by('107.71','130.92')),activity:pt('100.00','10.00',by('100.00','120.00')),basicShipping:null,shipping:null,basicTiers:[only],tiers:[only]};
+ const tree=OnlineMarginTables({platforms:[p]});const text=flat(tree);
+ assert.ok(text.includes('$107.71（10.00%）～$130.92（20.00%）'),text);
+ assert.ok(text.includes('超商取貨 抽 6%、運費 $45；宅配 滿 $490 付運費 $65'),'賣家運費列');
+ const deep=n=>Array.isArray(n)?n.flatMap(deep):!n||typeof n!=='object'?[]:typeof n.type==='function'&&n.type.name!=='MarginDialogButton'?deep(n.type(n.props)):[n,...deep(n.props?.children)];
+ assert.ok(text.includes('[Mo+出貨方式毛利]'));
+ const button=deep(tree).find(n=>n.type?.name==='MarginDialogButton'&&n.props.label==='Mo+出貨方式毛利');assert.ok(button);
+ const detail=flat(button.props.children);
+ for(const t of ['超商取貨','宅配','無折扣・扣基本','無折扣・扣基本＋活動','$130.92（20.00%）','$120.00（20.00%）','湊單'])assert.ok(detail.includes(t),t);
+ // 沒有出貨方式的平台沒有這顆按鈕、格子是單一數字
+ const plain={...p,rules:{...rules,deliveryMethods:[]},basic:pt('130.00','65.00'),activity:pt('120.00','60.00')};
+ const t2=OnlineMarginTables({platforms:[plain]});assert.ok(!flat(t2).includes('出貨方式毛利'));assert.ok(flat(t2).includes('不負擔'));
+});

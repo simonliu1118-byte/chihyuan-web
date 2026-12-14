@@ -4,7 +4,7 @@ import {build} from 'esbuild';
 import {createHash} from 'node:crypto';
 import {botCenterFixture} from './test-support/bot-center-fixture.mjs';
 async function compiled(path){const r=await build({entryPoints:[path],bundle:true,write:false,platform:'node',format:'esm'});return import('data:text/javascript;base64,'+Buffer.from(r.outputFiles[0].text).toString('base64'))}
-const {onlineMargins,couponRatio}=await compiled('worker/item/item-online-margin.ts');
+const {onlineMargins,couponRatio,deliveryCost}=await compiled('worker/item/item-online-margin.ts');
 const {normalizePlatformMarginRules,ItemPlatformMarginRulesService}=await compiled('worker/item/item-platform-margin-rules.ts');
 const {handleBusinessApiRoute}=await compiled('worker/http/business-api-routes.ts');
 const {ItemService}=await compiled('worker/item/item-service.ts');
@@ -199,4 +199,43 @@ test('網路價填 0 和留空一樣是不比價：不算毛利，該平台不�
  assert.deepEqual(zero,[]);
  const mixed=onlineMargins({...input,id:1,revision:1,onlinePrices:[{platformId:1,price:'300'},{platformId:2,price:'0'}],platformFeeCategories:[{platformId:1,categoryId:'default-category'}]},[{id:1,name:'合成平台'},{id:2,name:'合成平台二'}],[config()]);
  assert.deepEqual(mixed.map(p=>p.platformId),[1]);
+});
+
+// 出貨方式（V0.33.36）：momo 店+ 超商取貨抽 6%＋運費 45；宅配滿 490 免運由店家付 65。
+const delivery=()=>{const r=config();r.categoryFees[0].value='0';r.shipping={enabled:false,carrier:'',amount:'0'};r.tiers=[];r.coupons=[];
+ r.deliveryMethods=[{name:'超商取貨',feePercent:'6',shippingFee:'45',freeThreshold:null},{name:'宅配',feePercent:'0',shippingFee:'65',freeThreshold:'490'}];return r};
+const rat=s=>{const [i,f='']=String(s).split('.');return {numerator:BigInt(i+f),denominator:10n**BigInt(f.length)}};
+const num=r=>Number(r.numerator)/Number(r.denominator);
+test('出貨方式運費按金額比例攤到每件；未滿門檻以湊單剛好滿門檻計；無上限大單只剩抽成（V0.33.36）',()=>{
+ const home={name:'宅配',feePercent:'0',shippingFee:'65',freeThreshold:'490'},store={name:'超商取貨',feePercent:'6',shippingFee:'45',freeThreshold:null};
+ assert.equal(num(deliveryCost(home,rat('300'),rat('300'))).toFixed(4),(65*300/490).toFixed(4),'未滿 490：湊單滿 490，這件攤 300/490');
+ assert.equal(num(deliveryCost(home,rat('300'),rat('1000'))).toFixed(4),'19.5000','訂單 1000：這件攤 300/1000');
+ assert.equal(num(deliveryCost(home,rat('600'),rat('600'))),65,'自己就超過門檻：整筆運費');
+ assert.equal(num(deliveryCost(home,rat('300'),null)),0,'無上限大單：運費攤到趨近 0');
+ assert.equal(num(deliveryCost(store,rat('300'),rat('300'))),18+45,'留空門檻：每單都付，一件單全攤');
+ assert.equal(num(deliveryCost(store,rat('300'),rat('900'))),18+15,'抽成照單價，運費按 300/900');
+ assert.equal(num(deliveryCost(store,rat('300'),null)),18);
+});
+test('有出貨方式時外層取最差、byDelivery 列出每種；滿件＋優惠券最高取最好的出貨方式（V0.33.36）',()=>{
+ const p=run(delivery());
+ assert.deepEqual(p.basic.byDelivery.map(d=>[d.name,d.contributionAmount]),[['超商取貨','107.71'],['宅配','130.92']]);
+ assert.equal(p.basic.contributionAmount,'107.71','外層＝最差的出貨方式');assert.equal(p.shipping,null);
+ // 超商取貨＝把 6% 當費率、45 當固定運費的舊算法
+ const legacy=config();legacy.categoryFees[0].value='0';legacy.basicFees.push({name:'超取',method:'percent',value:'6',minimum:null,maximum:null});legacy.shipping={enabled:true,carrier:'超商',amount:'45'};legacy.tiers=[];legacy.coupons=[];
+ assert.equal(p.basic.byDelivery[0].contributionAmount,run(legacy).basicShipping.contributionAmount);
+ const r=delivery();r.tiers=[{quantity:2,discount:'9'}];r.coupons=[{name:'無門檻折10',method:'fixed',value:'10',threshold:'0',cap:null}];
+ const t=run(r).tiers[0];
+ assert.ok(t.tierOnly.byDelivery.length===2);
+ assert.equal(t.minimum.result.contributionAmount,Math.min(...t.minimum.result.byDelivery.map(d=>Number(d.contributionAmount))).toFixed(2));
+ const best=e=>Math.max(...e.result.byDelivery.map(d=>Number(d.contributionAmount)));
+ for(const c of t.coupons)for(const e of [c.minimum,c.maximum]){assert.ok(Number(e.result.contributionAmount)>=Number(t.minimum.result.contributionAmount));assert.ok(best(e)<=best(t.maximum))}
+});
+test('出貨方式的驗證：名稱必填不重複、抽成 0～100、最多 5 種、不能和賣家負擔運費同時開；舊設定沒有出貨方式照舊（V0.33.36）',()=>{
+ const ok=normalizePlatformMarginRules(1,delivery());assert.deepEqual(ok.deliveryMethods.map(m=>[m.name,m.freeThreshold]),[['超商取貨',null],['宅配','490']]);
+ const bad=f=>{const r=delivery();f(r);assert.throws(()=>normalizePlatformMarginRules(1,r),/validation/)};
+ bad(r=>{r.deliveryMethods[1].name='超商取貨'});bad(r=>{r.deliveryMethods[0].name=''});bad(r=>{r.deliveryMethods[0].feePercent='101'});
+ bad(r=>{r.deliveryMethods[0].shippingFee='abc'});bad(r=>{r.deliveryMethods=Array.from({length:6},(_,i)=>({name:'m'+i,feePercent:'0',shippingFee:'1',freeThreshold:null}))});
+ bad(r=>{r.shipping={enabled:true,carrier:'X',amount:'10'}});
+ const old=config();delete old.deliveryMethods;assert.deepEqual(normalizePlatformMarginRules(1,old).deliveryMethods,[]);
+ assert.equal(run(old).basic.byDelivery,undefined);
 });
