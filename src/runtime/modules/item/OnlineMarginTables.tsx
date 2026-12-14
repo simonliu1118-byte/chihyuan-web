@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { OnlinePlatformMargin, OnlineTierMargin, CouponMarginEndpoint, PlatformFee, ContributionValue, MarginCoupon } from "../../../../shared/item-online-margin";
+import { categoryFeeForActivity, type OnlinePlatformMargin, type OnlineTierMargin, type CouponMarginEndpoint, type PlatformFee, type ContributionValue, type MarginCoupon } from "../../../../shared/item-online-margin";
 import { formatMargin, formatMoney, isNegativeAmount } from "./margin-format";
 import { MarginDialogButton } from "./MarginDialog";
 import { GroupedText } from "../../../ui/primitives/GroupedNumber";
@@ -51,6 +51,13 @@ const feeBounds = (fee: PlatformFee) => {
   return parts.length ? "（" + parts.join("、") + "）" : "";
 };
 export const feeText = (rows: PlatformFee[]) => rows.length ? rows.map(r => `${r.name} ${percentOrAmount(r)}${feeBounds(r)}`).join(" ＋ ") : "無";
+/** 活動費率列：品類有「活動時費率」時，先說明活動時品類改用哪個費率（只影響「扣基本＋活動」）。 */
+export const activityFeeText = (p: OnlinePlatformMargin) => {
+  const c = p.categoryFee, activity = c ? categoryFeeForActivity(c) : null;
+  const swap = c && activity && activity.value !== c.value ? `${c.name}活動時改 ${percentOrAmount(activity)}${feeBounds(activity)}` : "";
+  const base = feeText(p.rules?.activityFees ?? []);
+  return swap ? swap + " ＋ " + base : base;
+};
 export const tierText = (tier: { quantity: number; discount: string }) => `滿${tier.quantity}件 ${tier.discount}折`;
 export const couponText = (c: MarginCoupon) =>
   `${Number(c.threshold) === 0 ? "無門檻" : "滿 " + formatMoney(c.threshold)} ${c.method === "percent" ? c.value + " 折" : "折 " + formatMoney(c.value)}${c.cap != null ? "（上限 " + formatMoney(c.cap) + "）" : ""}`;
@@ -198,7 +205,7 @@ export function OnlineMarginTables({ platforms, catalog }: { platforms: OnlinePl
           {info("商品", 2, true, "售價", (c, s, p) => formatMoney(p.price), true, <span className="cy-margin-muted">不比價</span>)}
           {info("商品", 2, false, "品類", (c, s, p) => s.needCategory ? warn("請先選擇品類") : p.categoryFee?.name ?? "")}
           {info("平台費用", 3, true, "基本費率", (c, s, p) => s.noRules ? warn("平台費用未設定") : s.showRules ? feeText([...p.rules!.basicFees, ...(p.categoryFee ? [p.categoryFee] : [])]) : "")}
-          {info("平台費用", 3, false, "活動費率", (c, s, p) => s.showRules ? feeText(p.rules!.activityFees) : "")}
+          {info("平台費用", 3, false, "活動費率", (c, s, p) => s.showRules ? activityFeeText(p) : "")}
           {info("平台費用", 3, false, "賣家運費", (c, s, p) => s.showRules ? (p.rules!.shipping.enabled ? `${p.rules!.shipping.carrier} ${formatMoney(p.rules!.shipping.amount)}` : "不負擔") : "")}
           {info("折扣", 2, true, "滿件折扣", (c, s, p) => {
             if (!s.showRules) return "";

@@ -734,6 +734,12 @@ V0.21.0 Build2：超管新增GET／POST `/payroll/legal-cases/:employeeId`（exp
 - `POST /api/hub/price-desk/seen`，body `{itemNos:string[]}`（1–100 個）：把這些品號目前的提醒記為看過，回 `{ok:true}`。資格不符 403；格式不對 400 `HUB_INVALID`「品號清單不正確」。
 - Service Binding RPC `PriceDeskNotifier.replaceAlerts`（不是 HTTP），見 ITEM_MODULE_CONTRACT.md。
 
+## V0.33.35 品類活動時費率
+
+- 平台規則 `categoryFees[]` 每筆新增選填 `activityValue`（字串，0 以上、最多 4 位小數，同 `value` 驗證；`null`／空字串／省略＝不存）。計算方式、`minimum`／`maximum` 與 `value` 共用。
+- 毛利回應的 `categoryFee` 原樣帶出 `activityValue`。`basic`／`basicShipping`／`basicTiers`／`couponOnlyBasic` 用 `value`；`activity`／`shipping`／`tiers`／`couponOnly` 在有 `activityValue` 時改用它，否則仍用 `value`。
+- 舊規則沒有此欄＝沒填，結果與 V0.33.34 相同。沒有新 API、沒有 migration。
+
 ## V0.33.34 人事法規修改提案
 
 - `GET /api/business/hr/settings/legal-proposals`：提案清單（待確認在前，最多 100 筆；每筆含 `changes[]`（附假別名稱）、`lawName`／`lawUrl`、`status`、`decidedBy`、`decidedByName`、`decisionNote`）。`POST /api/business/hr/settings/legal-proposals/{id}/confirm`：重新驗證白名單與 `from`，成功回 `{applied:n}`；`from` 已變回 409；內容違反白名單 422；已處理 409。`POST …/{id}/reject` body `{note}`（必填，≤500 字）。

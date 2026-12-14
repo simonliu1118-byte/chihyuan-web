@@ -246,3 +246,6 @@ ERP 品名開頭可有 `<停售>勤達 PVC無粉手套(M)` 這種標籤（只在
 - 具名 entrypoint `PriceDeskNotifier`（`worker/index.ts`）只有 `replaceAlerts(alerts)`：`[{itemNo,signature}]`，最多 1000 筆，`itemNo` 同 `PriceDeskReader` 的品號規則，`signature` 為 1–64 個英數、`_`、`-`。回傳 `{flagged,changed,cleared,total}`。只寫 `price_desk_alerts`／`price_desk_alert_reads`，不碰商品資料，不接收任何價格。與唯讀的 `PriceDeskReader` 分開。
 - 鈴鐺行為、收件人與看過紀錄見 HOME_HUB.md「V0.33.29」。
 
+## V0.33.35 品類活動時費率
+
+品類費率每列多一個選填「活動時費率」。「扣基本」用平時費率，「扣基本＋活動」在有填時改用活動時費率，留空就兩欄都用平時費率。用於 momo 檔期與非檔期費率不同；蝦皮品類只填平時費率，促銷另加的費用仍放平台「活動費率」。不依日期切換。詳見[交接](../handoff/CYWEB-ITEM-MARGIN-CATEGORY-ACTIVITY-FEE-20261214.md)。

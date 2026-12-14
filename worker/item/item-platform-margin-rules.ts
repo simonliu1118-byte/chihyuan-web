@@ -26,7 +26,8 @@ export function normalizePlatformMarginRules(platformId:number,raw:unknown):Plat
   const row=object((input.categoryFees as unknown[])[i]);const id=text(row.id,'categoryFees.'+i+'.id');
   if(!/^[a-zA-Z0-9_-]{1,80}$/.test(id)||ids.has(id))errors['categoryFees.'+i+'.id']='品類識別無效或重複';
   if(names.has(fee.name))errors['categoryFees.'+i+'.name']='同平台品類名稱不可重複';ids.add(id);names.add(fee.name);
-  return {...fee,id};
+  const activityValue=decimal(row.activityValue,'categoryFees.'+i+'.activityValue',true);
+  return activityValue==null?{...fee,id}:{...fee,id,activityValue};
  });
  if(categoryFees.length&&!needsFeeCategory(platformId))errors.categoryFees='此平台沒有商品品類欄位';
  if(!basicFees.length)errors.basicFees='請至少填一項基本費率，零費用請明確填0';
