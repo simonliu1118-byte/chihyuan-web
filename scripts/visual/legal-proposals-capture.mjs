@@ -1,7 +1,7 @@
 import {mkdirSync} from "node:fs";
 import {createRequire} from "node:module";
 
-// 人事法規「修改提案」 and the 退回 dialog against a mocked API (no identity, no D1). Uses the legal-watch harness page.
+// 人事法規「更新提案」 and the 退回 dialog against a mocked API (no identity, no D1). Uses the legal-watch harness page.
 const {chromium}=createRequire(import.meta.url)(process.env.PW??"playwright");
 const output=process.argv[2]??"legal-proposals-shots";
 const origin=process.env.VISUAL_ORIGIN??"http://127.0.0.1:4311";

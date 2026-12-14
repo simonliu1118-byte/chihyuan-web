@@ -50,7 +50,7 @@ export function NotificationBell({onNavigate,priceDesk=null,isSuperAdmin=false}:
   else if(item.kind==="bankAccount")onNavigate("hr");
   // 人事法規有修正：開人事設定的人事法規頁。
   else if(item.kind==="legalWatch"){requestModuleSettings("hr","legal-watch");onNavigate("hr")}
-  // 法規更新待確認：超級管理員開人事法規頁的「修改提案」；其他有權限的人（沒有人事頁）開獨立的「法規更新確認」視窗。
+  // 法規更新待確認：超級管理員開人事法規頁的「更新提案」；其他有權限的人（沒有人事頁）開獨立的「法規更新確認」視窗。
   else if(item.kind==="legalProposal"){if(isSuperAdmin){requestModuleSettings("hr","legal-watch");onNavigate("hr")}else setProposals(true)}
   else if(item.kind==="priceDesk"){
    // 價格觀測室通知 (user 2026-12-13): open 價格觀測室 on that item (or its list for the folded line), then mark it seen.

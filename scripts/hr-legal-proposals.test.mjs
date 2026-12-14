@@ -125,7 +125,7 @@ test('source wiring: permission, matrix, bell dialog, proposals section, legal_b
  assert.match(mod,/code: "HR_LEGAL_CONFIRM", route: null, label: "人事－法規更新確認"/);assert.doesNotMatch(mod,/HR_LEGAL_CONFIRM: \[/);
  assert.match(readFileSync('src/identity/IdentityAccessOverview.tsx','utf8'),/HR_LEGAL_CONFIRM: "法規確認"/);
  const section=readFileSync('src/runtime/modules/HrLegalProposals.tsx','utf8');
- for(const text of ['修改提案','確認套用','退回','顯示已處理','人事法規更新確認','提案者／時間'])assert.ok(section.includes(text),text);
+ for(const text of ['更新提案','確認套用','退回','顯示已處理','人事法規更新確認','提案者／時間'])assert.ok(section.includes(text),text);
  assert.match(section,/SettingsEditor/);assert.match(section,/LEGAL_PROPOSAL_ROOT/);
  assert.match(readFileSync('src/runtime/modules/HrLegalWatchSettings.tsx','utf8'),/<LegalProposalsSection/);
  const bellUi=readFileSync('src/runtime/modules/NotificationBell.tsx','utf8');
