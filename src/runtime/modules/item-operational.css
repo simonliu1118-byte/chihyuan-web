@@ -55,3 +55,26 @@
 
 .cy-op-table td.cy-margin-expand{padding-inline:6px}
 .cy-margin-expand .cy-expand-toggle{width:22px}
+
+/* 商品／瑕疵分頁與商品標題列固定在頂端（V0.33.37）：頁面本身是捲動容器，頂欄 sticky 56px，分頁接在它下面，標題列再接在分頁下面。 */
+.cy-items-module { --cy-items-tabs-h: 41px; }
+.cy-items-module > .cy-op-tabs { position: sticky; top: var(--cy-topbar-h); z-index: 5; margin-bottom: 0; background: var(--cy-bg); }
+.cy-items-module > :not(.cy-op-tabs) { margin-top: 16px; }
+.cy-items-module .cy-item-workspace > .cy-md-list { top: calc(var(--cy-topbar-h) + var(--cy-items-tabs-h) + 16px); max-height: calc(100vh - var(--cy-topbar-h) - var(--cy-items-tabs-h) - 32px); }
+.cy-item-op .cy-md-detail .cy-record-header {
+  position: sticky; top: calc(var(--cy-topbar-h) + var(--cy-items-tabs-h)); z-index: 4;
+  margin: -16px -16px 0; padding: 14px 16px 12px;
+  background: var(--cy-surface); border-radius: var(--cy-radius-lg) var(--cy-radius-lg) 0 0;
+}
+/* 標題列下方到第一個區段的間距統一 12px（原本疊了 4＋16＋14）。 */
+.cy-item-detail-body { padding-top: 0; }
+.cy-item-erp-sheet > section:first-child .cy-item-section-title { margin-top: 12px; }
+@media (max-width: 820px) {
+  .cy-item-op .cy-md-detail .cy-record-header { margin: -12px -12px 0; padding: 8px 12px; flex-wrap: nowrap; align-items: center; border-radius: 0; }
+  .cy-item-op .cy-record-header h2 { font-size: var(--cy-fs-lg); }
+  .cy-item-op .cy-item-title { flex-wrap: nowrap; min-width: 0; }
+  .cy-item-op .cy-item-title-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cy-item-op .cy-item-title small { display: none; }
+  .cy-item-op .cy-record-header > div:first-child { min-width: 0; flex: 1 1 auto; }
+  .cy-item-op .cy-record-actions { flex-wrap: nowrap; flex: 0 0 auto; }
+}

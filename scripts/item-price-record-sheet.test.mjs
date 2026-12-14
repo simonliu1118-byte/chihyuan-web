@@ -12,7 +12,7 @@ test("website editing and ERP detail share one ItemSheet owner",()=>{
  assert.match(sheet,/<Cell label="品號"/);
  assert.match(sheet,/新 "\+item.plannedItemNo/);
  assert.doesNotMatch(sheet,/onPatch\(\{itemNo:|onPatch\(\{cost:|storePrice/);
- assert.match(sheet, /"批發價（"\+row.unit\+"）"/);
+ assert.match(sheet, /cy-item-wcond/);assert.match(sheet, /<th scope="col">批發條件<\/th>/);assert.match(sheet, /＋ 批發價/);
  assert.match(sheet, /<div className="cy-item-card-head cy-item-card-head-row"><span>網路價<\/span>/);
  assert.match(sheet, /<ItemConversionDialog/);
  assert.doesNotMatch(main,/storePrice/);
