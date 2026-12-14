@@ -87,6 +87,7 @@ textarea.cy-sheet-input{height:auto;min-height:64px;resize:none}
 .cy-id-reveal-value{font-size:var(--cy-fs-sm);font-variant-numeric:tabular-nums}
 .cy-id-reveal-btn{flex:none;box-sizing:border-box;width:34px;padding:0;text-align:center}
 .cy-id-reveal-hint{color:var(--cy-text-muted);font-size:var(--cy-fs-xs);white-space:nowrap}
+.cy-id-reveal-hint.plain{color:inherit;font-size:var(--cy-fs-sm)}
 .cy-id-reveal-hint.danger{color:var(--cy-danger)}
 
 /* A side field can span several record rows (such as a portrait). */

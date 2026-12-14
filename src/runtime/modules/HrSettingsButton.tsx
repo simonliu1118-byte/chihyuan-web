@@ -12,6 +12,7 @@ import {HrRosterTextSettings} from "./HrRosterTextSettings";
 import {HrHolidaySettings,HrLookupSettings} from "./HrPhase2aSettings";
 import {HrLeaveTypeSettings} from "./HrLeaveTypeSettings";
 import {HrLegalWatchSettings} from "./HrLegalWatchSettings";
+import {HrBankDirectorySettings} from "./HrBankDirectorySettings";
 import {HrCorrectionGrantSettings,HrLegalBracketSettings} from './HrPayrollSettings';
 import {SettingsEditor,SettingsPane,SettingsTable} from "./HrSettingsPane";
 import {StatusChip} from "../../ui/primitives/StatusChip";
@@ -95,7 +96,7 @@ const GROUPS:{label:string;items:{key:string;label:string;pane:()=>ReactNode}[]}
  {label:"排班",items:[{key:"shift-types",label:"班別",pane:()=><HrLookupSettings kind="shift-types"/>},{key:"holidays",label:"國定假日",pane:()=><HrHolidaySettings/>},{key:"roster-text",label:"預設文字",pane:()=><HrRosterTextSettings/>}]},
  {label:"請假",items:[{key:"leave-types",label:"假別",pane:()=><HrLeaveTypeSettings/>}]},
  {label:"薪資",items:[{key:"salary-items",label:"薪資項目",pane:()=><SalaryItemSettings/>},{key:"minimum-wages",label:"最低工資",pane:()=><MinimumWageSettings/>},{key:"legal-brackets",label:"法定級距",pane:()=><HrLegalBracketSettings/>}]},
- {label:"法規",items:[{key:"legal-watch",label:"人事法規",pane:()=><HrLegalWatchSettings/>}]},
+ {label:"法規",items:[{key:"legal-watch",label:"人事法規",pane:()=><HrLegalWatchSettings/>},{key:"bank-directory",label:"銀行清單",pane:()=><HrBankDirectorySettings/>}]},
  {label:"權限",items:[{key:"correction-grants",label:"出勤更正授權",pane:()=><HrCorrectionGrantSettings/>}]},
 ];
 const ALL=GROUPS.flatMap(g=>g.items);

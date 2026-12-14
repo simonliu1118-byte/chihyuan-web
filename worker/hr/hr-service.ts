@@ -453,6 +453,7 @@ export class HrService {
       ...["hr_salary_records","hr_emergency_contacts","hr_education","hr_work_history","hr_status_changes","hr_assignment_changes","hr_seniority_exclusions","hr_schedule_days","hr_roster_approvals","hr_attendance_days"].map(t=>del(`DELETE FROM ${t} WHERE employee_id=?`)),
       // 相片 and 人事資料表 go with the employee (user 2026-12-10); their objects are removed after the batch.
       del("DELETE FROM hr_employee_files WHERE employee_id=?"),
+      del("DELETE FROM hr_bank_accounts WHERE employee_id=?"),del("DELETE FROM hr_bank_account_changes WHERE employee_id=?"),
       del("DELETE FROM hr_employees WHERE id=?"),
       audit(this.db,ctx,"hr_employee",row.employee_no,"hr_employee.deleted",{employeeNo:row.employee_no,name:row.name},null),
     ]);

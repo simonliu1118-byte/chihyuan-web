@@ -41,6 +41,8 @@ EXPECTED_MIGRATIONS = {
     "0100_erp_official_download.sql",
     "0101_item_name_tags.sql",
     "0102_hr_roster_confirm.sql",
+    "0103_price_desk_alerts.sql",
+    "0104_hr_bank_accounts.sql",
 }
 
 

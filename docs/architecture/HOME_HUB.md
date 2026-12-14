@@ -53,3 +53,8 @@
 - 點一行：新分頁開價格觀測室 `/?cyweb=<品號>`（合成行開列表），並 `POST /api/hub/price-desk/seen {itemNos}` 記錄看過（最多 100 個；資格不符 403；品號格式不對 400 `HUB_INVALID`）。前端沒有價格觀測室 App 權限（`/api/sso/applications`）時不顯示、不計數；沒有程式目錄網址時改開商品頁。
 - 兩張表每 10 分鐘重送、看過紀錄只是方便，列在 `portable-backup.ts` 的 `EPHEMERAL_TABLES`，不進可攜備份。
 
+## 薪資帳戶變更提醒（V0.33.31）
+
+- `/api/hub/reminders` 與 `/api/hub/summary` 對 SUPER_ADMIN（人事權限）：查 `hr_bank_account_changes` 中 `via='self' AND acknowledged_at IS NULL` 的員工，`counts.bankAccounts` 為人數（一人多次只算一人），並加入 `total`；第一頁最前面多一行 `kind:"bankAccount"`「薪資帳戶已變更 N 人」，副標題列前 3 位姓名。
+- 人事修改不響鈴。點一行前往人事；在員工資料按「已確認本人變更」（`POST /employees/:id/bank-account/acknowledge`）後消失，本人再次變更會再提醒。拉取式，不新增推播或排程。
+

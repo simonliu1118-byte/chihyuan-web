@@ -106,6 +106,13 @@ V0.26.0 員工紀錄卡新增獎金，狀態異動移到年資不計左方、寬
 | GET | `/employees/:id/annual-leave` | 週年制特休，支援 `asOf` |
 | POST | `/employees/:id/national-id/reveal` | 取得完整證號並稽核 |
 | POST | `/me/national-id/reveal` | 我的資料：已登入帳號只取自己綁定那一列的完整證號；不接受員工參數、不寫存取稽核；未綁定 404 |
+| GET / PUT | `/employees/:id/bank-account` | 薪資帳戶（V0.33.31）：GET 只回遮罩 `****1234`；PUT 人事修改（整組必填，稽核 `hr_bank_account.updated`，前後都是遮罩） |
+| POST | `/employees/:id/bank-account/reveal` | 取得完整帳號並稽核 `hr_bank_account.viewed`（同身分證字號的權限：超級管理員） |
+| POST | `/employees/:id/bank-account/acknowledge` | 人事確認本人自行變更（清除鈴鐺提醒） |
+| GET / PUT | `/me/bank-account` | 我的資料：只取／改自己綁定那一列；修改立即生效，稽核 `hr_bank_account.self_updated`，並讓人事鈴鐺多一行 |
+| POST | `/me/bank-account/reveal` | 本人取得自己的完整帳號，稽核 `hr_bank_account.self_viewed` |
+| GET | `/bank-directory`、`/me/bank-directory` | 以 `bank`（3 碼）、`branch`（4 碼）查官方清單的銀行／分行名稱；清單為空時名稱為 null，改手動輸入 |
+| GET / POST | `/settings/bank-directory` | 銀行清單狀態（筆數、來源、最近成功）／管理員「立即更新」 |
 | GET / POST / PATCH | `/settings/salary-item-types` | 津貼類型管理 |
 | GET / POST | `/settings/minimum-wages` | 不可覆寫的最低工資生效日清單 |
 
@@ -208,3 +215,11 @@ V0.26.0 員工紀錄卡新增獎金，狀態異動移到年資不計左方、寬
 
 ### V0.30.7 官方人事資料更新
 SUPER_ADMIN：GET/POST `/settings/holiday-updates`、`/settings/legal-updates`；既有 `/settings/payroll-rules` 不變。GET 為唯讀狀態；POST 立即更新。共用 cron 每年 6/20、12/20 04:00 Asia/Taipei，三類獨立，年度/來源有持久排程 claim 與短 lease。國定假日政府 CSV 本年及次年完整驗證，16 日現行通用假日，週末補假不直接匯入，人工項目及刪除排除優先；歷史官方項目不自動刪除或改名。人事法規僅官方修正日期監測，不能取代人工審查與程式修改。
+
+## 薪資匯款帳戶（V0.33.31）
+
+- 每位員工一組：銀行代碼（3 碼數字）、銀行名稱、分行代碼（4 碼數字）、分行名稱、帳號（1–16 位數字，輸入可含連字號或空白，儲存時去除）、戶名；全部必填，伺服器驗證，資料表也有 CHECK。
+- 可見度同身分證字號：只有人事（超級管理員）能看他人的帳戶；本人在「我的資料」只看／改自己綁定的那一列。帳號平常一律遮罩（`****1234`，四碼以內全遮），完整帳號只經 reveal 呼叫並寫稽核；稽核的前後值只存遮罩帳號。
+- 本人修改立即生效、不需人事核准。每次變更寫一列 `hr_bank_account_changes`（誰、何時、經本人或人事），人事修改不響鈴。本人變更後，超級管理員的鈴鐺多一行「薪資帳戶已變更 N 人」（列姓名），人事在員工資料按「已確認本人變更」（`acknowledged_at`）後消失。
+- 修改時帳號須重新輸入完整號碼（畫面不回填完整帳號）。刪除員工時一併刪除帳戶與變更紀錄。
+- **銀行清單來源**：財金公司「總分支機構位置」開放資料（<https://data.gov.tw/dataset/24323>），下載網址只定義在 `shared/hr-bank.ts` 的 `BANK_DIRECTORY_URL`（現為 `https://www.fisc.com.tw/TC/OPENDATA/R2_Location.csv`，單一主機 `www.fisc.com.tw`）。**不內建任何清單**：由既有人事官方資料排程（`hrOfficialUpdates`，每年 6／12 月 20 日）與設定「銀行清單」的「立即更新」下載，嚴格驗證欄位與筆數後以單一 batch 整份取代 `hr_bank_directory`；失敗時保留原清單並記錄錯誤。清單為空時名稱手動輸入。

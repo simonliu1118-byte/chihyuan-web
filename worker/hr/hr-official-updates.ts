@@ -68,13 +68,13 @@ export function lawRevision(html:string,name:string):string{
  if(day(Date.parse(value+"T00:00:00Z"))!==value)throw Error("官方法規日期無效");
  return value;
 }
-async function claim(db:D1Database,key:string,now:string,period?:string){
+export async function claim(db:D1Database,key:string,now:string,period?:string){
  await db.prepare("INSERT OR IGNORE INTO hr_official_update_state(key) VALUES(?)").bind(key).run();
  const lease=new Date(Date.parse(now)+15*60000).toISOString();
  const r=await db.prepare("UPDATE hr_official_update_state SET checked_at=?,lease_until=?,scheduled_period=COALESCE(?,scheduled_period) WHERE key=? AND (lease_until IS NULL OR lease_until<?) AND (? IS NULL OR scheduled_period IS NULL OR scheduled_period<>?)").bind(now,lease,period??null,key,now,period??null,period??null).run();
  return r.meta.changes?lease:null;
 }
-async function finish(db:D1Database,key:string,lease:string,now:string,error:string){
+export async function finish(db:D1Database,key:string,lease:string,now:string,error:string){
  await db.prepare("UPDATE hr_official_update_state SET error=?,success_at=CASE WHEN ?='' THEN ? ELSE success_at END,lease_until=NULL WHERE key=? AND lease_until=?").bind(error,error,now,key,lease).run();
 }
 export async function officialUpdateStatus(db:D1Database,kind:"holidays"|"legal"){
