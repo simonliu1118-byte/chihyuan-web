@@ -69,7 +69,7 @@ test('a completed job is parsed: first result is a baseline, a later changed dat
   r=row(f,'part-time');assert.deepEqual({rev:r.revision,flag:r.review_required},{rev:'2026-12-02',flag:1});
   assert.equal(row(f,'disaster').review_required,0,'unchanged date stays clean');
   let b=(await bell(f)).data;assert.equal(b.counts.legalWatch,1);assert.equal(b.counts.total,1);
-  const line=b.items.find(i=>i.kind==='legalWatch');assert.equal(line.title,'人事法規有修正 1 項');assert.equal(line.subtitle,PART.name);
+  const line=b.items.find(i=>i.kind==='legalWatch');assert.equal(line.title,'人事法規有更新，待核對 1 項');assert.equal(line.subtitle,PART.name);
   await acknowledgeLaw(f.db,'law:part-time',1);
   b=(await bell(f)).data;assert.equal(b.counts.legalWatch,0);assert.equal(b.items.some(i=>i.kind==='legalWatch'),false);
  }finally{f.sql.close()}
@@ -80,7 +80,7 @@ test('bell lists the first three law names then 等, skips rows with an error, a
   for(const k of ['labor','leave','gender','insurance'])f.sql.prepare("INSERT OR REPLACE INTO hr_official_update_state(key,revision,review_required,error) VALUES(?,?,1,'')").run('law:'+k,'2026-12-02');
   f.sql.prepare("INSERT OR REPLACE INTO hr_official_update_state(key,revision,review_required,error) VALUES('law:health','2026-12-02',1,'無法連線官方網站')").run();
   const b=(await bell(f)).data,line=b.items.find(i=>i.kind==='legalWatch');
-  assert.equal(b.counts.legalWatch,4);assert.equal(line.title,'人事法規有修正 4 項');assert.match(line.subtitle,/等$/);assert.equal(line.subtitle.split('、').length,3);
+  assert.equal(b.counts.legalWatch,4);assert.equal(line.title,'人事法規有更新，待核對 4 項');assert.match(line.subtitle,/等$/);assert.equal(line.subtitle.split('、').length,3);
   admin.sql.prepare("INSERT OR REPLACE INTO hr_official_update_state(key,revision,review_required,error) VALUES('law:labor','2026-12-02',1,'')").run();
   assert.equal((await bell(admin)).data.counts.legalWatch,0);
  }finally{f.sql.close();admin.sql.close()}

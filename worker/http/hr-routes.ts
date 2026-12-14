@@ -1,5 +1,5 @@
 import { requireIdentity } from "../auth/guard";
-import { ensureAppMemberProjection, resolveAppMember } from "../auth/app-access";
+import { checkModuleAccess, ensureAppMemberProjection, resolveAppMember } from "../auth/app-access";
 import { identitySnapshot, identityTarget } from "./module-access-routes";
 import { identityClient, type IdentityRuntimeEnv } from "./auth-routes";
 import { handleEmployeeFile } from "../hr/hr-employee-files";
@@ -9,6 +9,9 @@ import { HrBankAccountService } from "../hr/hr-bank-account";
 import { bankDirectoryStatus, lookupBank, updateBankDirectory } from "../hr/hr-bank-directory";
 import { handleHrPhase2aRoute } from "./hr-phase2a-routes";
 import {handleHrPhase2bRoute,type HrFilesEnv} from "./hr-phase2b-routes";
+import { confirmProposal, listProposals, rejectProposal } from "../hr/hr-legal-proposals";
+import { officialUpdateStatus } from "../hr/hr-official-updates";
+import { LEGAL_PROPOSAL_ROOT } from "../../shared/hr-legal-proposals";
 import { HrValidationError, date, integer, itemKind, object, required } from "../hr/hr-validation";
 import { AuditService } from "../audit/audit-service";
 import { failure, success } from "./response";
@@ -62,6 +65,28 @@ export async function handleHrRoute(request:Request,env:IdentityRuntimeEnv & HrF
   }catch(e){
    if(e instanceof HrValidationError)return bad(e.message,requestId,e.status);
    return failure({code:"HR_UNAVAILABLE",message:"人事資料讀取失敗，請稍後重試"},requestId,500);
+  }
+ }
+ // 法規修改提案：超級管理員，或有「人事－法規更新確認」權限的人（可為 ADMIN／USER）；只開提案與法規狀態唯讀，不開其他人事功能。
+ const proposalPath=url.pathname.startsWith(LEGAL_PROPOSAL_ROOT),legalStatusRead=url.pathname==="/api/business/hr/settings/legal-updates"&&request.method==="GET";
+ if(proposalPath||(legalStatusRead&&gate.principal.workspaceRole!=="SUPER_ADMIN")){
+  if(!(await checkModuleAccess(env.DB,gate.principal,"HR_LEGAL_CONFIRM")).allowed)return failure({code:"SUPER_ADMIN_REQUIRED",message:"沒有確認法規更新的權限"},requestId,403);
+  const member=await resolveAppMember(env.DB,gate.principal);
+  if(!member.isActive)return failure({code:"ACCESS_DENIED",message:"使用者已停用"},requestId,403);
+  const pctx={actor:member.id,requestId,now:new Date().toISOString()};
+  try{
+   if(legalStatusRead)return success(await officialUpdateStatus(env.DB,"legal"),requestId);
+   const sub=/^\/api\/business\/hr\/settings\/legal-proposals(?:\/(\d+)\/(confirm|reject))?$/.exec(url.pathname);
+   if(!sub)return failure({code:"NOT_FOUND",message:"找不到資料"},requestId,404);
+   if(!sub[1]&&request.method==="GET")return success(await listProposals(env.DB),requestId);
+   if(sub[1]&&request.method==="POST"){
+    const body=object(await request.json().catch(()=>null)).valueOf() as Record<string,unknown>;
+    return success(sub[2]==="confirm"?await confirmProposal(env.DB,Number(sub[1]),pctx):await rejectProposal(env.DB,Number(sub[1]),body.note,pctx),requestId);
+   }
+   return failure({code:"METHOD_NOT_ALLOWED",message:"不支援此操作"},requestId,405);
+  }catch(e){
+   if(e instanceof HrValidationError)return bad(e.message,requestId,e.status);
+   return failure({code:"HR_UNAVAILABLE",message:"法規更新資料讀取失敗，請稍後重試"},requestId,500);
   }
  }
  if(gate.principal.workspaceRole!=="SUPER_ADMIN")

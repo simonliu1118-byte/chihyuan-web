@@ -502,7 +502,7 @@ function OperationalApp({
       activeNavigationKey={route==="defects"?"items":route}
       onHome={()=>navigate("home")}
        onNavigate={item => navigate(item.key)}
-       notifications={<><ConnectionIndicator/><NotificationBell onNavigate={navigate} priceDesk={priceDeskLink(verifiedProgramCatalog.programs, webAppsLoaded ? webApps : null)}/></>}
+       notifications={<><ConnectionIndicator/><NotificationBell isSuperAdmin={session.user.workspaceRole==="SUPER_ADMIN"} onNavigate={navigate} priceDesk={priceDeskLink(verifiedProgramCatalog.programs, webAppsLoaded ? webApps : null)}/></>}
        appearance={compact ? undefined : <ThemeSwitch />}
       account={<AccountMenu displayName={session.user.displayName}
         role={session.user.workspaceRole} roleLabel={accountPermissionLabel(session.user.workspaceRole)} compact={compact}
