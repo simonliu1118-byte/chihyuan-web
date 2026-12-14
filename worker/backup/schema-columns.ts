@@ -663,6 +663,7 @@ export const BACKUP_COLUMNS: Record<string, string[]> = {
     "updated_by"
   ],
   "item_wholesale_prices": [
+    "condition",
     "id",
     "item_id",
     "price",

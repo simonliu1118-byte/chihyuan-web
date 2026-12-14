@@ -21,7 +21,7 @@ export function MarginAssumptions() {
 
 function ChannelRow({ row }: { row: ItemMarginRow }) {
   return <tr>
-    <th scope="row" className="l">{channelNames[row.channel]}（{row.unit}）</th>
+    <th scope="row" className="l">{channelNames[row.channel]}（{row.condition ? row.condition + "，" : ""}{row.unit}）</th>
     <td className="n">{T(formatMoney(row.price))}</td>
     <td className="n">{T(formatMoney(row.netCost))}</td>
     {row.status

@@ -272,7 +272,7 @@ export class ItemRepository {
          WHERE item_id = ?
          ORDER BY sort_order ASC, id ASC
       `).bind(itemId),
-      this.db.prepare("SELECT unit,price,sort_order FROM item_wholesale_prices WHERE item_id=? ORDER BY sort_order,id").bind(itemId),
+      this.db.prepare("SELECT condition,unit,price,sort_order FROM item_wholesale_prices WHERE item_id=? ORDER BY sort_order,id").bind(itemId),
       this.db.prepare("SELECT platform_id,price FROM item_online_prices WHERE item_id=? ORDER BY platform_id").bind(itemId),
       this.db.prepare("SELECT platform_id,category_id FROM item_platform_fee_selections WHERE item_id=? ORDER BY platform_id").bind(itemId),
       this.db.prepare(`SELECT warehouse_code,warehouse_name,warehouse_kind,location,safety_stock,reorder_point,economic_quantity,read_at
@@ -293,7 +293,7 @@ export class ItemRepository {
       erpLatestSuccessfulSyncAt:master.latest_sync_at,
       erpWarehouses:(results[5]?.results??[]) as unknown as NonNullable<ItemDetail["erpWarehouses"]>,
       createdAt: master.created_at,
-      wholesalePrices: ((results[2]?.results??[]) as {unit:string;price:number;sort_order:number}[]).map(row=>({unit:row.unit,price:formatScaled4(row.price),sortOrder:row.sort_order})),
+      wholesalePrices: ((results[2]?.results??[]) as {condition:string;unit:string;price:number;sort_order:number}[]).map(row=>({condition:row.condition,unit:row.unit,price:formatScaled4(row.price),sortOrder:row.sort_order})),
       onlinePrices: ((results[3]?.results??[]) as {platform_id:number;price:number}[]).map(row=>({platformId:row.platform_id,price:formatScaled4(row.price)})),
       unitConversions: conversions.map<ItemUnitConversion>((row) => ({
         id: row.id,

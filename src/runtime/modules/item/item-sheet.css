@@ -32,15 +32,15 @@
 
 /* 售價與成本: three cards. */
 /* Fixed-width cards (user 2026-12-09: prices never need more than six digits): wrap instead of stretching. */
-.cy-item-cards{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start}
-.cy-item-card.prices{flex:0 0 560px}.cy-item-card.net{flex:0 0 520px}.cy-item-card.cost{flex:0 0 290px}
+/* V0.33.39: 售價 / 網路價 / 進價與成本 are three cards in ONE row (5fr 4fr 3fr) on desktop and stack on phones. */
+.cy-item-cards{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,4fr) minmax(0,3fr);gap:12px;align-items:start}
 .cy-item-card{min-width:0;border:1px solid var(--cy-border);border-radius:var(--cy-radius-md);overflow:hidden;background:var(--cy-surface);font-size:var(--cy-fs-md)}
-.cy-item-card-head{padding:6px 10px;background:var(--cy-surface-muted);font-size:var(--cy-fs-sm);font-weight:700;border-bottom:1px solid var(--cy-border)}
+.cy-item-card-head{display:flex;align-items:center;min-height:32px;box-sizing:border-box;padding:0 10px;background:var(--cy-surface-muted);font-size:var(--cy-fs-sm);font-weight:700;border-bottom:1px solid var(--cy-border)}
 .cy-item-card-head-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.cy-item-card-head-row .cy-op-button{background:var(--cy-surface);font-weight:600}
-.cy-item-price-desk-denied{display:inline-flex;align-items:center;gap:8px;margin-left:auto;font-weight:400;text-align:right}
-.cy-item-card-head-row>.cy-op-button{margin-left:auto;flex:0 0 auto}
-.cy-item-card-head-row .cy-op-button{white-space:nowrap}
+.cy-item-price-desk-denied{display:inline-flex;align-items:center;margin-left:auto}
+/* 價格觀測室: a compact text link inside the header, so the 網路價 header is as tall as its neighbours. */
+.cy-item-desk-link{margin-left:auto;flex:0 0 auto;padding:0;border:0;background:none;font:inherit;font-size:var(--cy-fs-sm);font-weight:400;color:var(--cy-accent);text-decoration:underline;cursor:pointer;white-space:nowrap}
+.cy-item-desk-link:disabled{color:var(--cy-text-muted);text-decoration:none;cursor:not-allowed}
 .cy-item-card-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 .cy-item-card-cols>.cy-item-col+.cy-item-col{border-left:1px solid var(--cy-border)}
 .cy-item-line{display:grid;grid-template-columns:minmax(0,1fr) 96px;align-items:center;height:32px;box-sizing:border-box;border-bottom:1px solid var(--cy-border)}
@@ -56,36 +56,38 @@
 .cy-item-card.cost .cy-item-line{grid-template-columns:9em minmax(0,1fr)}
 .cy-item-card.cost .cy-item-line .cy-item-x{justify-content:flex-start}
 
-/* 批發價 (V0.33.37): sub-heading, then condition (wraps) | amount rows; edit is a small table. */
-.cy-item-line.sub-head{display:flex;height:auto;min-height:30px;background:var(--cy-surface-muted)}
+/* 批發價 (V0.33.39): sub-heading, then 「條件（單位）」 | amount rows (same 32px rows and gridlines as the other price rows); edit is a small table. */
+.cy-item-line.sub-head{display:flex;height:auto;min-height:32px;background:var(--cy-surface-muted)}
 .cy-item-line.sub-head>.cy-item-k{font-weight:700;color:var(--cy-text);font-size:var(--cy-fs-md)}
-.cy-item-wrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;align-items:start;padding:6px 10px;border-bottom:1px solid var(--cy-border);min-height:32px;box-sizing:border-box}
-.cy-item-wcond{overflow-wrap:anywhere;white-space:normal}
-.cy-item-wamt{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cy-item-wrow{display:grid;grid-template-columns:minmax(0,1fr) 96px;align-items:stretch;min-height:32px;box-sizing:border-box;border-bottom:1px solid var(--cy-border)}
+.cy-item-wrow>span{display:flex;align-items:center;min-width:0;padding:4px 10px}
+.cy-item-wrow>span+span{border-left:1px solid var(--cy-border)}
+.cy-item-wcond{color:var(--cy-text-muted);font-size:var(--cy-fs-sm);overflow-wrap:anywhere;white-space:normal}
+.cy-item-wamt{justify-content:flex-end;font-variant-numeric:tabular-nums;white-space:nowrap}
 .cy-item-wholesale-edit{border-bottom:1px solid var(--cy-border)}
 .cy-item-wtable{width:100%;table-layout:fixed;border-collapse:collapse}
-.cy-item-wtable th{padding:5px 10px;background:var(--cy-surface-muted);font-size:var(--cy-fs-sm);font-weight:600;text-align:left;border-bottom:1px solid var(--cy-border);white-space:nowrap}
+.cy-item-wtable th{height:32px;padding:0 6px;background:var(--cy-surface-muted);font-size:var(--cy-fs-sm);font-weight:600;text-align:left;border-bottom:1px solid var(--cy-border);border-right:1px solid var(--cy-border);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cy-item-wtable th.n{text-align:right}
-.cy-item-wtable th:nth-child(2){width:6.5em}.cy-item-wtable th:nth-child(3){width:40px}
-.cy-item-wtable td{padding:0;border-bottom:1px solid var(--cy-border);border-right:1px solid var(--cy-border);height:34px}
-.cy-item-wtable td.ops{text-align:center;border-right:0}
-.cy-item-wtable td:nth-child(2) input{text-align:right}
+.cy-item-wtable th:nth-child(2){width:3.6em}.cy-item-wtable th:nth-child(3){width:4.6em}.cy-item-wtable th:nth-child(4){width:30px}
+.cy-item-wtable .cy-sheet-input{padding-inline:6px}
+.cy-item-wtable th:last-child,.cy-item-wtable td.ops{border-right:0}
+.cy-item-wtable td{padding:0;border-bottom:1px solid var(--cy-border);border-right:1px solid var(--cy-border);height:32px}
+.cy-item-wtable td.ops{text-align:center}
+.cy-item-wtable td:nth-child(3) input{text-align:right}
 .cy-item-wholesale-add{padding:6px 10px}
 .cy-sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-/* 網路價 (V0.33.37): priced platforms as two rows; category path wraps, never truncated. */
-.cy-item-plat{padding:6px 10px;border-bottom:1px solid var(--cy-border)}
-.cy-item-plat-row{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
-.cy-item-plat-row .n{font-variant-numeric:tabular-nums}
-.cy-item-plat-cat{overflow-wrap:anywhere;white-space:normal;line-height:1.5}
-.cy-item-unpriced{overflow-wrap:anywhere;border-bottom:0}
-.cy-item-ptable{width:100%;table-layout:fixed;border-collapse:collapse}
-.cy-item-ptable th,.cy-item-ptable td{border-bottom:1px solid var(--cy-border);border-right:1px solid var(--cy-border);padding:0;text-align:left;height:34px;font-weight:400}
+/* 網路價 (V0.33.39): 平台｜售價｜品類 in view and edit; same 32px rows and cell borders as 售價; the platform column sizes to its name. */
+.cy-item-ptable{width:100%;border-collapse:collapse;font-size:var(--cy-fs-md)}
+.cy-item-ptable th,.cy-item-ptable td{border-bottom:1px solid var(--cy-border);border-right:1px solid var(--cy-border);padding:0 10px;text-align:left;height:32px;font-weight:400;box-sizing:border-box}
 .cy-item-ptable tr>:last-child{border-right:0}
-.cy-item-ptable thead th{padding:5px 10px;background:var(--cy-surface-muted);font-size:var(--cy-fs-sm);font-weight:600;white-space:nowrap}
-.cy-item-ptable thead th.n{text-align:right}
-.cy-item-ptable tbody th{padding:0 10px;font-weight:600;overflow-wrap:anywhere}
-.cy-item-ptable th:nth-child(1){width:5.5em}.cy-item-ptable th:nth-child(2){width:7em}
+.cy-item-ptable thead th{background:var(--cy-surface-muted);font-size:var(--cy-fs-sm);font-weight:600;white-space:nowrap}
+.cy-item-ptable th.n{text-align:right}
+.cy-item-ptable tbody th.plat{width:1%;white-space:nowrap;font-weight:600;color:var(--cy-text-muted);font-size:var(--cy-fs-sm)}
+.cy-item-ptable td.n{width:6em;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cy-item-ptable td.cat{overflow-wrap:anywhere;line-height:1.35;padding-block:4px}
+.cy-item-ptable td.cy-item-ed{padding:0}
 .cy-item-ptable td:nth-child(2) input{text-align:right}
+.cy-item-ptable tr:last-child>*{border-bottom:0}
 
 /* 單位換算 dialog */
 .cy-item-conversion-mini{display:grid;gap:6px;min-width:0}
@@ -140,7 +142,7 @@
  .cy-item-cell-body.wrap{white-space:normal}
  .cy-item-desc{position:static}
  .cy-item-desc-text{position:static;max-height:240px;padding:8px}
- .cy-item-card.prices,.cy-item-card.net,.cy-item-card.cost{flex:1 1 100%}
+ .cy-item-cards{grid-template-columns:minmax(0,1fr)}
  .cy-item-card-cols{grid-template-columns:minmax(0,1fr)}
  .cy-item-card-cols>.cy-item-col+.cy-item-col{border-left:0;border-top:1px solid var(--cy-border)}
  .cy-item-card.cost .cy-item-line{grid-template-columns:8.5em minmax(0,1fr)}

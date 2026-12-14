@@ -32,7 +32,7 @@ export interface NormalizedItemProfile {
   notes: string | null;
   isActive: boolean;
   unitConversions: readonly NormalizedItemUnitConversion[];
-  wholesalePrices: readonly {unit:string;priceScaled4:number;sortOrder:number}[] | null;
+  wholesalePrices: readonly {condition:string;unit:string;priceScaled4:number;sortOrder:number}[] | null;
   onlinePrices: readonly {platformId:number;priceScaled4:number}[] | null;
 }
 
@@ -208,11 +208,16 @@ function normalizeWholesale(input: Record<string,unknown>, errors:Record<string,
   const row=(value&&typeof value==="object"&&!Array.isArray(value)?value:{}) as Record<string,unknown>;
   const key="wholesalePrices."+index;
   const unit=normalizedUnitText(row.unit,key+".unit",errors);
-  if(unit&&used.has(unit))errors[key+".unit"]="同一單位不可重複";
-  used.add(unit);
+  const rawCondition=row.condition==null?"":row.condition;
+  const condition=typeof rawCondition==="string"?rawCondition.trim():"";
+  if(typeof rawCondition!=="string")errors[key+".condition"]="必須是文字";
+  else if(condition.length>200)errors[key+".condition"]="批發條件最多 200 字";
+  const usedKey=condition+"\u0000"+unit;
+  if(unit&&used.has(usedKey))errors[key+".unit"]="同一條件與單位不可重複";
+  used.add(usedKey);
   const price=optionalScaled4(row,"price",errors);
   if(price==null)errors[key+".price"]="必填價格";
-  return {unit,priceScaled4:price??0,sortOrder:index};
+  return {condition,unit,priceScaled4:price??0,sortOrder:index};
  });
 }
 function normalizeOnline(input: Record<string,unknown>,errors:Record<string,string>):NormalizedItemProfile["onlinePrices"] {

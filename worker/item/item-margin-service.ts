@@ -39,7 +39,7 @@ export function calculateItemMargin(item: ItemDetail): ItemMarginResult {
   const netCost = itemNetCost(item);
   const payment = original && !costStatus ? item.costTaxMode === "exclusive" ? multiply(original, 105n, 100n) : original : null;
   const edges = item.unitConversions.map(row => ({ fromUnit: row.fromUnit, toUnit: row.toUnit, quantityScaled4: parseScaled4(row.quantity) }));
-  const row = (channel: ItemMarginRow["channel"], unit: string, price: string | null): ItemMarginRow => {
+  const row = (channel: ItemMarginRow["channel"], unit: string, price: string | null, condition = ""): ItemMarginRow => {
     let cost = netCost;
     let status = costStatus;
     if (cost) {
@@ -51,7 +51,7 @@ export function calculateItemMargin(item: ItemDetail): ItemMarginResult {
     if (price == null) status = status ?? "未設定售價";
     const revenue = price == null ? null : value(price);
     return {
-      channel, unit, price, netCost: cost ? display(cost) : null, status,
+      channel, ...(condition ? { condition } : {}), unit, price, netCost: cost ? display(cost) : null, status,
       exclusive: revenue && cost && channel !== "store" ? margin(revenue, cost) : null,
       inclusive: revenue && cost ? margin(multiply(revenue, 100n, 105n), cost) : null,
     };
@@ -63,6 +63,6 @@ export function calculateItemMargin(item: ItemDetail): ItemMarginResult {
     inputTax: payment && netCost ? display(subtract(payment, netCost)) : null,
     netCost: netCost ? display(netCost) : null, costStatus,
     rows: [row("store", item.baseUnit, item.storePrice), row("clinic", item.baseUnit, item.clinicPrice),
-      ...(item.wholesalePrices.length ? item.wholesalePrices.map(entry => row("wholesale", entry.unit, entry.price)) : [row("wholesale", item.baseUnit, null)])],
+      ...(item.wholesalePrices.length ? item.wholesalePrices.map(entry => row("wholesale", entry.unit, entry.price, entry.condition)) : [row("wholesale", item.baseUnit, null)])],
   };
 }
