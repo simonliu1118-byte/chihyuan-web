@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {compiled} from "./test-support/hr-ui-fixture.mjs";
 import {botCenterFixture} from "./test-support/bot-center-fixture.mjs";
 import {cywebCronTasks} from "../shared/cyweb-cron.ts";
-import {HR_LAW_SOURCES,HOLIDAY_DATASET} from "../shared/hr-official-updates.ts";
+import {HR_LAW_SOURCES,HR_AUTO_LAW_SOURCES,HOLIDAY_DATASET} from "../shared/hr-official-updates.ts";
 const {normalizeHolidays,holidayResource,lawRevision,updateHolidays,updateLaws,officialUpdateStatus,acknowledgeLaw}=await compiled("worker/hr/hr-official-updates.ts");
 const {HrSettingsService}=await compiled("worker/hr/hr-settings-service.ts");
 const now="2026-11-28T04:00:00.000Z",ctx={actor:1,now,requestId:"synthetic-official-update"};
@@ -68,9 +68,9 @@ test("legal revision dates, failure retains baseline, duplicate period, review f
  const f=botCenterFixture();t.after(()=>f.sql.close());let count=0;
  const transport=async u=>{count++;const s=HR_LAW_SOURCES.find(x=>x.url===u);return new Response(s.name+" 修正日期：民國 115 年 09 月 30 日")};
  assert.ok((await updateLaws(f.db,now,transport,"2026-12-20")).every(r=>r.ok));
- assert.equal(count,HR_LAW_SOURCES.length);
- await updateLaws(f.db,now,transport,"2026-12-20");assert.equal(count,HR_LAW_SOURCES.length);
- const rows=await officialUpdateStatus(f.db,"legal");assert.equal(rows.length,HR_LAW_SOURCES.length);assert.ok(rows.every(r=>r.review_required===1&&r.revision==="2026-09-30"));
+ assert.equal(count,HR_AUTO_LAW_SOURCES.length);
+ await updateLaws(f.db,now,transport,"2026-12-20");assert.equal(count,HR_AUTO_LAW_SOURCES.length);
+ const rows=await officialUpdateStatus(f.db,"legal");assert.equal(rows.length,HR_AUTO_LAW_SOURCES.length);assert.ok(rows.every(r=>r.review_required===1&&r.revision==="2026-09-30"));
  await updateLaws(f.db,"2026-11-29T04:00:00Z",async()=>new Response("blocked",{status:403}));
  assert.ok((await officialUpdateStatus(f.db,"legal")).every(r=>r.error&&r.revision==="2026-09-30"));
  await acknowledgeLaw(f.db,"law:labor",1);
@@ -78,4 +78,12 @@ test("legal revision dates, failure retains baseline, duplicate period, review f
  assert.equal(after.find(r=>r.key==="law:labor").review_required,0);
  assert.ok(after.filter(r=>r.key!=="law:labor").every(r=>r.review_required===1));
  await assert.rejects(acknowledgeLaw(f.db,"holiday:2026",1));
+});
+test("MOL administrative rules are manual: never downloaded, shown as 需手動檢查; transport errors are Chinese",async()=>{
+ const manual=HR_LAW_SOURCES.filter(s=>!HR_AUTO_LAW_SOURCES.includes(s)).map(s=>s.key).sort();
+ assert.deepEqual(manual,["disaster","part-time"]);
+ assert.ok(HR_AUTO_LAW_SOURCES.every(s=>!s.url.includes("laws.mol.gov.tw")));
+ const {readFileSync}=await import("node:fs");
+ const ui=readFileSync("src/runtime/modules/HrLegalWatchSettings.tsx","utf8"),w=readFileSync("worker/hr/hr-official-updates.ts","utf8");
+ assert.match(ui,/需手動檢查/);assert.match(w,/官方網站逾時沒有回應/);assert.match(w,/無法連線官方網站/);
 });

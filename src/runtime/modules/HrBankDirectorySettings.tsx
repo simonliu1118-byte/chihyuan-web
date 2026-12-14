@@ -18,7 +18,7 @@ export function HrBankDirectorySettings(){
   catch(e){setError(e instanceof Error?e.message:"更新失敗")}finally{writing.current=false;setBusy(false)}
  }
  const state=status?.state;
- return <SettingsPane title="銀行清單" hint={HR_OFFICIAL_UPDATE_SCHEDULE+"（臺灣時間）；下載財金公司公開的金融機構總分支機構代號，供薪資帳戶自動帶入銀行與分行名稱。"} actionLabel="立即更新" onAction={()=>void update()} actionDisabled={!status||busy} error={error} notice={notice}>
+ return <SettingsPane title="銀行清單" hint={HR_OFFICIAL_UPDATE_SCHEDULE+"（臺灣時間）；下載財金公司公開的金融機構總分支機構代號，供薪資帳戶自動帶入銀行與分行名稱。"} actionLabel="立即更新" busyLabel="更新中…" onAction={update} actionDisabled={!status||busy} error={error} notice={notice}>
   <SettingsTable stacked label="銀行清單狀態" columns={<><col/><col/><col/><col/></>} head={<><th>資料來源</th><th>筆數</th><th>最近成功</th><th>狀態</th></>}>
    <tr><td data-label="資料來源" data-priority="title"><a href={BANK_DIRECTORY_DATASET} target="_blank" rel="noreferrer">政府資料開放平臺：總分支機構位置</a></td>
     <td data-label="筆數">{status?status.count.toLocaleString("zh-TW"):""}</td>

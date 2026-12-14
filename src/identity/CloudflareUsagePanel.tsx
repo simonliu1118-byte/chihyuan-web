@@ -31,8 +31,8 @@ export function CloudflareUsagePanel({report,error,loading,onRefresh}:Cloudflare
  const idle=report?.today.databases.filter(db=>db.rowsRead===0&&db.rowsWritten===0)??[];
  return <section className="cy-op-panel cy-usage-panel" id="cy-cloudflare-usage" aria-label="Cloudflare D1 用量">
    <div className="cy-op-panel-header"><h3>D1 用量巡檢</h3>
-     <button type="button" className="cy-op-button" disabled={loading||refreshing}
-       onClick={()=>void refresh()}>重新整理</button>
+     <button type="button" className="cy-op-button" disabled={loading||refreshing} aria-busy={refreshing||undefined}
+       onClick={()=>void refresh()}>{refreshing?"整理中…":"重新整理"}</button>
    </div>
    <p className="cy-identity-intro">監控整個 Cloudflare 帳號的 D1 資料庫。每日 08:00（台灣時間）重置。</p>
    {error==="USAGE_NOT_CONFIGURED"?<p className="cy-notice cy-notice-warning">尚未設定用量查詢憑證。</p>

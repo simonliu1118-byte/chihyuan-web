@@ -29,7 +29,7 @@ export function HrLegalBracketSettings(){
  async function sync(){if(writing.current)return;writing.current=true;setBusy(true);setError('');
   try{const result=await apiRequest<{kind:string;ok:boolean;message:string}[]>(ROOT+'/settings/payroll-rules',{method:'POST'});setNotice(result.map(r=>(labels[r.kind]??r.kind)+'：'+r.message).join('；'));await load();}
   catch(e){setError(message(e,'設定更新失敗'))}finally{writing.current=false;setBusy(false)}}
- return <SettingsPane title="法定級距" hint={HR_OFFICIAL_UPDATE_SCHEDULE+'（臺灣時間）；薪資依生效日取用版本。'} actionLabel="立即更新" onAction={()=>void sync()} actionDisabled={busy||!loaded} error={error} notice={notice}>
+ return <SettingsPane title="法定級距" hint={HR_OFFICIAL_UPDATE_SCHEDULE+'（臺灣時間）；薪資依生效日取用版本。'} actionLabel="立即更新" busyLabel="更新中…" onAction={sync} actionDisabled={busy||!loaded} error={error} notice={notice}>
   {/* One row per item (user 2026-12-12: two tables listed every item twice on the phone). */}
   <SettingsTable stacked label="法定級距" head={<><th>項目</th><th>生效日</th><th>適用迄日</th><th>最近更新</th><th>狀態</th><th>官方來源</th></>} empty={loaded&&!rows.length?'尚未檢查過官方表，請按「立即更新」。':undefined}>
    {rows.map(r=><tr key={r.kind}><td data-label="項目" data-priority="title">{labels[r.kind]??r.kind}</td>
