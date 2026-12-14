@@ -114,3 +114,11 @@ test('UI shows the three states, no manual text, and the bell opens the 人事�
  assert.match(bellUi,/requestModuleSettings\("hr","legal-watch"\)/);assert.match(btn,/takeModuleSettingsRequest\("hr"\)/);
  assert.match(readFileSync('shared/hr-official-updates.ts','utf8'),/LAW_WAITING_TEXT="等待公司電腦下載"/);
 });
+test("law name match ignores whitespace and a mismatch reports the page title and length",async()=>{
+ const {build}=await import("esbuild");
+ const r=await build({entryPoints:["worker/hr/hr-official-updates.ts"],bundle:true,write:false,platform:"node",format:"esm",target:"node22",external:["cloudflare:*"]});
+ const {lawRevision}=await import("data:text/javascript;base64,"+Buffer.from(r.outputFiles[0].text).toString("base64"));
+ const page='<html><title>法規內容</title><body><h1>僱用部分時間工作勞工\n應行注意事項</h1><p>修正日期：民國 112 年 6 月 14 日</p></body></html>';
+ assert.equal(lawRevision(page,"僱用部分時間工作勞工應行注意事項"),"2023-06-14");
+ assert.throws(()=>lawRevision('<html><title>勞動法令查詢系統</title><body>請稍候</body></html>',"僱用部分時間工作勞工應行注意事項"),/官方法規名稱不符（頁面標題：勞動法令查詢系統，\d+ 字）/);
+});
