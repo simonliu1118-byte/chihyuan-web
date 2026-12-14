@@ -142,7 +142,7 @@ export function HrHolidaySettings({initialYear}:{initialYear?:number}={}){
   catch(e){setError(message(e,"官方資料更新失敗"))}finally{writing.current=false;setBusy(false)}
  }
  const thisYear=Number(taipeiToday().slice(0,4));
- return <SettingsPane title="國定假日" hint={HR_OFFICIAL_UPDATE_SCHEDULE+"（臺灣時間）；保留人工設定。"} actionLabel="立即更新" onAction={()=>void update()} actionDisabled={busy||!loaded||adding} error={error} notice={updateNotice}>
+ return <SettingsPane title="國定假日" hint={HR_OFFICIAL_UPDATE_SCHEDULE+"（臺灣時間）；保留人工設定。"} actionLabel="立即更新" busyLabel="更新中…" onAction={update} actionDisabled={busy||!loaded||adding} error={error} notice={updateNotice}>
   {confirmationDialog}
   <SettingsTable label="國定假日更新狀態" head={<><th>年度</th><th>最近檢查</th><th>最近成功</th><th>狀態</th></>}>
    {[thisYear,thisYear+1].map(y=>{const s=updateStates.find(x=>x.key==="holiday:"+y);return <tr key={y}><td>{y}</td><td className="cy-hrs-time">{s?.checked_at?formatDateTime(s.checked_at):"尚未檢查"}</td><td className="cy-hrs-time">{s?.success_at?formatDateTime(s.success_at):"尚未成功"}</td><td>{s?.error|| (s?.success_at?"正常":"尚未更新")}</td></tr>})}

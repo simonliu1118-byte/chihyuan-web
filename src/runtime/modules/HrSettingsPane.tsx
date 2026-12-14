@@ -1,18 +1,26 @@
-import { useId, type FormEvent, type ReactNode } from "react";
+import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { FormSection } from "../../ui/forms/Field";
 import { enterAdvancesFields } from "../../ui/foundation/enter-advance";
 import { Dialog, type DialogSize } from "../../ui/overlays/Dialog";
 import "./hr-settings.css";
 
 /** One category of 人事設定: a header (title, hint, 「＋ 新增…」) above a single table. */
-export function SettingsPane({ title, hint, actionLabel, onAction, actionDisabled, error, notice, extraActions, children }: {
-  extraActions?: ReactNode; title: string; hint?: ReactNode; actionLabel?: string; onAction?: () => void; actionDisabled?: boolean;
-  error?: string | null; notice?: string | null; children: ReactNode;
+export function SettingsPane({ title, hint, actionLabel, busyLabel, onAction, actionDisabled, error, notice, extraActions, children }: {
+  extraActions?: ReactNode; title: string; hint?: ReactNode; actionLabel?: string; onAction?: () => void | Promise<unknown>; actionDisabled?: boolean;
+  /** Shown with a spinner while an async onAction runs (e.g. 立即更新 → 更新中…), so a long download visibly runs (user 2026-12-14). */
+  busyLabel?: string; error?: string | null; notice?: string | null; children: ReactNode;
 }) {
+  const [running, setRunning] = useState(false);
+  async function act() {
+    const result = onAction?.();
+    if (!(result instanceof Promise)) return;
+    setRunning(true);
+    try { await result; } finally { setRunning(false); }
+  }
   return <section className="cy-hrs-pane" aria-label={title}>
     <header className="cy-hrs-pane-head">
       <div><h3>{title}</h3>{hint ? <p>{hint}</p> : null}</div>
-      {actionLabel ? <div className="cy-hrs-pane-actions">{extraActions}<button type="button" className="cy-op-button primary" disabled={actionDisabled} onClick={onAction}>{actionLabel}</button></div> : null}
+      {actionLabel ? <div className="cy-hrs-pane-actions">{extraActions}<button type="button" className="cy-op-button primary" disabled={actionDisabled || running} aria-busy={running || undefined} onClick={() => void act()}>{running && busyLabel ? busyLabel : actionLabel}</button></div> : null}
     </header>
     {error ? <p role="alert" className="cy-notice cy-notice-danger">{error}</p> : null}
     {notice ? <p role="status" className="cy-notice">{notice}</p> : null}
