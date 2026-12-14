@@ -15,7 +15,10 @@ export const HR_LAW_SOURCES=[
  {key:"health",name:"全民健康保險法",url:law("L0060001")},
  {key:"disaster-insurance",name:"勞工職業災害保險及保護法",url:law("N0050031")},
  {key:"withholding",name:"各類所得扣繳率標準",url:law("G0340028")},
- {key:"part-time",name:"僱用部分時間工作勞工應行注意事項",url:mol("FL072875")},
- {key:"disaster",name:"天然災害發生事業單位勞工出勤管理及工資給付要點",url:mol("FL049533")},
+ {key:"part-time",name:"僱用部分時間工作勞工應行注意事項",url:mol("FL072875"),manual:true},
+ {key:"disaster",name:"天然災害發生事業單位勞工出勤管理及工資給付要點",url:mol("FL049533"),manual:true},
 ] as const;
+/** 勞動部行政規則只在 laws.mol.gov.tw，該站拒絕雲端連線、全國法規資料庫也沒收錄，改為人工核對、不自動下載（user 2026-12-14）。 */
+export const isManualLawSource=(source:(typeof HR_LAW_SOURCES)[number])=>"manual" in source&&source.manual===true;
+export const HR_AUTO_LAW_SOURCES=HR_LAW_SOURCES.filter(source=>!isManualLawSource(source));
 export type OfficialUpdateState={key:string;checked_at:string|null;success_at:string|null;error:string;revision:string;review_required:number;source_url:string};

@@ -1,4 +1,4 @@
-import {HOLIDAY_DATASET,HR_LAW_SOURCES,type OfficialUpdateState} from "../../shared/hr-official-updates";
+import {HOLIDAY_DATASET,HR_AUTO_LAW_SOURCES,type OfficialUpdateState} from "../../shared/hr-official-updates";
 import {officialText,officialUrl,parseCsv,resourceLinks,syncPayrollRules} from "./hr-payroll-import";
 import {AuditService} from "../audit/audit-service";
 import {HrValidationError} from "./hr-validation";
@@ -6,7 +6,13 @@ type Fetcher=typeof fetch;
 const DAY=86400000;
 const taipei=(now:string)=>new Date(Date.parse(now)+8*3600000).toISOString().slice(0,10);
 const day=(n:number)=>new Date(n).toISOString().slice(0,10);
-const errorText=(e:unknown)=>e instanceof Error?e.message.slice(0,500):"官方來源更新失敗";
+/** Shown to people as-is, so transport errors (English from the runtime) become Chinese. */
+const errorText=(e:unknown)=>{
+ if(!(e instanceof Error))return "官方來源更新失敗";
+ if(e.name==="AbortError"||e.name==="TimeoutError"||/abort|timed? ?out/i.test(e.message))return "官方網站逾時沒有回應";
+ if(e instanceof TypeError||/fetch failed|network|connect/i.test(e.message))return "無法連線官方網站";
+ return e.message.slice(0,500);
+};
 type Holiday={date:string;name:string};
 // Strict full-year source validation. Government makeup days are not private-sector holidays.
 export function normalizeHolidays(csv:string,year:number):Holiday[]{
@@ -110,7 +116,7 @@ export async function updateHolidays(db:D1Database,now:string,actor:number|null,
 }
 export async function updateLaws(db:D1Database,now:string,transport:Fetcher=fetch,period?:string){
  const out:{key:string;ok:boolean;message:string}[]=[];
- for(let i=0;i<HR_LAW_SOURCES.length;i+=3)await Promise.all(HR_LAW_SOURCES.slice(i,i+3).map(async source=>{
+ for(let i=0;i<HR_AUTO_LAW_SOURCES.length;i+=3)await Promise.all(HR_AUTO_LAW_SOURCES.slice(i,i+3).map(async source=>{
   const key="law:"+source.key,lease=await claim(db,key,now,period);
   if(!lease){out.push({key,ok:false,message:"已執行或更新中"});return}
   try{
