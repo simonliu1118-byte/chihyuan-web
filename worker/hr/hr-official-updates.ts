@@ -68,7 +68,12 @@ export function holidayResource(html:string,year:number):string{
 }
 export function lawRevision(html:string,name:string):string{
  const text=html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi," ").replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi," ").replace(/<[^>]*>/g," ").replace(/&nbsp;|&#160;/g," ").replace(/\s+/g," ");
- if(!text.includes(name))throw Error("官方法規名稱不符");
+ // 比對時忽略空白與換行（勞動部頁面名稱中間可能斷行）；不符時附上頁面標題與長度，方便判斷抓到的是什麼頁（user 2026-12-15）。
+ const squash=(v:string)=>v.replace(/[\s\u3000]+/g,"");
+ if(!squash(text).includes(squash(name))){
+  const title=(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1]??"").replace(/\s+/g," ").trim().slice(0,60);
+  throw Error("官方法規名稱不符（頁面標題："+(title||"無")+"，"+html.length.toLocaleString("en-US")+" 字）");
+ }
  // 全國法規資料庫寫「民國 113 年 07 月 31 日」；勞動部法規頁可能寫「中華民國 113 年 7 月 31 日」或「113/07/31」。
  const date="\\s*[：:]?\\s*(?:中華)?(?:民國)?\\s*(\\d{2,3})\\s*[年/.-]\\s*(\\d{1,2})\\s*[月/.-]\\s*(\\d{1,2})\\s*日?";
  const m=new RegExp("(?:最新修正日期|修正公布日期|修正日期)"+date).exec(text)??new RegExp("(?:公\\(發\\)布日期|發布日期|公布日期)"+date).exec(text);
