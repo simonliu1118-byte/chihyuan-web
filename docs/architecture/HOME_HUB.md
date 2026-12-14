@@ -55,10 +55,15 @@
 
 ## 人事法規有修正提醒（V0.33.33）
 
-- `/api/hub/reminders` 與 `/api/hub/summary` 對 SUPER_ADMIN：`counts.legalWatch` 為 `hr_official_update_state` 中 `key LIKE 'law:%' AND review_required=1 AND error=''` 的項數；第一頁一行「人事法規有修正 N 項」，副標列前 3 部法規名稱、超過加「等」。點了開人事設定的「人事法規」頁，全部按「已核對」後消失。
+- `/api/hub/reminders` 與 `/api/hub/summary` 對 SUPER_ADMIN：`counts.legalWatch` 為 `hr_official_update_state` 中 `key LIKE 'law:%' AND review_required=1 AND error=''` 的項數；第一頁一行「人事法規有更新，待核對 N 項」，副標列前 3 部法規名稱、超過加「等」。點了開人事設定的「人事法規」頁，全部按「已核對」後消失。
 
 ## 薪資帳戶變更提醒（V0.33.31）
 
 - `/api/hub/reminders` 與 `/api/hub/summary` 對 SUPER_ADMIN（人事權限）：查 `hr_bank_account_changes` 中 `via='self' AND acknowledged_at IS NULL` 的員工，`counts.bankAccounts` 為人數（一人多次只算一人），並加入 `total`；第一頁最前面多一行 `kind:"bankAccount"`「薪資帳戶已變更 N 人」，副標題列前 3 位姓名。
 - 人事修改不響鈴。點一行前往人事；在員工資料按「已確認本人變更」（`POST /employees/:id/bank-account/acknowledge`）後消失，本人再次變更會再提醒。拉取式，不新增推播或排程。
 
+## 人事法規更新提案提醒（V0.33.34）
+
+- 先前 V0.33.33 的 `legalWatch` 那一行（超級管理員）標題改為「人事法規有更新，待核對 N 項」，副標列法規名稱不變。
+- 新增 `counts.legalProposals`（加入 `total`）：`hr_legal_change_proposals.status='pending'` 的筆數；對 `checkModuleAccess(HR_LEGAL_CONFIRM)` 通過的人（含 SUPER_ADMIN，可為 ADMIN／USER）；第一頁一行 `kind:"legalProposal"`「人事法規更新提案，待確認 N 項」，副標列前 3 筆提案標題、超過加「等」。拉取式，不寫 `hub_notices`。
+- 點擊：超級管理員開人事設定「人事法規」頁（同 legalWatch）；其他持有人沒有人事頁，改開獨立的「人事法規更新確認」視窗（同一個「修改提案」元件）。

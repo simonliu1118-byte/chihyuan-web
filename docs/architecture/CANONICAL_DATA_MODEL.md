@@ -786,3 +786,4 @@ V0.33.16（0098）人事月結：`hr_month_closes(store_id,month)`（`closed_at`
 
 `0104_hr_bank_accounts.sql`（V0.33.31）新增 `hr_bank_accounts(employee_id PK→hr_employees, bank_code, bank_name, branch_code, branch_name, account_no, account_name, updated_at, updated_by, updated_via)`、`hr_bank_account_changes(id, employee_id, changed_at, changed_by, via, acknowledged_at, acknowledged_by)` 與 `hr_bank_directory(bank_code, branch_code, bank_name, branch_name; PK 兩碼)`。前兩張與身分證字號一樣進可攜備份；`hr_bank_directory` 是可重新下載的官方清單，列在 `EPHEMERAL_TABLES`，不進備份。清單的下載狀態沿用 `hr_official_update_state` 的 `key='bank:directory'`。
 
+`0106_hr_legal_change_proposals.sql`（V0.33.34）新增 `hr_legal_change_proposals(id, law_key, title, summary, legal_source, changes_json（json_valid 陣列）, proposed_by, proposed_at, status pending/applied/rejected, decided_by(app_members.id，無 FK), decided_at, decision_note)`，進可攜備份；並重建 `app_member_module_access` 的 `module_code` CHECK 加入 `HR_LEGAL_CONFIRM`（保留既有授權）。

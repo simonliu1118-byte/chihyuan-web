@@ -853,3 +853,6 @@ V0.32.0：migration `0091_outsourcing_flow_v2.sql` 委外代工改版（收回�
 
 `hr_bank_directory`：`(bank_code, branch_code)` 複合主鍵、`bank_name`、`branch_name`。官方財金公司清單的下載結果（不含總機構列），不進備份。
 
+### 人事法規修改提案（0106）
+
+`hr_legal_change_proposals`：`id`、`law_key`（`law:*` 或 NULL）、`title`、`summary`（白話原因）、`legal_source`、`changes_json`（白名單變更陣列，欄位 `target/code/field/from/to`；白名單由程式 `hr-legal-proposals.ts` 強制）、`proposed_by`、`proposed_at`、`status`（pending／applied／rejected）、`decided_by`（member id）、`decided_at`、`decision_note`。`app_member_module_access.module_code` CHECK 新增 `HR_LEGAL_CONFIRM`（人事－法規更新確認）。

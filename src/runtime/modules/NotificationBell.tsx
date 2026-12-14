@@ -4,12 +4,13 @@ import type {HubReminder,HubReminderPage} from "../../../shared/home-hub";
 import {getHubReminders,HUB_UPDATED_EVENT,markPriceDeskSeen} from "../api/home-hub-client";
 import type {HubNavigate} from "./HomePage";
 import {priceDeskItemUrl,type PriceDeskLink} from "./item/price-desk-link";
+import {LegalProposalsDialog} from "./HrLegalProposals";
 import {requestModuleSettings} from "./settings-events";
 import "./home-hub.css";
 
-const category=(item:HubReminder)=>item.kind==="bot"?"BOT 審稿":item.kind==="nameTag"?"商品":item.kind==="bankAccount"||item.kind==="legalWatch"?"人事":item.kind==="priceDesk"?"價格觀測室":item.kind==="todo"?"個人待辦":item.kind==="personal"?"個人通知":"公司公告";
-export function NotificationBell({onNavigate,priceDesk=null}:{onNavigate:HubNavigate;priceDesk?:PriceDeskLink|null}){
- const [open,setOpen]=useState(false),[page,setPage]=useState<HubReminderPage|null>(null);
+const category=(item:HubReminder)=>item.kind==="bot"?"BOT 審稿":item.kind==="nameTag"?"商品":item.kind==="bankAccount"||item.kind==="legalWatch"||item.kind==="legalProposal"?"人事":item.kind==="priceDesk"?"價格觀測室":item.kind==="todo"?"個人待辦":item.kind==="personal"?"個人通知":"公司公告";
+export function NotificationBell({onNavigate,priceDesk=null,isSuperAdmin=false}:{onNavigate:HubNavigate;priceDesk?:PriceDeskLink|null;isSuperAdmin?:boolean}){
+ const [proposals,setProposals]=useState(false),[open,setOpen]=useState(false),[page,setPage]=useState<HubReminderPage|null>(null);
  const [busy,setBusy]=useState(false),[error,setError]=useState("");
  const root=useRef<HTMLDivElement>(null),openRef=useRef(false),serial=useRef(0),menuId=useId();
  openRef.current=open;
@@ -49,6 +50,8 @@ export function NotificationBell({onNavigate,priceDesk=null}:{onNavigate:HubNavi
   else if(item.kind==="bankAccount")onNavigate("hr");
   // 人事法規有修正：開人事設定的人事法規頁。
   else if(item.kind==="legalWatch"){requestModuleSettings("hr","legal-watch");onNavigate("hr")}
+  // 法規更新待確認：超級管理員開人事法規頁的「修改提案」；其他有權限的人（沒有人事頁）開獨立的「法規更新確認」視窗。
+  else if(item.kind==="legalProposal"){if(isSuperAdmin){requestModuleSettings("hr","legal-watch");onNavigate("hr")}else setProposals(true)}
   else if(item.kind==="priceDesk"){
    // 價格觀測室通知 (user 2026-12-13): open 價格觀測室 on that item (or its list for the folded line), then mark it seen.
    const nos=item.itemNos??[];
@@ -76,5 +79,6 @@ export function NotificationBell({onNavigate,priceDesk=null}:{onNavigate:HubNavi
    {error?<p className="cy-hub-error" role="alert">{error}</p>:null}
    {page?.more?<button type="button" className="cy-op-button compact cy-hub-bell-more" disabled={busy} onClick={()=>void more()}>載入更多（每次 10 件）</button>:null}
   </div>:null}
+ {proposals?<LegalProposalsDialog onClose={()=>{setProposals(false);void refresh()}}/>:null}
  </div>;
 }

@@ -44,6 +44,7 @@ EXPECTED_MIGRATIONS = {
     "0103_price_desk_alerts.sql",
     "0104_hr_bank_accounts.sql",
     "0105_hr_legal_baseline_review.sql",
+    "0106_hr_legal_change_proposals.sql",
 }
 
 

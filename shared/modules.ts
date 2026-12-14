@@ -30,6 +30,8 @@ export const CYWEB_MODULES = [
   // Tab-specific posting grants; reading notices is a basic CY Web right.
   { code: "ANNOUNCEMENT_PUBLISH", route: null, label: "公司公告－發布管理" },
   { code: "PERSONAL_NOTICE_SEND", route: null, label: "個人通知－發送管理" },
+  // 人事法規修改提案（user 2026-12-14）：可確認／退回 AI 提出的法規設定修改。人事本身只有超級管理員，所以無前置權限；超級管理員隱含擁有。
+  { code: "HR_LEGAL_CONFIRM", route: null, label: "人事－法規更新確認" },
 ] as const;
 
 export type CyWebModuleCode = (typeof CYWEB_MODULES)[number]["code"];

@@ -498,6 +498,7 @@ export const BACKUP_COLUMNS: Record<string, string[]> = {
   ],
   "hr_month_closes": ["closed_at","closed_by","month","revision","store_id"],
   "hr_roster_confirm_cells": ["employee_id","end_time","hours","kind","leave_type_id","marker","month","note","off_mark","rest_label","shift_type_id","start_time","store_id","store_support","work_date"],
+  "hr_legal_change_proposals": ["changes_json","decided_at","decided_by","decision_note","id","law_key","legal_source","proposed_at","proposed_by","status","summary","title"],
   "hr_bank_accounts": ["account_name","account_no","bank_code","bank_name","branch_code","branch_name","employee_id","updated_at","updated_by","updated_via"],
   "hr_bank_account_changes": ["acknowledged_at","acknowledged_by","changed_at","changed_by","employee_id","id","via"],
   "hr_roster_confirmations": ["confirmed_at","confirmed_by","month","store_id"],

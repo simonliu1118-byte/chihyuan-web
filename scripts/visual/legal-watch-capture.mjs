@@ -26,7 +26,7 @@ try{
  await page.screenshot({path:output+"/legal-pane-bottom-1440.png"});await page.close();
  page=await browser.newPage({viewport:{width:1440,height:420}});
  await page.route(origin+"/api/**",route=>{const url=new URL(route.request().url());
-  if(url.pathname==="/api/hub/reminders")return route.fulfill(reply({items:[{tier:-1,kind:"legalWatch",id:"pending",title:"人事法規有修正 3 項",sortAt:"",subtitle:"勞工請假規則、就業保險法、性別平等工作法"}],more:false,nextCursor:null,counts:{overdue:0,today:0,personal:0,company:0,bot:0,botOverdue:0,nameTags:0,priceDesk:0,bankAccounts:0,legalWatch:3,total:3}}));
+  if(url.pathname==="/api/hub/reminders")return route.fulfill(reply({items:[{tier:-1,kind:"legalWatch",id:"pending",title:"人事法規有更新，待核對 3 項",sortAt:"",subtitle:"勞工請假規則、就業保險法、性別平等工作法"}],more:false,nextCursor:null,counts:{overdue:0,today:0,personal:0,company:0,bot:0,botOverdue:0,nameTags:0,priceDesk:0,bankAccounts:0,legalWatch:3,total:3}}));
   return route.fulfill(reply({}))});
  await page.goto(origin+"/scripts/visual/legal-watch.html?view=bell");await page.waitForTimeout(700);
  await page.getByRole("button",{name:/通知提醒/}).click();await page.waitForTimeout(300);await page.screenshot({path:output+"/legal-bell-1440.png"});await page.close();

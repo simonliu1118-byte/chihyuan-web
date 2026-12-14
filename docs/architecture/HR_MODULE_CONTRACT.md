@@ -223,3 +223,10 @@ SUPER_ADMIN：GET/POST `/settings/holiday-updates`、`/settings/legal-updates`�
 - 本人修改立即生效、不需人事核准。每次變更寫一列 `hr_bank_account_changes`（誰、何時、經本人或人事），人事修改不響鈴。本人變更後，超級管理員的鈴鐺多一行「薪資帳戶已變更 N 人」（列姓名），人事在員工資料按「已確認本人變更」（`acknowledged_at`）後消失。
 - 修改時帳號須重新輸入完整號碼（畫面不回填完整帳號）。刪除員工時一併刪除帳戶與變更紀錄。
 - **銀行清單來源**：財金公司「總分支機構位置」開放資料（<https://data.gov.tw/dataset/24323>），下載網址只定義在 `shared/hr-bank.ts` 的 `BANK_DIRECTORY_URL`（現為 `https://www.fisc.com.tw/TC/OPENDATA/R2_Location.csv`，單一主機 `www.fisc.com.tw`）。**不內建任何清單**：由既有人事官方資料排程（`hrOfficialUpdates`，每年 6／12 月 20 日）與設定「銀行清單」的「立即更新」下載，嚴格驗證欄位與筆數後以單一 batch 整份取代 `hr_bank_directory`；失敗時保留原清單並記錄錯誤。清單為空時名稱手動輸入。
+
+## 法規修改提案（V0.33.34）
+
+- 資料表 `hr_legal_change_proposals`（migration 0106，進可攜備份）；AI 直接 INSERT（範本見 `HR_LEGAL_WATCH.md`），CY Web 只確認或退回。
+- API（不屬於「HR 全是 SUPER_ADMIN」那道閘門，在它之前判斷）：SUPER_ADMIN 或 `HR_LEGAL_CONFIRM` 持有人（ADMIN／USER 皆可）：`GET /api/business/hr/settings/legal-proposals`、`POST …/{id}/confirm`、`POST …/{id}/reject`（body `{note}` 必填）；以及唯讀 `GET /settings/legal-updates`。持有人沒有任何其他人事權限（`POST/PATCH legal-updates`、假別、員工等仍 403）。
+- 白名單、值驗證、樂觀檢查（`from` 須等於目前值，否則 409「目前設定已變更，請重新提案」）、一批次套用、逐項稽核（`hr_setting`／`leave-types`，含法源與提案編號）、確認後把 `law_key` 標為已核對；退回寫 `hr_legal_proposal.rejected`。已處理的提案再按回 409「此提案已處理」。`decided_by` 為 `app_members.id`。
+- 假別（法定）額度在畫面仍唯讀；假別表新增「法定依據」欄顯示 `legal_basis`。

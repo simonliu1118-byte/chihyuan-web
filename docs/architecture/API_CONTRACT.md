@@ -734,3 +734,8 @@ V0.21.0 Build2：超管新增GET／POST `/payroll/legal-cases/:employeeId`（exp
 - `POST /api/hub/price-desk/seen`，body `{itemNos:string[]}`（1–100 個）：把這些品號目前的提醒記為看過，回 `{ok:true}`。資格不符 403；格式不對 400 `HUB_INVALID`「品號清單不正確」。
 - Service Binding RPC `PriceDeskNotifier.replaceAlerts`（不是 HTTP），見 ITEM_MODULE_CONTRACT.md。
 
+## V0.33.34 人事法規修改提案
+
+- `GET /api/business/hr/settings/legal-proposals`：提案清單（待確認在前，最多 100 筆；每筆含 `changes[]`（附假別名稱）、`lawName`／`lawUrl`、`status`、`decidedBy`、`decidedByName`、`decisionNote`）。`POST /api/business/hr/settings/legal-proposals/{id}/confirm`：重新驗證白名單與 `from`，成功回 `{applied:n}`；`from` 已變回 409；內容違反白名單 422；已處理 409。`POST …/{id}/reject` body `{note}`（必填，≤500 字）。
+- 權限：SUPER_ADMIN，或 `checkModuleAccess(HR_LEGAL_CONFIRM)` 通過者；其餘 403。`GET /settings/legal-updates` 對持有人唯讀開放。
+- 新模組 `HR_LEGAL_CONFIRM`（人事－法規更新確認，route:null、無前置權限，SUPER_ADMIN 隱含擁有）；`/api/hub/reminders`、`/summary` 多 `counts.legalProposals` 與 `kind:"legalProposal"`。

@@ -13,7 +13,7 @@ export interface HubNotice {
 export interface HubRecipient {id:number; employeeNo:string|null; name:string;}
 export interface HubReadReceipt {id:number; employeeNo:string|null; name:string; readAt:string|null;}
 export interface HubReminder {
- id:string; kind:"todo"|NoticeKind|"bot"|"nameTag"|"priceDesk"|"bankAccount"|"legalWatch"; title:string; subtitle:string; sortAt:string; tier:number;
+ id:string; kind:"todo"|NoticeKind|"bot"|"nameTag"|"priceDesk"|"bankAccount"|"legalWatch"|"legalProposal"; title:string; subtitle:string; sortAt:string; tier:number;
  /** kind "priceDesk" only: the CY Web 品號 the line is about (one item, or the rest on the summary line). */
  itemNos?:string[];
 }
@@ -27,7 +27,9 @@ export interface HubReminderCounts {overdue:number; today:number; personal:numbe
  /** 薪資帳戶本人自行變更、人事還沒確認的人數（只算超級管理員，即人事權限）。 */
  bankAccounts:number;
  /** 人事法規有修正、尚未按「已核對」的項數（只算超級管理員）。 */
- legalWatch:number;}
+ legalWatch:number;
+ /** AI 提出、待確認的法規修改提案數（只算超級管理員與有「人事－法規更新確認」權限的人）。 */
+ legalProposals:number;}
 export interface HubReminderPage {items:HubReminder[]; nextCursor:string|null; more:boolean; counts:HubReminderCounts;}
 export interface HubSummary {
  counts:HubReminderCounts;

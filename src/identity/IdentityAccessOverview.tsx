@@ -26,7 +26,7 @@ const SHORT_LABELS: Readonly<Record<string, string>> = {
   ERP_RESTOCK_ASSIST: "進貨", ERP_ITEM_COST: "進價",
   ORDERING: "叫貨", ORDERING_CN_PURCHASE: "中國",
   STORE_CUSTOMER_ORDERS: "門市訂購", STORE_REPAIRS: "門市維修", STORE_STOCKTAKE: "門市盤點", STORE_MONTHLY_TODOS: "門市待辦",
-  BOT_CENTER: "BOT", ANNOUNCEMENT_PUBLISH: "公告發布", PERSONAL_NOTICE_SEND: "通知發送",
+  BOT_CENTER: "BOT", ANNOUNCEMENT_PUBLISH: "公告發布", PERSONAL_NOTICE_SEND: "通知發送", HR_LEGAL_CONFIRM: "法規確認",
 };
 
 export function columnShortLabel(column: AccessColumn): string {

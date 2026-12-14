@@ -5,6 +5,7 @@ import {readJsonObject,RequestInputError} from "./request";
 import {failure,success} from "./response";
 import type {IdentityPrincipal} from "../identity/contract";
 import {bankChangePending} from "../hr/hr-bank-account";
+import {legalProposalPending} from "../hr/hr-legal-proposals";
 import {legalReviewPending} from "../hr/hr-official-updates";
 import {markPriceDeskSeen,NO_PRICE_DESK,priceDeskPending,PriceDeskAlertInputError,type PriceDeskPending} from "../item/item-price-desk-alerts";
 import type {HubNotice,HubReminder,HubReminderCounts,HubPage,HubRecipient,HubReadReceipt,HubSummary,NoticeKind,PersonalTodo} from "../../shared/home-hub";
@@ -102,7 +103,7 @@ async function priceDeskAllowed(db:Db,principal:IdentityPrincipal):Promise<boole
 type BankPending={count:number;names:string[]};
 const NO_BANK:BankPending={count:0,names:[]};
 const NO_LEGAL:BankPending=NO_BANK;
-async function counts(db:Db,memberId:number,day:string,cutoff:string,botAllowed=false,tagPending:TagPending=NO_TAGS,price:PriceDeskPending=NO_PRICE_DESK,bank:BankPending=NO_BANK,legal:BankPending=NO_LEGAL):Promise<HubReminderCounts>{
+async function counts(db:Db,memberId:number,day:string,cutoff:string,botAllowed=false,tagPending:TagPending=NO_TAGS,price:PriceDeskPending=NO_PRICE_DESK,bank:BankPending=NO_BANK,legal:BankPending=NO_LEGAL,proposals:BankPending=NO_LEGAL):Promise<HubReminderCounts>{
  const result=await one<{overdue:number;today:number;personal:number;company:number}>(db,
  "SELECT"+
  " (SELECT COUNT(*) FROM personal_todos t WHERE t.member_id=? AND t.completed_at IS NULL AND t.due_date < ?) AS overdue,"+
@@ -112,7 +113,7 @@ async function counts(db:Db,memberId:number,day:string,cutoff:string,botAllowed=
  memberId,day,memberId,day,memberId,memberId,cutoff,memberId);
  const c={overdue:result?.overdue??0,today:result?.today??0,personal:result?.personal??0,company:result?.company??0};
  const b=await botPending(db,day,botAllowed);
- return {...c,...b,nameTags:tagPending.count,priceDesk:price.count,bankAccounts:bank.count,legalWatch:legal.count,total:c.overdue+c.today+c.personal+c.company+b.bot+tagPending.count+price.count+bank.count+legal.count};
+ return {...c,...b,nameTags:tagPending.count,priceDesk:price.count,bankAccounts:bank.count,legalWatch:legal.count,legalProposals:proposals.count,total:c.overdue+c.today+c.personal+c.company+b.bot+tagPending.count+price.count+bank.count+legal.count+proposals.count};
 }
 function remindersCursor(raw:string|null):[number,string,string]|null{
  if(!raw)return null;
@@ -120,7 +121,7 @@ function remindersCursor(raw:string|null):[number,string,string]|null{
  if(!match)throw new Problem("HUB_INVALID","提醒清單位置不正確");
  return [Number(match[1]),match[2],match[3]];
 }
-async function reminderPage(db:Db,memberId:number,day:string,raw:string|null,n:number,cutoff:string,botAllowed=false,tagPending:TagPending=NO_TAGS,price:PriceDeskPending=NO_PRICE_DESK,bank:BankPending=NO_BANK,legal:BankPending=NO_LEGAL){
+async function reminderPage(db:Db,memberId:number,day:string,raw:string|null,n:number,cutoff:string,botAllowed=false,tagPending:TagPending=NO_TAGS,price:PriceDeskPending=NO_PRICE_DESK,bank:BankPending=NO_BANK,legal:BankPending=NO_LEGAL,proposals:BankPending=NO_LEGAL){
  const cursor=remindersCursor(raw),tier=cursor?.[0]??-1,at=cursor?.[1]??"",id=cursor?.[2]??"";
  // One bounded UNION query, indexed by each source. No history downloads or whole-table JS merge.
  const sql="SELECT tier,kind,item_id,title,sort_at,subtitle FROM ("+
@@ -133,7 +134,7 @@ async function reminderPage(db:Db,memberId:number,day:string,raw:string|null,n:n
    memberId,day,memberId,memberId,cutoff,memberId,memberId,day,tier,tier,tier,at,at,id,n+1);
  const more=rows.length>n,visible=rows.slice(0,n),last=visible.at(-1);
  const items:HubReminder[]=visible.map(r=>({tier:r.tier,kind:r.kind,id:r.item_id,title:r.title,sortAt:r.sort_at,subtitle:r.subtitle}));
- const c=await counts(db,memberId,day,cutoff,botAllowed,tagPending,price,bank,legal);
+ const c=await counts(db,memberId,day,cutoff,botAllowed,tagPending,price,bank,legal,proposals);
  // One summary line on the first page for BOT 待審稿件; it links to the BOT 管理中心.
  if(!raw&&c.bot)items.unshift({tier:-1,kind:"bot",id:"pending",title:"BOT 待審稿件 "+c.bot+" 件",sortAt:"",subtitle:c.botOverdue?"含 "+c.botOverdue+" 件逾期":"今日送來"});
  // 品名標籤待確認：點進商品頁；副標題列出前 3 個待確認標籤。
@@ -143,7 +144,10 @@ async function reminderPage(db:Db,memberId:number,day:string,raw:string|null,n:n
  if(!raw&&bank.count)items.unshift({tier:-1,kind:"bankAccount",id:"pending",title:"薪資帳戶已變更 "+bank.count+" 人",sortAt:"",
   subtitle:bank.names.slice(0,3).join("、")+(bank.count>3?" 等":"")});
  // 人事法規：官方修正日期變動、人事還沒按「已核對」；點了開人事設定的人事法規頁。
- if(!raw&&legal.count)items.unshift({tier:-1,kind:"legalWatch",id:"pending",title:"人事法規有修正 "+legal.count+" 項",sortAt:"",
+ // 法規修改提案（AI 提案，待確認）：有「人事－法規更新確認」權限的人（含超級管理員）。
+ if(!raw&&proposals.count)items.unshift({tier:-1,kind:"legalProposal",id:"pending",title:"人事法規更新提案，待確認 "+proposals.count+" 項",sortAt:"",
+  subtitle:proposals.names.slice(0,3).join("、")+(proposals.count>3?" 等":"")});
+ if(!raw&&legal.count)items.unshift({tier:-1,kind:"legalWatch",id:"pending",title:"人事法規有更新，待核對 "+legal.count+" 項",sortAt:"",
   subtitle:legal.names.slice(0,3).join("、")+(legal.count>3?" 等":"")});
  // 價格觀測室：一件一行（只寫品名，不寫價格；分類「價格觀測室」由鈴鐺加在副標前），點了開價格觀測室那一件；超過 5 件，其餘併成一行開價格觀測室列表。
  if(!raw&&price.count){
@@ -190,7 +194,8 @@ async function handleAuthorized(request:Request,db:Db,member:AppMemberRecord,pri
  const price=await priceDeskPending(db,memberId,forBell&&await priceDeskAllowed(db,principal));
  const bank=await bankChangePending(db,forBell&&principal.workspaceRole==="SUPER_ADMIN");
  const legal=await legalReviewPending(db,forBell&&principal.workspaceRole==="SUPER_ADMIN");
- if(method==="GET"&&path==="/api/hub/reminders")return success(await reminderPage(db,memberId,day,url.searchParams.get("before"),limit(url.searchParams.get("limit"),5,20),cutoff,botAllowed,tagPending,price,bank,legal),requestId);
+ const proposals=await legalProposalPending(db,forBell&&(await checkModuleAccess(db,principal,"HR_LEGAL_CONFIRM")).allowed);
+ if(method==="GET"&&path==="/api/hub/reminders")return success(await reminderPage(db,memberId,day,url.searchParams.get("before"),limit(url.searchParams.get("limit"),5,20),cutoff,botAllowed,tagPending,price,bank,legal,proposals),requestId);
  if(method==="POST"&&path==="/api/hub/price-desk/seen"){
   if(!await priceDeskAllowed(db,principal))return failure({code:"ACCESS_DENIED",message:"沒有價格觀測室通知"},requestId,403);
   const input=await readJsonObject(request,8192);
@@ -202,7 +207,7 @@ async function handleAuthorized(request:Request,db:Db,member:AppMemberRecord,pri
    many<TodoRow>(db,TODO_SELECT+" WHERE member_id=? AND completed_at IS NULL ORDER BY (due_date IS NULL),due_date,id DESC LIMIT 5",memberId),
    noticePage(db,memberId,"company","inbox",null,cutoff,2),
    noticePage(db,memberId,"personal","inbox",null,cutoff,2),
-   counts(db,memberId,day,cutoff,botAllowed,tagPending,price,bank,legal),
+   counts(db,memberId,day,cutoff,botAllowed,tagPending,price,bank,legal,proposals),
   ]);
   const summary:HubSummary={counts:c,todos:todoData.map(todo),company:company.items,personal:personal.items};
   return success(summary,requestId);
