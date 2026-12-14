@@ -9,6 +9,7 @@ import {HrValidationError,object,integer,required} from '../hr/hr-validation';
 import {AuditService} from '../audit/audit-service';
 import type {HrContext} from '../hr/hr-service';
 import {failure,success} from './response';
+import {HrBankAccountService} from '../hr/hr-bank-account';
 export async function handleHrPayrollRoute(request:Request,db:D1Database,ctx:HrContext):Promise<Response|null>{
  const u=new URL(request.url),path=u.pathname.replace('/api/business/hr',''),id=ctx.requestId;
  if(!path.startsWith('/payroll')&&!path.startsWith('/settings/payroll')&&path!=='/settings/attendance-correction-grants')return null;
@@ -30,6 +31,7 @@ export async function handleHrPayrollRoute(request:Request,db:D1Database,ctx:HrC
    return success({members:members.results??[],stores:stores.results??[]},id);
   }
   if(profile){if(request.method==='GET')return success(await service.profiles(+profile[1]),id);if(request.method==='POST')return success(await service.saveProfile(+profile[1],await body(),ctx),id);}
+  if(path==='/payroll/bank-transfer'&&request.method==='POST')return success(await new HrBankAccountService(db).payrollTransfer(payrollMonth(String(object(await request.json().catch(()=>null)).month??'')),ctx),id);
   if(path==='/payroll/month'&&request.method==='GET')return success(await service.monthOverview(payrollMonth(u.searchParams.get('month'))),id);
   if(path==='/payroll/runs'&&request.method==='GET')return success(await service.list(payrollMonth(u.searchParams.get('month')),u.searchParams.has('employeeId')?integer(Number(u.searchParams.get('employeeId')),'employeeId',true):null),id);
   if(path==='/payroll/calculate'&&request.method==='POST')return success(await service.calculate(await body(),ctx),id);

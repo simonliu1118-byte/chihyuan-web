@@ -11,6 +11,8 @@ import {useFormPrompt} from '../../ui/overlays/useFormPrompt';
 import {useLatestRequest} from '../../ui/foundation/useLatestRequest';
 import {useNavigationGuard,useUnsavedChangesGuard} from '../../ui/foundation/useUnsavedChangesGuard';
 import {taipeiToday} from '../../../shared/erp-query-history';
+import {HrBankTransferDialog} from './HrBankTransferDialog';
+import type {BankTransferRow} from '../../../shared/hr-bank';
 import {HrPayrollDetail,type PayrollNavTarget} from './HrPayrollDetail';
 import {FLOW_LABEL,FLOW_ORDER,FLOW_TONE,calcSkipped,calcTargets,calculateAll,confirmAll,confirmTargets,filterRows,flowStatus,monthLabel,pendingCount,proposedPayday,slashDate,statusCounts,totals,type BatchOutcome,type FlowStatus,type MonthRow} from './hr-payroll-flow';
 import './hr-payroll-flow.css';
@@ -36,6 +38,7 @@ export function HrPayrollMonthly({initialMonth,initialEmployeeId=null,refreshTok
  const [selected,setSelected]=useState<number|null>(initialEmployeeId);
  const [stale,setStale]=useState<Set<number>>(new Set());
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[progress,setProgress]=useState<{label:string;done:number;total:number}|null>(null),[batch,setBatch]=useState<Batch|null>(null);
+ const [transfer,setTransfer]=useState<BankTransferRow[]|null>(null);
  const [daysDirty,setDaysDirty]=useState(false),[recalcSignal,setRecalcSignal]=useState(0);
  const writing=useRef(false),pendingSalary=useRef<number|null>(null);
  const request=useLatestRequest(month),navigation=useNavigationGuard();
@@ -68,7 +71,7 @@ export function HrPayrollMonthly({initialMonth,initialEmployeeId=null,refreshTok
  }
  async function chooseMonth(value:string){
   if(busy||!MONTH.test(value)||value===month||!await navigation.canLeave())return;
-  setPayDate(proposedPayday(value));setPayDateEdited(false);setSelected(null);setFilter(null);setStale(new Set());setBatch(null);setNotice('');setDaysDirty(false);setMonth(value);
+  setPayDate(proposedPayday(value));setPayDateEdited(false);setSelected(null);setFilter(null);setStale(new Set());setBatch(null);setNotice('');setDaysDirty(false);setTransfer(null);setMonth(value);
  }
  async function select(employeeId:number|null){
   if(busy)return;
@@ -110,6 +113,8 @@ export function HrPayrollMonthly({initialMonth,initialEmployeeId=null,refreshTok
   });
   setProgress(null);
  }
+ // 顯示匯款資料：只在本月有「已確認、尚未發放」的薪資時出現；伺服器同樣檢查，並且每次都寫稽核。
+ async function showTransfer(){await run(async()=>{const r=await apiRequest<{month:string;rows:BankTransferRow[]}>(ROOT+'/payroll/bank-transfer',{method:'POST',json:{month}});setTransfer(r.rows)})}
  function onRaiseFromDetail(id:number,name:string){pendingSalary.current=id;onRaise(id,name);}
 
  const detail=current?<HrPayrollDetail key={month+':'+current.employeeId} row={current} month={month} payDate={payDate} stale={stale.has(current.employeeId)} busy={busy} recalcSignal={recalcSignal}
@@ -121,6 +126,7 @@ export function HrPayrollMonthly({initialMonth,initialEmployeeId=null,refreshTok
    <MonthPicker value={month} disabled={busy} onChange={target=>void chooseMonth(target)}/>
    <span className="cy-pay-paydate">預定給付日 {slashDate(payDate)} <button type="button" className="cy-pay-link" disabled={busy} onClick={()=>setPayDateDialog(payDate)}>變更</button></span>
    <span className="cy-pay-head-actions">
+    {rows.some(r=>r.run?.status==='confirmed')?<button type="button" className="cy-op-button" disabled={busy} onClick={()=>void showTransfer()}>顯示匯款資料</button>:null}
     <button type="button" className="cy-op-button" disabled={busy||!confirmable.length} onClick={()=>void confirmEveryone()}>確認全部無待補（{confirmable.length}）</button>
     <button type="button" className="cy-op-button primary" disabled={busy||!targets.length} onClick={()=>void calculateEveryone()}>計算全部（{targets.length} 人）</button>
    </span>
@@ -162,6 +168,7 @@ export function HrPayrollMonthly({initialMonth,initialEmployeeId=null,refreshTok
     <button type="button" className="cy-op-button primary" disabled={!payDateDialog} onClick={()=>{if(payDateDialog){setPayDate(payDateDialog);setPayDateEdited(payDateDialog!==proposedPayday(month));}setPayDateDialog(null);}}>確定</button></div>}>
    <DateInput className="cy-op-input" value={payDateDialog??''} onChange={setPayDateDialog}/>
   </Dialog>
+  {transfer?<HrBankTransferDialog month={month} rows={transfer} onClose={()=>setTransfer(null)}/>:null}
   {promptDialog}{confirmationDialog}
  </section>;
 }

@@ -7,6 +7,7 @@ import {ModuleSections} from "../../ui/mobile/ModuleSections";
 import {useCompactLayout} from "../../ui/foundation/useCompactLayout";
 import {RecordSheet,RecordRows,type RowColumn,type SheetRow} from "../../ui/forms/RecordSheet";
 import {NationalIdReveal} from "./NationalIdReveal";
+import {HrBankAccountPanel} from "./HrBankAccountPanel";
 import {PhoneText} from "../../ui/forms/PhoneInput";
 import {useLatestRequest} from "../../ui/foundation/useLatestRequest";
 import {Loading} from "../../ui/feedback/Loading";
@@ -240,6 +241,7 @@ function ProfileTab({profile,account,accountNo,compact}:{profile:Profile;account
  ];
  return <div className="cy-my-profile-stack">
   <section className="cy-op-panel"><h2>帳號資料</h2><FieldSheet label="帳號資料" compact={compact} rows={accountRows(accountNo,account,compact)}/></section>
+  <section className="cy-op-panel"><HrBankAccountPanel base="/api/business/hr/me/bank-account" lookupUrl="/api/business/hr/me/bank-directory" resetKey={e.employee_no} defaultName={e.name}/></section>
   <section className="cy-op-panel"><h2>人事資料</h2>
    <FieldSheet label="人事資料" compact={compact} rows={compact?phoneRows:desktop}/>
    {rows<Profile["statusChanges"][number]>("異動紀錄",[col("生效日",c=>formatDate(c.effective_date),"9em"),col("異動",c=>(STATUS[c.previous_status]??c.previous_status)+" → "+(STATUS[c.next_status]??c.next_status))],profile.statusChanges,(c,i)=>c.effective_date+i)}

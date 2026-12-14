@@ -9,6 +9,7 @@ import {taipeiToday} from "../../../shared/erp-query-history";
 import {HrProfileFileField} from "./HrProfileFileField";
 import {formatDate} from "../../ui/foundation/format";
 import {NationalIdReveal} from "./NationalIdReveal";
+import {HrBankAccountPanel} from "./HrBankAccountPanel";
 import {PhoneInput,PhoneText} from "../../ui/forms/PhoneInput";
 import type {Draft,EmployeeDetail,MemberOption} from "./HrOperationalPage";
 
@@ -200,6 +201,7 @@ export function HrEmployeeSheet({value,detail,editing,creating,busy,members,stor
  };
  return <div className="cy-hr-sheet cy-hr-profile">
   <RecordSheet label="員工資料單" editing={editing} rows={underSide(rows)} mobileColumns={2} side={{label:"相片",rowCount:SIDE_ROWS,content:portrait}}/>
+  {!creating&&detail?<HrBankAccountPanel base={"/api/business/hr/employees/"+detail.id+"/bank-account"} lookupUrl="/api/business/hr/bank-directory" resetKey={detail.id} hr defaultName={detail.name}/>:null}
   <RecordRows title="學歷" editing={editing} busy={busy} rows={education} columns={educationColumns} grid={HISTORY_GRID} rowKey={(_,i)=>i}
    onInsert={i=>insert("education",i,{school:"",department:"",startMonth:"",endMonth:"",note:"",graduation:""})} onRemove={i=>remove("education",i)}/>
   <RecordRows title="工作經歷" editing={editing} busy={busy} rows={workHistory} columns={workColumns} grid={HISTORY_GRID} rowKey={(_,i)=>i}

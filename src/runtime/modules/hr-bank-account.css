@@ -1,0 +1,7 @@
+.cy-bank{display:grid;gap:8px;margin-top:12px}
+.cy-bank-actions{display:inline-flex;gap:8px;align-items:center}
+.cy-bank-empty{margin:0}
+.cy-bank-changed{color:var(--cy-danger)}
+.cy-bank-table .num{text-align:right;font-variant-numeric:tabular-nums}
+.cy-bank-hint{margin:0 0 8px}
+.cy-bank .cy-op-notice{margin:0}

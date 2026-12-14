@@ -1,0 +1,29 @@
+import {useEffect,useRef,useState} from "react";
+import {apiRequest} from "../../api/client";
+import {formatDateTime} from "../../ui/foundation/format";
+import {BANK_DIRECTORY_DATASET} from "../../../shared/hr-bank";
+import {HR_OFFICIAL_UPDATE_SCHEDULE} from "../../../shared/hr-official-updates";
+import {SettingsPane,SettingsTable} from "./HrSettingsPane";
+
+const ROOT="/api/business/hr/settings/bank-directory";
+interface Status{count:number;sourceUrl:string;state:{checked_at:string|null;success_at:string|null;error:string}|null}
+/** 銀行清單: the official 金融機構代號 list behind 薪資帳戶's auto-fill. Downloaded on the HR official-data schedule; 立即更新 downloads it now. */
+export function HrBankDirectorySettings(){
+ const [status,setStatus]=useState<Status|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
+ const writing=useRef(false);
+ async function load(){setStatus(await apiRequest<Status>(ROOT))}
+ useEffect(()=>{void load().catch(e=>setError(e instanceof Error?e.message:"讀取失敗"))},[]);
+ async function update(){if(writing.current)return;writing.current=true;setBusy(true);setError("");setNotice("");
+  try{const r=await apiRequest<{ok:boolean;message:string}>(ROOT,{method:"POST"});if(r.ok)setNotice(r.message);else setError(r.message);await load()}
+  catch(e){setError(e instanceof Error?e.message:"更新失敗")}finally{writing.current=false;setBusy(false)}
+ }
+ const state=status?.state;
+ return <SettingsPane title="銀行清單" hint={HR_OFFICIAL_UPDATE_SCHEDULE+"（臺灣時間）；下載財金公司公開的金融機構總分支機構代號，供薪資帳戶自動帶入銀行與分行名稱。"} actionLabel="立即更新" onAction={()=>void update()} actionDisabled={!status||busy} error={error} notice={notice}>
+  <SettingsTable stacked label="銀行清單狀態" columns={<><col/><col/><col/><col/></>} head={<><th>資料來源</th><th>筆數</th><th>最近成功</th><th>狀態</th></>}>
+   <tr><td data-label="資料來源" data-priority="title"><a href={BANK_DIRECTORY_DATASET} target="_blank" rel="noreferrer">政府資料開放平臺：總分支機構位置</a></td>
+    <td data-label="筆數">{status?status.count.toLocaleString("zh-TW"):""}</td>
+    <td data-label="最近成功">{state?.success_at?formatDateTime(state.success_at):"尚未下載"}</td>
+    <td data-label="狀態">{state?.error?state.error:status&&!status.count?"尚未下載，帳戶名稱需自行輸入":"正常"}</td></tr>
+  </SettingsTable>
+ </SettingsPane>
+}

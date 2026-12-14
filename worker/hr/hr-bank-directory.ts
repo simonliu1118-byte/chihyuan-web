@@ -1,0 +1,83 @@
+import {BANK_DIRECTORY_KEY,BANK_DIRECTORY_URL,type BankLookup} from "../../shared/hr-bank";
+import {AuditService} from "../audit/audit-service";
+import {claim,finish} from "./hr-official-updates";
+import {parseCsv} from "./hr-payroll-import";
+import {HrValidationError} from "./hr-validation";
+
+/**
+ * 金融機構總分支機構代號：官方清單（財金公司開放資料，來源網址只在 shared/hr-bank.ts 一處）於正式環境下載，
+ * 存在 hr_bank_directory；不內建任何清單。下載時間掛在既有的人事官方資料排程，另有管理員「立即更新」。
+ */
+type Fetcher=typeof fetch;
+export interface BankDirectoryRow{bankCode:string;branchCode:string;bankName:string;branchName:string}
+const LIMIT=3_000_000,CHUNK=300;
+const HEAD="銀行代號/總機構代碼,分支機構代號,金融機構名稱,分支機構名稱,地址";
+const errorText=(e:unknown)=>e instanceof Error?e.message.slice(0,500):"官方銀行清單更新失敗";
+
+/** Strict parse: the header must match, every branch row needs a 3-digit bank and 4-digit branch code. Head-office rows (no branch code) are skipped. */
+export function parseBankDirectory(csv:string):BankDirectoryRow[]{
+ const rows=parseCsv(csv.replace(/^﻿/,"")),head=rows.shift()?.map(s=>s.trim()).join(",");
+ if(head!==HEAD)throw Error("官方銀行清單欄位不符");
+ const seen=new Set<string>(),out:BankDirectoryRow[]=[];
+ for(const r of rows){
+  if(r.length===1&&!r[0].trim())continue;
+  if(r.length!==5)throw Error("官方銀行清單列格式異常");
+  const bankCode=r[0].trim(),branchCode=r[1].trim(),bankName=r[2].trim(),branchName=r[3].trim();
+  if(!/^\d{3}$/.test(bankCode))throw Error("官方銀行清單銀行代號異常");
+  if(!branchCode)continue;
+  if(!/^\d{4}$/.test(branchCode)||!bankName||!branchName||bankName.length>60||branchName.length>60)throw Error("官方銀行清單分行資料異常");
+  const key=bankCode+branchCode;
+  if(seen.has(key))continue;
+  seen.add(key);out.push({bankCode,branchCode,bankName,branchName});
+ }
+ // A truncated or wrong file must never replace a good list.
+ if(out.length<1000)throw Error("官方銀行清單筆數過少，已保留原清單");
+ return out;
+}
+async function download(transport:Fetcher):Promise<string>{
+ const url=new URL(BANK_DIRECTORY_URL);
+ if(url.protocol!=="https:"||url.port||url.username||url.password)throw Error("非核准官方資料來源");
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),25000);
+ try{
+  const r=await transport(url.href,{redirect:"manual",signal:controller.signal,headers:{Accept:"text/csv,*/*","User-Agent":"CYWEB-Payroll/1.0"}});
+  if(!r.ok)throw Error("官方銀行清單來源HTTP "+r.status+"（"+url.hostname+"）");
+  const reader=r.body?.getReader();if(!reader)throw Error("官方銀行清單沒有內容");
+  const chunks:Uint8Array[]=[];let size=0;
+  try{while(true){const item=await reader.read();if(item.done)break;size+=item.value.byteLength;if(size>LIMIT)throw Error("官方銀行清單過大");chunks.push(item.value)}}finally{await reader.cancel().catch(()=>{})}
+  const bytes=new Uint8Array(size);let offset=0;for(const c of chunks){bytes.set(c,offset);offset+=c.byteLength}
+  try{return new TextDecoder("utf-8",{fatal:true,ignoreBOM:false}).decode(bytes)}catch{return new TextDecoder("big5",{fatal:true,ignoreBOM:false}).decode(bytes)}
+ }finally{clearTimeout(timer)}
+}
+export async function directoryCount(db:D1Database):Promise<number>{
+ return (await db.prepare("SELECT COUNT(*) AS n FROM hr_bank_directory").first<{n:number}>())?.n??0;
+}
+export async function bankDirectoryStatus(db:D1Database){
+ const state=await db.prepare("SELECT key,checked_at,success_at,error,revision,review_required,source_url FROM hr_official_update_state WHERE key=?").bind(BANK_DIRECTORY_KEY).first();
+ return {count:await directoryCount(db),sourceUrl:BANK_DIRECTORY_URL,state:state??null};
+}
+/** One round trip per lookup; unknown codes return null names so the form falls back to manual entry. */
+export async function lookupBank(db:D1Database,bank:string|null,branch:string|null):Promise<BankLookup>{
+ if(bank!==null&&!/^\d{3}$/.test(bank))throw new HrValidationError("bank","銀行代碼須為 3 碼數字");
+ if(branch!==null&&!/^\d{4}$/.test(branch))throw new HrValidationError("branch","分行代碼須為 4 碼數字");
+ const count=await directoryCount(db);
+ const bankName=bank?(await db.prepare("SELECT bank_name FROM hr_bank_directory WHERE bank_code=? LIMIT 1").bind(bank).first<{bank_name:string}>())?.bank_name??null:null;
+ const branchName=bank&&branch?(await db.prepare("SELECT branch_name FROM hr_bank_directory WHERE bank_code=? AND branch_code=?").bind(bank,branch).first<{branch_name:string}>())?.branch_name??null:null;
+ return {bankName,branchName,directoryCount:count};
+}
+/** Replaces the whole list in one batch; the lease keeps two runs from overlapping. */
+export async function updateBankDirectory(db:D1Database,now:string,actor:number|null,transport:Fetcher=fetch,period?:string){
+ const lease=await claim(db,BANK_DIRECTORY_KEY,now,period);
+ if(!lease)return {ok:false,message:"已執行或更新中",count:0};
+ try{
+  const list=parseBankDirectory(await download(transport));
+  const statements:D1PreparedStatement[]=[
+   db.prepare("SELECT CASE WHEN EXISTS(SELECT 1 FROM hr_official_update_state WHERE key=? AND lease_until=?) THEN 1 ELSE json('') END").bind(BANK_DIRECTORY_KEY,lease),
+   db.prepare("DELETE FROM hr_bank_directory")];
+  for(let i=0;i<list.length;i+=CHUNK)statements.push(db.prepare("INSERT INTO hr_bank_directory(bank_code,branch_code,bank_name,branch_name) SELECT json_extract(value,'$[0]'),json_extract(value,'$[1]'),json_extract(value,'$[2]'),json_extract(value,'$[3]') FROM json_each(?)")
+   .bind(JSON.stringify(list.slice(i,i+CHUNK).map(r=>[r.bankCode,r.branchCode,r.bankName,r.branchName]))));
+  statements.push(new AuditService(db).prepareRecord({entityType:"hr_setting",entityKey:BANK_DIRECTORY_KEY,action:"hr_setting.updated",actorEmployeeId:actor,requestId:crypto.randomUUID(),after:{source:BANK_DIRECTORY_URL,count:list.length}}));
+  statements.push(db.prepare("UPDATE hr_official_update_state SET source_url=?,revision=?,success_at=?,error='',lease_until=NULL WHERE key=? AND lease_until=?").bind(BANK_DIRECTORY_URL,String(list.length),now,BANK_DIRECTORY_KEY,lease));
+  await db.batch(statements);
+  return {ok:true,message:"已更新 "+list.length+" 筆分行資料",count:list.length};
+ }catch(e){const error=errorText(e);await finish(db,BANK_DIRECTORY_KEY,lease,now,error);return {ok:false,message:error,count:0}}
+}

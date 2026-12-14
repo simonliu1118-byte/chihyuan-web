@@ -783,3 +783,6 @@ V0.33.16（0098）人事月結：`hr_month_closes(store_id,month)`（`closed_at`
 0099 與 0100 見上段；V0.33.18 的協力廠商與 BOM 欄位語意見 §10、§11。
 
 `0101_item_name_tags.sql` 新增 `item_name_tags(tag PK, kind, status, suggested_kind, first_seen_at, confirmed_at, confirmed_by→app_members ON DELETE SET NULL, updated_at)`：`kind` 為 `ended／outOfStock／lastFew／changed／special／notTag`，`status` 為 `confirmed／pending`；種子為原有 25 個標籤（`confirmed`，`confirmed_by` NULL）加「輔行訣五臟用藥法要」（`notTag`）。同時重建 `app_member_module_access`，`module_code` CHECK 加入 `ITEMS_NAME_TAG_NOTICE`（既有授權原樣保留）。備份新增 `item_name_tags`（CURRENT_MIGRATION＝`0101_item_name_tags`）。
+
+`0104_hr_bank_accounts.sql`（V0.33.31）新增 `hr_bank_accounts(employee_id PK→hr_employees, bank_code, bank_name, branch_code, branch_name, account_no, account_name, updated_at, updated_by, updated_via)`、`hr_bank_account_changes(id, employee_id, changed_at, changed_by, via, acknowledged_at, acknowledged_by)` 與 `hr_bank_directory(bank_code, branch_code, bank_name, branch_name; PK 兩碼)`。前兩張與身分證字號一樣進可攜備份；`hr_bank_directory` 是可重新下載的官方清單，列在 `EPHEMERAL_TABLES`，不進備份。清單的下載狀態沿用 `hr_official_update_state` 的 `key='bank:directory'`。
+

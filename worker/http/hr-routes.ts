@@ -5,6 +5,8 @@ import { identityClient, type IdentityRuntimeEnv } from "./auth-routes";
 import { handleEmployeeFile } from "../hr/hr-employee-files";
 import { HrService } from "../hr/hr-service";
 import { HrSelfService, selfYear } from "../hr/hr-self-service";
+import { HrBankAccountService } from "../hr/hr-bank-account";
+import { bankDirectoryStatus, lookupBank, updateBankDirectory } from "../hr/hr-bank-directory";
 import { handleHrPhase2aRoute } from "./hr-phase2a-routes";
 import {handleHrPhase2bRoute,type HrFilesEnv} from "./hr-phase2b-routes";
 import { HrValidationError, date, integer, itemKind, object, required } from "../hr/hr-validation";
@@ -35,7 +37,9 @@ export async function handleHrRoute(request:Request,env:IdentityRuntimeEnv & HrF
   // 我的資料: any signed-in account, scoped to the HR row bound to that account only.
   // The only write-shaped call is the self-only ID reveal (POST); everything else is read-only.
   const selfReveal=url.pathname==="/api/business/hr/me/national-id/reveal";
-  if(selfReveal?request.method!=="POST":request.method!=="GET")return failure({code:"METHOD_NOT_ALLOWED",message:"不支援此操作"},requestId,405);
+  const bankPath=url.pathname==="/api/business/hr/me/bank-account",bankReveal=url.pathname==="/api/business/hr/me/bank-account/reveal";
+  const allowedMethod=request.method==="GET"||(request.method==="POST"&&(selfReveal||bankReveal))||(request.method==="PUT"&&bankPath);
+  if(!allowedMethod)return failure({code:"METHOD_NOT_ALLOWED",message:"不支援此操作"},requestId,405);
   const member=await resolveAppMember(env.DB,gate.principal);
   if(!member.isActive)return failure({code:"ACCESS_DENIED",message:"使用者已停用"},requestId,403);
   const self=new HrSelfService(env.DB),employee=await self.employeeOf(member.id);
@@ -45,6 +49,12 @@ export async function handleHrRoute(request:Request,env:IdentityRuntimeEnv & HrF
    if(!employee)return failure({code:"HR_NOT_BOUND",message:"帳號尚未綁定人事資料"},requestId,404);
    // 本人身分證字號：只依登入帳號綁定的那一列回傳，不接受任何員工參數，也不留存取紀錄（本人看自己的資料）。
    if(selfReveal)return success(await self.nationalId(employee),requestId);
+   // 薪資匯款帳戶：只依登入帳號綁定的那一列；本人修改立即生效並寫稽核，顯示完整帳號也寫稽核。
+   const bank=new HrBankAccountService(env.DB),bankCtx={actor:member.id,requestId,now:new Date().toISOString()};
+   if(bankPath&&request.method==="GET")return success(await bank.get(employee),requestId);
+   if(bankPath&&request.method==="PUT")return success(await bank.save(employee,await request.json().catch(()=>null),bankCtx,"self"),requestId);
+   if(bankReveal)return success(await bank.reveal(employee,bankCtx,true),requestId);
+   if(url.pathname==="/api/business/hr/me/bank-directory"){const q=url.searchParams;return success(await lookupBank(env.DB,q.get("bank"),q.get("branch")),requestId);}
    if(url.pathname==="/api/business/hr/me/leave")return success(await self.leave(employee,selfYear(url.searchParams.get("year"),today),today),requestId);
    if(url.pathname==="/api/business/hr/me/attendance")return success(await self.attendance(employee,url.searchParams.get("month")??today.slice(0,7)),requestId);
    if(url.pathname==="/api/business/hr/me/roster")return success(await self.roster(employee,url.searchParams.get("month")??today.slice(0,7)),requestId);
@@ -137,6 +147,19 @@ export async function handleHrRoute(request:Request,env:IdentityRuntimeEnv & HrF
     }
     if(path==="national-id/reveal" && request.method==="POST")
       return success(await service.reveal(employeeId,ctx),requestId);
+    if(path==="bank-account" || path==="bank-account/reveal" || path==="bank-account/acknowledge"){
+      const bank=new HrBankAccountService(env.DB);
+      if(path==="bank-account" && request.method==="GET")return success(await bank.get(employeeId,true),requestId);
+      if(path==="bank-account" && request.method==="PUT")return success(await bank.save(employeeId,await request.json().catch(()=>null),ctx,"hr"),requestId);
+      if(path==="bank-account/reveal" && request.method==="POST")return success(await bank.reveal(employeeId,ctx,false),requestId);
+      if(path==="bank-account/acknowledge" && request.method==="POST")return success(await bank.acknowledge(employeeId,ctx),requestId);
+    }
+  }
+  if(url.pathname==="/api/business/hr/bank-directory" && request.method==="GET")
+    return success(await lookupBank(env.DB,url.searchParams.get("bank"),url.searchParams.get("branch")),requestId);
+  if(url.pathname==="/api/business/hr/settings/bank-directory"){
+    if(request.method==="GET")return success(await bankDirectoryStatus(env.DB),requestId);
+    if(request.method==="POST")return success(await updateBankDirectory(env.DB,ctx.now,ctx.actor),requestId);
   }
   if(url.pathname==="/api/business/hr/settings/salary-item-types"){
     if(request.method==="GET"){

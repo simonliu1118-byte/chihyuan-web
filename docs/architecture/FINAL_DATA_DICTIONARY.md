@@ -845,3 +845,11 @@ V0.32.0：migration `0091_outsourcing_flow_v2.sql` 委外代工改版（收回�
 
 `price_desk_alert_reads`：`(member_id,item_no)` 複合主鍵（`member_id` FK `app_members` ON DELETE CASCADE）、`signature`（看過時的雜湊）、`read_at`。雜湊和 `price_desk_alerts` 相同就不再提醒；品號離開清單時一併刪除。
 
+### 薪資匯款帳戶（0104）
+
+`hr_bank_accounts`：`employee_id` 主鍵（FK `hr_employees`）、`bank_code`（3 碼數字）、`bank_name`（1–60）、`branch_code`（4 碼數字）、`branch_name`（1–60）、`account_no`（1–16 位數字，不含連字號）、`account_name`（1–60）、`updated_at`、`updated_by`（`app_members.id`）、`updated_via`（`self`｜`hr`）。API 只回遮罩帳號；完整帳號只經稽核過的 reveal。
+
+`hr_bank_account_changes`：`id`、`employee_id`（FK）、`changed_at`、`changed_by`、`via`（`self`｜`hr`）、`acknowledged_at`、`acknowledged_by`。不存帳號內容；鈴鐺以 `via='self' AND acknowledged_at IS NULL` 計人數，薪資匯款資料以 `changed_at` 判斷「本月帳戶已變更」。
+
+`hr_bank_directory`：`(bank_code, branch_code)` 複合主鍵、`bank_name`、`branch_name`。官方財金公司清單的下載結果（不含總機構列），不進備份。
+
