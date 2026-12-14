@@ -7,7 +7,7 @@ import {priceDeskItemUrl,type PriceDeskLink} from "./item/price-desk-link";
 import {requestModuleSettings} from "./settings-events";
 import "./home-hub.css";
 
-const category=(item:HubReminder)=>item.kind==="bot"?"BOT 審稿":item.kind==="nameTag"?"商品":item.kind==="bankAccount"?"人事":item.kind==="priceDesk"?"價格觀測室":item.kind==="todo"?"個人待辦":item.kind==="personal"?"個人通知":"公司公告";
+const category=(item:HubReminder)=>item.kind==="bot"?"BOT 審稿":item.kind==="nameTag"?"商品":item.kind==="bankAccount"||item.kind==="legalWatch"?"人事":item.kind==="priceDesk"?"價格觀測室":item.kind==="todo"?"個人待辦":item.kind==="personal"?"個人通知":"公司公告";
 export function NotificationBell({onNavigate,priceDesk=null}:{onNavigate:HubNavigate;priceDesk?:PriceDeskLink|null}){
  const [open,setOpen]=useState(false),[page,setPage]=useState<HubReminderPage|null>(null);
  const [busy,setBusy]=useState(false),[error,setError]=useState("");
@@ -47,6 +47,8 @@ export function NotificationBell({onNavigate,priceDesk=null}:{onNavigate:HubNavi
   // 品名標籤待確認 opens 商品設定 straight on the 品名標籤 tab (user 2026-12-13).
   else if(item.kind==="nameTag"){requestModuleSettings("items","item_name_tag");onNavigate("items")}
   else if(item.kind==="bankAccount")onNavigate("hr");
+  // 人事法規有修正：開人事設定的人事法規頁。
+  else if(item.kind==="legalWatch"){requestModuleSettings("hr","legal-watch");onNavigate("hr")}
   else if(item.kind==="priceDesk"){
    // 價格觀測室通知 (user 2026-12-13): open 價格觀測室 on that item (or its list for the folded line), then mark it seen.
    const nos=item.itemNos??[];

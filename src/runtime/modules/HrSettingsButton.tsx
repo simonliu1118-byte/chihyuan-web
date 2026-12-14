@@ -2,6 +2,7 @@ import {useNavigationGuard,useUnsavedChangesGuard} from '../../ui/foundation/use
 import {DateInput} from "../../ui/forms/DateInput";
 import {Field} from "../../ui/forms/Field";
 import {useEffect,useRef,useState,type FormEvent,type ReactNode} from "react";
+import {OPEN_MODULE_SETTINGS_EVENT,takeModuleSettingsRequest} from "./settings-events";
 import {Dialog} from "../../ui/overlays/Dialog";
 import {ModuleSettingsGear} from "../../ui/shell/ModuleSettingsGear";
 import {apiRequest} from "../../api/client";
@@ -105,6 +106,10 @@ const ALL=GROUPS.flatMap(g=>g.items);
 export function HrSettingsButton({holidayYear,disabled=false}:{holidayYear?:number;disabled?:boolean}={}){
  const [open,setOpen]=useState(false),[category,setCategory]=useState(holidayYear!==undefined?"holidays":ALL[0].key),[drilled,setDrilled]=useState(false);
  const compact=useCompactLayout();
+ // 鈴鐺「人事法規有修正」直接開到人事法規頁。
+ useEffect(()=>{if(holidayYear!==undefined)return;
+  const check=()=>{const section=takeModuleSettingsRequest("hr");const target=ALL.find(x=>x.key===section);if(target){setCategory(target.key);setDrilled(true);setOpen(true)}};
+  check();window.addEventListener(OPEN_MODULE_SETTINGS_EVENT,check);return()=>window.removeEventListener(OPEN_MODULE_SETTINGS_EVENT,check)},[holidayYear]);
  const navigation=useNavigationGuard();
  const active=ALL.find(x=>x.key===category)??ALL[0];
  function close(){setOpen(false);setDrilled(false)}

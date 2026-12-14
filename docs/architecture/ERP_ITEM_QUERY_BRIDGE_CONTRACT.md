@@ -300,6 +300,8 @@ CYapps `apps/CYERPAutoQuery/ItemFieldCatalog.cs`：
 
 **為什麼：** 一般健保費負擔金額表（資料集 [20246](https://data.gov.tw/dataset/20246) 的 CSV，`https://info.nhi.gov.tw/api/iode0000s01/Dataset?rId=…`）所在的 info.nhi.gov.tw 會直接中斷來自雲端機房 IP 的連線：Cloudflare Worker 得到 HTTP 520，Google Cloud 與一般瀏覽器代理同樣失敗；公司電腦（台灣寬頻，ERP Agent 所在）可以下載。網站因此不直接抓取，也**不內嵌任何 CSV 快照**，而是把官方網址交給公司電腦的 Agent 下載，再自行驗證、解析、匯入。Agent 端說明見 CYapps `apps/CYERPAutoQuery` README「官方檔案代下載」（Agent V1.4.6）。
 
+**V0.33.33 第二個用途 `HR_LAW_REVISION`：** 人事法規兩項勞動部行政規則（`laws.mol.gov.tw`，拒絕雲端 IP，使用者 2026-12-14 同意此主機）也走這條佇列。`item_no='HR_LAW_REVISION'`、`target_code`=法規 key（`part-time`／`disaster`）、`keyword` JSON 為 `url`、`purpose`、`maxBytes`（1 MB）、`lawKey`、`lawName`；claim 回給 Agent 的內容與健保相同。回傳的 HTML 只用來解析修正日期（不存檔），再套用基準／待核對規則；失敗原因寫在 `hr_official_update_state.error`。許可主機 `OFFICIAL_DOWNLOAD_HOSTS` 加入 `laws.mol.gov.tw`；Agent 未更新時回 `DOWNLOAD_REJECTED`，網站顯示「公司電腦程式尚未支援此網站，請更新」。
+
 **佇列：** 沿用 ERP Agent 橋接的 `erp_item_queries`（migration 0100 把 `OFFICIAL_DOWNLOAD` 加進 `query_type`）。工作無擁有者（`owner_member_id` 為 NULL）、`item_no='HR_HEALTH_PREMIUM'`、參數以 JSON 存在 `keyword`（`url`、`purpose`、`maxBytes`，以及匯入要用的官方頁佐證文字）。同一網址同時只有一筆 `QUEUED`／`RUNNING`（唯一索引 `idx_erp_official_download_pending`）。會員不能建立這個類型（`MODULES_FOR_TYPE` 為空），也不出現在會員的排程佇列。只派給在 claim 的 `queryTypes` 列出 `OFFICIAL_DOWNLOAD` 的 Agent；舊版 Agent 不列出就領不到。不受 ERP 暫停（`hold_until`）影響，Agent 在 ERP 未開啟（`NOT_OPEN`）時也會執行；只有本機正在做手動查詢時 Agent 暫停領取。
 
 **claim 回傳的工作：**

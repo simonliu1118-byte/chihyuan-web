@@ -14,11 +14,11 @@ const whitelisted = (value: string): boolean => {
   } catch { return false; }
 };
 /** The parameters stored on the job; only this site writes them, but they are checked again before use. */
-export function officialDownloadParams(keyword: string | null): HealthDownloadParams {
+export function officialDownloadParams(keyword: string | null): HealthDownloadParams & { lawKey?: string; lawName?: string } {
   const value = JSON.parse(keyword ?? "{}") as Partial<HealthDownloadParams>;
   if (typeof value.url !== "string" || !whitelisted(value.url) || !(OFFICIAL_DOWNLOAD_PURPOSES as readonly string[]).includes(String(value.purpose))
     || !Number.isSafeInteger(value.maxBytes) || value.maxBytes! < 1) throw new OfficialDownloadInvalid("代下載工作的參數不正確");
-  return value as HealthDownloadParams;
+  return value as HealthDownloadParams & { lawKey?: string; lawName?: string };
 }
 const hex = (bytes: Uint8Array) => [...bytes].map(value => value.toString(16).padStart(2, "0")).join("");
 /**

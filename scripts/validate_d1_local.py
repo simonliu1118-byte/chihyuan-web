@@ -43,6 +43,7 @@ EXPECTED_MIGRATIONS = {
     "0102_hr_roster_confirm.sql",
     "0103_price_desk_alerts.sql",
     "0104_hr_bank_accounts.sql",
+    "0105_hr_legal_baseline_review.sql",
 }
 
 
