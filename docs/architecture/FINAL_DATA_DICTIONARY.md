@@ -794,7 +794,7 @@ rules_json為`shared/item-online-margin.ts`的PlatformMarginRules：基本／活
 
 ## V0.20.1 平台品類鍵與商品選擇（0072）
 
-`item_platform_fee_categories`：platform_id INTEGER FK→item_web_platforms(id)，category_id TEXT（1至80字元），聯合主鍵(platform_id,category_id)。這是目前rules_json.categoryFees的鍵投影，供商品外鍵約束；名稱、金額及方式仍只存版本化rules_json，不在投影重複。V0.33.35 起 rules_json.categoryFees[] 可帶選填 `activityValue`（活動時費率，字串，同 value 格式；沒有＝活動時也用 value），只存在 JSON，不進投影表、沒有 migration。
+`item_platform_fee_categories`：platform_id INTEGER FK→item_web_platforms(id)，category_id TEXT（1至80字元），聯合主鍵(platform_id,category_id)。這是目前rules_json.categoryFees的鍵投影，供商品外鍵約束；名稱、金額及方式仍只存版本化rules_json，不在投影重複。V0.33.35 起 rules_json.categoryFees[] 可帶選填 `activityValue`（活動時費率，字串，同 value 格式；沒有＝活動時也用 value），只存在 JSON，不進投影表、沒有 migration。V0.33.36 起 rules_json 可帶選填 `deliveryMethods[]`（出貨方式：name、feePercent、shippingFee、freeThreshold｜null，最多 5 筆；有它時 shipping.enabled 必須為 false），同樣只存在 JSON、沒有 migration；舊規則沒有＝空陣列。
 
 `item_platform_fee_selections`：item_id INTEGER FK→items(id) ON DELETE CASCADE、platform_id INTEGER、category_id TEXT，主鍵(item_id,platform_id)，複合外鍵(platform_id,category_id)→item_platform_fee_categories ON DELETE RESTRICT。索引(platform_id,category_id,item_id)支援使用中品類查核。兩表納入備份；不變更items成本／價格，也不猜舊商品品類。蝦皮與Mo+對應0061已固定的platform id1／2，顯示名稱可改，識別仍維持原平台。
 
