@@ -1,6 +1,6 @@
 import {needsFeeCategory} from '../../shared/item-platform-fee-categories';
 import type {ItemDetail,ItemWebPlatform} from '../../shared/item';
-import type {PlatformMarginRules,PlatformFee,MarginCoupon,OnlinePlatformMargin,CouponMarginEndpoint} from '../../shared/item-online-margin';
+import {categoryFeeForActivity,type PlatformMarginRules,type PlatformFee,type MarginCoupon,type OnlinePlatformMargin,type CouponMarginEndpoint} from '../../shared/item-online-margin';
 import {value,multiply,subtract,display,margin,itemNetCost,type Rational} from './item-margin-service';
 const zero=()=>value('0');
 const add=(a:Rational,b:Rational):Rational=>({numerator:a.numerator*b.denominator+b.numerator*a.denominator,denominator:a.denominator*b.denominator});
@@ -40,7 +40,7 @@ export function onlineMargins(item:ItemDetail,platforms:readonly ItemWebPlatform
    const result=margin(multiply(price,100n,105n),deductions);
    return {netSales:result.netSales,contributionAmount:result.grossProfit,contributionMarginPercent:result.grossMarginPercent,negative:result.negative};
   };
-  const price=value(entry.price),basicFees=[...rule.basicFees,...(categoryFee?[categoryFee]:[])],allFees=[...basicFees,...rule.activityFees];
+  const price=value(entry.price),basicFees=[...rule.basicFees,...(categoryFee?[categoryFee]:[])],allFees=[...rule.basicFees,...(categoryFee?[categoryFeeForActivity(categoryFee)]:[]),...rule.activityFees];
   output.basic=calculate(price,basicFees,false);output.activity=calculate(price,allFees,false);
   output.shipping=rule.shipping.enabled?calculate(price,allFees,true):null;
   output.basicShipping=rule.shipping.enabled?calculate(price,basicFees,true):null;

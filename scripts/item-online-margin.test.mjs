@@ -54,6 +54,24 @@ test('fee caps, no coupons/tiers, missing rules/cost, zero price, negative profi
  const excessive=config();excessive.coupons=Array.from({length:501},()=>config().coupons[0]);assert.throws(()=>normalizePlatformMarginRules(1,excessive),/validation/);
 });
 
+test('品類活動時費率只換掉「扣基本＋活動」那一側的品類費率；留空兩側都用平時費率（V0.33.35）',()=>{
+ const withRate=(value,activityValue)=>{const r=config();r.categoryFees=[{...r.categoryFees[0],value,...(activityValue===undefined?{}:{activityValue})}];return r};
+ const split=run(withRate('3','5'));
+ assert.equal(split.basic.contributionMarginPercent,run(withRate('3')).basic.contributionMarginPercent);
+ assert.equal(split.activity.contributionMarginPercent,run(withRate('5')).activity.contributionMarginPercent);
+ assert.notEqual(split.activity.contributionMarginPercent,run(withRate('3')).activity.contributionMarginPercent);
+ assert.equal(split.tiers[0].tierOnly.contributionAmount,run(withRate('5')).tiers[0].tierOnly.contributionAmount);
+ assert.equal(split.basicTiers[0].tierOnly.contributionAmount,run(withRate('3')).basicTiers[0].tierOnly.contributionAmount);
+ assert.equal(split.categoryFee.value,'3');assert.equal(split.categoryFee.activityValue,'5');
+ const blank=run(withRate('3',null)),none=run(withRate('3'));
+ assert.equal(blank.activity.contributionMarginPercent,none.activity.contributionMarginPercent);
+ const saved=normalizePlatformMarginRules(1,withRate('3','5'));assert.equal(saved.categoryFees[0].activityValue,'5');
+ assert.equal('activityValue' in normalizePlatformMarginRules(1,withRate('3','')).categoryFees[0],false);
+ assert.equal('activityValue' in normalizePlatformMarginRules(1,withRate('3')).categoryFees[0],false);
+ assert.throws(()=>normalizePlatformMarginRules(1,withRate('3','-1')),/validation/);
+ assert.throws(()=>normalizePlatformMarginRules(1,withRate('3','abc')),/validation/);
+});
+
 test('manual rule API is privileged, revisions atomic, detail response includes margin once, history/backup preserve settings',async()=>{
  const f=botCenterFixture();try{
  const service=new ItemService(f.db);await service.create(input,ctx);

@@ -1,7 +1,10 @@
 // Fee-adjusted contribution is distinct from the merchandise gross-profit metric.
 export interface ContributionValue {netSales:string;contributionAmount:string;contributionMarginPercent:string|null;negative:boolean}
 export interface PlatformFee {name:string;method:'percent'|'fixed';value:string;minimum:string|null;maximum:string|null}
-export interface PlatformCategoryFee extends PlatformFee {id:string}
+/** 品類費率。value＝平時（非檔期）費率，進「扣基本」；activityValue＝活動時（檔期）費率，選填，只取代「扣基本＋活動」那一側的品類費率；留空＝兩側都用 value（V0.33.35）。 */
+export interface PlatformCategoryFee extends PlatformFee {id:string;activityValue?:string|null}
+/** 活動時要用的品類費率：有 activityValue 就換成它，其他（計算方式、最低／最高收費）不變。 */
+export const categoryFeeForActivity=(fee:PlatformCategoryFee):PlatformCategoryFee=>fee.activityValue!=null&&fee.activityValue!==''?{...fee,value:fee.activityValue}:fee;
 export interface QuantityDiscount {quantity:number;discount:string}
 export interface MarginCoupon {name:string;method:'percent'|'fixed';value:string;threshold:string;cap:string|null}
 export interface PlatformMarginRules {platformId:number;revision:number;basicFees:PlatformFee[];categoryFees?:PlatformCategoryFee[];activityFees:PlatformFee[];shipping:{enabled:boolean;carrier:string;amount:string};tiers:QuantityDiscount[];coupons:MarginCoupon[]}

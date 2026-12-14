@@ -9,12 +9,12 @@ const stubs={
  '../../api/item-runtime-client':'export const loadItemMargin=(...a)=>globalThis.marginLoad(...a);',
  '../../../ui/feedback/FeedbackProvider':'export const FeedbackBanner=()=>null;export const useFeedbackMessage=()=>[null,()=>{},()=>{},"danger"];',
 };
-let ItemMarginPanel,ItemSheet,OnlineMarginTables;
+let ItemMarginPanel,ItemSheet,OnlineMarginTables,activityFeeText;
 try{
  await build({entryPoints:['src/runtime/modules/item/ItemMarginPanel.tsx','src/runtime/modules/item/ItemSheet.tsx','src/runtime/modules/item/OnlineMarginTables.tsx'],outdir:folder,bundle:true,platform:'node',format:'esm',outExtension:{'.js':'.mjs'},packages:'external',loader:{'.css':'empty'},plugins:[{name:'margin-ui-boundaries',setup(b){b.onResolve({filter:/.*/},a=>a.path in stubs?{path:a.path,namespace:'stub'}:undefined);b.onLoad({filter:/.*/,namespace:'stub'},a=>({contents:stubs[a.path]}));}}]});
  ({ItemMarginPanel}=await import(pathToFileURL(process.cwd()+'/'+folder+'/ItemMarginPanel.mjs')));
  ({ItemSheet}=await import(pathToFileURL(process.cwd()+'/'+folder+'/ItemSheet.mjs')));
- ({OnlineMarginTables}=await import(pathToFileURL(process.cwd()+'/'+folder+'/OnlineMarginTables.mjs')));
+ ({OnlineMarginTables,activityFeeText}=await import(pathToFileURL(process.cwd()+'/'+folder+'/OnlineMarginTables.mjs')));
 }finally{rmSync(folder,{recursive:true,force:true})}
 const walk=n=>Array.isArray(n)?n.flatMap(walk):!n||typeof n!=='object'?[]:[n,...walk(n.props?.children)];
 const result=(id,revision=1)=>({itemId:id,revision,baseUnit:'個',originalCost:'100',costTaxMode:'exclusive',payment:'105.00',inputTax:'5.00',netCost:'100.00',costStatus:null,rows:[]});
@@ -98,4 +98,13 @@ const point={netSales:'200.00',contributionAmount:'100.00',contributionMarginPer
  const base=rowOfLabel('扣基本'),at=base.indexOf('扣基本');
  assert.equal(rowOfLabel('品類')[1],'請先選擇品類');assert.equal(base[at+1],'—');assert.equal(base[at+2],'$100.00（50.00%）');
  assert.ok(!flat(tree).includes('蝦皮[')&&!flat(tree).includes('[蝦皮毛利明細]'),'unusable platform has no 明細 button');
+});
+
+test('活動費率列：品類有活動時費率時寫出活動時改用的費率，留空或相同時只列活動費用（V0.33.35）',()=>{
+ const rules={activityFees:[{name:'活動B',method:'percent',value:'2',minimum:null,maximum:null}]};
+ const fee={id:'c',name:'保健用品',method:'percent',value:'12',minimum:null,maximum:null};
+ assert.equal(activityFeeText({rules,categoryFee:{...fee,activityValue:'13'}}),'保健用品活動時改 13% ＋ 活動B 2%');
+ assert.equal(activityFeeText({rules,categoryFee:fee}),'活動B 2%');
+ assert.equal(activityFeeText({rules,categoryFee:{...fee,activityValue:null}}),'活動B 2%');
+ assert.equal(activityFeeText({rules,categoryFee:{...fee,activityValue:'12'}}),'活動B 2%');
 });
