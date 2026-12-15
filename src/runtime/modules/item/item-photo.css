@@ -26,3 +26,7 @@ button.cy-item-photo-box{cursor:pointer}
  .cy-item-master>.cy-item-cell.photo{order:2;grid-column:auto;grid-row:auto}
  .cy-item-master>.cy-item-cell.photo .cy-item-photo-body{justify-content:flex-start}
 }
+
+/* 照片格內編輯：方框下一排小圖示按鈕（‹ 更換 設為封面 移除 ›）。 */
+.cy-item-photo-body.edit{flex-direction:column;gap:6px}
+.cy-item-photo-tools{display:flex;justify-content:center;gap:2px}
