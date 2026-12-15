@@ -61,10 +61,9 @@
     {
       "source": "shared/cy-visual/icon-family/apps/image-studio/IMG.svg",
       "target": "src/assets/cy-apps/IMG.svg",
-      "bytes": 2017,
-      "sha256": "e4c671c18ed13b667eaed15de505d05b27fafcd8397deaea4eaa4ab2da858634",
-      "git_blob_sha1": "6dcd79537176832d3ae81476ade3a2bda921ac91",
-      "pending": "Candidate, not yet in AITeam main: copied from simonliu1118-byte/CYapps PR #704 apps/CYImageStudio/public/icon.svg; source path is the planned AITeam location after user approval."
+      "bytes": 1999,
+      "sha256": "5896ae3b8a0f4a858875ff6f83266aa13e7328088c9857741a0f886233edbeac",
+      "git_blob_sha1": "aa1b78f12014194d52e37f807b1151c21c418a75"
     }
   ]
 }
