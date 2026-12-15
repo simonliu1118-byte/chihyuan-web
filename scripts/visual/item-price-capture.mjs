@@ -81,6 +81,7 @@ try{
       const request=route.request(), url=new URL(request.url());
       if(url.origin!==origin)return route.abort();
       if(!url.pathname.startsWith("/api/"))return route.continue();
+      if(/^\/api\/business\/items\/\d+\/photos/.test(url.pathname))return route.fulfill({json:{ok:true,data:{photos:[]},requestId:"synthetic"}});
       let data;
       switch(url.pathname){
         case "/api/business/items": data={items:[summary],nextCursor:null}; break;

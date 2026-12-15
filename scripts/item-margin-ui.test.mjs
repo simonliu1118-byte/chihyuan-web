@@ -167,7 +167,7 @@ test('網路價卡：平台｜售價｜品類表，檢視只列有售價的平�
  assert.equal(deepNodes(et).filter(n=>n.type==='tr').length,5,'表頭＋4 個平台');
  const {readFileSync}=await import('node:fs');
  const css=readFileSync('src/runtime/modules/item/item-sheet.css','utf8'),src=readFileSync('src/runtime/modules/item/ItemSheet.tsx','utf8');
- assert.match(css,/\.cy-item-cards\{display:grid;grid-template-columns:minmax\(0,5fr\) minmax\(0,4fr\) minmax\(0,3fr\);gap:12px/);
+ assert.match(css,/\.cy-item-cards\{display:grid;grid-template-columns:384px minmax\(0,1fr\) 300px;gap:12px/,"售價卡固定寬、網路價卡吃剩餘寬度（user 2026-12-15）");
  assert.match(css,/\.cy-item-card-head\{display:flex;align-items:center;min-height:32px/);
  assert.match(css,/\.cy-item-ptable th,\.cy-item-ptable td\{[^}]*border-bottom:1px solid var\(--cy-border\);border-right:1px solid var\(--cy-border\)[^}]*height:32px/);
  assert.match(css,/\.cy-item-desk-link\{/);assert.match(src,/className="cy-item-desk-link"/);assert.doesNotMatch(src,/cy-op-button compact soft" href=/);
