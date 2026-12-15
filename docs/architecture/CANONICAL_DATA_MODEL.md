@@ -790,4 +790,4 @@ V0.33.16（0098）人事月結：`hr_month_closes(store_id,month)`（`closed_at`
 
 `0107_item_wholesale_condition.sql`（V0.33.39）重建 `item_wholesale_prices`：新增 `condition TEXT NOT NULL DEFAULT ''`（≤200 字），唯一鍵改為 `UNIQUE(item_id, condition, unit)`；`unit` 是真正的銷售單位（基本單位或單位換算單位）。舊資料 `unit` 不是基本單位也不是換算單位者，文字搬到 `condition`，`unit` 設為基本單位。
 
-`0108_hr_legal_schedules.sql`（V0.33.45）新增 `hr_legal_schedules(key PK（1～60 字）, law_key（GLOB 'law:*'）, effective_date（NULL 或 YYYY-MM-DD）, updated_at, updated_by)`，種子 `gender-equality-2026`／`law:gender`／施行日期 NULL；NULL＝照舊規定，填日期後事件日期在該日以後的假單改用新規定（規則在 `shared/hr-legal-schedule.ts`）。另新增假別 `hr_leave_types` 「育」育兒假（sort 19、法定、每事件 60 日、不給薪），施行日期填上前不開放申請。
+`0108_hr_legal_schedules.sql`（V0.33.46）新增 `hr_legal_schedules(key PK（1～60 字）, law_key（GLOB 'law:*'）, effective_date（NULL 或 YYYY-MM-DD）, updated_at, updated_by)`，種子 `gender-equality-2026`／`law:gender`／施行日期 NULL；NULL＝照舊規定，填日期後事件日期在該日以後的假單改用新規定（規則在 `shared/hr-legal-schedule.ts`）。另新增假別 `hr_leave_types` 「育」育兒假（sort 19、法定、每事件 60 日、不給薪），施行日期填上前不開放申請。

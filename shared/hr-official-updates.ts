@@ -26,7 +26,16 @@ export const LAW_WAITING_TEXT="等待公司電腦下載";
 export const LAW_OFFLINE_TEXT="公司電腦未在線，尚未下載";
 export const LAW_REJECTED_TEXT="公司電腦程式尚未支援此網站，請更新";
 export const LAW_REVIEW_TEXT="待核對";
-export type OfficialUpdateState={key:string;checked_at:string|null;success_at:string|null;error:string;revision:string;review_required:number;source_url:string;/** 1 while a company-PC download job for this law is queued or running. */waiting?:number;/** 1 while this source holds a live update lease (立即更新 running in the background). */running?:number};
+/** Pre-written when an update is claimed; a finished run clears or replaces it, so seeing it means the run was cut off. */
+export const OFFICIAL_UPDATE_INTERRUPTED_TEXT="更新未完成（可能逾時中斷），請按立即更新重試";
+/** Pane notice once polling ends and any row has an error. */
+export const OFFICIAL_UPDATE_FAILED_NOTICE="更新失敗，請重試";
+export const LAW_DOWNLOAD_RUNNING_TEXT="公司電腦下載中";
+/** Polling for a queued/running company-PC download stops after this long. */
+export const OFFICIAL_DOWNLOAD_POLL_MAX_MS=300000;
+/** Latest company-PC download job of a law (status QUEUED/RUNNING/DONE/FAILED/EXPIRED) with its times. */
+export type OfficialDownloadProgress={status:string;createdAt:string;startedAt:string|null;completedAt:string|null};
+export type OfficialUpdateState={download?:OfficialDownloadProgress|null;key:string;checked_at:string|null;success_at:string|null;error:string;revision:string;review_required:number;source_url:string;/** 1 while a company-PC download job for this law is queued or running. */waiting?:number;/** 1 while this source holds a live update lease (立即更新 running in the background). */running?:number};
 
 /** Poll interval while an official update runs in the background (ms). */
 export const OFFICIAL_UPDATE_POLL_MS=4000;

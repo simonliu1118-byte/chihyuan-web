@@ -88,8 +88,8 @@ test("UI: the header shows 最後更新 (latest success) with the schedule and t
   assert.equal(p.title,"人事法規");assert.equal(p.lastUpdate,"2026-12-14T03:30:00.000Z");
   assert.match(p.schedule,/每年 6 月 20 日、12 月 20 日 04:00（臺灣時間）自動更新/);assert.equal(p.actionLabel,"立即更新");
   const paneSource=read("src/runtime/modules/HrSettingsPane.tsx");
-  assert.match(paneSource,/最後更新：\{lastUpdate \? formatDateTime\(lastUpdate\) : "尚未更新"\}/);
-  assert.match(read("src/runtime/modules/hr-settings.css"),/p\.cy-hrs-pane-meta \{[^}]*color: var\(--cy-text\);/,"normal colour, not muted");
+  assert.match(paneSource,/<span>\{schedule\}<\/span><span>最後更新：\{lastUpdate \? formatDateTime\(lastUpdate\) : "尚未更新"\}/);
+  assert.match(read("src/runtime/modules/hr-settings.css"),/p\.cy-hrs-pane-meta \{[^}]*flex-direction: column;[^}]*color: var\(--cy-text\);/,"two lines, normal colour, not muted");
  }finally{host.close();delete globalThis.hrHost;delete globalThis.hrTransport}
 });
 test("UI: no proposals shows one compact line instead of an empty table",async()=>{

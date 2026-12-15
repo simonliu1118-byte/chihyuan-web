@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {botCenterFixture} from './test-support/bot-center-fixture.mjs';
 import {compiled} from './test-support/hr-ui-fixture.mjs';
-// V0.33.45: 待施行的法規修正。性平法 115/12/02 修正的新天數先寫好，施行日期空著＝照舊；填上施行日期後，事件日期在那天以後才用新規定。
+// V0.33.46: 待施行的法規修正。性平法 115/12/02 修正的新天數先寫好，施行日期空著＝照舊；填上施行日期後，事件日期在那天以後才用新規定。
 const {statutoryLeaveRule,childcareLastDay,newRuleApplies,legalScheduleText,maternityUnpaid}=await compiled('shared/hr-legal-schedule.ts');
 const {MIGRATION_SEEDS}=await compiled('shared/backup-migration-seeds.ts');
 const {handleHrRoute}=await compiled('worker/http/hr-routes.ts');

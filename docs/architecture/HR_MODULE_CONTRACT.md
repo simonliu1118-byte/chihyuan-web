@@ -237,5 +237,7 @@ SUPER_ADMIN：GET/POST `/settings/holiday-updates`、`/settings/legal-updates`�
 - 沿用既有租約：每個來源的 `claim()`（`hr_official_update_state.lease_until`，15 分鐘）與薪資級距的 `hr_payroll_sync_state.lease_until`（5 分鐘）。結果、稽核與錯誤文字不變。
 - GET 狀態：`holiday-updates`／`legal-updates` 每列多 `running`（租約有效 = 1）；`payroll-rules` 的 `states[]` 每列多 `running`；`bank-directory` 多頂層 `running` 與 `state.running`。最近成功時間仍是各列 `success_at`。
 - 前端（`useOfficialUpdateRun`）：執行中按鈕顯示轉圈與「更新中…」（`SettingsPane` 的 `running`／`busyLabel`），每 4 秒（`OFFICIAL_UPDATE_POLL_MS`）重讀狀態，結束後重新整理並顯示結果；離開再回到該頁，只要租約還在就再顯示「更新中…」。離開頁面只停止輪詢，不會取消更新。
-- 標頭：標題下一行「最後更新：YYYY/MM/DD HH:mm　每年 6 月 20 日、12 月 20 日 04:00（臺灣時間）自動更新」，一般文字色。
+- 標頭（V0.33.45 起兩行）：標題下第一行「每年 6 月 20 日、12 月 20 日 04:00（臺灣時間）自動更新」、第二行「最後更新：YYYY/MM/DD HH:mm」，一般文字色。
+- 中斷偵測（V0.33.45）：開始更新不寫入任何狀態；所有成功／失敗路徑都清 `lease_until`。讀取狀態時租約已設定但過期 = 被中斷，`error` 回報「更新未完成（可能逾時中斷），請按立即更新重試」（讀取時計算；四種更新與排程共用）。窗格結束後有任一列錯誤顯示「更新失敗，請重試」。
+- 公司電腦下載進度（V0.33.45）：`legal-updates` 每列與 `payroll-rules` 的 health 列多 `download:{status,createdAt,startedAt,completedAt}|null`（最新一筆 OFFICIAL_DOWNLOAD，單一查詢）；`waiting` = QUEUED／RUNNING。排隊或執行中前端每 4 秒輪詢，最長 5 分鐘。
 - Cloudflare 限制：`waitUntil` 在回應送出後約有 30 秒。每個官方來源最長 20 秒逾時（銀行清單 25 秒）；正常情況數秒內完成，勞動部來源只排入公司電腦佇列。最壞情況（多個來源同時逾時）可能超過 30 秒而被中止，租約過期（15／5 分鐘）後可重按或等排程重跑。
