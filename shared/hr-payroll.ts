@@ -183,7 +183,7 @@ export function calculatePayroll(input:PayrollInput,employee:{hireDate:string;te
    const paid=Math.min(l.minutes,Math.max(0,14400-sickYtd));sickYtd+=l.minutes;ratio=0.5*paid/l.minutes;
   }else if(l.code==='生'){
    const extra=Math.min(l.minutes,Math.max(0,physYtd+l.minutes-1440));physYtd+=l.minutes;sickYtd+=extra;ratio=0.5;
-  }else if(l.code==='事'||l.code==='家')ratio=0;
+  }else if(l.code==='事'||l.code==='家'||l.code==='育')ratio=0;// 育兒假（性平法第16條之1）不給薪，也不影響全勤
   else if(l.code==='產'||l.code==='傷')continue;
   else if(!['特','婚','喪','檢','陪','公','國','補','換','獎'].includes(l.code)){
    if(l.pay_ratio==null)issues.push(l.work_date+' '+l.code+' 尚未設定給薪比例');else ratio=l.pay_ratio;

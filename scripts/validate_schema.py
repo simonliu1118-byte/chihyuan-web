@@ -86,6 +86,7 @@ EXPECTED_TABLES = {
     "hr_holiday_exclusions",
     "hr_official_update_state",
     "hr_legal_change_proposals",
+    "hr_legal_schedules",
     "hr_roster_approvals",
     "hr_attendance_days",
     "hr_employees",

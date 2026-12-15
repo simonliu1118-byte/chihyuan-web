@@ -10,8 +10,9 @@ import {enterAdvancesFields} from "../../ui/foundation/enter-advance";
 import {Dialog} from "../../ui/overlays/Dialog";
 import {taipeiToday} from "../../../shared/erp-query-history";
 import {resizeToJpeg} from "../../ui/forms/photo-upload";
+import {newRuleApplies,statutoryLeaveRule} from "../../../shared/hr-legal-schedule";
 type LeaveApproval={employeeId:number;kind:"consecutive"|"over_eight";startDate:string;endDate:string;suggestion:string};
-export interface LeaveTypeOption{id:number;code:string;name:string;quota_days?:number|null;requires_reason?:number;accepts_proof?:number;quota_period?:string|null;event_quota_options?:string|null;is_active?:number}
+export interface LeaveTypeOption{id:number;code:string;name:string;quota_days?:number|null;requires_reason?:number;accepts_proof?:number;quota_period?:string|null;event_quota_options?:string|null;is_active?:number;legal_effective_date?:string|null}
 export interface LeavePerson{id:number;name:string;employee_no:string;employment_type:"full"|"half"|"casual"}
 interface CancelPlan{days:{date:string;restores:boolean;defaultLabel:string}[];shifts:{id:number;code:string;name:string}[];scheduleMode:string;employmentType:string}
 export interface CompletedLeaveInfo{batchId:string;date:string;code:string;minutes:number}
@@ -42,6 +43,11 @@ export function HrLeaveDialog({person:given,people,types,initialDate,initialType
  useEffect(()=>{if(given){setFrom(initialDate??taipeiToday());setTo(initialDate??taipeiToday());setWholeDay(given.employment_type==="full");setManualMinutes(false);setTypeId(types.find(x=>x.id===initialTypeId&&x.is_active!==0)?.id??types.find(x=>x.is_active!==0&&x.code!=="國")?.id??0);setError("");setApprovalItems([]);setFiles([]);setCreatedBatchId(null);setUploadedCount(0);setCancelReason("");setAdvanceDate("")}},[given,initialDate,initialTypeId,types]);
  useEffect(()=>{if(types.find(x=>x.id===typeId)?.code==='產')setWholeDay(true);},[typeId,types]);
  const type=types.find(x=>x.id===typeId),isComp=type?.code==="補";
+ // 待施行的法規修正：事件日期在施行日以後才用新天數；施行日期空著照舊。育兒假施行前不列出。
+ const legal=type?statutoryLeaveRule({code:type.code,quotaDays:type.quota_days??null,eventQuotaOptions:type.event_quota_options??null},eventDate,type.legal_effective_date):null;
+ const quotaOptions=legal?.eventQuotaOptions?legal.eventQuotaOptions.split(","):[];
+ useEffect(()=>{if(quotaOptions.length&&!quotaOptions.includes(eventDays))setEventDays(quotaOptions[0]);},[quotaOptions.join(","),eventDays]);
+ const offered=(x:LeaveTypeOption)=>x.is_active!==0&&x.code!=="國"&&(x.code!=="育"||newRuleApplies(x.legal_effective_date,from));
  useEffect(()=>{if(!isComp||holidays.length)return;const year=Number(from.slice(0,4));
   void Promise.all([year,year+1].map(y=>apiRequest<{date:string;name:string}[]>("/api/business/hr/settings/holidays?year="+y)))
    .then(x=>setHolidays(x.flat().sort((a,b)=>a.date.localeCompare(b.date)))).catch(()=>setHolidays([]))},[isComp,from,holidays.length]);
@@ -80,7 +86,7 @@ export function HrLeaveDialog({person:given,people,types,initialDate,initialType
        startTime:wholeDay||manualMinutes?undefined:startTime,endTime:wholeDay||manualMinutes?undefined:endTime,
        minutes:!wholeDay&&manualMinutes?Number(minutes):undefined,
        reason,payrollProtection:payrollProtection||null,eventDate:type?.quota_period==="event"?eventDate:undefined,
-       eventQuotaDays:type?.event_quota_options?Number(eventDays):undefined,advanceHolidayDate:isComp&&advanceDate?advanceDate:undefined,approve})});
+       eventQuotaDays:quotaOptions.length?Number(eventDays):undefined,advanceHolidayDate:isComp&&advanceDate?advanceDate:undefined,approve})});
     const envelope=await response.json() as {ok:boolean;data?:{batchId:string};error?:{code:string;message:string;items?:unknown[]}};
     if(!response.ok||!envelope.ok){
      const details=envelope.error?.items??[],code=envelope.error?.code;
@@ -143,7 +149,7 @@ export function HrLeaveDialog({person:given,people,types,initialDate,initialType
        {people.map(x=><option key={x.id} value={x.id}>{x.employee_no} {x.name}</option>)}
       </select>:<span>{person.employee_no}　{person.name}（{person.employment_type==="full"?"正職":person.employment_type==="half"?"半職":"兼職"}）</span>},
     {label:"假別",required:true,content:<select disabled={busy||!!createdBatchId} className="cy-sheet-input" value={typeId} onChange={e=>setTypeId(Number(e.target.value))}>
-       {types.filter(x=>x.is_active!==0&&x.code!=="國").map(x=><option key={x.id} value={x.id}>{x.code} {x.name}</option>)}
+       {types.filter(offered).map(x=><option key={x.id} value={x.id}>{x.code} {x.name}</option>)}
       </select>},
     ...(['事','病','院'].includes(type?.code??'')?[{label:'法定全勤保護事由',content:<select disabled={busy||!!createdBatchId} className="cy-sheet-input" value={payrollProtection} onChange={e=>setPayrollProtection(e.target.value)}><option value="">一般請假</option>{type?.code==='事'?<option value="family_care">依法親自照顧家庭成員</option>:<><option value="pregnancy_loss">妊娠未滿三個月流產未請產假</option><option value="pregnancy_rest">依法安胎休養</option></>}</select>}]:[]),
     {label:"請假日期",required:true,content:<DateInput disabled={busy||!!createdBatchId} density="regular" max="9999-12-31" className="cy-sheet-input" value={from} onChange={v=>{setFrom(v);if(!wholeDay)setTo(v)}}/>},
@@ -162,9 +168,9 @@ export function HrLeaveDialog({person:given,people,types,initialDate,initialType
       {holidays.map(h=><option key={h.date} value={h.date}>預支 {h.date.replaceAll("-","/")} {h.name} 的補休</option>)}
      </select>}]:[]),
     ...(type?.requires_reason?[{label:"事由",required:true,content:<textarea disabled={busy||!!createdBatchId} className="cy-sheet-input" value={reason} onChange={e=>setReason(e.target.value)}/>}]:[]),
-    ...(type?.quota_period==="event"?[{label:"事件日期",required:true,content:<DateInput disabled={busy||!!createdBatchId} density="regular" max="9999-12-31" className="cy-sheet-input" value={eventDate} onChange={setEventDate}/>}]:[]),
-    ...(type?.event_quota_options?[{label:"本次天數",content:<select disabled={busy||!!createdBatchId} className="cy-sheet-input" value={eventDays} onChange={e=>setEventDays(e.target.value)}>
-      {type.event_quota_options.split(",").map(x=><option key={x}>{x}</option>)}
+    ...(type?.quota_period==="event"?[{label:type.code==="育"?"子女出生日":type.code==="產"?"分娩或流產日":"事件日期",required:true,content:<DateInput disabled={busy||!!createdBatchId} density="regular" max="9999-12-31" className="cy-sheet-input" value={eventDate} onChange={setEventDate}/>}]:[]),
+    ...(quotaOptions.length?[{label:"本次天數",content:<select disabled={busy||!!createdBatchId} className="cy-sheet-input" value={eventDays} onChange={e=>setEventDays(e.target.value)}>
+      {quotaOptions.map(x=><option key={x}>{x}</option>)}
      </select>}]:[]),
     ...(type?.accepts_proof?[
       {label:"證明照片（最多 3 張）",content:<input className="cy-sheet-input" disabled={busy||uploadedCount>0} type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={e=>setFiles(Array.from(e.target.files??[]).slice(0,3))}/>},

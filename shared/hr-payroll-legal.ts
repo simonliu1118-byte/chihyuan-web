@@ -1,3 +1,4 @@
+import {MATERNITY_DAYS_ALL,maternityUnpaid} from './hr-legal-schedule';
 import type {PayrollLeave,PayrollSalary,PayrollProfile,PayrollDay} from './hr-payroll';
 export interface PayrollLegalCase {id:number;kind:'maternity'|'occupational';eventDate:string;from:string;to:string;monthlyBasis:number;averageDaily:number;offsets:Record<string,number>;reference:string;active:boolean}
 export interface LegalAdjustment {kind:'earning'|'deduction';label:string;amount:number;detail:string;exempt:number}
@@ -21,8 +22,8 @@ export function legalCalendarPay(month:string,hireDate:string,profile:PayrollPro
   const c=matches[0],quota=first.event_quota_days;
   if(records.some(l=>l.work_date<c.from||l.work_date>c.to||kind==='maternity'&&l.whole_day!==1)||kind==='maternity'&&new Set(records.map(l=>l.work_date)).size!==records.length){issue('法定連續假期間須與整日正式假單一致：'+c.from);continue;}
   if(kind==='maternity'){
-   if(![56,28,7,5].includes(quota??0)||Math.round((Date.parse(c.to)-Date.parse(c.from))/86400000)+1!==quota||records.some(l=>l.event_quota_days!==quota)){
-    issue('產假期間必須為連續56／28／7／5個曆日，與假單類型一致');continue;}
+   if(!(MATERNITY_DAYS_ALL as readonly number[]).includes(quota??0)||Math.round((Date.parse(c.to)-Date.parse(c.from))/86400000)+1!==quota||records.some(l=>l.event_quota_days!==quota)){
+    issue('產假期間必須為連續'+MATERNITY_DAYS_ALL.join('／')+'個曆日之一，與假單類型一致');continue;}
    const dates=new Set(records.map(l=>l.work_date));let complete=true;
    for(let d=c.from;d<=c.to;d=next(d))if(!dates.has(d))complete=false;
    if(!complete){issue('產假須包含例休與假日的完整連續曆日，請先補齊正式假單');continue;}
@@ -34,7 +35,7 @@ export function legalCalendarPay(month:string,hireDate:string,profile:PayrollPro
    if(!(month in c.offsets)){issue(month+' 公傷病須核對本月同事故給付抵充，尚未給付請明確記0');continue;}
   }
   const six=new Date(hireDate+'T00:00:00Z');const day=six.getUTCDate();six.setUTCDate(1);six.setUTCMonth(six.getUTCMonth()+6);const monthLast=new Date(Date.UTC(six.getUTCFullYear(),six.getUTCMonth()+1,0)).getUTCDate();if(day>monthLast){six.setUTCMonth(six.getUTCMonth()+1);six.setUTCDate(1);}else six.setUTCDate(day);
-  const ratio=kind==='occupational'?1:(quota===5||quota===7?0:c.from>=six.toISOString().slice(0,10)?1:0.5);
+  const ratio=kind==='occupational'?1:(maternityUnpaid(quota??0)?0:c.from>=six.toISOString().slice(0,10)?1:0.5);
   const daily=kind==='occupational'?c.monthlyBasis/30:Math.max(c.monthlyBasis/30,c.averageDaily);
   if(ratio&&daily<=0){issue('法定給薪基準未完整核對：'+c.eventDate);continue;}
   let target=0,baseline=0,protectedAttendance=0;

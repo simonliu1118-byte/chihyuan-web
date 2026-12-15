@@ -1,4 +1,5 @@
 import {acknowledgeLaw,officialUpdateStatus,updateHolidays,updateLaws} from "../hr/hr-official-updates";
+import {legalSchedules,saveLegalSchedule} from "../hr/hr-legal-schedule";
 import {HrSettingsService,type HrSettingName} from "../hr/hr-settings-service";
 import {HrRosterService,HrRosterError} from "../hr/hr-roster-service";
 import {HrRosterConfirmService} from "../hr/hr-roster-confirm";
@@ -15,13 +16,14 @@ export async function handleHrPhase2aRoute(request:Request,db:D1Database,ctx:HrC
  const rosterText=pathname==="/api/business/hr/settings/roster-text";
  const holidays=pathname==="/api/business/hr/settings/holidays";
  const official=pathname==="/api/business/hr/settings/holiday-updates"?"holidays":pathname==="/api/business/hr/settings/legal-updates"?"legal":null;
+ const schedule=pathname==="/api/business/hr/settings/legal-schedules";
  const roster=/^\/api\/business\/hr\/rosters\/(\d+)\/(20\d\d-\d\d)$/.exec(pathname);
  const monthClose=/^\/api\/business\/hr\/rosters\/(\d+)\/(20\d\d-\d\d)\/(close|reopen)$/.exec(pathname);
  const rosterConfirm=/^\/api\/business\/hr\/rosters\/(\d+)\/(20\d\d-\d\d)\/confirm$/.exec(pathname);
  const staff=/^\/api\/business\/hr\/rosters\/(\d+)\/(20\d\d-\d\d)\/staff$/.exec(pathname);
  const attendance=/^\/api\/business\/hr\/employees\/(\d+)\/attendance$/.exec(pathname);
  const anomalies=pathname==="/api/business/hr/attendance/anomalies";
- if(!setting&&!rosterText&&!holidays&&!official&&!roster&&!staff&&!monthClose&&!rosterConfirm&&!attendance&&!anomalies)return null;
+ if(!setting&&!schedule&&!rosterText&&!holidays&&!official&&!roster&&!staff&&!monthClose&&!rosterConfirm&&!attendance&&!anomalies)return null;
  const body=async()=>object(await request.json().catch(()=>null));
  try{
   if(setting){
@@ -42,6 +44,11 @@ export async function handleHrPhase2aRoute(request:Request,db:D1Database,ctx:HrC
    if(request.method==="GET")return success(await officialUpdateStatus(db,official),id);
    if(request.method==="POST")return success(official==="holidays"?await updateHolidays(db,ctx.now,ctx.actor):await updateLaws(db,ctx.now),id);
    if(request.method==="PATCH"&&official==="legal")return success(await acknowledgeLaw(db,(await body()).key,ctx.actor),id);
+  }
+  if(schedule){
+   if(request.method==="GET")return success(await legalSchedules(db),id);
+   if(request.method==="PATCH"){await saveLegalSchedule(db,await body(),ctx);return success(await legalSchedules(db),id)}
+   return failure({code:"METHOD_NOT_ALLOWED",message:"不支援此操作"},id,405);
   }
   if(holidays){
    const svc=new HrSettingsService(db);
