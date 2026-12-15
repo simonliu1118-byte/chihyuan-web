@@ -85,6 +85,7 @@
 .cy-item-ptable tbody th.plat{width:1%;white-space:nowrap;font-weight:600;color:var(--cy-text-muted);font-size:var(--cy-fs-sm)}
 .cy-item-ptable td.n{width:6em;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .cy-item-ptable td.cat{overflow-wrap:anywhere;line-height:1.35;padding-block:4px}
+.cy-item-ptable td.cat.path{font-size:var(--cy-fs-xs);word-break:keep-all;overflow-wrap:anywhere}
 .cy-item-ptable td.cy-item-ed{padding:0}
 .cy-item-ptable td:nth-child(2) input{text-align:right}
 .cy-item-ptable tr:last-child>*{border-bottom:0}

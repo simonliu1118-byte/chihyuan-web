@@ -60,6 +60,12 @@ function ConversionCell({summary,editing,busy,baseUnit,rows,onApply}:{
  </Cell>;
 }
 
+/** 品類路徑只在「›」之後可換行，不從詞中間斷開；縮小一號（user 2026-12-15）。 */
+function categoryPath(name:string|null|undefined){
+ if(!name)return "—";
+ const parts=name.split("›");
+ return <>{parts.map((part,i)=><span key={i}>{part}{i<parts.length-1?<>›<wbr/></>:null}</span>)}</>;
+}
 export function ItemSheet({item,draft,editing,busy,canViewCost=false,canViewErpCost=false,platforms,onPatch,refreshing,onRefresh,priceDesk=null}:{
  item:ItemDetail|null;draft:ItemSheetDraft|null;editing:boolean;busy:boolean;
  canViewCost?:boolean;canViewErpCost?:boolean;platforms:readonly ItemWebPlatform[];
@@ -181,7 +187,7 @@ export function ItemSheet({item,draft,editing,busy,canViewCost=false,canViewErpC
      :<tr key={p.id}>
        <th scope="row" className="plat">{p.name}</th>
        <td className="n">{group(priceOf(p))}</td>
-       <td className="cat">{fee?dash(catName(p)):""}</td>
+       <td className="cat path">{fee?categoryPath(catName(p)):""}</td>
       </tr>;
    })}
    {!editing&&!pricedPlatforms.length?<tr><td colSpan={3} className="cat">尚無網路售價</td></tr>:null}
