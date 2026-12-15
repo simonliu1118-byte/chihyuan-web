@@ -1,6 +1,6 @@
 import {BANK_DIRECTORY_KEY,BANK_DIRECTORY_URL,type BankLookup} from "../../shared/hr-bank";
 import {AuditService} from "../audit/audit-service";
-import {claim,finish,officialRunning,startOfficialUpdate} from "./hr-official-updates";
+import {INTERRUPTED_SQL,claim,finish,officialRunning,startOfficialUpdate} from "./hr-official-updates";
 import {parseCsv} from "./hr-payroll-import";
 import {HrValidationError} from "./hr-validation";
 
@@ -52,7 +52,7 @@ export async function directoryCount(db:D1Database):Promise<number>{
  return (await db.prepare("SELECT COUNT(*) AS n FROM hr_bank_directory").first<{n:number}>())?.n??0;
 }
 export async function bankDirectoryStatus(db:D1Database,now:string=new Date().toISOString()){
- const state=await db.prepare("SELECT key,checked_at,success_at,error,revision,review_required,source_url,CASE WHEN lease_until>? THEN 1 ELSE 0 END AS running FROM hr_official_update_state WHERE key=?").bind(now,BANK_DIRECTORY_KEY).first<{running:number}>();
+ const state=await db.prepare("SELECT key,checked_at,success_at,"+INTERRUPTED_SQL+" AS error,revision,review_required,source_url,CASE WHEN lease_until>? THEN 1 ELSE 0 END AS running FROM hr_official_update_state WHERE key=?").bind(now,now,BANK_DIRECTORY_KEY).first<{running:number}>();
  return {count:await directoryCount(db),sourceUrl:BANK_DIRECTORY_URL,state:state??null,running:!!state?.running};
 }
 /** One round trip per lookup; unknown codes return null names so the form falls back to manual entry. */

@@ -1,4 +1,4 @@
-import {HOLIDAY_DATASET,HR_AGENT_LAW_SOURCES,HR_DIRECT_LAW_SOURCES,HR_LAW_SOURCES,LAW_REVIEW_TEXT,type OfficialUpdateState} from "../../shared/hr-official-updates";
+import {HOLIDAY_DATASET,HR_AGENT_LAW_SOURCES,HR_DIRECT_LAW_SOURCES,HR_LAW_SOURCES,LAW_REVIEW_TEXT,OFFICIAL_UPDATE_INTERRUPTED_TEXT,type OfficialDownloadProgress,type OfficialUpdateState} from "../../shared/hr-official-updates";
 import {LAW_DOWNLOAD_MAX_BYTES,LAW_DOWNLOAD_PURPOSE,OFFICIAL_DOWNLOAD_WAIT_MS} from "../../shared/official-download";
 import {decodeOfficialBytes,officialText,officialUrl,parseCsv,resourceLinks,syncPayrollRules} from "./hr-payroll-import";
 import {AuditService} from "../audit/audit-service";
@@ -110,12 +110,15 @@ export async function startOfficialUpdate(exec:{waitUntil(p:Promise<unknown>):vo
 export async function officialRunning(db:D1Database,like:string,now:string):Promise<boolean>{
  return !!(await db.prepare("SELECT 1 AS n FROM hr_official_update_state WHERE key LIKE ? AND lease_until>? LIMIT 1").bind(like,now).first());
 }
+/** Every finished run (success or failure) sets lease_until NULL, so a lease that is set but expired means the run was cut off: reported as failed at read time, nothing is written at start. */
+export const INTERRUPTED_SQL="CASE WHEN lease_until IS NOT NULL AND lease_until<=? THEN '"+OFFICIAL_UPDATE_INTERRUPTED_TEXT+"' ELSE error END";
 export async function officialUpdateStatus(db:D1Database,kind:"holidays"|"legal",now:string=new Date().toISOString()){
- const rows=(await db.prepare("SELECT key,checked_at,success_at,error,revision,review_required,source_url,CASE WHEN lease_until>? THEN 1 ELSE 0 END AS running FROM hr_official_update_state WHERE key LIKE ? ORDER BY key").bind(now,kind==="holidays"?"holiday:%":"law:%").all<OfficialUpdateState>()).results??[];
+ const rows=(await db.prepare("SELECT key,checked_at,success_at,"+INTERRUPTED_SQL+" AS error,revision,review_required,source_url,CASE WHEN lease_until>? THEN 1 ELSE 0 END AS running FROM hr_official_update_state WHERE key LIKE ? ORDER BY key").bind(now,now,kind==="holidays"?"holiday:%":"law:%").all<OfficialUpdateState>()).results??[];
  if(kind!=="legal")return rows;
- const pending=new Set(((await db.prepare("SELECT json_extract(keyword,'$.url') AS url FROM erp_item_queries WHERE query_type='OFFICIAL_DOWNLOAD' AND item_no=? AND status IN('QUEUED','RUNNING')").bind(LAW_DOWNLOAD_PURPOSE).all<{url:string}>()).results??[]).map(r=>r.url));
- const waitingKeys=new Set(HR_AGENT_LAW_SOURCES.filter(x=>pending.has(x.url)).map(x=>"law:"+x.key));
- return rows.map(r=>({...r,waiting:waitingKeys.has(r.key)?1:0}));
+ const jobs=(await db.prepare("SELECT target_code,status,created_at,started_at,completed_at FROM erp_item_queries WHERE query_type='OFFICIAL_DOWNLOAD' AND item_no=? ORDER BY created_at DESC LIMIT 100").bind(LAW_DOWNLOAD_PURPOSE).all<{target_code:string|null;status:string;created_at:string;started_at:string|null;completed_at:string|null}>()).results??[];
+ const latest=new Map<string,OfficialDownloadProgress>();
+ for(const j of jobs)if(j.target_code&&!latest.has("law:"+j.target_code))latest.set("law:"+j.target_code,{status:j.status,createdAt:j.created_at,startedAt:j.started_at,completedAt:j.completed_at});
+ return rows.map(r=>{const d=HR_AGENT_LAW_SOURCES.some(x=>"law:"+x.key===r.key)?latest.get(r.key)??null:null;return {...r,waiting:d&&(d.status==="QUEUED"||d.status==="RUNNING")?1:0,download:d}});
 }
 /** 鈴鐺：有修正（待核對、沒有錯誤）的法規；人事權限（超級管理員）才查。 */
 export async function legalReviewPending(db:D1Database,allowed:boolean):Promise<{count:number;names:string[]}>{
