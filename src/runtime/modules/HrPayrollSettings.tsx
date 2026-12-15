@@ -1,14 +1,15 @@
 import {formatDate,formatDateTime} from '../../ui/foundation/format';
-import {HR_OFFICIAL_UPDATE_SCHEDULE} from '../../../shared/hr-official-updates';
+import {HR_OFFICIAL_UPDATE_SCHEDULE_HINT} from '../../../shared/hr-official-updates';
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {apiRequest} from '../../api/client';
 import {useLatestRequest} from '../../ui/foundation/useLatestRequest';
 import {Field} from '../../ui/forms/Field';
 import {useUnsavedChangesGuard} from '../../ui/foundation/useUnsavedChangesGuard';
 import {SettingsEditor,SettingsPane,SettingsTable} from './HrSettingsPane';
+import {useOfficialUpdateRun,latestTime,type OfficialRunStart} from './useOfficialUpdateRun';
 import {StatusToggle} from '../../ui/forms/StatusToggle';
 interface Version {id:number;kind:string;effective_date:string;valid_until:string;source_url:string;source_hash:string}
-interface State {kind:string;checked_at:string;success_at:string|null;error:string;waiting?:number}
+interface State {kind:string;checked_at:string;success_at:string|null;error:string;waiting?:number;running?:number}
 interface Grant {id:number;member_id:number;store_id:number;is_active:number;revision:number;employee_no:string;display_name:string;store_name:string}
 const ROOT='/api/business/hr',labels:Record<string,string>={labor:'勞保／就保',pension:'勞退',health:'一般健保',tax:'薪資扣繳',health_supplement:'健保補充保費'};
 const KIND_ORDER=['labor','pension','health','health_supplement','tax'];
@@ -26,10 +27,12 @@ export function HrLegalBracketSettings(){
  });
  async function load(){const ticket=request.begin();const rules=await apiRequest<{versions:Version[];states:State[]}>(ROOT+'/settings/payroll-rules');if(!ticket.current())return;setVersions(rules.versions);setStates(rules.states);setLoaded(true);}
  useEffect(()=>{let active=true;void load().catch(e=>{if(active)setError(message(e,'讀取失敗'));});return()=>{active=false;};},[]);
- async function sync(){if(writing.current)return;writing.current=true;setBusy(true);setError('');
-  try{const result=await apiRequest<{kind:string;ok:boolean;message:string}[]>(ROOT+'/settings/payroll-rules',{method:'POST'});setNotice(result.map(r=>(labels[r.kind]??r.kind)+'：'+r.message).join('；'));await load();}
+ // The sync runs on the server in the background: navigating away never cancels it, and coming back shows 更新中… while it runs.
+ const run=useOfficialUpdateRun({serverRunning:states.some(x=>!!x.running),latestCheck:latestTime(states.map(x=>x.checked_at)),reload:load,onDone:started=>setNotice(states.filter(x=>(x.checked_at??'')>=started).map(x=>(labels[x.kind]??x.kind)+'：'+(x.error||(x.waiting?'已排入公司電腦下載，等待中':'已完成'))).join('；'))});
+ async function sync(){if(writing.current||run.running)return;writing.current=true;setBusy(true);setError('');setNotice('');
+  try{const start=await apiRequest<OfficialRunStart>(ROOT+'/settings/payroll-rules',{method:'POST'});setNotice(start.message);run.begin(start);await load();}
   catch(e){setError(message(e,'設定更新失敗'))}finally{writing.current=false;setBusy(false)}}
- return <SettingsPane title="法定級距" hint={HR_OFFICIAL_UPDATE_SCHEDULE+'（臺灣時間）；薪資依生效日取用版本。'} actionLabel="立即更新" busyLabel="更新中…" onAction={sync} actionDisabled={busy||!loaded} error={error} notice={notice}>
+ return <SettingsPane title="法定級距" lastUpdate={latestTime(states.map(x=>x.success_at))} schedule={HR_OFFICIAL_UPDATE_SCHEDULE_HINT} actionLabel="立即更新" busyLabel="更新中…" onAction={sync} running={run.running} actionDisabled={busy||!loaded||run.running} error={error} notice={notice}>
   {/* One row per item (user 2026-12-12: two tables listed every item twice on the phone). */}
   <SettingsTable stacked label="法定級距" head={<><th>項目</th><th>生效日</th><th>適用迄日</th><th>最近更新</th><th>狀態</th><th>官方來源</th></>} empty={loaded&&!rows.length?'尚未檢查過官方表，請按「立即更新」。':undefined}>
    {rows.map(r=><tr key={r.kind}><td data-label="項目" data-priority="title">{labels[r.kind]??r.kind}</td>

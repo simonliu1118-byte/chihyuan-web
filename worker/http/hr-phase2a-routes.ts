@@ -1,4 +1,4 @@
-import {acknowledgeLaw,officialUpdateStatus,updateHolidays,updateLaws} from "../hr/hr-official-updates";
+import {acknowledgeLaw,officialUpdateStatus,startHolidayUpdate,startLawUpdate} from "../hr/hr-official-updates";
 import {HrSettingsService,type HrSettingName} from "../hr/hr-settings-service";
 import {HrRosterService,HrRosterError} from "../hr/hr-roster-service";
 import {HrRosterConfirmService} from "../hr/hr-roster-confirm";
@@ -9,7 +9,7 @@ import type {HrContext} from "../hr/hr-service";
 import {success,failure,json} from "./response";
 
 /** Invoked only after CYID SUPER_ADMIN validation in handleHrRoute. */
-export async function handleHrPhase2aRoute(request:Request,db:D1Database,ctx:HrContext):Promise<Response|null>{
+export async function handleHrPhase2aRoute(request:Request,db:D1Database,ctx:HrContext,exec?:ExecutionContext):Promise<Response|null>{
  const url=new URL(request.url),pathname=url.pathname,id=ctx.requestId;
  const setting=/^\/api\/business\/hr\/settings\/(stores|job-titles|shift-types)$/.exec(pathname);
  const rosterText=pathname==="/api/business/hr/settings/roster-text";
@@ -39,8 +39,8 @@ export async function handleHrPhase2aRoute(request:Request,db:D1Database,ctx:HrC
    if(request.method==="DELETE")return success(await svc.deleteRosterText(integer(Number(url.searchParams.get("id")),"id",true),ctx),id);
   }
   if(official){
-   if(request.method==="GET")return success(await officialUpdateStatus(db,official),id);
-   if(request.method==="POST")return success(official==="holidays"?await updateHolidays(db,ctx.now,ctx.actor):await updateLaws(db,ctx.now),id);
+   if(request.method==="GET")return success(await officialUpdateStatus(db,official,ctx.now),id);
+   if(request.method==="POST")return success(official==="holidays"?await startHolidayUpdate(db,exec,ctx.now,ctx.actor):await startLawUpdate(db,exec,ctx.now),id);
    if(request.method==="PATCH"&&official==="legal")return success(await acknowledgeLaw(db,(await body()).key,ctx.actor),id);
   }
   if(holidays){

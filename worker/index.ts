@@ -115,7 +115,7 @@ async function routeRequest(request: Request, env: Env, url: URL,ctx?:ExecutionC
   if(equipmentResponse)return equipmentResponse;
   const storeResponse = await handleStoreRoute(request, env, requestId);
   if (storeResponse) return storeResponse;
-  const hrResponse = await handleHrRoute(request, env, requestId);
+  const hrResponse = await handleHrRoute(request, env, requestId, ctx);
   if (hrResponse) return hrResponse;
 
   const hubResponse = await handleHomeHubRoute(request, env, requestId);

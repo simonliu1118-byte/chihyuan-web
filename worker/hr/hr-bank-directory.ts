@@ -1,6 +1,6 @@
 import {BANK_DIRECTORY_KEY,BANK_DIRECTORY_URL,type BankLookup} from "../../shared/hr-bank";
 import {AuditService} from "../audit/audit-service";
-import {claim,finish} from "./hr-official-updates";
+import {claim,finish,officialRunning,startOfficialUpdate} from "./hr-official-updates";
 import {parseCsv} from "./hr-payroll-import";
 import {HrValidationError} from "./hr-validation";
 
@@ -51,9 +51,9 @@ async function download(transport:Fetcher):Promise<string>{
 export async function directoryCount(db:D1Database):Promise<number>{
  return (await db.prepare("SELECT COUNT(*) AS n FROM hr_bank_directory").first<{n:number}>())?.n??0;
 }
-export async function bankDirectoryStatus(db:D1Database){
- const state=await db.prepare("SELECT key,checked_at,success_at,error,revision,review_required,source_url FROM hr_official_update_state WHERE key=?").bind(BANK_DIRECTORY_KEY).first();
- return {count:await directoryCount(db),sourceUrl:BANK_DIRECTORY_URL,state:state??null};
+export async function bankDirectoryStatus(db:D1Database,now:string=new Date().toISOString()){
+ const state=await db.prepare("SELECT key,checked_at,success_at,error,revision,review_required,source_url,CASE WHEN lease_until>? THEN 1 ELSE 0 END AS running FROM hr_official_update_state WHERE key=?").bind(now,BANK_DIRECTORY_KEY).first<{running:number}>();
+ return {count:await directoryCount(db),sourceUrl:BANK_DIRECTORY_URL,state:state??null,running:!!state?.running};
 }
 /** One round trip per lookup; unknown codes return null names so the form falls back to manual entry. */
 export async function lookupBank(db:D1Database,bank:string|null,branch:string|null):Promise<BankLookup>{
@@ -80,4 +80,9 @@ export async function updateBankDirectory(db:D1Database,now:string,actor:number|
   await db.batch(statements);
   return {ok:true,message:"已更新 "+list.length+" 筆分行資料",count:list.length};
  }catch(e){const error=errorText(e);await finish(db,BANK_DIRECTORY_KEY,lease,now,error);return {ok:false,message:error,count:0}}
+}
+
+/** POST handler body: starts the download in the background and returns at once. */
+export function startBankDirectoryUpdate(db:D1Database,exec:{waitUntil(p:Promise<unknown>):void}|undefined,now:string,actor:number|null){
+ return startOfficialUpdate(exec,now,()=>officialRunning(db,BANK_DIRECTORY_KEY,now),()=>updateBankDirectory(db,now,actor));
 }
