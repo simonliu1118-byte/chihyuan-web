@@ -66,7 +66,12 @@ export function holidayResource(html:string,year:number):string{
  if(urls.size!==1)throw Error(year+" 年官方年度 CSV 尚未公布或來源不唯一");
  return [...urls][0];
 }
-export function lawRevision(html:string,name:string):string{
+/** 勞動部法規頁把中文寫成數字字元參照（&#22825;、&#x5929;），比對前先還原（user 2026-12-15）。 */
+export function decodeNumericEntities(html:string):string{
+ return html.replace(/&#(\d{1,7});|&#[xX]([0-9a-fA-F]{1,6});/g,(m,d,h)=>{const n=d?Number(d):parseInt(h,16);return n>0&&n<=0x10ffff?String.fromCodePoint(n):m;});
+}
+export function lawRevision(raw:string,name:string):string{
+ const html=decodeNumericEntities(raw);
  const text=html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi," ").replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi," ").replace(/<[^>]*>/g," ").replace(/&nbsp;|&#160;/g," ").replace(/\s+/g," ");
  // 比對時忽略空白與換行（勞動部頁面名稱中間可能斷行）；不符時附上頁面標題與長度，方便判斷抓到的是什麼頁（user 2026-12-15）。
  const squash=(v:string)=>v.replace(/[\s\u3000]+/g,"");

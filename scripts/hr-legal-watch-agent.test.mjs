@@ -122,3 +122,13 @@ test("law name match ignores whitespace and a mismatch reports the page title an
  assert.equal(lawRevision(page,"僱用部分時間工作勞工應行注意事項"),"2023-06-14");
  assert.throws(()=>lawRevision('<html><title>勞動法令查詢系統</title><body>請稍候</body></html>',"僱用部分時間工作勞工應行注意事項"),/官方法規名稱不符（頁面標題：勞動法令查詢系統，\d+ 字）/);
 });
+test("勞動部 pages written as numeric character references still match and parse",async()=>{
+ const {build}=await import("esbuild");
+ const r=await build({entryPoints:["worker/hr/hr-official-updates.ts"],bundle:true,write:false,platform:"node",format:"esm",target:"node22",external:["cloudflare:*"]});
+ const {lawRevision}=await import("data:text/javascript;base64,"+Buffer.from(r.outputFiles[0].text).toString("base64"));
+ const enc=s=>[...s].map(c=>c.charCodeAt(0)>127?"&#"+c.codePointAt(0)+";":c).join("");
+ const page='<html><title>勞動部勞動法令查詢系統-'+enc("天然災害發生")+'</title><body>'+enc("天然災害發生事業單位勞工出勤管理及工資給付要點")+' '+enc("修正日期：民國 109 年 6 月 15 日")+'</body></html>';
+ assert.equal(lawRevision(page,"天然災害發生事業單位勞工出勤管理及工資給付要點"),"2020-06-15");
+ const hex='<p>&#x50F1;&#x7528;&#x90E8;&#x5206;&#x6642;&#x9593;&#x5DE5;&#x4F5C;&#x52DE;&#x5DE5;&#x61C9;&#x884C;&#x6CE8;&#x610F;&#x4E8B;&#x9805; 發布日期：112/6/14</p>';
+ assert.equal(lawRevision(hex,"僱用部分時間工作勞工應行注意事項"),"2023-06-14");
+});
