@@ -157,7 +157,7 @@ export function renderDeployConfig({
     config.r2_buckets = [...(config.r2_buckets ?? []), {binding:"HR_FILES",bucket_name:hrFilesBucket}];
     rendered = JSON.stringify(config,null,2)+"\n";
   }
-  // 商品照片（V0.33.46）：獨立於 HR_FILES 的私有 bucket，缺省時不綁定，商品照片上傳回 503。
+  // 商品照片（V0.33.47）：獨立於 HR_FILES 的私有 bucket，缺省時不綁定，商品照片上傳回 503。
   const itemFilesBucket = String(env.CF_ITEM_FILES_R2_BUCKET ?? "").trim();
   if(itemFilesBucket){
     if(!/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(itemFilesBucket))throw new Error("Invalid CF_ITEM_FILES_R2_BUCKET");

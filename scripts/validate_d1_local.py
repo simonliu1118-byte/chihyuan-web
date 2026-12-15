@@ -46,7 +46,8 @@ EXPECTED_MIGRATIONS = {
     "0105_hr_legal_baseline_review.sql",
     "0106_hr_legal_change_proposals.sql",
     "0107_item_wholesale_condition.sql",
-    "0108_item_photos.sql",
+    "0108_hr_legal_schedules.sql",
+    "0109_item_photos.sql",
 }
 
 

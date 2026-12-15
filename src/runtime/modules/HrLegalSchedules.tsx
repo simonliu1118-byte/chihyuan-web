@@ -1,0 +1,39 @@
+import {useState,type FormEvent} from "react";
+import {IconButton} from "../../ui/actions/IconButton";
+import {Icons} from "../../ui/actions/icons";
+import {RowActions,rowActionsWidth} from "../../ui/actions/RowActions";
+import {Field} from "../../ui/forms/Field";
+import {DateInput} from "../../ui/forms/DateInput";
+import {apiRequest} from "../../api/client";
+import {HR_LAW_SOURCES} from "../../../shared/hr-official-updates";
+import {LEGAL_SCHEDULES,LEGAL_SCHEDULE_ROOT,legalScheduleText,type LegalScheduleDefinition,type LegalScheduleState} from "../../../shared/hr-legal-schedule";
+import {SettingsEditor,SettingsTable} from "./HrSettingsPane";
+
+/**
+ * 待施行的法規修正：新規定已寫好，施行日期空著＝照舊規定。官方公布施行日期後，在這裡填上；
+ * 事件日期（或請假日期）在那天以後的假單改用新規定。可隨時清除日期。
+ */
+export function LegalSchedulesSection({states,busy,onSaved}:{states:LegalScheduleState[];busy:boolean;onSaved:(rows:LegalScheduleState[])=>void}){
+ const [editing,setEditing]=useState<LegalScheduleDefinition|null>(null),[value,setValue]=useState(""),[error,setError]=useState(""),[saving,setSaving]=useState(false);
+ const effective=(key:string)=>states.find(s=>s.key===key)?.effective_date??null;
+ async function submit(e:FormEvent){e.preventDefault();if(!editing||saving)return;setSaving(true);setError("");
+  try{onSaved(await apiRequest<LegalScheduleState[]>(LEGAL_SCHEDULE_ROOT,{method:"PATCH",json:{key:editing.key,effectiveDate:value||null}}));setEditing(null)}
+  catch(err){setError(err instanceof Error?err.message:"儲存失敗")}finally{setSaving(false)}
+ }
+ return <section className="cy-hrs-section" aria-label="待施行的法規修正">
+  <h4>待施行的法規修正</h4>
+  <SettingsTable stacked label="待施行的法規修正" columns={<><col/><col/><col/><col style={{width:rowActionsWidth(1)}}/></>}
+   head={<><th>法規</th><th>修正內容</th><th>施行日期</th><th className="is-center">操作</th></>}>
+   {LEGAL_SCHEDULES.map(d=>{const source=HR_LAW_SOURCES.find(x=>"law:"+x.key===d.lawKey),date=effective(d.key);return <tr key={d.key}>
+    <td data-label="法規" data-priority="title">{source?<a href={source.url} target="_blank" rel="noreferrer">{d.title}</a>:d.title}</td>
+    <td data-label="修正內容">{d.changes.map((c,i)=><div key={i}>{c}</div>)}<div>施行日期空著時一律照舊規定。</div></td>
+    <td data-label="施行日期" className="cy-nowrap">{legalScheduleText(date)}</td>
+    <td data-label="操作"><RowActions><IconButton variant="table" icon={Icons.edit} label={"填寫施行日期 "+d.title} disabled={busy||saving} onClick={()=>{setValue(date??"");setError("");setEditing(d)}}/></RowActions></td>
+   </tr>})}
+  </SettingsTable>
+  {editing?<SettingsEditor title="填寫施行日期" size="small" busy={saving} error={error} submitLabel="儲存施行日期" onClose={()=>setEditing(null)} onSubmit={e=>void submit(e)}
+    note={<>請填官方公布的施行日期（例如行政院令「自 116 年 1 月 1 日施行」）。清空日期並儲存＝回到照舊規定。</>}>
+   <Field label={editing.title+" 施行日期"} size="s"><DateInput disabled={saving} density="regular" min="2026-01-01" max="9999-12-31" className="cy-op-input" value={value} onChange={setValue}/></Field>
+  </SettingsEditor>:null}
+ </section>;
+}

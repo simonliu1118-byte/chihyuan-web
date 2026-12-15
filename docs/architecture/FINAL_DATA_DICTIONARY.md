@@ -857,4 +857,4 @@ V0.32.0：migration `0091_outsourcing_flow_v2.sql` 委外代工改版（收回�
 
 `hr_legal_change_proposals`：`id`、`law_key`（`law:*` 或 NULL）、`title`、`summary`（白話原因）、`legal_source`、`changes_json`（白名單變更陣列，欄位 `target/code/field/from/to`；白名單由程式 `hr-legal-proposals.ts` 強制）、`proposed_by`、`proposed_at`、`status`（pending／applied／rejected）、`decided_by`（member id）、`decided_at`、`decision_note`。`app_member_module_access.module_code` CHECK 新增 `HR_LEGAL_CONFIRM`（人事－法規更新確認）。
 
-- 0108 `item_photos`: metadata only (V0.33.46). Columns: `item_id`, `position` (1–3, cover = 1), `file_id` (UNIQUE, R2 object id), `width`, `height`, `bytes`, `thumb_bytes`, `created_at`, `created_by`, `created_by_name`. PK `(item_id, position)`. Bodies live in the private R2 bucket `ITEM_FILES` and are not in the portable backup.
+- 0108 `item_photos`: metadata only (V0.33.47). Columns: `item_id`, `position` (1–3, cover = 1), `file_id` (UNIQUE, R2 object id), `width`, `height`, `bytes`, `thumb_bytes`, `created_at`, `created_by`, `created_by_name`. PK `(item_id, position)`. Bodies live in the private R2 bucket `ITEM_FILES` and are not in the portable backup.

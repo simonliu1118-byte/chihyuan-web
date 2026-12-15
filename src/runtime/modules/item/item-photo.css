@@ -1,4 +1,4 @@
-/* 商品照片 (V0.33.46): the far-right column of 基本資料, the large view, and the three edit slots. */
+/* 商品照片 (V0.33.47): the far-right column of 基本資料, the large view, and the three edit slots. */
 .cy-item-photo-body{flex:1;display:flex;align-items:center;justify-content:center;padding:10px;box-sizing:border-box}
 .cy-item-photo-box{position:relative;display:flex;align-items:center;justify-content:center;width:146px;height:146px;flex:0 0 146px;box-sizing:border-box;margin:0;padding:0;overflow:hidden;
  border:1px solid var(--cy-border);border-radius:var(--cy-radius-md);background:var(--cy-surface);color:var(--cy-text);font:inherit}
