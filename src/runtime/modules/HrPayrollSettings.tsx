@@ -1,15 +1,15 @@
 import {formatDate,formatDateTime} from '../../ui/foundation/format';
-import {HR_OFFICIAL_UPDATE_SCHEDULE_HINT} from '../../../shared/hr-official-updates';
+import {HR_OFFICIAL_UPDATE_SCHEDULE_HINT,OFFICIAL_UPDATE_FAILED_NOTICE} from '../../../shared/hr-official-updates';
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {apiRequest} from '../../api/client';
 import {useLatestRequest} from '../../ui/foundation/useLatestRequest';
 import {Field} from '../../ui/forms/Field';
 import {useUnsavedChangesGuard} from '../../ui/foundation/useUnsavedChangesGuard';
 import {SettingsEditor,SettingsPane,SettingsTable} from './HrSettingsPane';
-import {useOfficialUpdateRun,latestTime,type OfficialRunStart} from './useOfficialUpdateRun';
+import {useOfficialUpdateRun,latestTime,taipeiTime,type OfficialRunStart} from './useOfficialUpdateRun';
 import {StatusToggle} from '../../ui/forms/StatusToggle';
 interface Version {id:number;kind:string;effective_date:string;valid_until:string;source_url:string;source_hash:string}
-interface State {kind:string;checked_at:string;success_at:string|null;error:string;waiting?:number;running?:number}
+interface State {kind:string;checked_at:string;success_at:string|null;error:string;waiting?:number;running?:number;download?:{status:string;createdAt:string}|null}
 interface Grant {id:number;member_id:number;store_id:number;is_active:number;revision:number;employee_no:string;display_name:string;store_name:string}
 const ROOT='/api/business/hr',labels:Record<string,string>={labor:'勞保／就保',pension:'勞退',health:'一般健保',tax:'薪資扣繳',health_supplement:'健保補充保費'};
 const KIND_ORDER=['labor','pension','health','health_supplement','tax'];
@@ -28,7 +28,7 @@ export function HrLegalBracketSettings(){
  async function load(){const ticket=request.begin();const rules=await apiRequest<{versions:Version[];states:State[]}>(ROOT+'/settings/payroll-rules');if(!ticket.current())return;setVersions(rules.versions);setStates(rules.states);setLoaded(true);}
  useEffect(()=>{let active=true;void load().catch(e=>{if(active)setError(message(e,'讀取失敗'));});return()=>{active=false;};},[]);
  // The sync runs on the server in the background: navigating away never cancels it, and coming back shows 更新中… while it runs.
- const run=useOfficialUpdateRun({serverRunning:states.some(x=>!!x.running),latestCheck:latestTime(states.map(x=>x.checked_at)),reload:load,onDone:started=>setNotice(states.filter(x=>(x.checked_at??'')>=started).map(x=>(labels[x.kind]??x.kind)+'：'+(x.error||(x.waiting?'已排入公司電腦下載，等待中':'已完成'))).join('；'))});
+ const run=useOfficialUpdateRun({serverRunning:states.some(x=>!!x.running),backgroundActive:states.some(x=>!!x.waiting),latestCheck:latestTime(states.map(x=>x.checked_at)),reload:load,onDone:started=>{const done=states.filter(x=>(x.checked_at??'')>=started);setNotice(done.some(x=>!!x.error)?OFFICIAL_UPDATE_FAILED_NOTICE:done.map(x=>(labels[x.kind]??x.kind)+'：'+(x.waiting?'已排入公司電腦下載，等待中':'已完成')).join('；'))}});
  async function sync(){if(writing.current||run.running)return;writing.current=true;setBusy(true);setError('');setNotice('');
   try{const start=await apiRequest<OfficialRunStart>(ROOT+'/settings/payroll-rules',{method:'POST'});setNotice(start.message);run.begin(start);await load();}
   catch(e){setError(message(e,'設定更新失敗'))}finally{writing.current=false;setBusy(false)}}
@@ -39,7 +39,7 @@ export function HrLegalBracketSettings(){
     <td data-label="生效日">{r.current?formatDate(r.current.effective_date):'尚無版本'}{r.next?'（'+formatDate(r.next.effective_date)+' 起新版）':''}</td>
     <td data-label="適用迄日">{r.current?(r.current.valid_until==='9999-12-31'?'至下次變更':formatDate(r.current.valid_until)):'—'}</td>
     <td data-label="最近更新">{r.state?.success_at?formatDateTime(r.state.success_at):'尚未成功'}</td>
-    <td data-label="狀態">{r.state?.waiting?'等待公司電腦下載健保表':r.state?.error||'正常'}</td>
+    <td data-label="狀態">{r.state?.waiting?(r.state.download?.status==='RUNNING'?'公司電腦下載中':'等待公司電腦下載'+(r.state.download?'（'+taipeiTime(r.state.download.createdAt)+' 排入）':'')):r.state?.error||'正常'}</td>
     <td data-label="官方來源">{r.current?<a href={r.current.source_url} target="_blank" rel="noreferrer">查看官方表</a>:'—'}</td></tr>)}
   </SettingsTable>
  </SettingsPane>;

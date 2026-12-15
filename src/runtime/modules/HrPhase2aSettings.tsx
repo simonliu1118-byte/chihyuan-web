@@ -1,6 +1,6 @@
 import {ReorderHandle} from "../../ui/actions/ReorderHandle";
 import {formatDate,formatDateTime} from "../../ui/foundation/format";
-import {HR_OFFICIAL_UPDATE_SCHEDULE_HINT,HOLIDAY_DATASET,type OfficialUpdateState} from "../../../shared/hr-official-updates";
+import {HR_OFFICIAL_UPDATE_SCHEDULE_HINT,OFFICIAL_UPDATE_FAILED_NOTICE,HOLIDAY_DATASET,type OfficialUpdateState} from "../../../shared/hr-official-updates";
 import {SETTINGS_SAVED_EVENT} from "./settings-events";
 import {MonthPicker} from "../../ui/forms/MonthPicker";
 import {useLatestRequest} from '../../ui/foundation/useLatestRequest';
@@ -141,7 +141,8 @@ export function HrHolidaySettings({initialYear}:{initialYear?:number}={}){
  // The update runs on the server in the background: navigating away never cancels it, and coming back shows 更新中… while it runs.
  const loadStates=useCallback(async()=>{setUpdateStates(await apiRequest<OfficialUpdateState[]>(ROOT+"/holiday-updates"))},[]);
  const run=useOfficialUpdateRun({serverRunning:updateStates.some(s=>!!s.running),latestCheck:latestTime(updateStates.map(s=>s.checked_at)),reload:loadStates,onDone:started=>{
-  setUpdateNotice(updateStates.filter(s=>(s.checked_at??"")>=started).map(s=>s.key.slice(8)+"："+(s.error||"已核對 16 個法定假日，保留人工設定")).join("；"));
+  const done=updateStates.filter(s=>(s.checked_at??"")>=started);
+  setUpdateNotice(done.some(s=>!!s.error)?OFFICIAL_UPDATE_FAILED_NOTICE:done.map(s=>s.key.slice(8)+"：已核對 16 個法定假日，保留人工設定").join("；"));
   void refresh();window.dispatchEvent(new Event(SETTINGS_SAVED_EVENT));
  }});
  async function update(){if(writing.current||adding||run.running)return;writing.current=true;setBusy(true);setError("");setUpdateNotice("");

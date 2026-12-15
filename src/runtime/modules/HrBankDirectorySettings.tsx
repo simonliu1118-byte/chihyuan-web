@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from "react";
 import {apiRequest} from "../../api/client";
 import {formatDateTime} from "../../ui/foundation/format";
 import {BANK_DIRECTORY_DATASET} from "../../../shared/hr-bank";
-import {HR_OFFICIAL_UPDATE_SCHEDULE_HINT} from "../../../shared/hr-official-updates";
+import {HR_OFFICIAL_UPDATE_SCHEDULE_HINT,OFFICIAL_UPDATE_FAILED_NOTICE} from "../../../shared/hr-official-updates";
 import {useOfficialUpdateRun,type OfficialRunStart} from "./useOfficialUpdateRun";
 import {SettingsPane,SettingsTable} from "./HrSettingsPane";
 
@@ -15,7 +15,7 @@ export function HrBankDirectorySettings(){
  async function load(){setStatus(await apiRequest<Status>(ROOT))}
  // The download runs on the server in the background: navigating away never cancels it, and coming back shows 更新中… while it runs.
  const run=useOfficialUpdateRun({serverRunning:!!status?.running,latestCheck:status?.state?.checked_at??null,reload:load,onDone:()=>{
-  const e=status?.state?.error;if(e)setError(e);else setNotice("已更新 "+(status?.count??0)+" 筆分行資料");
+  const e=status?.state?.error;if(e)setError(OFFICIAL_UPDATE_FAILED_NOTICE);else setNotice("已更新 "+(status?.count??0)+" 筆分行資料");
  }});
  useEffect(()=>{void load().catch(e=>setError(e instanceof Error?e.message:"讀取失敗"))},[]);
  async function update(){if(writing.current||run.running)return;writing.current=true;setBusy(true);setError("");setNotice("");
