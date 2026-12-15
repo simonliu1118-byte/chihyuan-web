@@ -130,52 +130,59 @@ try{
       console.log(width,name);
     };
     const grid=page.locator('section[aria-label="基本資料"]');
-    // Edit with no photo, then pick one through the real file input (decode, resize, thumbnail in the browser).
-    stored=[];await open();
+    const hasWork=async()=>page.getByRole("button",{name:"儲存修改"}).waitFor();
+    // Edit with one photo: upload enabled with 2 left; then pick two files at once, a third is cut with the notice.
+    stored=meta(1);await open();
+    await page.locator(".cy-item-photo-box img").first().waitFor();
     await page.getByRole("button",{name:"修改網站欄位",exact:true}).click();
-    await page.getByRole("textbox",{name:"備註",exact:true}).waitFor();
-    await page.getByRole("button",{name:"＋ 上傳照片"}).first().waitFor();
-    await take("edit-no-photo",grid);
-    await page.setInputFiles('input[aria-label="選擇商品照片"]',{name:"IMG_0001.jpg",mimeType:"image/jpeg",buffer:bytes(jpegs.upload)});
-    await page.getByRole("button",{name:"更換"}).waitFor();
-    const sizes=await page.evaluate(async()=>[...document.querySelectorAll(".cy-item-photo-body.edit img")].map(i=>[i.naturalWidth,i.naturalHeight]));
-    console.log(width,"prepared image",JSON.stringify(sizes));
-    assert.deepEqual(sizes[0],[1080,810]);
-    const box=await page.evaluate(()=>{const r=document.querySelector(".cy-item-cell.photo .cy-item-photo-box").getBoundingClientRect();return [Math.round(r.width),Math.round(r.height)]});
-    assert.deepEqual(box,[146,146]);
-    await take("edit-with-photo",grid);
+    await hasWork();
+    const upload=page.getByRole("button",{name:/^上傳/});
+    assert.equal(await upload.isEnabled(),true);assert.match(await upload.textContent(),/還可 2 張/);
+    await take("edit-one-photo",grid);
+    const file=n=>({name:"IMG_000"+n+".jpg",mimeType:"image/jpeg",buffer:bytes(jpegs.upload)});
+    await page.setInputFiles('input[aria-label="選擇商品照片"]',[file(1),file(2),file(3)]);
+    await page.getByText("最多 3 張，已加入前 2 張").waitFor();
+    await page.locator(".cy-item-photo-tile.small").nth(1).waitFor();
+    assert.equal(await upload.isDisabled(),true);
+    const box=await page.evaluate(()=>[".large .cy-item-photo-box",".small .cy-item-photo-box"].map(q=>{const r=document.querySelector(".cy-item-cell.photo .cy-item-photo-tile"+q).getBoundingClientRect();return [Math.round(r.width),Math.round(r.height)]}));
+    assert.deepEqual(box,[[146,146],[70,70]]);
     if(width===1440){
-      stored=meta(1);
+      stored=meta(3);
       await page.getByRole("button",{name:"儲存修改"}).click();
       await page.getByText("商品已儲存。").waitFor();
       assert.equal(puts.length,1);
       const text=puts[0].toString("latin1");
-      assert.match(text,/name="manifest"[\s\S]*"previous":\[\][\s\S]*"upload":"u0"/);
-      assert.match(text,/name="u0-thumb"/);
-      assert.ok(puts[0].length<400*1024,"upload is the compressed pair, not the 4032px original: "+puts[0].length);
+      const manifest=/name="manifest"\r\n\r\n(\{.*?\})\r\n--/s.exec(text)?.[1];
+      const parsed=JSON.parse(manifest);
+      assert.equal(parsed.previous.length,1);
+      assert.deepEqual(parsed.slots.map(x=>x.id?"id":"upload"),["id","upload","upload"]);
+      assert.ok(puts[0].length<900*1024,"upload is the compressed pairs, not the 4032px originals: "+puts[0].length);
       console.log("PUT bytes",puts[0].length);
     } else {
       await page.getByRole("button",{name:"取消",exact:true}).click();
       await page.getByRole("button",{name:"放棄修改",exact:true}).click().catch(()=>{});
     }
-    // View with three photos, then the large view.
+    // View with three photos (one large, two small), then the large view.
     stored=meta(3);await open();
     await page.locator(".cy-item-photo-box img").first().waitFor();
     await take("view-with-photo");
     await take("view-grid",grid);
-    await page.getByRole("button",{name:"檢視商品照片"}).click();
+    await page.getByRole("button",{name:"檢視第 3 張照片"}).click();
     const dialog=page.getByRole("dialog");
     await dialog.locator("img").waitFor();
     await page.waitForTimeout(300);
-    await take("dialog-photo-1");
-    await dialog.getByRole("button",{name:"下一張"}).click();
+    assert.match(await dialog.locator(".cy-item-photo-index").textContent(),/3\/3/);
+    await take("dialog-photo-3");
+    await dialog.getByRole("button",{name:"上一張"}).click();
     await page.waitForTimeout(200);
     await take("dialog-photo-2");
     console.log(width,"footer",(await dialog.locator(".cy-item-photo-meta").textContent()),"|",await dialog.getByRole("link",{name:"下載"}).getAttribute("download"));
     await page.keyboard.press("Escape");
-    // Edit with three photos.
+    // Edit with three photos, hovering one tile so the delete icon shows.
     await page.getByRole("button",{name:"修改網站欄位",exact:true}).click();
-    await page.getByRole("button",{name:"下一張"}).first().waitFor();
+    await hasWork();
+    await page.locator(".cy-item-photo-tile.small").first().hover();
+    await page.getByRole("button",{name:"刪除這張"}).first().waitFor();
     await take("edit-three-photos",grid);
     assert.deepEqual(errors,[]);
     await page.close();

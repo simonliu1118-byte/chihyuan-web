@@ -8,7 +8,7 @@ const load=async entry=>{const out=await build({entryPoints:[entry],bundle:true,
 const {handleBusinessApiRoute}=await load("worker/http/business-api-routes.ts");
 const {exportPortableBackup,restoreIntoEmptyDatabase}=await load("worker/backup/portable-backup.ts");
 const photo=await load("shared/item-photo.ts");
-const {itemPhotoInputError}=await load("src/runtime/modules/item/item-photo-image.ts");
+const {itemPhotoInputError,remainingPhotoSlots,takePhotoFiles,movePhoto,photoMetaText}=await load("src/runtime/modules/item/item-photo-image.ts");
 const {describePhotoChange}=await load("worker/item/item-photos.ts");
 
 /** The smallest JPEG the server's strict reader accepts: SOI, SOF0 with the size, EOI. */
@@ -137,7 +137,7 @@ test("deploy wiring: separate ITEM_FILES binding, never HR_FILES; UI wiring for 
  assert.match(css,/calc\(30em \+ 20px\) 166px/);
  assert.match(css,/width:146px;height:146px/);
  const ui=readFileSync("src/runtime/modules/item/ItemPhotos.tsx","utf8");
- assert.match(ui,/＋ 上傳照片/);assert.match(ui,/設為封面/);assert.match(ui,/更換這張/);assert.match(ui,/移除這張/);assert.match(ui,/cy-item-photo-tools/);
+ assert.match(ui,/設為封面/);assert.match(ui,/刪除這張/);assert.match(ui,/上傳/);
  assert.match(ui,/\.jpg"\}>下載<|download=\{itemNo/);assert.match(ui,/title=\{itemNo \+ "｜" \+ name\}/);
  assert.match(ui,/上傳：/);assert.doesNotMatch(ui,/關閉/);
  const page=readFileSync("src/runtime/modules/ItemOperationalPage.tsx","utf8");
@@ -149,4 +149,53 @@ test("photo box shows the whole photo (contain), never cropped",()=>{
  const css=readFileSync("src/runtime/modules/item/item-photo.css","utf8");
  assert.match(css,/\.cy-item-photo-box img\{[^}]*object-fit:contain/);
  assert.doesNotMatch(css,/\.cy-item-photo-box img\{[^}]*object-fit:cover/);
+});
+
+test("multi-select limit: 3 free slots with none, 2 with one, 1 with two, 0 when full; extra files are cut with a Chinese notice",()=>{
+ assert.deepEqual([0,1,2,3,4].map(n=>remainingPhotoSlots(n)),[3,2,1,0,0]);
+ const files=["a","b","c","d","e"];
+ assert.deepEqual(takePhotoFiles(files,0),{accepted:["a","b","c"],notice:"最多 3 張，已加入前 3 張"});
+ assert.deepEqual(takePhotoFiles(files,1),{accepted:["a","b"],notice:"最多 3 張，已加入前 2 張"});
+ assert.deepEqual(takePhotoFiles(files,2),{accepted:["a"],notice:"最多 3 張，已加入前 1 張"});
+ assert.deepEqual(takePhotoFiles(files,3),{accepted:[],notice:"最多 3 張，已加入前 0 張"});
+ assert.deepEqual(takePhotoFiles(["a","b"],1),{accepted:["a","b"].slice(0,2),notice:null});
+ assert.deepEqual(takePhotoFiles(["a","b"],2),{accepted:["a"],notice:"最多 3 張，已加入前 1 張"});
+});
+test("reorder: dragging a tile onto another moves it there, index 0 is the cover",()=>{
+ assert.deepEqual(movePhoto(["a","b","c"],2,0),["c","a","b"]);
+ assert.deepEqual(movePhoto(["a","b","c"],0,2),["b","c","a"]);
+ assert.deepEqual(movePhoto(["a","b","c"],1,2),["a","c","b"]);
+ assert.deepEqual(movePhoto(["a","b","c"],1,1),["a","b","c"]);
+ assert.deepEqual(movePhoto(["a","b"],0,5),["a","b"]);
+});
+test("dialog footer meta uses ｜ and the position sits between ‹ › under the image",()=>{
+ assert.equal(photoMetaText({width:306,height:171,bytes:7000},"2026/12/15 上傳：劉建昌"),"306×171｜7 KB｜2026/12/15 上傳：劉建昌");
+ assert.equal(photoMetaText({width:10,height:10,bytes:1},"待儲存"),"10×10｜1 KB｜待儲存");
+ const ui=readFileSync("src/runtime/modules/item/ItemPhotos.tsx","utf8");
+ assert.match(ui,/photoMetaText\(view/);
+ const nav=ui.slice(ui.indexOf('className="cy-item-photo-nav"'));
+ assert.ok(nav.indexOf("上一張")<nav.indexOf("cy-item-photo-index")&&nav.indexOf("cy-item-photo-index")<nav.indexOf("下一張"));
+ assert.match(ui,/views\.length > 1 \? <div className="cy-item-photo-nav"/);
+});
+test("view layout: one large square plus the other photos as small squares; thumbnails open the dialog at their photo",()=>{
+ const ui=readFileSync("src/runtime/modules/item/ItemPhotos.tsx","utf8");
+ const css=readFileSync("src/runtime/modules/item/item-photo.css","utf8");
+ assert.match(ui,/cy-item-photo-tile large/);assert.match(ui,/cy-item-photo-small-row/);
+ assert.match(ui,/filter\(entry => entry\.index !== at\)/);
+ assert.match(ui,/onClick=\{\(\) => setOpen\(at\)\}/);assert.match(ui,/onClick=\{\(\) => setOpen\(index\)\}/);
+ assert.match(ui,/start=\{open\}/);assert.match(ui,/上一張/);assert.match(ui,/>—</);
+ assert.match(css,/\.cy-item-photo-tile\.large\{width:146px;height:146px\}/);
+ assert.match(css,/\.cy-item-photo-tile\.small \.cy-item-photo-box\{width:70px;height:70px/);
+ assert.match(css,/\.cy-item-photo-small-row\{display:flex;gap:6px\}/);
+});
+test("edit wiring: delete icon on hover (always on touch), click replaces, drag reorders, multi upload limited to free slots",()=>{
+ const ui=readFileSync("src/runtime/modules/item/ItemPhotos.tsx","utf8");
+ const css=readFileSync("src/runtime/modules/item/item-photo.css","utf8");
+ assert.match(ui,/tone="danger" icon=\{Icons\.remove\} label="刪除這張"/);
+ assert.match(css,/\.cy-item-photo-tile:hover \.cy-item-photo-del/);assert.match(css,/@media\(hover:none\),\(max-width:820px\)\{\.cy-item-photo-del\{opacity:1\}\}/);
+ assert.match(ui,/replaceInput\.current\?\.click\(\)/);assert.match(ui,/release\(next\[replaceAt\.current\]\)/);
+ assert.match(ui,/draggable=\{!busy\}/);assert.match(ui,/movePhoto\(slots, dragFrom, i\)/);assert.match(ui,/>封面</);
+ assert.match(ui,/type="file" accept="image\/\*" multiple/);assert.match(ui,/disabled=\{busy \|\| room === 0\}/);
+ assert.match(ui,/takePhotoFiles\(files, slots\.length\)/);assert.match(ui,/event\.dataTransfer\.files/);
+ assert.doesNotMatch(ui,/cy-item-photo-tools|setIndex\(at/);
 });
