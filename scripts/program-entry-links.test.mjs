@@ -12,6 +12,14 @@ test("unreleased independent website remains available without a fabricated Rele
   assert.deepEqual(getProgramAction(program), { kind: "website", url: "https://price.chihyuancm.com/" });
 });
 
+test("CYImageStudio website uses the IMG icon so the registered web App gets it in the sidebar", () => {
+  const program = verifiedProgramCatalog.programs.find(p => p.id === "image-studio");
+  assert.equal(program.platform, "web");
+  assert.equal(program.icon, "IMG");
+  assert.equal(program.version, null);
+  assert.deepEqual(getProgramAction(program), { kind: "website", url: "https://img.chihyuancm.com/" });
+});
+
 test("existing desktop release gates and website precedence are preserved", () => {
   for (const program of verifiedProgramCatalog.programs) {
     if (program.websiteUrl) assert.equal(getProgramAction(program).kind, "website");

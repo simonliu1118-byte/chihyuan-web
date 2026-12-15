@@ -57,6 +57,13 @@
       "bytes": 2709,
       "sha256": "389db089467326501b08e5374cbadd43e30cfddef30bb8f0117ef842ef1052fc",
       "git_blob_sha1": "22affba0e93e9c338d1bd7e17391e613d65d3148"
+    },
+    {
+      "source": "shared/cy-visual/icon-family/apps/image-studio/IMG.svg",
+      "target": "src/assets/cy-apps/IMG.svg",
+      "bytes": 1999,
+      "sha256": "5896ae3b8a0f4a858875ff6f83266aa13e7328088c9857741a0f886233edbeac",
+      "git_blob_sha1": "aa1b78f12014194d52e37f807b1151c21c418a75"
     }
   ]
 }
