@@ -12,7 +12,9 @@ export const MIGRATION_SEEDS: Record<string, { count: number; predicate: string 
   item_web_platforms:{count:6,predicate:[["蝦",0],["MO",1],["酷",2],["露",3],["好賣",4],["iOPEN",5]].map(([name,i])=>"(id="+(Number(i)+1)+" AND name='"+name+"' AND sort_order="+i+" AND is_active=1 AND updated_by IS NULL)").join(" OR ")},
   // 0101: the production tags, all confirmed (a test keeps this list in step with shared/item-name-tag.ts SEED_ITEM_NAME_TAGS and the migration).
   item_name_tags:{count:26,predicate:Object.entries({ended:["絕版","停售","停產","無生產","無代理","無經銷"],outOfStock:["缺書","缺貨","無貨","再版中","未出版"],lastFew:["最後1本","最後1個","最後1片","最後2片","最後2尊","最後一批","舊價最後1本","最後1支/暫缺"],changed:["改版","改款","升級8冊版","改艾功夫"],special:["特訂","需確認"],notTag:["輔行訣五臟用藥法要"]}).flatMap(([kind,tags])=>tags.map(tag=>"(tag='"+tag+"' AND kind='"+kind+"' AND status='confirmed' AND suggested_kind IS NULL AND first_seen_at='2026-12-12T00:00:00.000Z' AND confirmed_by IS NULL)")).join(" OR ")},
-  hr_leave_types:{count:18,predicate:["特","事","病","生","婚","喪","產","檢","陪","家","公","傷","颱","國","補","換","獎","院"].map((code,i)=>"(id="+(i+1)+" AND code='"+code+"' AND sort_order="+(i+1)+" AND is_active="+(code==="換"?0:1)+" AND is_statutory="+(i<12||code==="院"?1:0)+")").join(" OR ")}
+  // 0108 adds 育 (its id follows the AUTOINCREMENT sequence, so the predicate does not name it).
+  hr_leave_types:{count:19,predicate:["特","事","病","生","婚","喪","產","檢","陪","家","公","傷","颱","國","補","換","獎","院"].map((code,i)=>"(id="+(i+1)+" AND code='"+code+"' AND sort_order="+(i+1)+" AND is_active="+(code==="換"?0:1)+" AND is_statutory="+(i<12||code==="院"?1:0)+")").join(" OR ")+" OR (code='育' AND sort_order=19 AND is_active=1 AND is_statutory=1)"},
+  hr_legal_schedules:{count:1,predicate:"key='gender-equality-2026' AND law_key='law:gender' AND effective_date IS NULL AND updated_at IS NULL AND updated_by IS NULL"}
 };
 /** True only if this table contains an operator row, a mutated seed, or extra rows.
  * SQL identifiers come solely from audited sqlite_master table names or

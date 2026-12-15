@@ -5,13 +5,15 @@ import {compBalances,type CompUse} from "../../shared/hr-overtime";
 import {loadCompInputs} from "./hr-comp-service";
 import {classifyRoster,type RosterDay} from "../../shared/hr-roster";
 import {AuditService} from "../audit/audit-service";
+import {childcareLastDay,newRuleApplies,statutoryLeaveRule} from "../../shared/hr-legal-schedule";
+import {genderEqualityEffective} from "./hr-legal-schedule";
 import {HrRosterService,type RosterCell} from "./hr-roster-service";
 import {HrValidationError,date,integer,object,required} from "./hr-validation";
 import {assertMonthsOpen,guardedBatch,monthsOf,closedMonthsInYear} from "./hr-month-lock";
 import type {HrContext} from "./hr-service";
 
 interface Employee {id:number;employee_no:string;name:string;employment_type:"full"|"half"|"casual";store_id:number;seniority_start_date:string;schedule_mode:string}
-interface TypeRow {id:number;code:string;name:string;is_active:number;quota_days:number|null;quota_period:string|null;merge_into_type_id:number|null;merge_after_days:number;counts_calendar_days:number;event_quota_options:string|null;requires_reason:number;accepts_proof:number;needs_form:number;comp_kind:string|null}
+interface TypeRow {id:number;code:string;name:string;is_active:number;quota_days:number|null;quota_period:string|null;merge_into_type_id:number|null;merge_after_days:number;counts_calendar_days:number;event_quota_options:string|null;requires_reason:number;accepts_proof:number;needs_form:number;comp_kind:string|null;legal_effective_date?:string|null}
 interface RecordRow {id:number;batch_id:string;employee_id:number;leave_type_id:number;work_date:string;start_time:string|null;end_time:string|null;minutes:number;whole_day:number;reason:string;event_date:string|null;event_quota_days:number|null;cancelled_at:string|null;cancel_reason:string|null}
 interface Cell {employee_id:number;work_date:string;kind:string;off_mark:string|null;leave_type_id:number|null;shift_type_id:number|null;store_id:number;hours:number|null}
 const iso=(d:Date)=>d.toISOString().slice(0,10);
@@ -27,7 +29,12 @@ export class HrLeaveService{
   if(!row)throw new HrValidationError("employeeId","員工不存在",404);
   return row;
  }
- async types():Promise<TypeRow[]> {return (await this.db.prepare("SELECT * FROM hr_leave_types ORDER BY sort_order,id LIMIT 100").all<TypeRow>()).results??[];}
+ /** 假別；性平法相關假別附上待施行修正的施行日期（null＝照舊），假單畫面據此給天數選項。 */
+ async types():Promise<TypeRow[]> {
+  const rows=(await this.db.prepare("SELECT * FROM hr_leave_types ORDER BY sort_order,id LIMIT 100").all<TypeRow>()).results??[];
+  const effective=await genderEqualityEffective(this.db);
+  return rows.map(t=>["產","陪","育"].includes(t.code)?{...t,legal_effective_date:effective}:t);
+ }
  private async records(id:number,from:string,to:string):Promise<RecordRow[]>{
   const records=(await this.db.prepare("SELECT * FROM hr_leave_records WHERE employee_id=? AND work_date BETWEEN ? AND ? ORDER BY work_date,id LIMIT 1501").bind(id,from,to).all<RecordRow>()).results??[];
   if(records.length>1500)throw new HrValidationError("limit","假單歷史資料超過單次安全上限，請縮小期間");
@@ -171,6 +178,16 @@ export class HrLeaveService{
   if(type.requires_reason&&!String(v.reason??"").trim())throw new HrValidationError("reason","事假必須填事由");
   if(type.quota_period==="event"&&!v.eventDate)throw new HrValidationError("eventDate","此假別須填事件日期");
   const eventDate=v.eventDate?ymd(v.eventDate):null,eventQuotaDays=v.eventQuotaDays===undefined?null:Number(v.eventQuotaDays);
+  // 待施行的法規修正：施行日期空著照舊；事件日期在施行日以後才用新天數（產假選項一律由法定規則提供）。
+  const legal=statutoryLeaveRule({code:type.code,quotaDays:type.quota_days,eventQuotaOptions:type.event_quota_options},eventDate,type.legal_effective_date);
+  if(!legal.allowed)throw new HrValidationError("leaveTypeId","育兒假須等性別平等工作法修正施行（人事法規頁填上施行日期）後才能申請");
+  if(type.code==="育"){
+   if(list.some(d=>!newRuleApplies(type.legal_effective_date,d)))throw new HrValidationError("dates","育兒假只能請施行日期以後的日期");
+   if(!eventDate||eventDate>start)throw new HrValidationError("eventDate","育兒假的事件日期請填子女出生日，且不可晚於請假日期");
+   if(end>childcareLastDay(eventDate))throw new HrValidationError("dates","育兒假限子女 8 歲以下（滿 9 歲前）");
+   if(employee.employment_type==="full"&&!wholeDay)throw new HrValidationError("wholeDay","育兒假以日為單位，請選整天請假");
+  }
+  type.quota_days=legal.quotaDays;type.event_quota_options=legal.eventQuotaOptions;
   if(type.event_quota_options&&(!eventQuotaDays||!type.event_quota_options.split(",").map(Number).includes(eventQuotaDays)))
     throw new HrValidationError("eventQuotaDays","須選擇事件額度天數");
   if(type.code==='產'&&((Date.parse(end)-Date.parse(start))/86400000+1!==eventQuotaDays||list.length!==eventQuotaDays))throw new HrValidationError("dates","產假日期須完整連續，包含例假、休息日及假日，與所選法定天數一致");
