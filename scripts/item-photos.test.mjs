@@ -137,7 +137,7 @@ test("deploy wiring: separate ITEM_FILES binding, never HR_FILES; UI wiring for 
  assert.match(css,/calc\(30em \+ 20px\) 166px/);
  assert.match(css,/width:146px;height:146px/);
  const ui=readFileSync("src/runtime/modules/item/ItemPhotos.tsx","utf8");
- assert.match(ui,/設為封面/);assert.match(ui,/刪除這張/);assert.match(ui,/上傳/);
+ assert.doesNotMatch(ui,/設為封面/);assert.match(ui,/刪除這張/);assert.match(ui,/上傳/);
  assert.match(ui,/\.jpg"\}>下載<|download=\{itemNo/);assert.match(ui,/title=\{itemNo \+ "｜" \+ name\}/);
  assert.match(ui,/上傳：/);assert.doesNotMatch(ui,/關閉/);
  const page=readFileSync("src/runtime/modules/ItemOperationalPage.tsx","utf8");
@@ -194,7 +194,7 @@ test("edit wiring: delete icon on hover (always on touch), click replaces, drag 
  assert.match(ui,/tone="danger" icon=\{Icons\.remove\} label="刪除這張"/);
  assert.match(css,/\.cy-item-photo-tile:hover \.cy-item-photo-del/);assert.match(css,/@media\(hover:none\),\(max-width:820px\)\{\.cy-item-photo-del\{opacity:1\}\}/);
  assert.match(ui,/replaceInput\.current\?\.click\(\)/);assert.match(ui,/release\(next\[replaceAt\.current\]\)/);
- assert.match(ui,/draggable=\{!busy\}/);assert.match(ui,/movePhoto\(slots, dragFrom, i\)/);assert.match(ui,/>封面</);
+ assert.match(ui,/draggable=\{!busy\}/);assert.match(ui,/movePhoto\(slots, dragFrom, i\)/);assert.doesNotMatch(ui,/>封面</);
  assert.match(ui,/type="file" accept="image\/\*" multiple/);assert.match(ui,/disabled=\{busy \|\| room === 0\}/);
  assert.match(ui,/takePhotoFiles\(files, slots\.length\)/);assert.match(ui,/event\.dataTransfer\.files/);
  assert.doesNotMatch(ui,/cy-item-photo-tools|setIndex\(at/);

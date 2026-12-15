@@ -99,7 +99,7 @@ export function ItemPhotoBox({ itemNo, name, views }: { itemNo: string; name: st
 }
 
 /** Edit in place: the same one-large-two-small cell. Hover a tile for 刪除這張, click it to replace, drag it onto another to
- * reorder (first = 封面), 設為封面 for keyboard and touch, 上傳 adds several files up to the free slots. Nothing is sent until 儲存. */
+ * reorder (the first photo is the cover; no label, user 2026-12-15), 上傳 adds several files up to the free slots. Nothing is sent until 儲存. */
 export function ItemPhotoEditor({ itemId, slots, busy, onChange, onPreparing, onError }: {
   itemId: number; slots: PhotoSlotDraft[]; busy: boolean; onChange: (next: PhotoSlotDraft[]) => void;
   onPreparing: (preparing: boolean) => void; onError: (message: string) => void;
@@ -140,7 +140,6 @@ export function ItemPhotoEditor({ itemId, slots, busy, onChange, onPreparing, on
     finally { onPreparing(false); }
   }
   const remove = (i: number) => { release(slots[i]); setNotice(null); onChange(slots.filter((_, k) => k !== i)); };
-  const makeCover = (i: number) => onChange(movePhoto(slots, i, 0));
   const tile = (view: PhotoView, i: number, size: "large" | "small") => <div key={view.key} className={"cy-item-photo-tile " + size + (dragFrom === i ? " dragging" : "")}
     draggable={!busy} onDragStart={event => { setDragFrom(i); event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", String(i)); }}
     onDragEnd={() => setDragFrom(null)} onDragOver={event => { if (dragFrom != null) event.preventDefault(); }}
@@ -148,10 +147,8 @@ export function ItemPhotoEditor({ itemId, slots, busy, onChange, onPreparing, on
     <button type="button" className="cy-item-photo-box" aria-label={"更換第 " + (i + 1) + " 張照片"} disabled={busy}
       onClick={() => { replaceAt.current = i; replaceInput.current?.click(); }}>
       <img src={view.thumbUrl} alt={"商品照片 " + (i + 1)} draggable={false} />
-      {i === 0 ? <span className="cy-item-photo-cover">封面</span> : null}
     </button>
     <span className="cy-item-photo-del"><IconButton variant="table" tone="danger" icon={Icons.remove} label="刪除這張" disabled={busy} onClick={() => remove(i)} /></span>
-    {i > 0 ? <button type="button" className="cy-item-photo-setcover" disabled={busy} onClick={() => makeCover(i)}>設為封面</button> : null}
   </div>;
   return <div className={"cy-item-photo-body edit" + (over ? " over" : "")} aria-label="商品照片"
     onDragOver={event => { if (dragFrom == null) { event.preventDefault(); setOver(true); } }} onDragLeave={() => setOver(false)}
