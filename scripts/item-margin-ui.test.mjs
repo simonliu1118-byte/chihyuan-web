@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {build} from 'esbuild';
-import {mkdtempSync,rmSync} from 'node:fs';
+import {mkdtempSync,rmSync,readFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 const folder=mkdtempSync('node_modules/.margin-ui-');
 const stubs={
@@ -179,4 +179,9 @@ test('批發毛利：基本單位的批發列不再是「待補單位換算」�
  const render=r=>flat(ItemMarginPanel({result:{...result(3),rows:[r]}}));
  assert.ok(render(row('300個以上','個')).includes('批發（300個以上，個）'));
  assert.ok(render(row('','箱')).includes('批發（箱）'));
+});
+test("毛利計算說明：小標加條列，內文一般字重",()=>{
+ const ui=readFileSync("src/runtime/modules/item/ItemMarginPanel.tsx","utf8"),css=readFileSync("src/runtime/modules/item/item-margin.css","utf8");
+ for(const h of ["計算前提","實體通路","網路平台","出貨方式","折扣與優惠券"])assert.match(ui,new RegExp("<h4>"+h));
+ assert.match(css,/\.cy-margin-help\{font-weight:400/);
 });
