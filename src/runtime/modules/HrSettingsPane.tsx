@@ -23,8 +23,9 @@ export function SettingsPane({ title, hint, lastUpdate, schedule, running: exter
   }
   return <section className="cy-hrs-pane" aria-label={title}>
     <header className="cy-hrs-pane-head">
-      <div><h3>{title}</h3>{schedule !== undefined ? <p className="cy-hrs-pane-meta"><span>最後更新：{lastUpdate ? formatDateTime(lastUpdate) : "尚未更新"}</span><span>{schedule}</span></p> : null}{hint ? <p>{hint}</p> : null}</div>
+      <div><h3>{title}</h3>{hint ? <p>{hint}</p> : null}</div>
       {actionLabel ? <div className="cy-hrs-pane-actions">{extraActions}<button type="button" className="cy-op-button primary" disabled={actionDisabled || running} aria-busy={running || undefined} onClick={() => void act()}>{running && busyLabel ? busyLabel : actionLabel}</button></div> : null}
+      {schedule !== undefined ? <p className="cy-hrs-pane-meta"><span>最後更新：{lastUpdate ? formatDateTime(lastUpdate) : "尚未更新"}</span><span>{schedule}</span></p> : null}
     </header>
     {error ? <p role="alert" className="cy-notice cy-notice-danger">{error}</p> : null}
     {notice ? <p role="status" className="cy-notice">{notice}</p> : null}
