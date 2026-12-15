@@ -38,6 +38,7 @@ import { replacePriceDeskAlerts, type PriceDeskAlertResult } from "./item/item-p
 interface Env extends IdentityRuntimeEnv, BackupRuntimeEnv, ErpBridgeEnv, CyInvoiceRecoveryEnv, BotPushEnv {
   ASSETS?: Fetcher;
   HR_FILES?: R2Bucket;
+  ITEM_FILES?: R2Bucket;
   CF_ACCOUNT_ID?: string;
   CF_USAGE_API_TOKEN?: string;
 }

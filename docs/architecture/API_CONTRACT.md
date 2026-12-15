@@ -753,3 +753,7 @@ V0.21.0 Build2：超管新增GET／POST `/payroll/legal-cases/:employeeId`（exp
 - `GET /api/business/hr/settings/legal-proposals`：提案清單（待確認在前，最多 100 筆；每筆含 `changes[]`（附假別名稱）、`lawName`／`lawUrl`、`status`、`decidedBy`、`decidedByName`、`decisionNote`）。`POST /api/business/hr/settings/legal-proposals/{id}/confirm`：重新驗證白名單與 `from`，成功回 `{applied:n}`；`from` 已變回 409；內容違反白名單 422；已處理 409。`POST …/{id}/reject` body `{note}`（必填，≤500 字）。
 - 權限：SUPER_ADMIN，或 `checkModuleAccess(HR_LEGAL_CONFIRM)` 通過者；其餘 403。`GET /settings/legal-updates` 對持有人唯讀開放。
 - 新模組 `HR_LEGAL_CONFIRM`（人事－法規更新確認，route:null、無前置權限，SUPER_ADMIN 隱含擁有）；`/api/hub/reminders`、`/summary` 多 `counts.legalProposals` 與 `kind:"legalProposal"`。
+
+### Item photos (V0.33.47)
+
+需 CYID session 及 ITEMS 模組權限（401／403），商品不存在 404。`GET /api/business/items/:id/photos` → `{photos:[{id,position,width,height,bytes,createdAt,createdByName}]}`；`GET …/photos/:fileId` 與 `…/photos/:fileId/thumb` 回 `image/jpeg`（`cache-control: private, max-age=3600`）。`PUT …/photos`（multipart）：`manifest`＝`{previous:[fileId…], slots:[{id}|{upload:"u0"}]}`（最多 3 個，順序即位置，第 1 個為封面），上傳欄位 `u0` 與 `u0-thumb` 為 JPEG（照片長邊 ≤1080、≤3 MB；縮圖長邊 ≤320、≤400 KB）。`previous` 必須等於目前的 id 順序，否則 409「照片已被修改」；超過 3 張、非 JPEG、檔案過大 400／413；沒有任何變更時不寫稽核。回 `{photos}`。未綁定 `ITEM_FILES` 回 503。

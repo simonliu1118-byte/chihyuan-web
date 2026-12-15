@@ -9,6 +9,7 @@ import {Icons} from "../../../ui/actions/icons";
 import {ItemConversionDialog} from "./ItemConversionDialog";
 import {GroupedNumber} from "../../../ui/primitives/GroupedNumber";
 import "./item-sheet.css";
+import "./item-photo.css";
 import {PRICE_DESK_NO_ACCESS,priceDeskItemUrl,type PriceDeskLink} from "./price-desk-link";
 
 export interface ItemSheetDraft {
@@ -66,8 +67,9 @@ function categoryPath(name:string|null|undefined){
  const parts=name.split("›");
  return <>{parts.map((part,i)=><span key={i}>{part}{i<parts.length-1?<>›<wbr/></>:null}</span>)}</>;
 }
-export function ItemSheet({item,draft,editing,busy,canViewCost=false,canViewErpCost=false,platforms,onPatch,refreshing,onRefresh,priceDesk=null}:{
+export function ItemSheet({item,draft,editing,busy,photoBox,photoEditor,canViewCost=false,canViewErpCost=false,platforms,onPatch,refreshing,onRefresh,priceDesk=null}:{
  item:ItemDetail|null;draft:ItemSheetDraft|null;editing:boolean;busy:boolean;
+ photoBox?:ReactNode;photoEditor?:ReactNode;
  canViewCost?:boolean;canViewErpCost?:boolean;platforms:readonly ItemWebPlatform[];
  priceDesk?:PriceDeskLink|null;
  refreshing?:boolean;onRefresh?:()=>void;
@@ -109,6 +111,7 @@ export function ItemSheet({item,draft,editing,busy,canViewCost=false,canViewErpC
    onApply={next=>onPatch({unitConversions:next})}/>
   <Cell label="庫存數量">{stock}</Cell>
   <Cell label="商品描述" className="desc"><div className="cy-item-desc"><div className="cy-item-desc-text">{erp("商品描述")||"—"}</div></div></Cell>
+  {photoBox?<Cell label="商品照片" className="photo" editable>{photoBox}</Cell>:null}
   <Cell label="品名" className="span2">{wrapText(item.name)}</Cell>
   <Cell label="規格" className="span2">{wrapText(item.spec)}</Cell>
   <Cell label="條碼編號">{text(erp("條碼編號"))}</Cell>
@@ -230,7 +233,7 @@ export function ItemSheet({item,draft,editing,busy,canViewCost=false,canViewErpC
   ...(canViewErpCost?[{label:"進價與成本",rows:chunk(costDetail,4)}]:[]),
  ];
  return <div className={"cy-item-erp-sheet"+(editing?" is-editing":"")}>
-   <section aria-label="基本資料"><div className="cy-item-section-head"><h3 className="cy-item-section-title">基本資料</h3>{editing?null:<span className="cy-item-editable-legend">▲ 可在網站修改</span>}</div>{master}</section>
+   <section aria-label="基本資料"><div className="cy-item-section-head"><h3 className="cy-item-section-title">基本資料</h3>{editing?null:<span className="cy-item-editable-legend">▲ 可在網站修改</span>}</div>{master}{photoEditor}</section>
    <section aria-label="售價與成本"><h3 className="cy-item-section-title">售價與成本</h3>
     <div className="cy-item-cards">
      <div className="cy-item-card prices"><div className="cy-item-card-head">售價</div>

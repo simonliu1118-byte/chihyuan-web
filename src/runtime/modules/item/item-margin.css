@@ -36,7 +36,9 @@
 .cy-margin-online col.c-sub{width:7em}
 .cy-margin-channel-table{min-width:44em}
 .cy-margin-channel-table :is(th,td){white-space:nowrap}
-.cy-margin-channel-table col.c-channel{width:7.5em}
+.cy-margin-channel-table col.c-channel{width:11em}
+/* 通路名稱含批發條件時可能很長（V0.33.43 起），只讓第一欄折行，避免蓋到右邊欄位。 */
+.cy-margin-channel-table tbody :is(th,td):first-child{white-space:normal;overflow-wrap:anywhere}
 .cy-margin-channel-table col.c-price{width:7.2em}
 
 .cy-margin-help p{margin:0 0 10px}

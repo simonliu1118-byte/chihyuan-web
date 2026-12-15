@@ -7,6 +7,7 @@ import { requireModuleAccess, type ModuleGateSuccess } from "../auth/guard";
 import { CustomerService, CustomerServiceError } from "../customer/customer-service";
 import { CustomerRelatedService, CustomerRelatedServiceError } from "../customer/customer-related-service";
 import { DefectService, DefectServiceError } from "../defect/defect-service";
+import { handleItemPhotos } from "../item/item-photos";
 import { ItemService, ItemServiceError } from "../item/item-service";
 import { itemSyncSettings, startItemSync } from "../item/item-erp-sync";
 import { ItemNameTagError, listNameTags, saveNameTag } from "../item/item-name-tags";
@@ -338,7 +339,7 @@ async function handleCustomers(
 
 async function handleItems(
   request: Request,
-  env: IdentityRuntimeEnv,
+  env: IdentityRuntimeEnv & { ITEM_FILES?: R2Bucket },
   requestId: string,
   url: URL,
 ): Promise<Response | null> {
@@ -464,6 +465,16 @@ async function handleItems(
   match = /^\/api\/business\/items\/(\d+)\/number$/.exec(url.pathname);
   if (match && ["POST","PUT","PATCH","DELETE"].includes(request.method)) return erpOnly();
 
+  // 商品照片: ITEMS access (already required above) reads; saving needs the same access as editing site fields.
+  const photoRoute = /^\/api\/business\/items\/(\d+)\/photos(\/.*)?$/.exec(url.pathname);
+  if (photoRoute) {
+    await service.getDetail(routeId(photoRoute[1], "itemId"));
+    const member = guarded.gate.member;
+    return await handleItemPhotos(request, env.DB, env.ITEM_FILES, routeId(photoRoute[1], "itemId"), photoRoute[2] ?? "",
+      { memberId: member.id, memberName: member.displayName?.trim() || member.employeeNo || "", now: context.now, requestId })
+      ?? failure({ code: "NOT_FOUND", message: "找不到資源" }, requestId, 404);
+  }
+
   match = /^\/api\/business\/items\/(\d+)$/.exec(url.pathname);
   if (!match) return null;
   const itemId = routeId(match[1], "itemId");
@@ -541,7 +552,7 @@ async function handleDefects(
 
 export async function handleBusinessApiRoute(
   request: Request,
-  env: IdentityRuntimeEnv,
+  env: IdentityRuntimeEnv & { ITEM_FILES?: R2Bucket },
   requestId: string,
 ): Promise<Response | null> {
   const url = new URL(request.url);

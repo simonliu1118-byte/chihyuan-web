@@ -66,6 +66,8 @@ export async function resolveDeployRuntime({ accountId, apiToken, publicHostname
   };
   const hrFiles = only("HR_FILES", "r2_bucket")?.bucket_name;
   if (hrFiles !== undefined) values.CF_HR_FILES_R2_BUCKET = bucket.test(hrFiles) ? hrFiles : fail("CYWEB_DEPLOY_BINDING_INVALID HR_FILES");
+  const itemFiles = only("ITEM_FILES", "r2_bucket")?.bucket_name;
+  if (itemFiles !== undefined) values.CF_ITEM_FILES_R2_BUCKET = bucket.test(itemFiles) ? itemFiles : fail("CYWEB_DEPLOY_BINDING_INVALID ITEM_FILES");
   const recovery = only("CYINVOICE_RECOVERY", "service")?.service;
   if (recovery !== undefined) values.CF_CYINVOICE_RECOVERY_SERVICE = workerName.test(recovery) ? recovery : fail("CYWEB_DEPLOY_BINDING_INVALID CYINVOICE_RECOVERY");
   if (backupEnabled === "true") {

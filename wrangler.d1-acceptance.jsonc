@@ -11,6 +11,10 @@
     {
       "binding": "HR_FILES",
       "bucket_name": "cyweb-hr-files-ephemeral-acceptance"
+    },
+    {
+      "binding": "ITEM_FILES",
+      "bucket_name": "cyweb-item-files-ephemeral-acceptance"
     }
   ],
   "d1_databases": [

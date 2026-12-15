@@ -1,0 +1,147 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {build} from "esbuild";
+import {botCenterFixture} from "./test-support/bot-center-fixture.mjs";
+const load=async entry=>{const out=await build({entryPoints:[entry],bundle:true,write:false,platform:"node",format:"esm"});
+ return import("data:text/javascript;base64,"+Buffer.from(out.outputFiles[0].text).toString("base64"))};
+const {handleBusinessApiRoute}=await load("worker/http/business-api-routes.ts");
+const {exportPortableBackup,restoreIntoEmptyDatabase}=await load("worker/backup/portable-backup.ts");
+const photo=await load("shared/item-photo.ts");
+const {itemPhotoInputError}=await load("src/runtime/modules/item/item-photo-image.ts");
+const {describePhotoChange}=await load("worker/item/item-photos.ts");
+
+/** The smallest JPEG the server's strict reader accepts: SOI, SOF0 with the size, EOI. */
+const jpeg=(w,h)=>Uint8Array.of(255,216,255,192,0,17,8,h>>8,h&255,w>>8,w&255,3,1,17,0,2,17,1,3,17,1,255,217);
+const bucket=()=>{const objects=new Map();return {objects,
+ async put(key,bytes){objects.set(key,new Uint8Array(bytes))},async get(key){const v=objects.get(key);return v?{body:new Blob([v]).stream()}:null},
+ async delete(keys){for(const k of [keys].flat())objects.delete(k)}}};
+const cookie="cyweb_identity_session=cyid_"+"a".repeat(64);
+function setup(role="SUPER_ADMIN",{grant=false,files=bucket()}={}){
+ const f=botCenterFixture(role);
+ f.sql.exec("INSERT INTO items(id,item_no,name,base_unit,created_at,updated_at) VALUES(1,'A001','合成商品','個','t','t')");
+ if(grant)f.sql.prepare("INSERT INTO app_member_module_access(member_id,module_code,enabled,updated_at,updated_by) VALUES(1,'ITEMS',1,'t',1)").run();
+ const env={...f.env,ITEM_FILES:files};
+ const send=(path,init={})=>handleBusinessApiRoute(new Request("https://acceptance.test/api/business/items/1/photos"+path,{...init,headers:{cookie,...(init.headers??{})}}),env,"req-photo");
+ const put=async(previous,slots,uploads={})=>{const form=new FormData();
+  for(const [name,[w,h]] of Object.entries(uploads)){form.append(name,new Blob([jpeg(w,h)],{type:"image/jpeg"}),name+".jpg");form.append(name+"-thumb",new Blob([jpeg(Math.min(w,320),Math.min(h,320))],{type:"image/jpeg"}),name+"-t.jpg")}
+  form.append("manifest",JSON.stringify({previous,slots}));return send("",{method:"PUT",body:form})};
+ const ids=()=>f.sql.prepare("SELECT file_id FROM item_photos WHERE item_id=1 ORDER BY position").all().map(r=>r.file_id);
+ return {...f,env,files,send,put,ids};
+}
+
+test("resize targets: long side 1080 for the photo, 320 for the thumbnail, never enlarged",()=>{
+ assert.deepEqual(photo.photoTargetSize(4000,3000),{width:1080,height:810});
+ assert.deepEqual(photo.photoTargetSize(3000,6000),{width:540,height:1080});
+ assert.deepEqual(photo.photoThumbSize(4000,3000),{width:320,height:240});
+ assert.deepEqual(photo.photoTargetSize(500,400),{width:500,height:400});
+ assert.deepEqual(photo.photoThumbSize(200,100),{width:200,height:100});
+ assert.equal(photo.ITEM_PHOTO_MAX,3);
+ assert.match(itemPhotoInputError({type:"application/pdf",size:1}),/圖片/);
+ assert.match(itemPhotoInputError({type:"image/png",size:21*1024*1024}),/20 MB/);
+ assert.equal(itemPhotoInputError({type:"image/webp",size:1024}),null);
+ assert.throws(()=>photo.fitLongSide(0,5,10));
+});
+
+test("permission: ITEMS read lists and serves photos, ITEMS also required to save; others get 403",async t=>{
+ const denied=setup("USER");t.after(()=>denied.sql.close());
+ assert.equal((await denied.send("")).status,403);
+ assert.equal((await denied.put([],[])).status,403);
+ const user=setup("USER",{grant:true});t.after(()=>user.sql.close());
+ assert.equal((await user.send("")).status,200);
+ const saved=await user.put([],[{upload:"u0"}],{u0:[1080,720]});
+ assert.equal(saved.status,200);
+ const [first]=(await saved.json()).data.photos;
+ assert.equal(first.position,1);assert.equal(first.createdByName,"合成同事");
+ assert.equal((await denied.send("/"+first.id)).status,403);
+ assert.equal((await user.send("/"+first.id)).headers.get("content-type"),"image/jpeg");
+ assert.equal((await user.send("/"+first.id+"/thumb")).status,200);
+ assert.equal((await user.send("/"+"0".repeat(8)+"-0000-0000-0000-"+"0".repeat(12))).status,404);
+});
+
+test("one set per item: max 3, position uniqueness, cover is position 1, reorder, replace and remove clean up R2",async t=>{
+ const f=setup();t.after(()=>f.sql.close());
+ let r=await f.put([],[{upload:"u0"},{upload:"u1"},{upload:"u2"}],{u0:[1080,810],u1:[800,600],u2:[300,300]});
+ assert.equal(r.status,200);
+ let ids=f.ids();assert.equal(ids.length,3);
+ assert.equal(f.files.objects.size,6);
+ assert.ok(f.files.objects.has("items/1/"+ids[0]+".jpg")&&f.files.objects.has("items/1/"+ids[0]+"-thumb.jpg"));
+ const row=f.sql.prepare("SELECT width,height FROM item_photos WHERE position=1").get();
+ assert.deepEqual({...row},{width:1080,height:810});
+ // a fourth photo is refused and nothing changes
+ assert.equal((await f.put(ids,[{id:ids[0]},{id:ids[1]},{id:ids[2]},{upload:"u0"}],{u0:[10,10]})).status,400);
+ assert.deepEqual(f.ids(),ids);assert.equal(f.files.objects.size,6);
+ // the database itself keeps (item, position) unique and positions within 1-3
+ assert.throws(()=>f.sql.prepare("INSERT INTO item_photos VALUES(1,1,?,1,1,1,1,'t',1,'')").run("f".repeat(36)));
+ assert.throws(()=>f.sql.exec("INSERT INTO item_photos VALUES(1,4,'"+"e".repeat(36)+"',1,1,1,1,'t',1,'')"));
+ // reorder: the third photo becomes the cover
+ r=await f.put(ids,[{id:ids[2]},{id:ids[0]},{id:ids[1]}]);
+ assert.equal(r.status,200);assert.deepEqual(f.ids(),[ids[2],ids[0],ids[1]]);assert.equal(f.files.objects.size,6);
+ // replace the middle one, remove the last: the old objects go after the commit
+ const before=f.ids();
+ r=await f.put(before,[{id:before[0]},{upload:"u0"}],{u0:[640,480]});
+ assert.equal(r.status,200);
+ const after=f.ids();assert.equal(after.length,2);assert.equal(after[0],before[0]);assert.notEqual(after[1],before[1]);
+ assert.deepEqual([...f.files.objects.keys()].sort(),after.flatMap(id=>["items/1/"+id+".jpg","items/1/"+id+"-thumb.jpg"]).sort());
+ // remove all
+ assert.equal((await f.put(after,[])).status,200);
+ assert.equal(f.files.objects.size,0);assert.deepEqual(f.ids(),[]);
+ // non JPEG body is refused and leaves no object behind
+ const form=new FormData();form.append("u0",new Blob([Uint8Array.of(1,2,3)],{type:"image/jpeg"}),"x.jpg");form.append("u0-thumb",new Blob([Uint8Array.of(1)],{type:"image/jpeg"}),"y.jpg");
+ form.append("manifest",JSON.stringify({previous:[],slots:[{upload:"u0"}]}));
+ assert.equal((await f.send("",{method:"PUT",body:form})).status,400);assert.equal(f.files.objects.size,0);
+});
+
+test("previous-id conflict check and audit entries",async t=>{
+ const f=setup();t.after(()=>f.sql.close());
+ await f.put([],[{upload:"u0"}],{u0:[100,100]});
+ const [first]=f.ids();
+ // a stale editor still thinks the item has no photo
+ assert.equal((await f.put([],[{upload:"u0"}],{u0:[100,100]})).status,409);
+ assert.deepEqual(f.ids(),[first]);
+ await f.put([first],[{upload:"u0"},{id:first}],{u0:[90,90]});
+ const [cover,second]=f.ids();assert.equal(second,first);
+ await f.put([cover,second],[{id:second},{id:cover}]);
+ await f.put([second,cover],[{id:second}]);
+ const actions=f.sql.prepare("SELECT after_json FROM audit_events WHERE action='item.photos_changed' ORDER BY id").all().map(r=>JSON.parse(r.after_json));
+ assert.deepEqual(actions.map(a=>[a.added,a.replaced,a.removed,a.reordered,a.count]),[[1,0,0,false,1],[1,0,0,false,2],[0,0,0,true,2],[0,0,1,false,1]]);
+ // an unchanged save writes nothing
+ const count=f.sql.prepare("SELECT count(*) n FROM audit_events WHERE action='item.photos_changed'").get().n;
+ await f.put([second],[{id:second}]);
+ assert.equal(f.sql.prepare("SELECT count(*) n FROM audit_events WHERE action='item.photos_changed'").get().n,count);
+ assert.deepEqual({...describePhotoChange(["a","b"],[{upload:"u0"},{id:"b"}])},{added:0,replaced:1,removed:0,reordered:false,count:2});
+});
+
+test("backup carries photo metadata only and restores it; bytes stay in R2",async t=>{
+ const f=setup();t.after(()=>f.sql.close());
+ await f.put([],[{upload:"u0"},{upload:"u1"}],{u0:[1080,720],u1:[400,300]});
+ const bundle=await exportPortableBackup(f.db,{workspaceScope:"synthetic",appVersion:"0.33.46"});
+ const manifest=JSON.parse(new TextDecoder().decode(bundle.manifestBytes));
+ assert.equal(manifest.schemaMigration,"0109_item_photos");
+ const dump=JSON.stringify(manifest)+[...Object.values(bundle)].map(v=>v instanceof Uint8Array?"":JSON.stringify(v)).join("");
+ assert.doesNotMatch(dump,/ffd8|JFIF/i);
+ const restore=botCenterFixture("SUPER_ADMIN",false,{seedMember:false});t.after(()=>restore.sql.close());
+ await restoreIntoEmptyDatabase(restore.db,bundle,"synthetic");
+ const rows=restore.sql.prepare("SELECT position,file_id,width,height FROM item_photos ORDER BY position").all();
+ assert.deepEqual(rows.map(r=>r.file_id),f.ids());assert.equal(rows[0].width,1080);
+});
+
+test("deploy wiring: separate ITEM_FILES binding, never HR_FILES; UI wiring for box, editor and dialog",()=>{
+ const worker=readFileSync("worker/http/business-api-routes.ts","utf8");
+ assert.match(worker,/env\.ITEM_FILES/);assert.doesNotMatch(readFileSync("worker/item/item-photos.ts","utf8"),/HR_FILES/);
+ const sheet=readFileSync("src/runtime/modules/item/ItemSheet.tsx","utf8");
+ assert.match(sheet,/label="商品照片" className="photo"/);
+ assert.ok(sheet.indexOf('className="desc"')<sheet.indexOf('label="商品照片"'),"photo column comes after 商品描述");
+ const css=readFileSync("src/runtime/modules/item/item-photo.css","utf8")+readFileSync("src/runtime/modules/item/item-sheet.css","utf8");
+ assert.match(css,/\.cy-item-cell\.photo\{grid-column:6;grid-row:1\/span 4\}/);
+ assert.match(css,/calc\(30em \+ 20px\) 166px/);
+ assert.match(css,/width:146px;height:146px/);
+ const ui=readFileSync("src/runtime/modules/item/ItemPhotos.tsx","utf8");
+ assert.match(ui,/＋ 上傳照片/);assert.match(ui,/設為第一張/);assert.match(ui,/更換/);assert.match(ui,/移除/);
+ assert.match(ui,/\.jpg"\}>下載<|download=\{itemNo/);assert.match(ui,/title=\{itemNo \+ "｜" \+ name\}/);
+ assert.match(ui,/上傳：/);assert.doesNotMatch(ui,/關閉/);
+ const page=readFileSync("src/runtime/modules/ItemOperationalPage.tsx","utf8");
+ assert.match(page,/photos\.commit\(selected\.id\)/);assert.match(page,/photos\.discard\(\)/);
+ const image=readFileSync("src/runtime/modules/item/item-photo-image.ts","utf8");
+ assert.match(image,/imageOrientation: "from-image"/);
+});

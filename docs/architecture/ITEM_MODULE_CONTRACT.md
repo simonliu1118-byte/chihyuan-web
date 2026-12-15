@@ -264,3 +264,11 @@ ERP 品名開頭可有 `<停售>勤達 PVC無粉手套(M)` 這種標籤（只在
 
 - 三張卡（售價、網路價、進價與成本）同一列，桌面 5fr 4fr 3fr，手機堆疊；標題同高、內容列同高（32px）、同樣的格線。「價格觀測室」是網路價標題列內的文字連結。網路價是「平台｜售價｜品類」表，檢視只列有售價的平台，最後一列「不比價：…」。
 - 批發價 `wholesalePrices[]` 為 `{condition, unit, price, sortOrder}`：`condition` 自由文字（≤200 字，可空），`unit` 是真正的銷售單位（基本單位或單位換算裡的單位），毛利用 `unit` 換算成本。同一商品 (condition, unit) 不可重複。實體通路毛利列標「批發（條件，單位）」。Migration 0107 把舊資料裡塞在 `unit` 的條件文字搬到 `condition`、`unit` 設為基本單位。
+
+## V0.33.47 商品照片
+
+- 每個商品最多 3 張照片；第 1 張是封面，只有封面的 320px 縮圖顯示在「基本資料」最右欄「商品照片」（146×146 方框，`object-fit: cover` 置中，2 張以上在方框右下角顯示「1/N」）。點方框開啟標準對話框（標題「品號｜品名」，頁首 × 為唯一關閉；‹ › 切換；頁尾「寬×高　KB　YYYY/MM/DD 上傳：姓名」與「下載」，檔名 `<品號>-<n>.jpg`，只有 1 張時 `<品號>.jpg`）。手機（≤820px）照片欄排在描述之後、基本資料表格下方。
+- 照片是網站欄位：修改模式下「基本資料」下方出現 3 個欄位（上傳／更換／移除／設為第一張；空欄為虛線「＋ 上傳照片」，可拖放）。變更先留在瀏覽器，按「儲存修改」時先送照片、再送其他欄位；「取消」全部丟棄。
+- 瀏覽器端先解碼（套用 EXIF 方向）、長邊縮到 1080px、JPEG 品質 0.85，另產 320px 縮圖；只上傳這兩張，不傳原圖。非圖片或超過 20 MB 顯示中文錯誤。
+- 儲存：私有 R2 bucket 綁定 `ITEM_FILES`（與 `HR_FILES` 分開），key 為 `items/<itemId>/<fileId>.jpg` 與 `…-thumb.jpg`；D1 `item_photos(item_id, position 1–3, file_id UNIQUE, width, height, bytes, thumb_bytes, created_at, created_by, created_by_name)` 只存中繼資料，主鍵 `(item_id, position)`。一次儲存整組（PUT）在單一 D1 batch 換掉整組，commit 後才刪除被取代／移除的 R2 物件。稽核 `item.photos_changed`（新增、更換、移除、調整順序的數量）。
+- 權限：讀取與儲存都要 ITEMS 模組權限（與修改網站欄位相同）；位元組只經由需登入的 Worker 路由供應，沒有公開網址。未設定 `ITEM_FILES` 時上傳回 503。

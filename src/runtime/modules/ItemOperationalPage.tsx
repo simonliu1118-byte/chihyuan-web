@@ -3,6 +3,7 @@ import { IconButton } from "../../ui/actions/IconButton";
 import { Icons } from "../../ui/actions/icons";
 import { Dialog } from "../../ui/overlays/Dialog";
 import {ItemSheet,type ItemSheetDraft} from "./item/ItemSheet";
+import {ItemPhotoBox,ItemPhotoEditor,slotViews,storedViews,useItemPhotos} from "./item/ItemPhotos";
 import type {PriceDeskLink} from "./item/price-desk-link";
 import {validateConversions} from "./item/ItemConversionDialog";
 import {createErpQuery,loadErpItemQuery} from "../api/erp-item-query-client";
@@ -167,6 +168,7 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
   const [message, setMessage, reportError, messageTone] = useFeedbackMessage<string | null>(null);
   const paging = useLoadMore(searchItems, setRows, (error) => reportError(errorMessage(error)));
   const [refreshEpoch, setRefreshEpoch] = useState(0);
+  const photos = useItemPhotos(selected?.id ?? null, refreshEpoch);
   const [relatedEpoch, setRelatedEpoch] = useState(0);
   const [relatedDialog, setRelatedDialog] = useState<"defectBrowse" | "defectCreate" | "quoteBrowse" | "quoteCreate" | null>(null);
   useUnsavedChangesGuard({
@@ -344,6 +346,7 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
     setHistoryOpen(false);
     setEditing(false);
     setDraft(null);
+    photos.discard();
     setMessage(null);
   }
 
@@ -354,6 +357,7 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
     const next=draftFromDetail(selected);
     originalConversions.current=JSON.stringify(next.unitConversions);
     setDraft(next);
+    photos.begin();
     setMessage(null);
   }
 
@@ -366,6 +370,7 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
 
     setEditing(false);
     setDraft(null);
+    photos.discard();
     setSelectedId((current) => current ?? rows[0]?.id ?? null);
     setMessage(null);
   }
@@ -390,11 +395,14 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
       const profile = { ...profileFromDraft({ ...draft, unitConversions: conversions }) };
       if (!canViewCost || profile.costTaxMode == null) delete profile.costTaxMode;
       if (!conversionsChanged) delete profile.unitConversions;
+      // 商品照片 are part of the same 儲存: committed first, so a failed photo save leaves every field unsaved.
+      await photos.commit(selected.id);
       const saved = await updateItem(selected.id, { ...profile, expectedRevision: draftRevision });
       setSelectedId(saved.id);
       setSelected(saved);
       setEditing(false);
       setDraft(null);
+      photos.discard();
       setMessage("商品已儲存。");
       setRefreshEpoch((value) => value + 1);
     } catch (error) {
@@ -571,7 +579,7 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
       </section>
 
       <section className="cy-op-panel cy-md-detail">
-        <MasterDetailBack label="商品清單" disabled={busy} onBack={async () => { if (editing) { if (!(await canLeave())) return; setEditing(false); setDraft(null); } pane.close(); }} />
+        <MasterDetailBack label="商品清單" disabled={busy} onBack={async () => { if (editing) { if (!(await canLeave())) return; setEditing(false); setDraft(null); photos.discard(); } pane.close(); }} />
         {editing && draft ? (
           <form onKeyDown={enterAdvancesFields} className="cy-op-form" onSubmit={(event) => void save(event)}>
             <div className="cy-record-header cy-edit-header">
@@ -579,11 +587,14 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
                 <h2>修改網站欄位</h2>
               </div>
             {compact?<ActionBar><button type="button" className="cy-op-button" disabled={busy} onClick={()=>void cancelEdit()}>取消</button>
-              <button className="cy-op-button primary" disabled={busy} aria-busy={busy||undefined}>儲存修改</button></ActionBar>
+              <button className="cy-op-button primary" disabled={busy||photos.preparing} aria-busy={busy||undefined}>儲存修改</button></ActionBar>
              :<div className="cy-record-actions"><button type="button" className="cy-op-button" disabled={busy} onClick={()=>void cancelEdit()}>取消</button>
-              <button className="cy-op-button primary" disabled={busy} aria-busy={busy||undefined}>儲存修改</button></div>}</div>
+              <button className="cy-op-button primary" disabled={busy||photos.preparing} aria-busy={busy||undefined}>儲存修改</button></div>}</div>
             <ItemSheet editing item={selected} draft={draft}
               busy={busy} canViewCost={canViewCost} canViewErpCost={canViewErpCost} platforms={platforms}
+              photoBox={selected?<ItemPhotoBox itemNo={selected.itemNo} name={selected.name} views={slotViews(selected.id,photos.slots??[])}/>:undefined}
+              photoEditor={selected&&photos.slots?<ItemPhotoEditor itemId={selected.id} slots={photos.slots} busy={busy}
+                onChange={photos.setSlots} onPreparing={photos.setPreparing} onError={reportError}/>:null}
               onPatch={patch}/>
 
   </form>
@@ -613,6 +624,7 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
               <ItemSheet editing={false} item={selected} draft={null}
                 busy={busy} canViewCost={canViewCost} canViewErpCost={canViewErpCost} platforms={platforms} priceDesk={priceDesk}
                 refreshing={refreshing} onRefresh={()=>void refreshErp()}
+                photoBox={<ItemPhotoBox itemNo={selected.itemNo} name={selected.name} views={storedViews(selected.id,photos.stored)}/>}
                 onPatch={patch}/>
               {canViewDefects || canViewCustomers ? <section className="cy-customer-cards" aria-label="商品相關紀錄">
                 {canViewDefects ? <RelatedCard title="瑕疵紀錄"
