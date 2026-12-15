@@ -41,8 +41,11 @@
 .cy-margin-channel-table tbody :is(th,td):first-child{white-space:normal;overflow-wrap:anywhere}
 .cy-margin-channel-table col.c-price{width:7.2em}
 
-.cy-margin-help p{margin:0 0 10px}
-.cy-margin-help p:last-child{margin-bottom:0}
+.cy-margin-help{font-weight:400;font-size:var(--cy-fs-md);line-height:1.6}
+.cy-margin-help h4{margin:14px 0 4px;font-size:var(--cy-fs-md);font-weight:700}
+.cy-margin-help h4:first-child{margin-top:0}
+.cy-margin-help ul{margin:0;padding-left:1.3em}
+.cy-margin-help li{margin:2px 0}
 .cy-margin-detail{display:grid;gap:14px}
 .cy-margin-detail,.cy-margin-help{text-align:left}
 .cy-margin-detail h4{margin:0 0 6px;font-size:var(--cy-fs-md);text-align:left}
