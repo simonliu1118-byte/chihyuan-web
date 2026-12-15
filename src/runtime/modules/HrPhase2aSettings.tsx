@@ -1,6 +1,6 @@
 import {ReorderHandle} from "../../ui/actions/ReorderHandle";
 import {formatDate,formatDateTime} from "../../ui/foundation/format";
-import {HR_OFFICIAL_UPDATE_SCHEDULE,HOLIDAY_DATASET,type OfficialUpdateState} from "../../../shared/hr-official-updates";
+import {HR_OFFICIAL_UPDATE_SCHEDULE_HINT,HOLIDAY_DATASET,type OfficialUpdateState} from "../../../shared/hr-official-updates";
 import {SETTINGS_SAVED_EVENT} from "./settings-events";
 import {MonthPicker} from "../../ui/forms/MonthPicker";
 import {useLatestRequest} from '../../ui/foundation/useLatestRequest';
@@ -13,6 +13,7 @@ import {useCallback,useEffect,useRef,useState,type FormEvent} from "react";
 import {apiRequest} from "../../api/client";
 import {taipeiToday} from "../../../shared/erp-query-history";
 import {SettingsEditor,SettingsPane,SettingsTable} from "./HrSettingsPane";
+import {useOfficialUpdateRun,latestTime,type OfficialRunStart} from "./useOfficialUpdateRun";
 import {StatusToggle} from "../../ui/forms/StatusToggle";
 import {IconButton} from "../../ui/actions/IconButton";
 import {Icons} from "../../ui/actions/icons";
@@ -137,12 +138,18 @@ export function HrHolidaySettings({initialYear}:{initialYear?:number}={}){
  async function remove(date:string){if(writing.current)return;if(!(await confirm({title:"刪除國定假日",description:"確定刪除 "+date+" 國定假日？",confirmLabel:"刪除",confirmTone:"danger"})))return;writing.current=true;setBusy(true);
   try{await apiRequest(ROOT+"/holidays?date="+date,{method:"DELETE"});await refresh();window.dispatchEvent(new Event(SETTINGS_SAVED_EVENT))}catch(e){setError(message(e,"刪除失敗"))}finally{writing.current=false;setBusy(false)}
  }
- async function update(){if(writing.current||adding)return;writing.current=true;setBusy(true);setError("");setUpdateNotice("");
-  try{const result=await apiRequest<{year:number;ok:boolean;message:string}[]>(ROOT+"/holiday-updates",{method:"POST"});setUpdateNotice(result.map(r=>r.year+"："+r.message).join("；"));await refresh();window.dispatchEvent(new Event(SETTINGS_SAVED_EVENT))}
+ // The update runs on the server in the background: navigating away never cancels it, and coming back shows 更新中… while it runs.
+ const loadStates=useCallback(async()=>{setUpdateStates(await apiRequest<OfficialUpdateState[]>(ROOT+"/holiday-updates"))},[]);
+ const run=useOfficialUpdateRun({serverRunning:updateStates.some(s=>!!s.running),latestCheck:latestTime(updateStates.map(s=>s.checked_at)),reload:loadStates,onDone:started=>{
+  setUpdateNotice(updateStates.filter(s=>(s.checked_at??"")>=started).map(s=>s.key.slice(8)+"："+(s.error||"已核對 16 個法定假日，保留人工設定")).join("；"));
+  void refresh();window.dispatchEvent(new Event(SETTINGS_SAVED_EVENT));
+ }});
+ async function update(){if(writing.current||adding||run.running)return;writing.current=true;setBusy(true);setError("");setUpdateNotice("");
+  try{const start=await apiRequest<OfficialRunStart>(ROOT+"/holiday-updates",{method:"POST"});setUpdateNotice(start.message);run.begin(start);await loadStates()}
   catch(e){setError(message(e,"官方資料更新失敗"))}finally{writing.current=false;setBusy(false)}
  }
  const thisYear=Number(taipeiToday().slice(0,4));
- return <SettingsPane title="國定假日" hint={HR_OFFICIAL_UPDATE_SCHEDULE+"（臺灣時間）；保留人工設定。"} actionLabel="立即更新" busyLabel="更新中…" onAction={update} actionDisabled={busy||!loaded||adding} error={error} notice={updateNotice}>
+ return <SettingsPane title="國定假日" lastUpdate={latestTime(updateStates.map(s=>s.success_at))} schedule={HR_OFFICIAL_UPDATE_SCHEDULE_HINT} actionLabel="立即更新" busyLabel="更新中…" onAction={update} running={run.running} actionDisabled={busy||!loaded||adding||run.running} error={error} notice={updateNotice}>
   {confirmationDialog}
   <SettingsTable label="國定假日更新狀態" head={<><th>年度</th><th>最近檢查</th><th>最近成功</th><th>狀態</th></>}>
    {[thisYear,thisYear+1].map(y=>{const s=updateStates.find(x=>x.key==="holiday:"+y);return <tr key={y}><td>{y}</td><td className="cy-hrs-time">{s?.checked_at?formatDateTime(s.checked_at):"尚未檢查"}</td><td className="cy-hrs-time">{s?.success_at?formatDateTime(s.success_at):"尚未成功"}</td><td>{s?.error|| (s?.success_at?"正常":"尚未更新")}</td></tr>})}

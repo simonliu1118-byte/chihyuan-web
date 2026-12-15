@@ -26,4 +26,9 @@ export const LAW_WAITING_TEXT="等待公司電腦下載";
 export const LAW_OFFLINE_TEXT="公司電腦未在線，尚未下載";
 export const LAW_REJECTED_TEXT="公司電腦程式尚未支援此網站，請更新";
 export const LAW_REVIEW_TEXT="待核對";
-export type OfficialUpdateState={key:string;checked_at:string|null;success_at:string|null;error:string;revision:string;review_required:number;source_url:string;/** 1 while a company-PC download job for this law is queued or running. */waiting?:number};
+export type OfficialUpdateState={key:string;checked_at:string|null;success_at:string|null;error:string;revision:string;review_required:number;source_url:string;/** 1 while a company-PC download job for this law is queued or running. */waiting?:number;/** 1 while this source holds a live update lease (立即更新 running in the background). */running?:number};
+
+/** Poll interval while an official update runs in the background (ms). */
+export const OFFICIAL_UPDATE_POLL_MS=4000;
+/** One line under the pane title: 「最後更新：…」 plus the schedule. */
+export const HR_OFFICIAL_UPDATE_SCHEDULE_HINT=HR_OFFICIAL_UPDATE_SCHEDULE+"（臺灣時間）自動更新";

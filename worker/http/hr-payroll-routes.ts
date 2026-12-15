@@ -3,14 +3,15 @@ import {HrBonusService} from '../hr/hr-bonus-service';
 import {employerSupplement} from '../hr/hr-payroll-employer';
 import {HrPayrollLegalService} from '../hr/hr-payroll-legal-service';
 import {HrPayrollService,payrollMonth} from '../hr/hr-payroll-service';
-import {payrollRuleStatus,syncPayrollRules} from '../hr/hr-payroll-import';
+import {payrollRuleStatus} from '../hr/hr-payroll-import';
+import {startPayrollRuleSync} from '../hr/hr-official-updates';
 import {HrAttendanceCorrectionService} from '../hr/hr-attendance-correction';
 import {HrValidationError,object,integer,required} from '../hr/hr-validation';
 import {AuditService} from '../audit/audit-service';
 import type {HrContext} from '../hr/hr-service';
 import {failure,success} from './response';
 import {HrBankAccountService} from '../hr/hr-bank-account';
-export async function handleHrPayrollRoute(request:Request,db:D1Database,ctx:HrContext):Promise<Response|null>{
+export async function handleHrPayrollRoute(request:Request,db:D1Database,ctx:HrContext,exec?:ExecutionContext):Promise<Response|null>{
  const u=new URL(request.url),path=u.pathname.replace('/api/business/hr',''),id=ctx.requestId;
  if(!path.startsWith('/payroll')&&!path.startsWith('/settings/payroll')&&path!=='/settings/attendance-correction-grants')return null;
  const body=async()=>object(await request.json());
@@ -39,8 +40,8 @@ export async function handleHrPayrollRoute(request:Request,db:D1Database,ctx:HrC
   if(review&&request.method==='GET')return success(await service.reviews(+review[1],payrollMonth(u.searchParams.get('month'))),id);
   if(review&&request.method==='POST')return success(await service.review(+review[1],await body(),ctx),id);
   if(path==='/settings/payroll-rules'){
-   if(request.method==='GET')return success(await payrollRuleStatus(db),id);
-   if(request.method==='POST')return success(await syncPayrollRules(db,ctx.now),id);
+   if(request.method==='GET')return success(await payrollRuleStatus(db,ctx.now),id);
+   if(request.method==='POST')return success(await startPayrollRuleSync(db,exec,ctx.now),id);
   }
   if(path==='/settings/attendance-correction-grants'){const service=new HrAttendanceCorrectionService(db,ctx.actor,'SUPER_ADMIN');if(request.method==='GET')return success(await service.grants(),id);if(request.method==='POST')return success(await service.grant(await body(),ctx),id);}
   if(path==='/payroll/leave-protection'&&request.method==='POST'){

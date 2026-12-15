@@ -230,3 +230,12 @@ SUPER_ADMIN：GET/POST `/settings/holiday-updates`、`/settings/legal-updates`�
 - API（不屬於「HR 全是 SUPER_ADMIN」那道閘門，在它之前判斷）：SUPER_ADMIN 或 `HR_LEGAL_CONFIRM` 持有人（ADMIN／USER 皆可）：`GET /api/business/hr/settings/legal-proposals`、`POST …/{id}/confirm`、`POST …/{id}/reject`（body `{note}` 必填）；以及唯讀 `GET /settings/legal-updates`。持有人沒有任何其他人事權限（`POST/PATCH legal-updates`、假別、員工等仍 403）。
 - 白名單、值驗證、樂觀檢查（`from` 須等於目前值，否則 409「目前設定已變更，請重新提案」）、一批次套用、逐項稽核（`hr_setting`／`leave-types`，含法源與提案編號）、確認後把 `law_key` 標為已核對；退回寫 `hr_legal_proposal.rejected`。已處理的提案再按回 409「此提案已處理」。`decided_by` 為 `app_members.id`。
 - 假別（法定）額度在畫面仍唯讀；假別表新增「法定依據」欄顯示 `legal_basis`。
+
+## V0.33.44 補充：官方資料「立即更新」背景執行
+
+- 四個 POST（`/settings/payroll-rules`、`/settings/holiday-updates`、`/settings/legal-updates`、`/settings/bank-directory`）不再等更新做完：以 `ctx.waitUntil`（`handleHrRoute(request, env, requestId, ctx)` 逐層帶入 `ExecutionContext`）在背景執行並立即回 `{started,running:true,message,startedAt}`（「已開始更新」；已有更新進行中則 `started:false`、「更新進行中，請稍候」，不另開第二個背景工作）。沒有 `ExecutionContext` 時（測試、非 Worker 呼叫）退回等待完成。
+- 沿用既有租約：每個來源的 `claim()`（`hr_official_update_state.lease_until`，15 分鐘）與薪資級距的 `hr_payroll_sync_state.lease_until`（5 分鐘）。結果、稽核與錯誤文字不變。
+- GET 狀態：`holiday-updates`／`legal-updates` 每列多 `running`（租約有效 = 1）；`payroll-rules` 的 `states[]` 每列多 `running`；`bank-directory` 多頂層 `running` 與 `state.running`。最近成功時間仍是各列 `success_at`。
+- 前端（`useOfficialUpdateRun`）：執行中按鈕顯示轉圈與「更新中…」（`SettingsPane` 的 `running`／`busyLabel`），每 4 秒（`OFFICIAL_UPDATE_POLL_MS`）重讀狀態，結束後重新整理並顯示結果；離開再回到該頁，只要租約還在就再顯示「更新中…」。離開頁面只停止輪詢，不會取消更新。
+- 標頭：標題下一行「最後更新：YYYY/MM/DD HH:mm　每年 6 月 20 日、12 月 20 日 04:00（臺灣時間）自動更新」，一般文字色。
+- Cloudflare 限制：`waitUntil` 在回應送出後約有 30 秒。每個官方來源最長 20 秒逾時（銀行清單 25 秒）；正常情況數秒內完成，勞動部來源只排入公司電腦佇列。最壞情況（多個來源同時逾時）可能超過 30 秒而被中止，租約過期（15／5 分鐘）後可重按或等排程重跑。
