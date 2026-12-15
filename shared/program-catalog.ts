@@ -11,6 +11,11 @@ export interface ProgramEntry {
   releaseUrl: string | null;
   downloadUrl: string | null;
   websiteUrl: string | null;
+  /**
+   * Origin of a separate web version registered in CY Web (not this entry's own download or website action).
+   * The sidebar gives that registered web App this program's icon; the program catalog page ignores it.
+   */
+  webAppOrigin?: string;
 }
 export interface ProgramCatalog {
   programs: readonly ProgramEntry[];
@@ -85,7 +90,8 @@ export const verifiedProgramCatalog: ProgramCatalog = {
       version: null, publishedAt: null, releaseUrl: null, downloadUrl: null, websiteUrl: null },
     { id: "watermark", name: "盲浮水印工具", platform: "windows", icon: "WM",
       description: "商品圖片盲浮水印工具，支援批次嵌入、圖片驗證與 PDF 驗證報告。",
-      version: null, publishedAt: null, releaseUrl: null, downloadUrl: null, websiteUrl: null },
+      version: null, publishedAt: null, releaseUrl: null, downloadUrl: null, websiteUrl: null,
+      webAppOrigin: "https://wm.chihyuancm.com" },
     { id: "price-desk", name: "價格觀測室", navLabel: "價格觀測室", platform: "web", icon: "PRC",
       description: "查詢 momo、蝦皮、酷澎參考價，追蹤商品定期查價，作為調整定價的依據。以 CYID 員工帳號登入。",
       version: null, publishedAt: null, releaseUrl: null, downloadUrl: null,

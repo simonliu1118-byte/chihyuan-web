@@ -14,6 +14,7 @@ const programs = [
   { id: "b", name: "B", platform: "windows", icon: "INV", websiteUrl: "https://windows.example.test" },
   { id: "c", name: "C", platform: "web", icon: null, websiteUrl: "https://noicon.example.test" },
   { id: "d", name: "D", platform: "web", icon: "ACC", websiteUrl: null },
+  { id: "e", name: "E", platform: "windows", icon: "INV", websiteUrl: null, webAppOrigin: "https://webversion.example.test" },
 ];
 const icons = { ACC: "/icons/acc.png", INV: "/icons/inv.png" };
 
@@ -31,6 +32,18 @@ test("web App entries use the registered name, the origin link and the catalog i
     { key: "web-WIN_APP", label: "Win", href: "https://windows.example.test/", external: true, iconSrc: undefined },
     { key: "web-NOICON_APP", label: "NoIcon", href: "https://noicon.example.test/", external: true, iconSrc: undefined },
   ]);
+});
+
+test("a Windows program that declares its separate web version lends its icon to that registered web App", () => {
+  const items = webApplicationNavigation([{ applicationId: "WEB_VERSION", name: "浮水印工具", origin: "https://webversion.example.test" }], programs, icons);
+  assert.deepEqual(items, [{ key: "web-WEB_VERSION", label: "浮水印工具", href: "https://webversion.example.test/", external: true, iconSrc: "/icons/inv.png" }]);
+});
+
+test("the watermark web version uses the WM icon in the sidebar", async () => {
+  const { verifiedProgramCatalog } = await compile("shared/program-catalog.ts");
+  const items = webApplicationNavigation([{ applicationId: "WATERMARK_APP", name: "浮水印工具", origin: "https://wm.chihyuancm.com" }],
+    verifiedProgramCatalog.programs, { WM: "/icons/wm.svg" });
+  assert.equal(items[0].iconSrc, "/icons/wm.svg");
 });
 
 test("an empty or failed list yields no web entries", () => {
