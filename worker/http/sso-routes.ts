@@ -1,6 +1,8 @@
 import { CYWEB_IDENTITY_COOKIE, cookieValue, isSessionToken } from "../identity/provider-transport";
 import { failure, success } from "./response";
 import { identityClient, type IdentityRuntimeEnv } from "./auth-routes";
+import { sortByApplicationOrder } from "../../shared/application-order";
+import { loadApplicationOrder } from "./application-order-routes";
 
 /**
  * Single sign-on portal (SSO_PORTAL_DESIGN §5, AUTH_CONTRACT §13, CONSUMER_INTEGRATION_STANDARD §21.2).
@@ -10,6 +12,7 @@ import { identityClient, type IdentityRuntimeEnv } from "./auth-routes";
  *                                is allowed, from the provider's read-only preview), plus a CSRF token only when allowed/unknown.
  *   GET  /api/sso/applications   same-origin read for the sidebar: the web Apps this Employee may enter (name, Chinese name
  *                                preferred, and https origin only), from the provider's read-only App list. Never a return URL.
+ *                                Sorted by the saved order (application_display_order), unlisted Apps after it by name.
  *   POST /sso/continue           the only place a code is requested. CSRF protected, answers 303.
  *
  * `state` is opaque and passed back verbatim; nothing is stored server-side. The destination is always the
@@ -135,7 +138,9 @@ async function applications(request: Request, env: SsoEnv, requestId: string): P
   const result = await provider.listSsoApplications(request);
   if (result.status === "session_invalid") return noStore(failure({ code: "AUTH_REQUIRED", message: "Authentication required" }, requestId, 401));
   if (result.status !== "ok") return noStore(failure({ code: "IDENTITY_UNAVAILABLE", message: "Identity provider is unavailable" }, requestId, 503));
-  return noStore(success({ applications: result.applications }, requestId));
+  // Saved order first (set by the Super Admin), then newly registered Apps alphabetically by name.
+  const sorted = sortByApplicationOrder(result.applications, await loadApplicationOrder(env.DB));
+  return noStore(success({ applications: sorted }, requestId));
 }
 
 async function proceed(request: Request, env: SsoEnv, url: URL): Promise<Response> {

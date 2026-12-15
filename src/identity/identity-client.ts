@@ -92,6 +92,14 @@ export function registerWorkspaceApplication(input: { applicationId: string; dis
   );
 }
 
+export function loadApplicationOrder(): Promise<{ order: string[] }> {
+  return apiRequest<{ order: string[] }>("/api/identity/admin/application-order", { method: "GET" });
+}
+
+export function saveApplicationOrder(order: readonly string[]): Promise<{ order: string[] }> {
+  return apiRequest<{ order: string[] }>("/api/identity/admin/application-order", { method: "PUT", json: { order } });
+}
+
 export function loadHighestAuthority(): Promise<HighestAuthorityView> {
   return apiRequest<HighestAuthorityView>("/api/identity/admin/authority", { method: "GET" });
 }
