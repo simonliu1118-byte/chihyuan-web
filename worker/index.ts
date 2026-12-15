@@ -8,6 +8,7 @@ import { backupService, type BackupRuntimeEnv } from "./backup/runtime";
 import { handleBackupRoute } from "./http/backup-routes";
 import { handleSettingsAuditRoute } from "./http/settings-audit-routes";
 import { handleSsoRoute } from "./http/sso-routes";
+import { handleApplicationOrderRoute } from "./http/application-order-routes";
 import { handleAuthRoute, type IdentityRuntimeEnv } from "./http/auth-routes";
 import { handleIdentityManagementRoute } from "./http/identity-management-routes";
 import { handleModuleAccessRoute } from "./http/module-access-routes";
@@ -79,6 +80,9 @@ async function routeRequest(request: Request, env: Env, url: URL,ctx?:ExecutionC
 
   const groupManaged = await groupManagedSystemAccess(request, env, requestId);
   if (groupManaged) return groupManaged;
+
+  const applicationOrderResponse = await handleApplicationOrderRoute(request, env, requestId);
+  if (applicationOrderResponse) return applicationOrderResponse;
 
   const identityResponse = await handleIdentityManagementRoute(request, env, requestId);
   if (identityResponse) return identityResponse;

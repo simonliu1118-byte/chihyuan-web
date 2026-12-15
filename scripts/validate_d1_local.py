@@ -48,6 +48,7 @@ EXPECTED_MIGRATIONS = {
     "0107_item_wholesale_condition.sql",
     "0108_hr_legal_schedules.sql",
     "0109_item_photos.sql",
+    "0110_application_display_order.sql",
 }
 
 

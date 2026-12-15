@@ -15,6 +15,8 @@ import { PasswordInput } from "../ui/forms/PasswordInput";
 import { StatusChip } from "../ui/primitives/StatusChip";
 import { IconButton } from "../ui/actions/IconButton";
 import { Icons } from "../ui/actions/icons";
+import { ReorderHandle } from "../ui/actions/ReorderHandle";
+import { moveApplication, orderRegisteredApplications } from "../../shared/application-order";
 import { RowActions, RowActionSlot, rowActionsWidth } from "../ui/actions/RowActions";
 import { StatusFilter } from "../ui/data/StatusFilter";
 import { useCompactLayout } from "../ui/foundation/useCompactLayout";
@@ -48,6 +50,8 @@ import {
   deleteIdentityEmployee,
   forceEmployeeEmailRecovery,
   loadIdentityAdminSnapshot,
+  loadApplicationOrder,
+  saveApplicationOrder,
   loadSecurityPolicy,
   registerWorkspaceApplication,
   resendActivatedEmailVerification,
@@ -1058,6 +1062,25 @@ function ApplicationRegistryPanel({ snapshot, refresh }: { snapshot: IdentityAdm
   const [message, setMessage, reportError, messageTone] = useFeedbackMessage<string | null>(null);
   const [registrationError, , setRegistrationError] = useFeedbackMessage<string | null>(null);
   const formId = useId();
+  // Saved sidebar order of the web Apps (CY Web's own list). Moves save at once; a failed save puts the old order back.
+  const [savedOrder, setSavedOrder] = useState<string[]>([]);
+  const [dragId, setDragId] = useState<string | null>(null);
+  useEffect(() => { void loadApplicationOrder().then(r => setSavedOrder(r.order)).catch(() => reportError("系統順序載入失敗，請重新整理此頁。")); }, []);
+  const rows = orderRegisteredApplications(snapshot.applications.map(app => ({
+    applicationId: app.application_id, name: app.display_name_zh || app.display_name, core: app.core_access_locked === 1, web: !!app.sso_return_url, app,
+  })), savedOrder);
+  const webIds = rows.filter(row => row.draggable).map(row => row.app.applicationId);
+  async function reorder(from: number, to: number) {
+    const next = moveApplication(webIds, from, to);
+    if (busy || next.every((id, index) => id === webIds[index])) return;
+    const previous = savedOrder;
+    setSavedOrder(next); setBusy(true); setMessage(null);
+    try { const saved = await saveApplicationOrder(next); setSavedOrder(saved.order); setMessage("系統順序已儲存，側邊欄「工具」會依此排列。"); }
+    catch (error) {
+      setSavedOrder(previous);
+      reportError(error instanceof ApiClientError && error.code === "ACCESS_DENIED" ? "只有超級管理員能調整系統順序。" : "系統順序未能儲存，已還原；請稍後再試。");
+    } finally { setBusy(false); }
+  }
   const { confirm, confirmationDialog } = useConfirmation();
   const guard = useUnsavedChangesGuard({
     active: !!registration && (registration.existing ? (registration.ssoReturnUrl !== registration.originalSsoReturnUrl || registration.displayNameZh !== registration.originalDisplayNameZh) : (registration.applicationId !== "" || registration.displayName !== "" || registration.ssoReturnUrl !== "" || registration.displayNameZh !== "")),
@@ -1108,13 +1131,23 @@ function ApplicationRegistryPanel({ snapshot, refresh }: { snapshot: IdentityAdm
     <div className="cy-op-panel-header"><div><h3>已登記的系統</h3></div>
       <button type="button" className="cy-op-button" disabled={busy} onClick={() => { setRegistration({ applicationId: "", displayName: "", ssoReturnUrl: "", originalSsoReturnUrl: "", displayNameZh: "", originalDisplayNameZh: "", existing: false }); setRegistrationError(null); }}>＋ 登記系統</button></div>
     <FeedbackBanner message={message} tone={messageTone} />
-    <div className="cy-op-table-wrap"><table className="cy-op-table cy-rt cy-system-registry-table"><colgroup><col span={4}/><col style={{width:rowActionsWidth(1)}}/></colgroup><thead><tr><th>系統</th><th>中文名稱</th><th>登入回跳網址</th><th className="cy-status-head">狀態</th><th className="cy-identity-actions-head">操作</th></tr></thead>
-      <tbody>{snapshot.applications.map((app) => <tr key={app.application_id}><td data-priority="title" title={"識別碼：" + app.application_id}>{app.display_name}</td>
+    <div className="cy-op-table-wrap"><table className="cy-op-table cy-rt cy-system-registry-table"><colgroup><col className="cy-system-registry-grip"/><col span={4}/><col style={{width:rowActionsWidth(3)}}/></colgroup><thead><tr><th className="cy-system-registry-grip" aria-label="拖拉排序"></th><th>系統</th><th>中文名稱</th><th>登入回跳網址</th><th className="cy-status-head">狀態</th><th className="cy-identity-actions-head">操作</th></tr></thead>
+      <tbody>{rows.map(({ app: { app }, draggable }) => { const index = webIds.indexOf(app.application_id); const editable = !(app.core_access_locked === 1 || app.enabled !== 1);
+        return <tr key={app.application_id} className={dragId === app.application_id ? "dragging" : undefined} data-system-fixed={draggable ? undefined : "true"}
+          onDragOver={event => { if (dragId && draggable) { event.preventDefault(); event.dataTransfer.dropEffect = "move"; } }}
+          onDrop={event => { event.preventDefault(); const from = dragId ? webIds.indexOf(dragId) : -1; setDragId(null); if (draggable && from >= 0) void reorder(from, index); }}>
+        <td className="cy-system-registry-grip">{draggable ? <ReorderHandle label={app.display_name + "，拖拉排序（上下方向鍵亦可）"} disabled={busy || webIds.length < 2} draggable={!busy && webIds.length > 1}
+          onDragStart={event => { setDragId(app.application_id); event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", app.application_id); }} onDragEnd={() => setDragId(null)}
+          onKeyDown={event => { if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return; event.preventDefault(); void reorder(index, index + (event.key === "ArrowUp" ? -1 : 1)); }}/> : null}</td>
+        <td data-priority="title" title={"識別碼：" + app.application_id}>{app.display_name}</td>
         <td data-label="中文名稱">{app.display_name_zh ? app.display_name_zh : "—"}</td>
         <td data-label="登入回跳網址" data-priority="wide">{app.core_access_locked === 1 ? "—" : app.sso_return_url ? <span className="cy-system-return-url">{app.sso_return_url}</span> : "未登記"}</td>
         <td data-label="狀態" className="cy-system-registry-status"><StatusChip tone={app.enabled === 1 ? "success" : "neutral"}>{app.core_access_locked === 1 ? "核心・固定啟用" : app.enabled === 1 ? "啟用" : "停用"}</StatusChip></td>
-        <td data-label="操作"><RowActions>{app.core_access_locked === 1 || app.enabled !== 1 ? <RowActionSlot/> : <IconButton variant="table" icon={Icons.edit} label={"設定 "+app.display_name} disabled={busy}
-          onClick={() => { setRegistration({ applicationId: app.application_id, displayName: app.display_name, ssoReturnUrl: app.sso_return_url ?? "", originalSsoReturnUrl: app.sso_return_url ?? "", displayNameZh: app.display_name_zh ?? "", originalDisplayNameZh: app.display_name_zh ?? "", existing: true }); setRegistrationError(null); }}/>}</RowActions></td></tr>)}</tbody></table></div>
+        <td data-label="操作"><RowActions>
+          {draggable ? <IconButton variant="table" icon={Icons.triangleUp} label={"上移 " + app.display_name} disabled={busy || index <= 0} onClick={() => void reorder(index, index - 1)}/> : <RowActionSlot/>}
+          {draggable ? <IconButton variant="table" icon={Icons.triangleDown} label={"下移 " + app.display_name} disabled={busy || index >= webIds.length - 1} onClick={() => void reorder(index, index + 1)}/> : <RowActionSlot/>}
+          {!editable ? <RowActionSlot/> : <IconButton variant="table" icon={Icons.edit} label={"設定 "+app.display_name} disabled={busy}
+          onClick={() => { setRegistration({ applicationId: app.application_id, displayName: app.display_name, ssoReturnUrl: app.sso_return_url ?? "", originalSsoReturnUrl: app.sso_return_url ?? "", displayNameZh: app.display_name_zh ?? "", originalDisplayNameZh: app.display_name_zh ?? "", existing: true }); setRegistrationError(null); }}/>}</RowActions></td></tr>; })}</tbody></table></div>
     {registration ? <Dialog showCloseButton={false} open title={registration.existing ? "系統設定" : "登記並啟用系統"} size="medium" dismissible={!busy} onClose={() => void close()}
       description="為目前 Workspace 加入系統。超級管理員可直接使用；其他員工仍須另外開放使用權。已停用的系統重新登記後會啟用，原有使用權會保留。"
       footer={<div className="cy-dialog-action-row"><button type="button" className="cy-op-button" disabled={busy} onClick={() => void close()}>取消</button><button type="submit" form={formId} className="cy-op-button primary" disabled={busy} aria-busy={busy || undefined}>{registration.existing ? "儲存" : "登記並啟用"}</button></div>}>

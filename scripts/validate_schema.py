@@ -152,7 +152,7 @@ EXPECTED_TABLES = {
     "departments",
     "item_categories",
     "item_number_history",
-    "item_web_platforms", "item_online_prices", "item_wholesale_prices", "item_photos",
+    "item_web_platforms", "item_online_prices", "item_wholesale_prices", "item_photos", "application_display_order",
     "item_unit_conversions",
     "items",
     "outsourcing_orders",
