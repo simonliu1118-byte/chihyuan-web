@@ -2,7 +2,8 @@
 .cy-item-photo-body{flex:1;display:flex;align-items:center;justify-content:center;padding:10px;box-sizing:border-box}
 .cy-item-photo-box{position:relative;display:flex;align-items:center;justify-content:center;width:146px;height:146px;flex:0 0 146px;box-sizing:border-box;margin:0;padding:0;overflow:hidden;
  border:1px solid var(--cy-border);border-radius:var(--cy-radius-md);background:var(--cy-surface);color:var(--cy-text);font:inherit}
-.cy-item-photo-box img{display:block;width:100%;height:100%;object-fit:cover;object-position:center}
+/* 完整顯示、不裁切（user 2026-12-15）：長條形商品照片置中，四周留白。 */
+.cy-item-photo-box img{display:block;width:100%;height:100%;object-fit:contain;object-position:center;background:#fff}
 button.cy-item-photo-box{cursor:pointer}
 .cy-item-photo-box.empty{color:var(--cy-text)}
 .cy-item-photo-box.drop{border-style:dashed;border-color:var(--cy-accent);color:var(--cy-accent);cursor:pointer}

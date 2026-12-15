@@ -145,3 +145,8 @@ test("deploy wiring: separate ITEM_FILES binding, never HR_FILES; UI wiring for 
  const image=readFileSync("src/runtime/modules/item/item-photo-image.ts","utf8");
  assert.match(image,/imageOrientation: "from-image"/);
 });
+test("photo box shows the whole photo (contain), never cropped",()=>{
+ const css=readFileSync("src/runtime/modules/item/item-photo.css","utf8");
+ assert.match(css,/\.cy-item-photo-box img\{[^}]*object-fit:contain/);
+ assert.doesNotMatch(css,/\.cy-item-photo-box img\{[^}]*object-fit:cover/);
+});
