@@ -1,5 +1,10 @@
 # CY Web 版本紀錄
 
+## CY Web V0.33.51 — 側欄「商品圖套版工具」顯示 IMG 圖示（2026-12-15）
+
+- 程式目錄新增網頁 App「商品圖套版工具」（CYImageStudio，`https://img.chihyuancm.com/`，CY Web 已登記 `CYIMAGESTUDIO`），圖示 `IMG`；側欄依網站來源配對，登記的 App 從通用外部圖示改為 IMG 圖示。CY 程式頁同時多一張「前往網站」卡片（同價格觀測室）。
+- `IMG.svg` 是候選圖示，取自 CYapps PR #704 的 `apps/CYImageStudio/public/icon.svg`，尚未收錄進 AITeam（`manifest.json` 標註 pending）。
+
 ## CY Web V0.33.50 — 毛利計算說明改寫（2026-12-15）
 
 - 毛利「ⓘ」說明原本整段大字粗體難讀；改為五個小標（計算前提、實體通路、網路平台、出貨方式、折扣與優惠券）加條列，內文一般字重。

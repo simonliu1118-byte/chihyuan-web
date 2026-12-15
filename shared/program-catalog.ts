@@ -1,10 +1,10 @@
-export type ProgramId = "accounting-web" | "accounting" | "invoice" | "tri-invoice-calc" | "converter" | "erp-auto-input" | "erp-auto-query" | "envelope" | "watermark" | "price-desk";
+export type ProgramId = "accounting-web" | "accounting" | "invoice" | "tri-invoice-calc" | "converter" | "erp-auto-input" | "erp-auto-query" | "envelope" | "watermark" | "price-desk" | "image-studio";
 export interface ProgramEntry {
   id: ProgramId;
   name: string;
   navLabel?: string;
   platform: "web" | "windows";
-  icon: "ACC" | "INV" | "CAL" | "CVT" | "Auto" | "AutoQ" | "ENV" | "WM" | "PRC" | null;
+  icon: "ACC" | "INV" | "CAL" | "CVT" | "Auto" | "AutoQ" | "ENV" | "WM" | "PRC" | "IMG" | null;
   description: string;
   version: string | null;
   publishedAt: string | null;
@@ -96,5 +96,9 @@ export const verifiedProgramCatalog: ProgramCatalog = {
       description: "查詢 momo、蝦皮、酷澎參考價，追蹤商品定期查價，作為調整定價的依據。以 CYID 員工帳號登入。",
       version: null, publishedAt: null, releaseUrl: null, downloadUrl: null,
       websiteUrl: "https://price.chihyuancm.com/" },
+    { id: "image-studio", name: "商品圖套版工具", navLabel: "商品圖套版工具", platform: "web", icon: "IMG",
+      description: "網路賣場商品圖自動套版：選版型、填文字，在瀏覽器產生蝦皮、MO店+等平台尺寸的商品圖。以 CYID 員工帳號登入。",
+      version: null, publishedAt: null, releaseUrl: null, downloadUrl: null,
+      websiteUrl: "https://img.chihyuancm.com/" },
   ],
 };
