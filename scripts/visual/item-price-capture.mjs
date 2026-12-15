@@ -31,7 +31,7 @@ const detail={...summary,createdAt:stamp,erpSyncedAt:stamp,erpLatestSuccessfulSy
   onlinePrices:[{platformId:1,price:"139"},{platformId:2,price:"145"}],
 };
 const platforms=[{id:1,name:"蝦皮",sortOrder:1,isActive:true,updatedAt:stamp,feeCategories:[{id:"c1",name:"保健"}]},
-  {id:2,name:"Mo+",sortOrder:2,isActive:true,updatedAt:stamp,feeCategories:[{id:"m1",name:"3C 配件"}]},
+  {id:2,name:"MO店+",sortOrder:2,isActive:true,updatedAt:stamp,feeCategories:[{id:"m1",name:"3C 配件"}]},
   {id:3,name:"酷澎",sortOrder:3,isActive:true,updatedAt:stamp,feeCategories:[]},
   {id:4,name:"露天",sortOrder:4,isActive:true,updatedAt:stamp,feeCategories:[]}];
 const margin={platformId:1,revision:3,basicFees:[{name:"成交手續費",method:"percent",value:"5.5",minimum:null,maximum:"300"}],
@@ -65,7 +65,7 @@ moRules.shipping={enabled:false,carrier:"",amount:"0"};
 moRules.categoryFees=[{id:"m1",name:"3C 配件›手機周邊›充電線材與轉接頭",method:"percent",value:"8",minimum:null,maximum:null,activityValue:"6"}];
 moRules.deliveryMethods=[{name:"超商取貨",feePercent:"6",shippingFee:"0",freeThreshold:null},{name:"宅配",feePercent:"0",shippingFee:"65",freeThreshold:"490"}];
 moRules.tiers=[{quantity:2,discount:"9.5"}];moRules.coupons=[{name:"滿300折20",method:"fixed",value:"20",threshold:"300",cap:null}];
-detail.wholesalePrices=[{unit:"300個以上",price:"95",sortOrder:0},{unit:"1000個以上，且同一張訂單同一個出貨地點、同一天出貨",price:"90",sortOrder:1}];
+detail.wholesalePrices=[{condition:"300個以上",unit:"盒",price:"95",sortOrder:0},{condition:"1000個以上，且同一張訂單同一個出貨地點、同一天出貨",unit:"盒",price:"90",sortOrder:1},{condition:"",unit:"箱",price:"1000",sortOrder:2}];
 detail.onlinePrices=[{platformId:1,price:"399"},{platformId:2,price:"375"}];
 detail.platformFeeCategories=[{platformId:1,categoryId:"c0"},{platformId:2,categoryId:"m1"}];
 platforms[1].feeCategories=[{id:"m1",name:"3C 配件›手機周邊›充電線材與轉接頭"}];
@@ -120,7 +120,7 @@ try{
     await cards.scrollIntoViewIfNeeded();
     await take("price-view",cards);
     const area=page.locator('section[aria-label="商品毛利分析"]');
-    await area.locator(".cy-margin-online").screenshot({path:`${out}/margin-cards-${width}.png`,animations:"disabled"});console.log(width,"margin-cards");
+    await area.screenshot({path:`${out}/margin-${width}.png`,animations:"disabled"});console.log(width,"margin-cards");
     await page.getByRole("button",{name:"修改網站欄位",exact:true}).click();
     await page.getByRole("textbox",{name:"備註",exact:true}).waitFor();
     await page.evaluate(()=>scrollTo(0,0));

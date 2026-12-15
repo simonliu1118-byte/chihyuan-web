@@ -54,14 +54,17 @@ function updateConversionStatements(
   ];
 }
 
+/** Audit key 「批發價/條件/單位」; without a condition 「批發價/單位」 as before. */
+const wholesaleKey=(row:{condition:string;unit:string})=>"批發價/"+(row.condition?row.condition+"/":"")+row.unit;
+
 function createPriceStatements(db:D1Database,input:NormalizedItemProfile,context:ItemMutationContext):D1PreparedStatement[]{
  const statements:D1PreparedStatement[]=[];
  for(const row of input.wholesalePrices??[]){
-  statements.push(db.prepare("INSERT INTO item_wholesale_prices(item_id,unit,price,sort_order) VALUES((SELECT MAX(id) FROM items),?,?,?)")
-    .bind(row.unit,row.priceScaled4,row.sortOrder));
+  statements.push(db.prepare("INSERT INTO item_wholesale_prices(item_id,condition,unit,price,sort_order) VALUES((SELECT MAX(id) FROM items),?,?,?,?)")
+    .bind(row.condition,row.unit,row.priceScaled4,row.sortOrder));
   statements.push(db.prepare(`INSERT INTO audit_events(entity_type,entity_key,action,actor_employee_id,occurred_at,request_id,after_json)
    SELECT 'item',CAST(MAX(id) AS TEXT),'item.price.changed',?,?,?,? FROM items`)
-   .bind(context.actorMemberId,context.now,context.requestId??null,JSON.stringify({["批發價/"+row.unit]:formatScaled4(row.priceScaled4)})));
+   .bind(context.actorMemberId,context.now,context.requestId??null,JSON.stringify({[wholesaleKey(row)]:formatScaled4(row.priceScaled4)})));
  }
  for(const row of input.onlinePrices??[]){
   statements.push(db.prepare("INSERT INTO item_online_prices(item_id,platform_id,price) VALUES((SELECT MAX(id) FROM items),?,?)")
@@ -78,9 +81,9 @@ function updatePriceStatements(db:D1Database,itemId:number,input:NormalizedUpdat
  const statements:D1PreparedStatement[]=[];
  if(input.wholesalePrices){
   statements.push(db.prepare(`DELETE FROM item_wholesale_prices WHERE item_id=?1 AND EXISTS(SELECT 1 FROM items WHERE id=?1 AND revision=?2)`).bind(itemId,input.expectedRevision+1));
-  for(const row of input.wholesalePrices)statements.push(db.prepare(`INSERT INTO item_wholesale_prices(item_id,unit,price,sort_order)
-   SELECT ?1,?2,?3,?4 WHERE EXISTS(SELECT 1 FROM items WHERE id=?1 AND revision=?5)`)
-   .bind(itemId,row.unit,row.priceScaled4,row.sortOrder,input.expectedRevision+1));
+  for(const row of input.wholesalePrices)statements.push(db.prepare(`INSERT INTO item_wholesale_prices(item_id,condition,unit,price,sort_order)
+   SELECT ?1,?2,?3,?4,?5 WHERE EXISTS(SELECT 1 FROM items WHERE id=?1 AND revision=?6)`)
+   .bind(itemId,row.condition,row.unit,row.priceScaled4,row.sortOrder,input.expectedRevision+1));
  }
  if(input.onlinePrices){
   statements.push(db.prepare(`DELETE FROM item_online_prices WHERE item_id=?1 AND EXISTS(SELECT 1 FROM items WHERE id=?1 AND revision=?2)`).bind(itemId,input.expectedRevision+1));
@@ -168,11 +171,11 @@ export class ItemPersistence {
       },{sql:"EXISTS (SELECT 1 FROM items WHERE id = ? AND revision = ?)",values:[itemId,input.expectedRevision+1]}));
     };
     if(input.wholesalePrices){
-      const old=await this.db.prepare("SELECT unit,price FROM item_wholesale_prices WHERE item_id=?").bind(itemId).all<{unit:string;price:number}>();
-      const previous=new Map((old.results??[]).map(row=>[row.unit,row.price]));
-      const next=new Map(input.wholesalePrices.map(row=>[row.unit,row.priceScaled4]));
-      for(const unit of new Set([...previous.keys(),...next.keys()]))
-        auditValue("批發價/"+unit,previous.get(unit)??null,next.get(unit)??null);
+      const old=await this.db.prepare("SELECT condition,unit,price FROM item_wholesale_prices WHERE item_id=?").bind(itemId).all<{condition:string;unit:string;price:number}>();
+      const previous=new Map((old.results??[]).map(row=>[wholesaleKey(row),row.price]));
+      const next=new Map(input.wholesalePrices.map(row=>[wholesaleKey(row),row.priceScaled4]));
+      for(const key of new Set([...previous.keys(),...next.keys()]))
+        auditValue(key,previous.get(key)??null,next.get(key)??null);
     }
     if(input.onlinePrices){
       const old=await this.db.prepare("SELECT platform_id,price FROM item_online_prices WHERE item_id=?").bind(itemId).all<{platform_id:number;price:number}>();

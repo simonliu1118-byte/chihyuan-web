@@ -36,7 +36,8 @@ export interface ItemUnitConversion {
   sortOrder: number;
 }
 
-export interface ItemWholesalePrice { unit: string; price: string; sortOrder: number; }
+/** `condition` is free text (「300個以上」); `unit` is a real sale unit: the base unit or one of the item's converted units. */
+export interface ItemWholesalePrice { condition: string; unit: string; price: string; sortOrder: number; }
 export interface ItemOnlinePrice { platformId: number; price: string; }
 export interface ItemWebPlatform { id: number; name: string; sortOrder: number; isActive: boolean; updatedAt: string; feeCategories?: readonly PlatformFeeCategoryOption[]; }
 export interface ItemPriceHistoryRecord { id: number; occurredAt: string; action: string; before: Record<string,string|null>; after: Record<string,string|null>; }

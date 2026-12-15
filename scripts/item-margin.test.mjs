@@ -13,7 +13,7 @@ const {ItemPersistence}=await compiled('worker/item/item-persistence.ts');
 const {normalizeUpdateItemRequest}=await compiled('worker/item/item-validation.ts');
 const backup=await compiled('worker/backup/portable-backup.ts');
 const input={itemNo:'TEST-MARGIN',name:'合成商品',baseUnit:'個',cost:'100',costTaxMode:'exclusive',storePrice:'210',clinicPrice:'180',
- wholesalePrices:[{unit:'個',price:'160',sortOrder:0},{unit:'盒',price:'1260',sortOrder:1}],onlinePrices:[{platformId:1,price:'220'}],
+ wholesalePrices:[{condition:'300個以上',unit:'個',price:'160',sortOrder:0},{unit:'盒',price:'1260',sortOrder:1}],onlinePrices:[{platformId:1,price:'220'}],
  unitConversions:[{fromUnit:'盒',quantity:'6',toUnit:'個',sortOrder:0}]};
 const item={...input,id:1,revision:1,unitConversions:input.unitConversions};
 const now='2026-11-14T04:00:00Z',context={actorMemberId:1,now};
@@ -135,4 +135,41 @@ test('ITEMS alone masks cost on every item response, denies margin/cost writes, 
   assert.equal((await call('/1/margin')).status,403);
  }finally{f.sql.close()}
  }
+});
+
+test('V0.33.39 wholesale condition/unit: base-unit row calculates margin, label parts come from condition, validation keeps condition and rejects duplicates',()=>{
+ const base={...item,wholesalePrices:[{condition:'300個以上',unit:'個',price:'160',sortOrder:0},{condition:'',unit:'盒',price:'1260',sortOrder:1}]};
+ const r=calculateItemMargin(base);
+ assert.equal(r.rows[2].status,null,'基本單位批發列不再是待補單位換算');assert.ok(r.rows[2].exclusive&&r.rows[2].inclusive);
+ assert.equal(r.rows[2].condition,'300個以上');assert.equal(r.rows[2].unit,'個');assert.equal(r.rows[3].condition,undefined);assert.equal(r.rows[3].netCost,'600.00');
+ // 舊資料：條件文字塞在 unit，單位無法換算 → 仍是待補單位換算（遷移會把它搬到 condition）
+ assert.equal(calculateItemMargin({...item,wholesalePrices:[{condition:'',unit:'300個以上',price:'160',sortOrder:0}]}).rows[2].status,'待補單位換算');
+ const ok=normalizeUpdateItemRequest({...input,expectedRevision:1,wholesalePrices:[{condition:' 300個以上 ',unit:'個',price:'95'},{unit:'個',price:'90'}]});
+ assert.deepEqual(ok.wholesalePrices,[{condition:'300個以上',unit:'個',priceScaled4:950000,sortOrder:0},{condition:'',unit:'個',priceScaled4:900000,sortOrder:1}]);
+ assert.throws(()=>normalizeUpdateItemRequest({...input,expectedRevision:1,wholesalePrices:[{condition:'A',unit:'個',price:'95'},{condition:'A',unit:'個',price:'90'}]}),e=>JSON.stringify(e.fields??e.errors??e).includes('不可重複'));
+ assert.throws(()=>normalizeUpdateItemRequest({...input,expectedRevision:1,wholesalePrices:[{condition:'x'.repeat(201),unit:'個',price:'95'}]}),e=>JSON.stringify(e.fields??e.errors??e).includes('200'));
+});
+
+test('0107 moves wholesale text that is not a real unit into condition and sets the base unit; real units stay',()=>{
+ const sql=new DatabaseSync(':memory:');try{
+ sql.exec('PRAGMA foreign_keys=ON');const files=readdirSync('migrations').filter(x=>x.endsWith('.sql')).sort();
+ for(const file of files.filter(x=>x<'0107'))sql.exec(readFileSync('migrations/'+file,'utf8'));
+ sql.exec("INSERT INTO items(id,item_no,name,base_unit,cost,cost_tax_mode,store_price,created_at,updated_at) VALUES(1,'A','合成','個',1000000,'exclusive',2100000,'t','t'),(2,'B','另一','包',1000000,'exclusive',2100000,'t','t')");
+ sql.exec("INSERT INTO item_unit_conversions(item_id,from_unit,quantity,to_unit) VALUES(1,'箱',1000000,'個'),(1,'盒',60000,'個')");
+ sql.exec(`INSERT INTO item_wholesale_prices(item_id,unit,price,sort_order) VALUES
+  (1,'個',1600000,0),(1,'箱',90000000,1),(1,'300個以上',950000,2),(1,'1000個以上，且同一張訂單',900000,3),(2,'10包以上',500000,0),(2,'包',600000,1)`);
+ sql.exec(readFileSync('migrations/0107_item_wholesale_condition.sql','utf8'));
+ const rows=sql.prepare('SELECT item_id,condition,unit,price,sort_order FROM item_wholesale_prices ORDER BY item_id,sort_order').all().map(r=>({...r}));
+ assert.deepEqual(rows,[
+  {item_id:1,condition:'',unit:'個',price:1600000,sort_order:0},{item_id:1,condition:'',unit:'箱',price:90000000,sort_order:1},
+  {item_id:1,condition:'300個以上',unit:'個',price:950000,sort_order:2},{item_id:1,condition:'1000個以上，且同一張訂單',unit:'個',price:900000,sort_order:3},
+  {item_id:2,condition:'10包以上',unit:'包',price:500000,sort_order:0},{item_id:2,condition:'',unit:'包',price:600000,sort_order:1}]);
+ assert.equal(rows.filter(r=>r.condition).length,3,'3 筆舊資料的條件文字被搬到 condition');
+ // 同單位可有不同條件；同條件同單位不可重複
+ sql.exec("INSERT INTO item_wholesale_prices(item_id,condition,unit,price) VALUES(1,'500個以上','個',800000)");
+ assert.throws(()=>sql.exec("INSERT INTO item_wholesale_prices(item_id,condition,unit,price) VALUES(1,'500個以上','個',700000)"),/UNIQUE/);
+ sql.exec('DELETE FROM items WHERE id=2');assert.equal(sql.prepare('SELECT count(*) n FROM item_wholesale_prices WHERE item_id=2').get().n,0,'ON DELETE CASCADE 保留');
+ assert.deepEqual(sql.prepare('PRAGMA foreign_key_check').all(),[]);
+ assert.ok(sql.prepare("SELECT 1 FROM sqlite_schema WHERE name='idx_item_wholesale_prices_item'").get());
+ }finally{sql.close()}
 });

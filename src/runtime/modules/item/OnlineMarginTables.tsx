@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { categoryFeeForActivity, effectiveFeePercent, type OnlinePlatformMargin, type OnlineTierMargin, type CouponMarginEndpoint, type PlatformFee, type ContributionValue, type MarginCoupon, type DeliveryMethod } from "../../../../shared/item-online-margin";
+import { categoryFeeForActivity, type OnlinePlatformMargin, type OnlineTierMargin, type CouponMarginEndpoint, type PlatformFee, type ContributionValue, type MarginCoupon, type DeliveryMethod } from "../../../../shared/item-online-margin";
 import { formatMargin, formatMoney, isNegativeAmount } from "./margin-format";
 import { MarginDialogButton } from "./MarginDialog";
 import { GroupedText } from "../../../ui/primitives/GroupedNumber";
@@ -64,22 +64,13 @@ const feeBounds = (fee: PlatformFee) => {
   return parts.length ? "（" + parts.join("、") + "）" : "";
 };
 export const feeText = (rows: PlatformFee[]) => rows.length ? rows.map(r => `${r.name} ${percentOrAmount(r)}${feeBounds(r)}`).join(" ＋ ") : "無";
-/** 平台費用明細（V0.33.37）：每項照使用者設定的名稱與數值列出，後面接該組合計。合計按售價換成 %（固定金額、最低／最高收費也換算）。 */
-export interface FeeLine { label: string; value: string }
-export interface FeeBreakdown { basic: FeeLine[]; basicTotal: string; activity: FeeLine[]; activityTotal: string }
-const pct = (n: number) => String(Math.round(n * 100) / 100) + "%";
-const feeValue = (fee: PlatformFee) => percentOrAmount(fee) + feeBounds(fee);
-export function feeBreakdown(p: OnlinePlatformMargin): FeeBreakdown {
-  const price = Number(p.price), rules = p.rules, c = p.categoryFee;
-  const basicFees = rules?.basicFees ?? [], activityFees = rules?.activityFees ?? [];
-  const sum = (rows: PlatformFee[]) => rows.reduce((t, f) => t + effectiveFeePercent(f, price), 0);
-  const basic: FeeLine[] = [...basicFees.map(f => ({ label: f.name, value: feeValue(f) })), ...(c ? [{ label: "品類 " + c.name, value: feeValue(c) }] : [])];
-  const activityCategory = c ? categoryFeeForActivity(c) : null, differs = !!c && !!activityCategory && activityCategory.value !== c.value;
-  const activity: FeeLine[] = [...activityFees.map(f => ({ label: f.name, value: feeValue(f) })),
-    ...(differs ? [{ label: "品類活動時 " + c!.name, value: feeValue(activityCategory!) + "（取代品類費率 " + feeValue(c!) + "）" }] : [])];
-  const delta = differs ? effectiveFeePercent(activityCategory!, price) - effectiveFeePercent(c!, price) : 0;
-  return { basic, basicTotal: pct(sum(basicFees) + (c ? effectiveFeePercent(c, price) : 0)), activity, activityTotal: pct(sum(activityFees) + delta) };
-}
+/** 活動費率列：品類有「活動時費率」時，先說明活動時品類改用哪個費率（只影響「扣基本＋活動」）。 */
+export const activityFeeText = (p: OnlinePlatformMargin) => {
+  const c = p.categoryFee, activity = c ? categoryFeeForActivity(c) : null;
+  const swap = c && activity && activity.value !== c.value ? `${c.name}活動時改 ${percentOrAmount(activity)}${feeBounds(activity)}` : "";
+  const base = feeText(p.rules?.activityFees ?? []);
+  return swap ? swap + " ＋ " + base : base;
+};
 /** 出貨方式一行說明（V0.33.36）：「超商取貨 抽 6%、運費 $45」「宅配 滿 $490 付運費 $65」。 */
 export const deliveryText = (m: DeliveryMethod) => {
   const parts = [Number(m.feePercent) ? `抽 ${m.feePercent}%` : "", Number(m.shippingFee) ? `${m.freeThreshold != null && Number(m.freeThreshold) > 0 ? "滿 " + formatMoney(m.freeThreshold) + " 付" : ""}運費 ${formatMoney(m.shippingFee)}` : ""].filter(Boolean);
@@ -197,7 +188,7 @@ export function PlatformDetail({ p }: { p: OnlinePlatformMargin }) {
   </div>;
 }
 
-/** 按出貨方式拆開的毛利（V0.33.36；V0.33.37 起直接放在平台卡片內）：每種出貨方式一欄，列＝無折扣、最大滿件折扣，各分扣基本／扣基本＋活動。 */
+/** 按出貨方式拆開的毛利（V0.33.36）：每種出貨方式一欄，列＝無折扣、最大滿件折扣，各分扣基本／扣基本＋活動。 */
 export function DeliveryDetail({ p }: { p: OnlinePlatformMargin }) {
   const methods = p.rules?.deliveryMethods ?? [];
   const i = deepestTierIndex(p);
@@ -210,59 +201,89 @@ export function DeliveryDetail({ p }: { p: OnlinePlatformMargin }) {
     ]),
   ];
   const cell = (v: ContributionValue | null | undefined, name: string) => { const d = v?.byDelivery?.find(x => x.name === name); return d ? <SingleMargin value={plain(d)} /> : <>—</>; };
-  return <table className="cy-margin-card-table cy-margin-delivery" aria-label={"各出貨方式毛利"}>
-    <thead><tr><th scope="col">各出貨方式</th>{methods.map(m => <th key={m.name} scope="col">{m.name}</th>)}</tr></thead>
-    <tbody>{rows.map(r => <tr key={r.label}><th scope="row">{r.label}</th>{methods.map(m => <td key={m.name} className="n">{cell(r.value, m.name)}</td>)}</tr>)}</tbody>
-  </table>;
+  return <div className="cy-margin-detail">
+    <ul className="cy-margin-help">{methods.map(m => <li key={m.name}>{T(deliveryText(m))}</li>)}</ul>
+    <div className="cy-margin-scroll"><table className="cy-margin-detail-table">
+      <thead><tr><th>條件</th>{methods.map(m => <th key={m.name}>{m.name}</th>)}</tr></thead>
+      <tbody>{rows.map(r => <tr key={r.label}><th scope="row">{r.label}</th>{methods.map(m => <td key={m.name} className="n">{cell(r.value, m.name)}</td>)}</tr>)}</tbody>
+    </table></div>
+    <p className="cy-margin-help">運費按金額比例攤到每件。未滿免運門檻時，以「跟其他商品湊單剛好滿門檻」計，是這件最多要分攤的運費；自己一張單未滿門檻時買家付運費，實際毛利會更高。</p>
+  </div>;
 }
 
-type Level = 0 | 1;
-const conditions: { label: string; value: (p: OnlinePlatformMargin, s: State, level: Level) => ReactNode }[] = [
-  { label: "無折扣", value: (p, s, level) => s.calculable ? <MarginText value={marginLines(p).none[level]} /> : "—" },
-  { label: "最大滿件折扣", value: (p, s, level) => !s.calculable ? "—" : (v => v ? <MarginText value={v[level]} /> : "無")(marginLines(p).deepest) },
-  { label: "滿件＋優惠券", value: (p, s, level) => !s.calculable ? "—" : (v => v ? <MarginRange min={v[level].min} max={v[level].max} /> : "無")(marginLines(p).coupon) },
-];
-const feeLine = (title: string, rows: FeeLine[], totalLabel: string, total: string) =>
-  <p className="cy-margin-fees"><strong>{title}：</strong>{rows.length ? <GroupedText text={rows.map(r => r.label + " " + r.value).join("、")} /> : "無"}，<strong>{totalLabel} {total}</strong></p>;
-
-/** 一個有售價的平台一張卡片（V0.33.37）：標頭（平台、售價、品類全名）、費用明細、3×2 毛利表、有出貨方式時各出貨方式毛利。 */
-export function PlatformMarginCard({ p }: { p: OnlinePlatformMargin }) {
-  const s = stateOf(p);
-  const fees = s.showRules ? feeBreakdown(p) : null;
-  const tiers = p.rules?.tiers ?? [], coupons = p.rules?.coupons ?? [];
-  const delivery = s.calculable && (p.rules?.deliveryMethods?.length ?? 0) > 0;
-  return <article className="cy-margin-card" aria-label={p.name + "毛利"}>
-    <header className="cy-margin-card-head">
-      <div className="cy-margin-card-title"><strong>{p.name}</strong><span className="cy-margin-card-price">售價 {T(formatMoney(p.price))}</span></div>
-      {p.categoryFee ? <div>品類：{p.categoryFee.name}</div> : null}
-      {s.hasDetail ? <MarginDialogButton label={p.name + "毛利明細"} buttonText="明細" title={p.name + "・毛利明細"} size="xlarge" dialogClassName="cy-margin-detail-dialog"><PlatformDetail p={p} /></MarginDialogButton> : null}
-    </header>
-    <div className="cy-margin-card-body">
-      {s.needCategory ? <p>{warn("請先選擇品類")}</p> : s.noRules ? <p>{warn("平台費用未設定")}</p> : null}
-      {s.costMissing ? <p>{warn(p.status!)}</p> : null}
-      {fees ? <>
-        {feeLine("基本", fees.basic, "基本合計", fees.basicTotal)}
-        {feeLine("活動", fees.activity, "活動合計", fees.activityTotal)}
-        <p><strong>賣家運費：</strong>{T(sellerShippingText(p))}</p>
-        <p><strong>折扣：</strong>{T([tiers.length ? "滿件 " + tierSummary(tiers) : "無滿件折扣", coupons.length ? "優惠券 " + couponSummary(coupons) : "無優惠券"].join("；"))}</p>
-      </> : null}
-      <table className="cy-margin-card-table" aria-label={p.name + "毛利"}>
-        <thead><tr><th scope="col">條件</th><th scope="col">扣基本</th><th scope="col">扣基本＋活動</th></tr></thead>
-        <tbody>{conditions.map(c => <tr key={c.label}><th scope="row">{c.label}</th>
-          <td className="n">{c.value(p, s, 0)}</td><td className="n">{c.value(p, s, 1)}</td></tr>)}</tbody>
-      </table>
-      {delivery ? <DeliveryDetail p={p} /> : null}
-    </div>
-  </article>;
+function Header({ col, state }: { col: Column; state: State }) {
+  const delivery = state.calculable && (col.p?.rules?.deliveryMethods?.length ?? 0) > 0;
+  return <th scope="col" className="cy-margin-platform">
+    <span>{col.name}</span>
+    {delivery && col.p ? <MarginDialogButton label={col.name + "出貨方式毛利"} buttonText="出貨" title={col.name + "・各出貨方式毛利"} size="large"><DeliveryDetail p={col.p} /></MarginDialogButton> : null}
+    {state.hasDetail && col.p ? <MarginDialogButton label={col.name + "毛利明細"} buttonText="明細" title={col.name + "・毛利明細"} size="xlarge" dialogClassName="cy-margin-detail-dialog"><PlatformDetail p={col.p} /></MarginDialogButton> : null}
+  </th>;
 }
 
 export function OnlineMarginTables({ platforms, catalog }: { platforms: OnlinePlatformMargin[]; catalog?: readonly PlatformColumnSource[] }) {
   const cols = platformColumns(platforms, catalog);
-  const priced = cols.filter(c => c.p), unpriced = cols.filter(c => !c.p);
-  return <section className="cy-margin-online" aria-label="網路平台毛利">
-    <h3 className="cy-item-section-title">網路平台毛利</h3>
-    {priced.length ? <div className="cy-margin-cards">{priced.map(c => <PlatformMarginCard key={c.id} p={c.p!} />)}</div>
-      : <p className="cy-margin-empty">{warn("尚未設定商品網路售價")}</p>}
-    {unpriced.length ? <p className="cy-margin-unpriced">不比價：{unpriced.map(c => c.name).join("、")}</p> : null}
+  if (!cols.length) return <section className="cy-item-card cy-margin-online" aria-label="網路平台毛利">
+    <div className="cy-item-card-head">網路平台</div>
+    <p className="cy-margin-empty">{warn("尚未設定商品網路售價")}</p>
+  </section>;
+  const states = new Map(cols.map(c => [c.id, stateOf(c.p)]));
+  const st = (c: Column) => states.get(c.id)!;
+  const grouped = (node: ReactNode) => typeof node === "string" ? <GroupedText text={node} /> : node;
+  const cell = (c: Column, render: (c: Column, s: State, p: OnlinePlatformMargin) => ReactNode, number = false, noPrice: ReactNode = null) =>
+    <td key={c.id} className={number ? "n" : undefined}>{c.p ? grouped(render(c, st(c), c.p)) : noPrice}</td>;
+  const info = (group: string, span: number, first: boolean, label: string, render: (c: Column, s: State, p: OnlinePlatformMargin) => ReactNode, number = false, noPrice: ReactNode = null) =>
+    <tr key={label}>
+      {first ? <th scope="rowgroup" rowSpan={span} className="g">{group}</th> : null}
+      <th scope="row" colSpan={2} className="l">{label}</th>
+      {cols.map(c => cell(c, render, number, noPrice))}
+    </tr>;
+  type Level = 0 | 1;
+  const conditions: { label: string; value: (p: OnlinePlatformMargin, s: State, level: Level) => ReactNode }[] = [
+    { label: "無折扣", value: (p, s, level) => s.calculable ? <MarginText value={marginLines(p).none[level]} /> : level === 0 && s.costMissing ? warn(p.status!) : "—" },
+    { label: "最大滿件折扣", value: (p, s, level) => !s.calculable ? "—" : (v => v ? <MarginText value={v[level]} /> : "無")(marginLines(p).deepest) },
+    { label: "滿件＋優惠券", value: (p, s, level) => !s.calculable ? "—" : (v => v ? <MarginRange min={v[level].min} max={v[level].max} /> : "無")(marginLines(p).coupon) },
+  ];
+  return <section className="cy-item-card cy-margin-online" aria-label="網路平台毛利">
+    <div className="cy-item-card-head">網路平台</div>
+    <div className="cy-margin-scroll">
+      <table className="cy-margin-grid" aria-label="網路平台毛利比較" style={{ ["--cols" as string]: cols.length }}>
+        <colgroup><col className="c-group" /><col className="c-label" /><col className="c-sub" />{cols.map(c => <col key={c.id} />)}</colgroup>
+        <thead><tr><th colSpan={3} aria-label="項目" />{cols.map(c => <Header key={c.id} col={c} state={st(c)} />)}</tr></thead>
+        <tbody>
+          {info("商品", 2, true, "售價", (c, s, p) => formatMoney(p.price), true, <span className="cy-margin-muted">不比價</span>)}
+          {info("商品", 2, false, "品類", (c, s, p) => s.needCategory ? warn("請先選擇品類") : p.categoryFee?.name ?? "")}
+          {info("平台費用", 3, true, "基本費率", (c, s, p) => s.noRules ? warn("平台費用未設定") : s.showRules ? feeText([...p.rules!.basicFees, ...(p.categoryFee ? [p.categoryFee] : [])]) : "")}
+          {info("平台費用", 3, false, "活動費率", (c, s, p) => s.showRules ? activityFeeText(p) : "")}
+          {info("平台費用", 3, false, "賣家運費", (c, s, p) => s.showRules ? sellerShippingText(p) : "")}
+          {info("折扣", 2, true, "滿件折扣", (c, s, p) => {
+            if (!s.showRules) return "";
+            const tiers = p.rules!.tiers;
+            if (!tiers.length) return "無";
+            return <span className="cy-margin-summary"><span>{T(tierSummary(tiers))}</span>
+              {tiers.length > 1 ? <MarginDialogButton label={c.name + "滿件折扣清單"} buttonText="清單" title={c.name + "・滿件折扣"}>
+                <table className="cy-margin-detail-table"><thead><tr><th>條件</th><th>折數</th></tr></thead>
+                  <tbody>{tiers.map(t => <tr key={t.quantity}><th scope="row">滿 {t.quantity} 件</th><td className="n">{t.discount} 折</td></tr>)}</tbody></table>
+              </MarginDialogButton> : null}</span>;
+          })}
+          {info("折扣", 2, false, "優惠券", (c, s, p) => {
+            if (!s.showRules) return "";
+            const coupons = p.rules!.coupons;
+            if (!coupons.length) return "無";
+            return <span className="cy-margin-summary"><span>{T(couponSummary(coupons))}</span>
+              {coupons.length > 1 ? <MarginDialogButton label={c.name + "優惠券清單"} buttonText="清單" title={c.name + "・優惠券"}>
+                <table className="cy-margin-detail-table"><thead><tr><th>名稱</th><th>條件</th><th>優惠</th></tr></thead>
+                  <tbody>{coupons.map((x, i) => <tr key={i}><th scope="row">{x.name}</th><td>{T(Number(x.threshold) === 0 ? "無門檻" : "滿 " + formatMoney(x.threshold))}</td>
+                    <td>{T((x.method === "percent" ? x.value + " 折" : "折 " + formatMoney(x.value)) + (x.cap != null ? `（上限 ${formatMoney(x.cap)}）` : ""))}</td></tr>)}</tbody></table>
+              </MarginDialogButton> : null}</span>;
+          })}
+          {conditions.map((condition, ci) => ([0, 1] as Level[]).map(level => <tr key={condition.label + level}>
+            {ci === 0 && level === 0 ? <th scope="rowgroup" rowSpan={6} className="g">毛利</th> : null}
+            {level === 0 ? <th scope="rowgroup" rowSpan={2} className="l">{condition.label}</th> : null}
+            <th scope="row" className="s">{level === 0 ? "扣基本" : "扣基本＋活動"}</th>
+            {cols.map(c => cell(c, (col, s, p) => condition.value(p, s, level), true, "—"))}
+          </tr>))}
+        </tbody>
+      </table>
+    </div>
   </section>;
 }

@@ -9,6 +9,8 @@ export interface MarginValue {
 }
 export interface ItemMarginRow {
   channel: "store" | "clinic" | "wholesale";
+  /** Wholesale condition text (V0.33.39); empty for other channels. */
+  condition?: string;
   unit: string;
   price: string | null;
   netCost: string | null;

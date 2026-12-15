@@ -98,7 +98,7 @@ function profileFromDraft(draft: ItemDraft): Omit<UpdateItemWebsiteRequest,"expe
     costTaxMode: draft.costTaxMode,
     clinicPrice: draft.clinicPrice.trim() || null,
     notes: draft.notes.trim() || null,
-    wholesalePrices: draft.wholesalePrices.map((row,index)=>({unit:row.unit.trim(),price:row.price.trim(),sortOrder:index})),
+    wholesalePrices: draft.wholesalePrices.map((row,index)=>({condition:row.condition.trim(),unit:row.unit.trim(),price:row.price.trim(),sortOrder:index})),
     onlinePrices: draft.onlinePrices.map(row=>({platformId:row.platformId,price:row.price.trim()})),
     platformFeeCategories: draft.platformFeeCategories,
     unitConversions: draft.unitConversions.map((row, index) => ({
