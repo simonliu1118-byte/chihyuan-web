@@ -82,7 +82,7 @@ test("deploy and identity audit jobs never read resource identifiers from GitHub
   for (const [job, next] of Object.entries(jobs)) {
     const section = workflow.slice(workflow.indexOf(`\n  ${job}:`), workflow.indexOf(`\n  ${next}:`));
     for (const name of ["CF_WORKER_NAME", "CF_D1_DATABASE_ID", "CF_D1_DATABASE_NAME", "CF_IDENTITY_SERVICE", "CF_IDENTITY_APPLICATION_ID",
-      "CF_IDENTITY_WORKSPACE_ID", "CF_HR_FILES_R2_BUCKET", "CF_BACKUP_R2_BUCKET", "GCS_BUCKET", "CF_CYINVOICE_RECOVERY_SERVICE"])
+      "CF_IDENTITY_WORKSPACE_ID", "CF_HR_FILES_R2_BUCKET", "CF_ITEM_FILES_R2_BUCKET", "CF_BACKUP_R2_BUCKET", "GCS_BUCKET", "CF_CYINVOICE_RECOVERY_SERVICE"])
       assert.doesNotMatch(section, new RegExp(`vars\\.${name}\\b`), `${job} reads ${name}`);
     assert.ok(section.indexOf("node scripts/resolve-deploy-runtime.mjs") > 0, job);
   }

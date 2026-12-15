@@ -789,3 +789,5 @@ V0.33.16（0098）人事月結：`hr_month_closes(store_id,month)`（`closed_at`
 `0106_hr_legal_change_proposals.sql`（V0.33.34）新增 `hr_legal_change_proposals(id, law_key, title, summary, legal_source, changes_json（json_valid 陣列）, proposed_by, proposed_at, status pending/applied/rejected, decided_by(app_members.id，無 FK), decided_at, decision_note)`，進可攜備份；並重建 `app_member_module_access` 的 `module_code` CHECK 加入 `HR_LEGAL_CONFIRM`（保留既有授權）。
 
 `0107_item_wholesale_condition.sql`（V0.33.39）重建 `item_wholesale_prices`：新增 `condition TEXT NOT NULL DEFAULT ''`（≤200 字），唯一鍵改為 `UNIQUE(item_id, condition, unit)`；`unit` 是真正的銷售單位（基本單位或單位換算單位）。舊資料 `unit` 不是基本單位也不是換算單位者，文字搬到 `condition`，`unit` 設為基本單位。
+
+`0108_item_photos.sql`（V0.33.46）新增 `item_photos`：`item_id`（FK items，ON DELETE CASCADE）、`position`（1–3）、`file_id`（UNIQUE，R2 物件 id）、`width`、`height`、`bytes`、`thumb_bytes`、`created_at`、`created_by`、`created_by_name`；主鍵 `(item_id, position)`。只存中繼資料並納入可攜備份；JPEG 本體在私有 R2 `ITEM_FILES`（`items/<itemId>/<fileId>.jpg`、`…-thumb.jpg`），不在備份內。

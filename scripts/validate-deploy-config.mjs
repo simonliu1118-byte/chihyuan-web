@@ -51,6 +51,16 @@ try {
   try{renderDeployConfig({env:{...env,CF_HR_FILES_R2_BUCKET:"INVALID!"},outputPath:hrConfigPath})}
   catch{invalidBucketRejected=true}
   if(!invalidBucketRejected)throw new Error("invalid HR_FILES bucket accepted");
+  if((config.r2_buckets??[]).some(x=>x.binding==="ITEM_FILES"))throw new Error("ITEM_FILES must be absent unless configured");
+  const itemConfigPath=path.join(temporary,"item-files.jsonc");
+  renderDeployConfig({env:{...env,CF_ITEM_FILES_R2_BUCKET:"synthetic-item-files"},outputPath:itemConfigPath});
+  const itemConfig=JSON.parse(fs.readFileSync(itemConfigPath,"utf8"));
+  if(itemConfig.r2_buckets?.filter(x=>x.binding==="ITEM_FILES"&&x.bucket_name==="synthetic-item-files").length!==1)
+    throw new Error("ITEM_FILES binding missing when configured");
+  let invalidItemBucketRejected=false;
+  try{renderDeployConfig({env:{...env,CF_ITEM_FILES_R2_BUCKET:"INVALID!"},outputPath:itemConfigPath})}
+  catch{invalidItemBucketRejected=true}
+  if(!invalidItemBucketRejected)throw new Error("invalid ITEM_FILES bucket accepted");
   if (config.d1_databases?.[0]?.binding !== "DB") throw new Error("DB binding missing");
   if (config.d1_databases?.[0]?.database_id !== env.CF_D1_DATABASE_ID) {
     throw new Error("D1 database id mismatch");

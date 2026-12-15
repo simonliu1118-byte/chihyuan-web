@@ -35,6 +35,7 @@ interface Env {
   REHEARSAL_DB: D1Database;
   BACKUP_R2: R2Bucket;
   HR_FILES?: R2Bucket;
+  ITEM_FILES?: R2Bucket;
 }
 
 interface AcceptanceChecks {

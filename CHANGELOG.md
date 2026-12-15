@@ -1,5 +1,13 @@
 # CY Web 版本紀錄
 
+## CY Web V0.33.46 — 商品照片（每個商品最多 3 張）（2026-12-15）
+
+- 商品「基本資料」最右欄新增「商品照片」：146×146 方框顯示封面（第 1 張）縮圖，2 張以上顯示「1/N」；點開大圖對話框（‹ › 切換、頁尾尺寸／KB／上傳日期與人員、下載 `<品號>-<n>.jpg`）。手機排在表格下方。
+- 修改模式：3 個照片欄位（上傳／更換／移除／設為第一張，虛線「＋ 上傳照片」可拖放）；變更於「儲存修改」時與其他欄位一起送出，「取消」丟棄（照片先送、失敗則其他欄位也不儲存）。
+- 瀏覽器端壓縮：EXIF 方向、長邊 1080px、JPEG 0.85，另產 320px 縮圖，不傳原圖；非圖片、超過 20 MB 顯示中文錯誤。
+- 後端：migration 0108 `item_photos`（中繼資料、納入備份）；私有 R2 `ITEM_FILES`（與 `HR_FILES` 分開）；`GET/PUT /api/business/items/:id/photos`、`GET …/photos/:fileId[/thumb]`，ITEMS 權限、previous-id 衝突 409、最多 3 張、commit 後刪除舊物件、稽核 `item.photos_changed`。部署：`CF_ITEM_FILES_R2_BUCKET` 由 live bindings 解析，bucket 需先手動建立並綁定。
+- 測試：新增 `scripts/item-photos.test.mjs`；deploy-config 驗證與 resolve 測試涵蓋 `ITEM_FILES`。
+
 ## CY Web V0.33.45 — 立即更新中斷顯示失敗、公司電腦下載進度、標頭兩行（2026-12-15）
 
 - 中斷偵測：更新開始時不改任何狀態；每個成功或失敗路徑都會把 `lease_until` 清為 NULL。讀取狀態時若租約已設定但過期（`waitUntil` 被中止、沒跑到 `finish`），該列回報「更新未完成（可能逾時中斷），請按立即更新重試」（讀取時計算，不寫入）。四種更新（法定級距、國定假日、人事法規、銀行清單）與排程路徑共用。

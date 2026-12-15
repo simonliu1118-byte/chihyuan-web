@@ -428,3 +428,5 @@ credential files are mode0600 in a private temporary folder and removed in final
 Resolved bucket inputs cross a reusable-workflow Secret boundary before use, so
 GitHub runner env summaries mask resource identifiers as well as the JSON Secret.
 The input-resolution job emits no values into shell scripts or logs.
+
+- V0.33.46 商品照片：選用的私有 R2 綁定 `ITEM_FILES`（與 `HR_FILES` 分開）。部署流程不會建立 bucket：先在 Cloudflare 建好 bucket 並綁定到正式 Worker，之後 `resolve-deploy-runtime.mjs` 會從 live bindings 讀到 `CF_ITEM_FILES_R2_BUCKET`，`render-deploy-config.mjs` 再把同一個綁定帶進每次部署；未綁定時商品照片上傳回 503，其他功能不受影響。
