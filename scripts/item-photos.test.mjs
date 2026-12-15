@@ -137,11 +137,16 @@ test("deploy wiring: separate ITEM_FILES binding, never HR_FILES; UI wiring for 
  assert.match(css,/calc\(30em \+ 20px\) 166px/);
  assert.match(css,/width:146px;height:146px/);
  const ui=readFileSync("src/runtime/modules/item/ItemPhotos.tsx","utf8");
- assert.match(ui,/＋ 上傳照片/);assert.match(ui,/設為第一張/);assert.match(ui,/更換/);assert.match(ui,/移除/);
+ assert.match(ui,/＋ 上傳照片/);assert.match(ui,/設為封面/);assert.match(ui,/更換這張/);assert.match(ui,/移除這張/);assert.match(ui,/cy-item-photo-tools/);
  assert.match(ui,/\.jpg"\}>下載<|download=\{itemNo/);assert.match(ui,/title=\{itemNo \+ "｜" \+ name\}/);
  assert.match(ui,/上傳：/);assert.doesNotMatch(ui,/關閉/);
  const page=readFileSync("src/runtime/modules/ItemOperationalPage.tsx","utf8");
  assert.match(page,/photos\.commit\(selected\.id\)/);assert.match(page,/photos\.discard\(\)/);
  const image=readFileSync("src/runtime/modules/item/item-photo-image.ts","utf8");
  assert.match(image,/imageOrientation: "from-image"/);
+});
+test("photo box shows the whole photo (contain), never cropped",()=>{
+ const css=readFileSync("src/runtime/modules/item/item-photo.css","utf8");
+ assert.match(css,/\.cy-item-photo-box img\{[^}]*object-fit:contain/);
+ assert.doesNotMatch(css,/\.cy-item-photo-box img\{[^}]*object-fit:cover/);
 });

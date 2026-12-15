@@ -138,7 +138,7 @@ try{
     await take("edit-no-photo",grid);
     await page.setInputFiles('input[aria-label="選擇商品照片"]',{name:"IMG_0001.jpg",mimeType:"image/jpeg",buffer:bytes(jpegs.upload)});
     await page.getByRole("button",{name:"更換"}).waitFor();
-    const sizes=await page.evaluate(async()=>[...document.querySelectorAll(".cy-item-photo-slot img")].map(i=>[i.naturalWidth,i.naturalHeight]));
+    const sizes=await page.evaluate(async()=>[...document.querySelectorAll(".cy-item-photo-body.edit img")].map(i=>[i.naturalWidth,i.naturalHeight]));
     console.log(width,"prepared image",JSON.stringify(sizes));
     assert.deepEqual(sizes[0],[1080,810]);
     const box=await page.evaluate(()=>{const r=document.querySelector(".cy-item-cell.photo .cy-item-photo-box").getBoundingClientRect();return [Math.round(r.width),Math.round(r.height)]});
@@ -175,7 +175,7 @@ try{
     await page.keyboard.press("Escape");
     // Edit with three photos.
     await page.getByRole("button",{name:"修改網站欄位",exact:true}).click();
-    await page.getByRole("button",{name:"設為第一張"}).first().waitFor();
+    await page.getByRole("button",{name:"下一張"}).first().waitFor();
     await take("edit-three-photos",grid);
     assert.deepEqual(errors,[]);
     await page.close();

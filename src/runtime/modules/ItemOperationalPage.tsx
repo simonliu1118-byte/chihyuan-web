@@ -592,9 +592,8 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
               <button className="cy-op-button primary" disabled={busy||photos.preparing} aria-busy={busy||undefined}>儲存修改</button></div>}</div>
             <ItemSheet editing item={selected} draft={draft}
               busy={busy} canViewCost={canViewCost} canViewErpCost={canViewErpCost} platforms={platforms}
-              photoBox={selected?<ItemPhotoBox itemNo={selected.itemNo} name={selected.name} views={slotViews(selected.id,photos.slots??[])}/>:undefined}
-              photoEditor={selected&&photos.slots?<ItemPhotoEditor itemId={selected.id} slots={photos.slots} busy={busy}
-                onChange={photos.setSlots} onPreparing={photos.setPreparing} onError={reportError}/>:null}
+              photoBox={selected&&photos.slots?<ItemPhotoEditor itemId={selected.id} slots={photos.slots} busy={busy}
+                onChange={photos.setSlots} onPreparing={photos.setPreparing} onError={reportError}/>:undefined}
               onPatch={patch}/>
 
   </form>

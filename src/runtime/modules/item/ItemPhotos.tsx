@@ -1,3 +1,5 @@
+import { IconButton } from "../../../ui/actions/IconButton";
+import { Icons } from "../../../ui/actions/icons";
 import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
 import { ITEM_PHOTO_MAX, itemPhotoUrl, type ItemPhoto } from "../../../../shared/item-photo";
 import { loadItemPhotos, saveItemPhotos, type ItemPhotoUpload } from "../../api/item-photo-client";
@@ -83,17 +85,21 @@ export function ItemPhotoBox({ itemNo, name, views }: { itemNo: string; name: st
   </div>;
 }
 
-/** Edit area: up to three slots; each keeps 上傳／更換／移除 and 設為第一張. Nothing is sent until 儲存. */
+/** Edit in place (user 2026-12-15): the same square cell as the view, ‹ › through the photos plus one empty
+ * 「＋」 slot while fewer than three; 更換／設為封面／移除 under the box. Nothing is sent until 儲存. */
 export function ItemPhotoEditor({ itemId, slots, busy, onChange, onPreparing, onError }: {
   itemId: number; slots: PhotoSlotDraft[]; busy: boolean; onChange: (next: PhotoSlotDraft[]) => void;
   onPreparing: (preparing: boolean) => void; onError: (message: string) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
-  const target = useRef<number | null>(null);
-  const [over, setOver] = useState<number | null>(null);
+  const [over, setOver] = useState(false);
+  const [index, setIndex] = useState(0);
   const views = slotViews(itemId, slots);
+  const total = Math.min(slots.length + 1, ITEM_PHOTO_MAX);
+  const at = Math.min(index, total - 1);
+  const view = views[at];
   const release = (slot: PhotoSlotDraft | undefined) => { if (slot?.kind === "new") URL.revokeObjectURL(slot.url); };
-  async function pick(file: File | undefined, index: number) {
+  async function pick(file: File | undefined) {
     if (!file) return;
     onPreparing(true);
     try {
@@ -101,37 +107,32 @@ export function ItemPhotoEditor({ itemId, slots, busy, onChange, onPreparing, on
       const slot: PhotoSlotDraft = { kind: "new", upload: { full: prepared.full, thumb: prepared.thumb }, url: URL.createObjectURL(prepared.full),
         width: prepared.width, height: prepared.height, bytes: prepared.full.size };
       const next = [...slots];
-      if (index < next.length) { release(next[index]); next[index] = slot; } else next.push(slot);
+      if (at < next.length) { release(next[at]); next[at] = slot; } else next.push(slot);
       onChange(next.slice(0, ITEM_PHOTO_MAX));
     } catch (error) { onError(error instanceof Error ? error.message : "無法處理圖檔"); }
     finally { onPreparing(false); }
   }
-  const choose = (index: number) => { target.current = index; input.current?.click(); };
-  const drop = (event: DragEvent, index: number) => { event.preventDefault(); setOver(null); void pick(event.dataTransfer.files[0], index); };
-  return <section aria-label="商品照片" className="cy-item-photo-editor">
-    <h3 className="cy-item-section-title">商品照片（最多 {ITEM_PHOTO_MAX} 張，第 1 張為封面）</h3>
+  const choose = () => input.current?.click();
+  const remove = () => { release(slots[at]); onChange(slots.filter((_, i) => i !== at)); setIndex(Math.max(0, at - 1)); };
+  const makeCover = () => { onChange([slots[at], ...slots.filter((_, i) => i !== at)]); setIndex(0); };
+  return <div className="cy-item-photo-body edit" aria-label="商品照片">
     <input ref={input} type="file" accept="image/*" hidden aria-label="選擇商品照片" onChange={event => {
-      const file = event.currentTarget.files?.[0]; event.currentTarget.value = "";
-      void pick(file, target.current ?? slots.length);
+      const file = event.currentTarget.files?.[0]; event.currentTarget.value = ""; void pick(file);
     }} />
-    <div className="cy-item-photo-slots">
-      {Array.from({ length: ITEM_PHOTO_MAX }, (_, index) => {
-        const view = views[index];
-        return <div key={index} className="cy-item-photo-slot">
-          <strong>{index === 0 ? "封面" : "第 " + (index + 1) + " 張"}</strong>
-          {view ? <div className="cy-item-photo-box"><img src={view.thumbUrl} alt={"商品照片 " + (index + 1)} /></div>
-            : index === slots.length ? <button type="button" className={"cy-item-photo-box drop" + (over === index ? " over" : "")} disabled={busy}
-              onClick={() => choose(index)} onDragOver={event => { event.preventDefault(); setOver(index); }} onDragLeave={() => setOver(null)} onDrop={event => drop(event, index)}>
-              ＋ 上傳照片</button>
-              : <div className="cy-item-photo-box empty" aria-hidden="true" />}
-          {view ? <div className="cy-item-photo-actions">
-            <button type="button" className="cy-op-button compact" disabled={busy} onClick={() => choose(index)}>更換</button>
-            <button type="button" className="cy-op-button compact danger" disabled={busy} onClick={() => { release(slots[index]); onChange(slots.filter((_, i) => i !== index)); }}>移除</button>
-            {index > 0 ? <button type="button" className="cy-op-button compact" disabled={busy}
-              onClick={() => onChange([slots[index], ...slots.filter((_, i) => i !== index)])}>設為第一張</button> : null}
-          </div> : null}
-        </div>;
-      })}
+    {view ? <div className="cy-item-photo-box" onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); void pick(event.dataTransfer.files[0]); }}>
+      <img src={view.thumbUrl} alt={"商品照片 " + (at + 1)} />
+      <span className="cy-item-photo-count">{(at === 0 ? "封面" + (slots.length > 1 ? " " : "") : "") + (slots.length > 1 ? at + 1 + "/" + slots.length : "")}</span>
+    </div> : <button type="button" className={"cy-item-photo-box drop" + (over ? " over" : "")} disabled={busy} onClick={choose}
+      onDragOver={event => { event.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
+      onDrop={event => { event.preventDefault(); setOver(false); void pick(event.dataTransfer.files[0]); }}>＋ 上傳照片</button>}
+    <div className="cy-item-photo-tools">
+      {total > 1 ? <IconButton variant="table" icon={Icons.chevronLeft} label="上一張" disabled={busy || at === 0} onClick={() => setIndex(at - 1)} /> : null}
+      {view ? <>
+        <IconButton variant="table" icon={Icons.camera} label="更換這張" disabled={busy} onClick={choose} />
+        {at > 0 ? <IconButton variant="table" icon={Icons.check} label="設為封面" disabled={busy} onClick={makeCover} /> : null}
+        <IconButton variant="table" tone="danger" icon={Icons.remove} label="移除這張" disabled={busy} onClick={remove} />
+      </> : null}
+      {total > 1 ? <IconButton variant="table" icon={Icons.chevronRight} label="下一張" disabled={busy || at >= total - 1} onClick={() => setIndex(at + 1)} /> : null}
     </div>
-  </section>;
+  </div>;
 }
