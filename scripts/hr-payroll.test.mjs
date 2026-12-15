@@ -250,7 +250,7 @@ test('five-day miscarriage maternity is unpaid without cancelling attendance; oc
  const r=calculatePayroll({employeeId:1,month:'2026-11',payDate:'2026-12-05'},{hireDate:'2025-01-01',terminationDate:null},profile,salary,Array.from({length:30},(_,i)=>day({date:isoNext('2026-11-01',i),workedMinutes:0})),calendarLeaves('2026-11-01',5),rules,[],[],{legalCases:[legalCase('2026-11-01',5)]});assert.deepEqual(r.issues,[]);assert.equal(r.net,28000);assert.equal(r.attendanceAmount,3000);
  const injury=calculatePayroll({employeeId:1,month:'2026-11',payDate:'2026-12-05'},{hireDate:'2025-01-01',terminationDate:null},profile,salary,Array.from({length:30},(_,i)=>day({date:isoNext('2026-11-01',i),workedMinutes:0})),calendarLeaves('2026-11-01',30,'傷'),rules,[],[],{legalCases:[legalCase('2026-11-01',30,{kind:'occupational',offsets:{'2026-11':5000}})]});assert.deepEqual(injury.issues,[]);assert.equal(injury.net,28000);assert.equal(injury.lines.find(l=>l.label==='所得稅扣繳').amount,0);
 });
-test('V0.33.44 性平法新產假天數：14／10 日流產改為給薪、98 日產假可核對；舊法 7／5 日仍不給薪',()=>{
+test('V0.33.45 性平法新產假天數：14／10 日流產改為給薪、98 日產假可核對；舊法 7／5 日仍不給薪',()=>{
  const month=n=>calculatePayroll({employeeId:1,month:'2026-03',payDate:'2026-04-05'},{hireDate:'2025-01-01',terminationDate:null},profile,salary,Array.from({length:31},(_,i)=>day({date:isoNext('2026-03-01',i),workedMinutes:0})),calendarLeaves('2026-03-01',n),rules,[],[],{legalCases:[legalCase('2026-03-01',n)]});
  for(const n of [14,10]){const r=month(n);assert.deepEqual(r.issues,[]);assert.ok(r.net>=33000,n+' 日流產假給薪（日基準取月薪／30與平均日工資較高者）');}
  const old=month(7);assert.deepEqual(old.issues,[]);assert.ok(old.net<33000,'舊法 7 日不給薪');
@@ -258,7 +258,7 @@ test('V0.33.44 性平法新產假天數：14／10 日流產改為給薪、98 日
  assert.deepEqual(long.issues,[]);assert.ok(long.net>=33000);
  assert.ok(month(9).issues.some(x=>x.includes('連續')),'不是法定天數的產假仍要核對');
 });
-test('V0.33.44 育兒假不給薪、不扣全勤（與家庭照顧假同樣處理）',()=>{
+test('V0.33.45 育兒假不給薪、不扣全勤（與家庭照顧假同樣處理）',()=>{
  const run=code=>calculatePayroll({employeeId:1,month:'2026-03',payDate:'2026-04-05'},{hireDate:'2025-01-01',terminationDate:null},profile,salary,[day({date:'2026-03-02'})],[leave(code,480,'2026-03-02',{whole_day:1,event_date:'2020-05-01'})],rules);
  const childcare=run('育'),family=run('家');
  assert.deepEqual(childcare.issues,[]);assert.equal(childcare.attendanceAmount,family.attendanceAmount);assert.ok(childcare.attendanceAmount>0);assert.equal(childcare.net,family.net);

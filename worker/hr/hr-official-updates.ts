@@ -96,8 +96,22 @@ export async function claim(db:D1Database,key:string,now:string,period?:string){
 export async function finish(db:D1Database,key:string,lease:string,now:string,error:string){
  await db.prepare("UPDATE hr_official_update_state SET error=?,success_at=CASE WHEN ?='' THEN ? ELSE success_at END,lease_until=NULL WHERE key=? AND lease_until=?").bind(error,error,now,key,lease).run();
 }
-export async function officialUpdateStatus(db:D1Database,kind:"holidays"|"legal"){
- const rows=(await db.prepare("SELECT key,checked_at,success_at,error,revision,review_required,source_url FROM hr_official_update_state WHERE key LIKE ? ORDER BY key").bind(kind==="holidays"?"holiday:%":"law:%").all<OfficialUpdateState>()).results??[];
+/** 立即更新 runs in the background (ctx.waitUntil): a live lease means an update is running, whichever tab started it. */
+export type OfficialRunStart={started:boolean;running:true;message:string;startedAt:string};
+export const OFFICIAL_RUN_STARTED_TEXT="已開始更新";
+export const OFFICIAL_RUN_RUNNING_TEXT="更新進行中，請稍候";
+export async function startOfficialUpdate(exec:{waitUntil(p:Promise<unknown>):void}|undefined,now:string,isRunning:()=>Promise<boolean>,run:()=>Promise<unknown>):Promise<OfficialRunStart>{
+ if(await isRunning())return {started:false,running:true,message:OFFICIAL_RUN_RUNNING_TEXT,startedAt:now};
+ // The per-source lease (claim) still guards each source, so a race between two POSTs cannot run a source twice.
+ const job=Promise.resolve().then(run).catch(()=>{});
+ if(exec)exec.waitUntil(job);else await job;
+ return {started:true,running:true,message:OFFICIAL_RUN_STARTED_TEXT,startedAt:now};
+}
+export async function officialRunning(db:D1Database,like:string,now:string):Promise<boolean>{
+ return !!(await db.prepare("SELECT 1 AS n FROM hr_official_update_state WHERE key LIKE ? AND lease_until>? LIMIT 1").bind(like,now).first());
+}
+export async function officialUpdateStatus(db:D1Database,kind:"holidays"|"legal",now:string=new Date().toISOString()){
+ const rows=(await db.prepare("SELECT key,checked_at,success_at,error,revision,review_required,source_url,CASE WHEN lease_until>? THEN 1 ELSE 0 END AS running FROM hr_official_update_state WHERE key LIKE ? ORDER BY key").bind(now,kind==="holidays"?"holiday:%":"law:%").all<OfficialUpdateState>()).results??[];
  if(kind!=="legal")return rows;
  const pending=new Set(((await db.prepare("SELECT json_extract(keyword,'$.url') AS url FROM erp_item_queries WHERE query_type='OFFICIAL_DOWNLOAD' AND item_no=? AND status IN('QUEUED','RUNNING')").bind(LAW_DOWNLOAD_PURPOSE).all<{url:string}>()).results??[]).map(r=>r.url));
  const waitingKeys=new Set(HR_AGENT_LAW_SOURCES.filter(x=>pending.has(x.url)).map(x=>"law:"+x.key));
@@ -205,3 +219,14 @@ export async function scheduledPayrollUpdate(db:D1Database,now:string,transport:
  try{const results=await syncPayrollRules(db,now,transport);await finish(db,key,lease,now,results.filter(r=>!r.ok).map(r=>r.kind+":"+r.message).join("；").slice(0,500))}catch(e){await finish(db,key,lease,now,errorText(e))}
 }
 export const officialUpdatePeriod=taipei;
+
+/** 立即更新 (法定級距) in the background: a live per-kind lease means an update is running. */
+export async function startPayrollRuleSync(db:D1Database,exec:{waitUntil(p:Promise<unknown>):void}|undefined,now:string){
+ return startOfficialUpdate(exec,now,async()=>!!(await db.prepare("SELECT 1 AS n FROM hr_payroll_sync_state WHERE lease_until>? LIMIT 1").bind(now).first()),()=>syncPayrollRules(db,now));
+}
+export function startHolidayUpdate(db:D1Database,exec:{waitUntil(p:Promise<unknown>):void}|undefined,now:string,actor:number|null){
+ return startOfficialUpdate(exec,now,()=>officialRunning(db,"holiday:%",now),()=>updateHolidays(db,now,actor));
+}
+export function startLawUpdate(db:D1Database,exec:{waitUntil(p:Promise<unknown>):void}|undefined,now:string){
+ return startOfficialUpdate(exec,now,()=>officialRunning(db,"law:%",now),()=>updateLaws(db,now));
+}

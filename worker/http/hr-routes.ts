@@ -6,7 +6,7 @@ import { handleEmployeeFile } from "../hr/hr-employee-files";
 import { HrService } from "../hr/hr-service";
 import { HrSelfService, selfYear } from "../hr/hr-self-service";
 import { HrBankAccountService } from "../hr/hr-bank-account";
-import { bankDirectoryStatus, lookupBank, updateBankDirectory } from "../hr/hr-bank-directory";
+import { bankDirectoryStatus, lookupBank, startBankDirectoryUpdate } from "../hr/hr-bank-directory";
 import { handleHrPhase2aRoute } from "./hr-phase2a-routes";
 import {handleHrPhase2bRoute,type HrFilesEnv} from "./hr-phase2b-routes";
 import { confirmProposal, listProposals, rejectProposal } from "../hr/hr-legal-proposals";
@@ -23,7 +23,7 @@ function bad(message:string,requestId:string,status=422,code="HR_VALIDATION_ERRO
 /** 薪資項目（?1）是否已被薪資異動的津貼或薪資單的本月加給使用。 */
 const USED_BODY="EXISTS(SELECT 1 FROM hr_salary_allowances WHERE item_type_id=?1) OR EXISTS(SELECT 1 FROM hr_payroll_runs r,json_each(r.input_json,'$.extraEarnings') x WHERE json_extract(x.value,'$.itemTypeId')=?1)";
 const USED_SQL="SELECT ("+USED_BODY+") AS n";
-export async function handleHrRoute(request:Request,env:IdentityRuntimeEnv & HrFilesEnv,requestId:string):Promise<Response|null>{
+export async function handleHrRoute(request:Request,env:IdentityRuntimeEnv & HrFilesEnv,requestId:string,exec?:ExecutionContext):Promise<Response|null>{
  const url=new URL(request.url);
  if(!url.pathname.startsWith("/api/business/hr/"))return null;
  // The identity gate is authoritative. HR never participates in CYWEB_MODULES or role-projected UI permissions.
@@ -95,11 +95,11 @@ export async function handleHrRoute(request:Request,env:IdentityRuntimeEnv & HrF
  if(!member.isActive)return failure({code:"ACCESS_DENIED",message:"使用者已停用"},requestId,403);
  const service=new HrService(env.DB);
  const ctx={actor:member.id,requestId,now:new Date().toISOString()};
- const payroll=await handleHrPayrollRoute(request,env.DB,ctx);
+ const payroll=await handleHrPayrollRoute(request,env.DB,ctx,exec);
  if(payroll)return payroll;
  const phase2b=await handleHrPhase2bRoute(request,env.DB,ctx,env);
  if(phase2b)return phase2b;
- const phase2a=await handleHrPhase2aRoute(request,env.DB,ctx);
+ const phase2a=await handleHrPhase2aRoute(request,env.DB,ctx,exec);
  if(phase2a)return phase2a;
  const body=async()=>object(await request.json().catch(()=>null));
  // memberIdentityId (a CYID employee id, or null to unbind) is turned into the local member the HR row stores.
@@ -183,8 +183,8 @@ export async function handleHrRoute(request:Request,env:IdentityRuntimeEnv & HrF
   if(url.pathname==="/api/business/hr/bank-directory" && request.method==="GET")
     return success(await lookupBank(env.DB,url.searchParams.get("bank"),url.searchParams.get("branch")),requestId);
   if(url.pathname==="/api/business/hr/settings/bank-directory"){
-    if(request.method==="GET")return success(await bankDirectoryStatus(env.DB),requestId);
-    if(request.method==="POST")return success(await updateBankDirectory(env.DB,ctx.now,ctx.actor),requestId);
+    if(request.method==="GET")return success(await bankDirectoryStatus(env.DB,ctx.now),requestId);
+    if(request.method==="POST")return success(await startBankDirectoryUpdate(env.DB,exec,ctx.now,ctx.actor),requestId);
   }
   if(url.pathname==="/api/business/hr/settings/salary-item-types"){
     if(request.method==="GET"){

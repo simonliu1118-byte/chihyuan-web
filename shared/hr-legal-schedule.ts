@@ -1,5 +1,5 @@
 /**
- * 待施行的法規修正（V0.33.44）：法律已公布、施行日期由行政院定之時，新規定先寫好，施行日期留空。
+ * 待施行的法規修正（V0.33.45）：法律已公布、施行日期由行政院定之時，新規定先寫好，施行日期留空。
  * 施行日期空著＝一律照舊規定；超級管理員在「人事法規」填上施行日期後，事件日期（或請假日期）在那天以後的假單改用新規定。
  */
 export interface LegalScheduleDefinition {key:string;lawKey:string;title:string;changes:string[]}

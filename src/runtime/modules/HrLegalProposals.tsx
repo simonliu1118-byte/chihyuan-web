@@ -32,12 +32,12 @@ export function LegalProposalsSection({onChanged}:{onChanged?:()=>void}){
  }
  async function submitReject(e:FormEvent){e.preventDefault();if(!rejecting||!reason.trim())return;setDialogError("");
   if(await decide(rejecting,"reject",{note:reason.trim()},setDialogError)){setRejecting(null);setReason("")}}
- const pending=rows.filter(r=>r.status==="pending"),done=rows.filter(r=>r.status!=="pending");
+ const pending=rows.filter(r=>r.status==="pending"),done=rows.filter(r=>r.status!=="pending"),empty=loaded&&!pending.length;
  return <section className="cy-hrs-section" aria-label="更新提案">
-  <h4>更新提案</h4>
+  {empty?<div className="cy-hrs-section-empty"><h4>更新提案</h4><p>沒有待確認的更新提案</p></div>:<h4>更新提案</h4>}
   {error?<p role="alert" className="cy-notice cy-notice-danger">{error}</p>:null}
   {notice?<p role="status" className="cy-notice">{notice}</p>:null}
-  <SettingsTable stacked label="待確認的更新提案" empty={loaded&&!pending.length?"沒有待確認的提案":undefined} columns={<><col/><col/><col/><col/><col style={{width:rowActionsWidth(2)}}/></>}
+  {empty?null:<SettingsTable stacked label="待確認的更新提案" columns={<><col/><col/><col/><col/><col style={{width:rowActionsWidth(2)}}/></>}
    head={<><th>法規</th><th>提案內容</th><th>依據</th><th>提案者／時間</th><th className="is-center">操作</th></>}>
    {pending.map(p=><tr key={p.id}>
     <td data-label="法規" data-priority="title">{lawCell(p)}</td><td data-label="提案內容">{contentCell(p)}</td><td data-label="依據">{p.legalSource}</td>
@@ -46,7 +46,7 @@ export function LegalProposalsSection({onChanged}:{onChanged?:()=>void}){
      <IconButton variant="table" icon={Icons.check} label={"確認套用 "+p.title} disabled={busy||p.invalid} onClick={()=>void decide(p,"confirm",{},setError)}/>
      <IconButton variant="table" icon={Icons.close} label={"退回 "+p.title} disabled={busy} onClick={()=>{setReason("");setDialogError("");setRejecting(p)}}/>
     </RowActions></td></tr>)}
-  </SettingsTable>
+  </SettingsTable>}
   {done.length?<p><button type="button" className="cy-op-button compact" aria-expanded={showDone} onClick={()=>setShowDone(v=>!v)}>{showDone?"隱藏已處理":"顯示已處理"}（{done.length}）</button></p>:null}
   {showDone&&done.length?<SettingsTable stacked label="已處理的更新提案" columns={<><col/><col/><col/><col/></>} head={<><th>法規</th><th>提案內容</th><th>結果</th><th>處理者／時間</th></>}>
    {done.map(p=><tr key={p.id}><td data-label="法規" data-priority="title">{lawCell(p)}</td><td data-label="提案內容">{contentCell(p)}</td>

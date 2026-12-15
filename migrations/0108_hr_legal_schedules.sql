@@ -1,4 +1,4 @@
--- V0.33.44: 待施行的法規修正。法律已公布但「施行日期由行政院定之」時，新規定先寫在程式裡，
+-- V0.33.45: 待施行的法規修正。法律已公布但「施行日期由行政院定之」時，新規定先寫在程式裡，
 -- 施行日期留空（NULL＝照舊規定）；超級管理員在人事法規頁填上施行日期後才生效。
 CREATE TABLE hr_legal_schedules (
  key TEXT PRIMARY KEY CHECK(length(key) BETWEEN 1 AND 60),
