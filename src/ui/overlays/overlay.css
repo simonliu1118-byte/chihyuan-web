@@ -63,6 +63,14 @@
   border-bottom: 1px solid var(--cy-border);
 }
 
+.cy-dialog-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  flex: 0 0 auto;
+}
+
 .cy-dialog-header:has(+ .cy-dialog-footer) {
   border-bottom: 0;
 }

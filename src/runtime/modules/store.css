@@ -46,18 +46,8 @@
 
 /* V0.9.52: adaptive blind inventory counting. Reuses Store/Operational design tokens. */
 .cy-store-stocktake{display:grid;gap:12px;min-width:0}
-.cy-stocktake-layout{display:grid;grid-template-columns:minmax(290px,330px) minmax(0,1fr);gap:12px;align-items:start}
-.cy-stocktake-sheets,.cy-stocktake-main{min-width:0;padding:12px;background:var(--cy-surface);
- border:1px solid var(--cy-border);border-radius:var(--cy-radius-md)}
-.cy-stocktake-sheets{display:grid;align-content:start;gap:6px;max-height:calc(100vh - 210px);overflow:auto;position:sticky;top:12px}
 .cy-stocktake-sheets h3,.cy-stocktake-head h3{margin:0}
-.cy-stocktake-mobile-select{display:none;width:100%;min-height:42px}
 /* Use the same shared cy-op-list-row / cy-status-row / StatusChip as the 叫貨 list. */
-.cy-stocktake-list{margin:0;max-height:none;overflow:visible}
-.cy-status-row.cy-stocktake-list-row{grid-template-columns:auto minmax(0,1fr) auto;align-items:center;column-gap:8px;min-height:44px;cursor:pointer}
-.cy-status-row.cy-stocktake-list-row>strong{grid-column:1;grid-row:1}
-.cy-status-row.cy-stocktake-list-row>.cy-stocktake-list-date{grid-column:2;grid-row:1;white-space:nowrap}
-.cy-status-row.cy-stocktake-list-row>.cy-status-chip{grid-column:3;grid-row:1;align-self:center}
 /* Stocktake details reuse the ordering record header, table, and inline cell editor. */
 .cy-stocktake-main .cy-data-toolbar{margin:12px 0 0}
 .cy-stocktake-main .cy-data-filters>.cy-op-input{min-width:125px}
@@ -98,21 +88,13 @@
 .cy-stocktake-write-failure ul{margin:6px 0 12px;padding-left:22px}
 .cy-stocktake-write-failure li{margin-bottom:4px}
 .cy-stocktake-write-failure small{color:var(--cy-text-muted)}
-@media(max-width:820px){
- .cy-stocktake-layout{display:flex;flex-direction:column}
- .cy-stocktake-sheets,.cy-stocktake-main{width:100%;max-height:none;position:static}
- .cy-stocktake-sheets{display:grid;gap:8px;padding:10px;overflow:visible}
- .cy-stocktake-sheets h3{white-space:nowrap;font-size:var(--cy-fs-sm)}
- .cy-stocktake-mobile-select{display:block}
- .cy-stocktake-sheets .cy-stocktake-list{display:none}
-}
 @media(max-width:420px){
  .cy-store-stocktake{gap:8px}
  .cy-stocktake-main{padding:8px}
 }
 
 /* Stocktake: controls belong to the sheet navigator, not a full-width toolbar. */
-.cy-stocktake-list-actions{display:flex;flex-wrap:wrap;gap:8px;padding:0 0 10px;border-bottom:1px solid var(--cy-border)}
+.cy-stocktake-md,.cy-stocktake-md>.cy-md-list,.cy-stocktake-md>.cy-md-detail{min-width:0}
 .cy-stocktake-ignored-list{margin-top:18px;border-top:1px solid var(--cy-border);padding-top:14px;min-width:0}
 .cy-stocktake-ignored-list h3{margin:0 0 10px}
 /* Dialog-specific sizing; shared Dialog and ordering table styles remain unchanged elsewhere. */
@@ -151,13 +133,14 @@
 .cy-stocktake-book-mobile{display:block;margin-top:3px;color:var(--cy-text);font-size:var(--cy-fs-xs);overflow-wrap:anywhere}
 .cy-stocktake-book-mobile strong{font-variant-numeric:tabular-nums}
 .cy-stocktake-records-table{table-layout:fixed;min-width:0}
-.cy-stocktake-records-table th,.cy-stocktake-records-table td{padding-inline:6px;white-space:normal;overflow-wrap:anywhere;vertical-align:top}
-.cy-stocktake-records-table .cy-stocktake-record-items{white-space:normal;overflow-wrap:anywhere;line-height:1.5}
-.cy-stocktake-records-table .cy-stocktake-record-expand{text-align:center}
+.cy-stocktake-records-table th,.cy-stocktake-records-table td{padding-inline:6px;white-space:normal;overflow-wrap:anywhere;vertical-align:middle}
+.cy-stocktake-records-table .cy-stocktake-record-items{overflow:hidden}
+.cy-stocktake-record-line{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cy-stocktake-items-table{table-layout:fixed;min-width:0}
+.cy-stocktake-form-error{color:var(--cy-danger);margin:8px 0 0}
 @media(max-width:820px){
- .cy-stocktake-records-table.cy-rt tbody>tr.cy-stocktake-record{grid-template-columns:auto repeat(2,minmax(0,1fr))}
- .cy-stocktake-records-table .cy-stocktake-record-expand{grid-row:span 2}
- .cy-stocktake-records-table .cy-stocktake-record-items{grid-column:2/-1}
+ .cy-stocktake-records-table.cy-rt tbody>tr.cy-stocktake-record{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .cy-stocktake-records-table .cy-stocktake-record-items{grid-column:1/-1}
  .cy-stocktake-records-table.cy-rt tbody>tr>td[colspan]:only-child{padding-inline:6px}
 }
 .cy-stocktake-batch-row .cy-stocktake-cell-editor{min-width:0}
@@ -169,7 +152,7 @@
 .cy-stocktake-group-footer{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 .cy-stocktake-group-footer small{font-size:var(--cy-fs-xs);color:var(--cy-text-muted)}
 @media(max-width:820px){
- .cy-store-stocktake,.cy-stocktake-layout,.cy-stocktake-sheets,.cy-stocktake-main,
+ .cy-store-stocktake,.cy-stocktake-md,.cy-stocktake-sheets,.cy-stocktake-main,
  .cy-stocktake-detail-section{box-sizing:border-box;max-width:100%;min-width:0}
  .cy-stocktake-main .cy-record-header{display:flex;flex-direction:column;align-items:stretch;gap:10px}
  .cy-stocktake-main .cy-ordering-title{width:100%;min-width:0}
@@ -425,3 +408,7 @@
 .cy-repair-photo-large img{max-width:100%;max-height:70vh;object-fit:contain}
 /* 同一批號跨多個儲位時，ERP 帳面合計只在一個儲位顯示，其他儲位指向它（使用者 2026-11-09）。 */
 .cy-stocktake-book-elsewhere{color:var(--cy-text-muted);font-weight:400;font-size:var(--cy-fs-xs)}
+/* 盤點單清單工具列（使用者 2026-12-16）：搜尋一列、三顆文字按鈕一列、共 N 筆一列。 */
+.cy-stocktake-list-buttons{display:flex;flex-wrap:wrap;gap:6px}
+.cy-stocktake-list-buttons .cy-op-button{flex:0 0 auto;white-space:nowrap}
+.cy-stocktake-sheets .cy-data-actions{width:100%}

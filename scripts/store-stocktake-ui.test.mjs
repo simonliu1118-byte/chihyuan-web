@@ -20,12 +20,22 @@ test("stocktake sync uses the existing global ERP toast only after an observed j
 });
 
 test("stocktake picker follows ordering list with date between sheet number and status Pill",()=>{
- assert.match(stocktake,/cy-op-list-row cy-status-row cy-stocktake-list-row/);
+ assert.match(stocktake,/cy-op-list-row cy-status-row cy-ordering-history-row cy-stocktake-list-row/);
  assert.match(stocktake,/<strong>\{s\.sheetNo\}<\/strong>[\s\S]*?<span className="cy-stocktake-list-date">[\s\S]*?<StatusChip/);
  assert.match(stocktake,/formatDate\(s\.sheetDate\)\+"盤點"/);
  assert.doesNotMatch(stocktake,/cy-stocktake-sheet"/);
  assert.doesNotMatch(stocktake,/列已填寫<\/small>/);
- assert.match(css,/\.cy-status-row\.cy-stocktake-list-row\{grid-template-columns:auto minmax\(0,1fr\) auto/);
+ assert.match(stocktake,/cy-md cy-stocktake-md/);
+ assert.match(stocktake,/cy-op-panel cy-md-list cy-stocktake-sheets/);
+ assert.match(stocktake,/cy-md-toolbar[\s\S]*?共 \{shownSheets\.length\} 筆/);
+ assert.match(stocktake,/搜尋單號、日期/);
+ assert.doesNotMatch(stocktake,/cy-stocktake-actionbar/,"buttons live in the list toolbar, not a row above the layout");
+ // User 2026-12-16: search on its own row, then the three text buttons in one row, then 共 N 筆.
+ assert.match(stocktake,/className="cy-op-button compact primary"[^\n]*>同步ERP盤點單</);
+ assert.match(stocktake,/className="cy-op-button compact"[^\n]*>設定忽略底稿</);
+ assert.match(stocktake,/className="cy-op-button compact"[^\n]*>盤點紀錄</);
+ assert.match(stocktake,/<div className="cy-md-toolbar">\s*<input className="cy-op-input" type="search"[^\n]*\n\s*\{listActions\}\n\s*<div className="cy-md-count">/);
+ assert.doesNotMatch(stocktake,/cy-md-toolbar-lead/);
 });
 
 test("ignore setup dialog is compact, has inline add and uses ordering table styles",()=>{

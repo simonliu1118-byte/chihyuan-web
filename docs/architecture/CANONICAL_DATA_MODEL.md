@@ -792,6 +792,8 @@ V0.33.16（0098）人事月結：`hr_month_closes(store_id,month)`（`closed_at`
 
 `0108_hr_legal_schedules.sql`（V0.33.46）新增 `hr_legal_schedules(key PK（1～60 字）, law_key（GLOB 'law:*'）, effective_date（NULL 或 YYYY-MM-DD）, updated_at, updated_by)`，種子 `gender-equality-2026`／`law:gender`／施行日期 NULL；NULL＝照舊規定，填日期後事件日期在該日以後的假單改用新規定（規則在 `shared/hr-legal-schedule.ts`）。另新增假別 `hr_leave_types` 「育」育兒假（sort 19、法定、每事件 60 日、不給薪），施行日期填上前不開放申請。
 
+`0111_stocktake_manual_records.sql`（V0.33.54）新增 `stocktake_manual_records`：`id`、`record_date`（YYYY-MM-DD）、`sheet_no`（選填，最多 40 字）、`content`（盤點內容，自由文字，最多 2000 字）、`first_person`／`recount_person`（選填自由文字，最多 40 字）、`note`（選填，最多 500 字）、`created_by`／`created_name`／`created_at`、`updated_by`／`updated_at`。與 ERP 歸檔的 `stocktake_records` 分開（後者有 NOT NULL 的 ERP 欄位與 UNIQUE(sheet_no, source_created_at)，SQLite 無法安全放寬）；列表依 (日期, 來源, id) 倒序合併。新增／修改／刪除各寫一筆 `stocktake_record` 異動（`stocktake.manual_record_created|updated|deleted`，含前後內容）。納入可攜備份。
+
 `0110_application_display_order.sql`（V0.33.52）新增 `application_display_order`：`application_id`（PK）、`position`（1–100，UNIQUE）、`updated_at`、`updated_by`。只存側欄「工具」中網頁 App 的順序（超級管理員拖拉設定）；未列入的 App 排在後面、依名稱排序；整份清單在單一 D1 batch 取代並寫 `application_order.updated` 異動。納入備份；CYID 不變。
 
 `0109_item_photos.sql`（V0.33.47）新增 `item_photos`：`item_id`（FK items，ON DELETE CASCADE）、`position`（1–3）、`file_id`（UNIQUE，R2 物件 id）、`width`、`height`、`bytes`、`thumb_bytes`、`created_at`、`created_by`、`created_by_name`；主鍵 `(item_id, position)`。只存中繼資料並納入可攜備份；JPEG 本體在私有 R2 `ITEM_FILES`（`items/<itemId>/<fileId>.jpg`、`…-thumb.jpg`），不在備份內。

@@ -1,5 +1,5 @@
 import {AuditService} from "../audit/audit-service";
-import {decimalStocktake,type StocktakeKnownSheet,type StocktakeRecord,type StocktakeRecordPage,
+import {decimalStocktake,parseStocktakeManualRecord,type StocktakeKnownSheet,type StocktakeRecord,type StocktakeRecordPage,
  type StocktakeRecordDifferencePage} from "../../shared/stocktake";
 import {StocktakeInputError} from "./stocktake-erp";
 
@@ -64,33 +64,97 @@ export function stocktakeArchiveStatements(db:D1Database,known:readonly Stocktak
  ];
 }
 
-type RecordRow={id:number;sheet_no:string;sheet_date:string|null;source_status:StocktakeRecord["sourceStatus"];
+type RecordRow={id:number;sheet_no:string;sheet_date:string|null;source_status:NonNullable<StocktakeRecord["sourceStatus"]>;
  archived_at:string;first_confirmed_name:string|null;first_confirmed_at:string|null;second_confirmed_name:string|null;
  second_confirmed_at:string|null;erp_confirmed_at:string|null};
+type ManualRow={id:number;record_date:string;sheet_no:string|null;content:string;first_person:string|null;recount_person:string|null;
+ note:string|null;created_by:number;created_name:string;created_at:string;updated_at:string};
 const all=async<T>(db:D1Database,sql:string,...values:unknown[])=>((await db.prepare(sql).bind(...values).all<T>()).results??[]);
-export async function stocktakeRecords(db:D1Database,before:string|null):Promise<StocktakeRecordPage>{
- let date="",id=0;
+export type StocktakeViewer={memberId:number;admin:boolean};
+const manualRecord=(r:ManualRow,viewer:StocktakeViewer):StocktakeRecord=>({source:"MANUAL",id:r.id,sheetNo:r.sheet_no,sheetDate:r.record_date,
+ archivedAt:null,sourceStatus:null,firstConfirmedName:null,firstConfirmedAt:null,secondConfirmedName:null,secondConfirmedAt:null,erpConfirmedAt:null,
+ items:[],participants:[],manual:{content:r.content,firstPerson:r.first_person,recountPerson:r.recount_person,note:r.note,
+  createdName:r.created_name,createdAt:r.created_at,updatedAt:r.updated_at,canManage:viewer.admin||viewer.memberId===r.created_by}});
+/** Sort key is (date DESC, source DESC, id DESC). Cursor: `date|id` for ERP rows, `date|M|id` for manual rows. */
+export async function stocktakeRecords(db:D1Database,before:string|null,viewer:StocktakeViewer={memberId:0,admin:false}):Promise<StocktakeRecordPage>{
+ let date="",id=0,tie=0,paged=0;
  if(before){
-  const parts=before.split("|");date=parts[0];id=Number(parts[1]);
-  if(parts.length!==2||!/^([0-9]{4}-[0-9]{2}-[0-9]{2})?$/.test(date)||!/^[1-9][0-9]*$/.test(parts[1]??"")||!Number.isSafeInteger(id)||id<1)
+  const parts=before.split("|"),last=parts[parts.length-1];date=parts[0];id=Number(last);paged=1;
+  const manual=parts.length===3&&parts[1]==="M";tie=manual?1:0;
+  if(!(parts.length===2||manual)||!/^([0-9]{4}-[0-9]{2}-[0-9]{2})?$/.test(date)||!/^[1-9][0-9]*$/.test(last??"")||!Number.isSafeInteger(id)||id<1)
    throw new StocktakeInputError("STOCKTAKE_INVALID","盤點紀錄頁面位置不正確",422);
  }
- const found=await all<RecordRow>(db,`SELECT id,sheet_no,sheet_date,source_status,archived_at,first_confirmed_name,first_confirmed_at,
-  second_confirmed_name,second_confirmed_at,erp_confirmed_at FROM stocktake_records
-  WHERE (?=0 OR (COALESCE(sheet_date,''),id)<(?,?)) ORDER BY COALESCE(sheet_date,'') DESC,id DESC LIMIT 11`,id,date,id);
- const rows=found.slice(0,10);
- if(!rows.length)return {records:[],nextBefore:null};
- const marks=rows.map(()=>"?").join(","),ids=rows.map(r=>r.id);
- const items=await all<{record_id:number;item_code:string;item_name:string}>(db,
-  `SELECT record_id,item_code,item_name FROM stocktake_record_items WHERE record_id IN (${marks}) ORDER BY record_id,item_code`,...ids);
- const people=await all<{record_id:number;member_id:number;display_name:string;first_at:string|null;last_at:string|null;first_count_at:string|null;recount_at:string|null}>(db,
-  `SELECT * FROM stocktake_record_participants WHERE record_id IN (${marks}) ORDER BY record_id,member_id`,...ids);
- return {records:rows.map(r=>({id:r.id,sheetNo:r.sheet_no,sheetDate:r.sheet_date,sourceStatus:r.source_status,archivedAt:r.archived_at,
-  firstConfirmedName:r.first_confirmed_name,firstConfirmedAt:r.first_confirmed_at,secondConfirmedName:r.second_confirmed_name,
-  secondConfirmedAt:r.second_confirmed_at,erpConfirmedAt:r.erp_confirmed_at,
-  items:items.filter(i=>i.record_id===r.id).map(i=>({itemCode:i.item_code,itemName:i.item_name})),
-  participants:people.filter(p=>p.record_id===r.id).map(p=>({memberId:p.member_id,name:p.display_name,firstAt:p.first_at,lastAt:p.last_at,firstCountAt:p.first_count_at,recountAt:p.recount_at}))})),
-  nextBefore:found.length>10?(rows.at(-1)!.sheet_date??"")+"|"+rows.at(-1)!.id:null};
+ const found=await all<{tie:number;id:number;d:string}>(db,`SELECT tie,id,d FROM (
+   SELECT 0 tie,id,COALESCE(sheet_date,'') d FROM stocktake_records
+   UNION ALL SELECT 1 tie,id,record_date d FROM stocktake_manual_records)
+  WHERE (?=0 OR (d,tie,id)<(?,?,?)) ORDER BY d DESC,tie DESC,id DESC LIMIT 11`,paged,date,tie,id);
+ const keys=found.slice(0,10);
+ if(!keys.length)return {records:[],nextBefore:null};
+ const erpIds=keys.filter(k=>k.tie===0).map(k=>k.id),manualIds=keys.filter(k=>k.tie===1).map(k=>k.id);
+ const marks=(n:number[])=>n.map(()=>"?").join(",");
+ const rows=erpIds.length?await all<RecordRow>(db,`SELECT id,sheet_no,sheet_date,source_status,archived_at,first_confirmed_name,first_confirmed_at,
+  second_confirmed_name,second_confirmed_at,erp_confirmed_at FROM stocktake_records WHERE id IN (${marks(erpIds)})`,...erpIds):[];
+ const manualRows=manualIds.length?await all<ManualRow>(db,`SELECT id,record_date,sheet_no,content,first_person,recount_person,note,created_by,created_name,created_at,updated_at
+  FROM stocktake_manual_records WHERE id IN (${marks(manualIds)})`,...manualIds):[];
+ const items=erpIds.length?await all<{record_id:number;item_code:string;item_name:string}>(db,
+  `SELECT record_id,item_code,item_name FROM stocktake_record_items WHERE record_id IN (${marks(erpIds)}) ORDER BY record_id,item_code`,...erpIds):[];
+ const people=erpIds.length?await all<{record_id:number;member_id:number;display_name:string;first_at:string|null;last_at:string|null;first_count_at:string|null;recount_at:string|null}>(db,
+  `SELECT * FROM stocktake_record_participants WHERE record_id IN (${marks(erpIds)}) ORDER BY record_id,member_id`,...erpIds):[];
+ const records=keys.map((k):StocktakeRecord=>{
+  if(k.tie===1)return manualRecord(manualRows.find(m=>m.id===k.id)!,viewer);
+  const r=rows.find(x=>x.id===k.id)!;
+  return {source:"ERP",id:r.id,sheetNo:r.sheet_no,sheetDate:r.sheet_date,sourceStatus:r.source_status,archivedAt:r.archived_at,
+   firstConfirmedName:r.first_confirmed_name,firstConfirmedAt:r.first_confirmed_at,secondConfirmedName:r.second_confirmed_name,
+   secondConfirmedAt:r.second_confirmed_at,erpConfirmedAt:r.erp_confirmed_at,manual:null,
+   items:items.filter(i=>i.record_id===r.id).map(i=>({itemCode:i.item_code,itemName:i.item_name})),
+   participants:people.filter(p=>p.record_id===r.id).map(p=>({memberId:p.member_id,name:p.display_name,firstAt:p.first_at,lastAt:p.last_at,firstCountAt:p.first_count_at,recountAt:p.recount_at}))};
+ });
+ const lastKey=keys.at(-1)!;
+ return {records,nextBefore:found.length>10?lastKey.d+"|"+(lastKey.tie===1?"M|":"")+lastKey.id:null};
+}
+const manualError=(message:string,status=422,code="STOCKTAKE_INVALID")=>new StocktakeInputError(code,message,status);
+const manualAudit=(db:D1Database,id:number,action:string,actor:number,requestId:string,before:unknown,after:unknown)=>
+ new AuditService(db).prepareRecord({entityType:"stocktake_record",entityKey:"M"+id,action:"stocktake."+action,actorEmployeeId:actor,requestId,
+  before:before as never,after:after as never});
+const snapshot=(r:{record_date:string;sheet_no:string|null;content:string;first_person:string|null;recount_person:string|null;note:string|null})=>
+ ({recordDate:r.record_date,sheetNo:r.sheet_no,content:r.content,firstPerson:r.first_person,recountPerson:r.recount_person,note:r.note});
+async function loadManual(db:D1Database,id:number){
+ const row=await db.prepare("SELECT * FROM stocktake_manual_records WHERE id=?").bind(id).first<ManualRow&{record_date:string}>();
+ if(!row)throw manualError("找不到盤點紀錄，可能已被刪除",404,"STOCKTAKE_NOT_FOUND");
+ return row;
+}
+const canManage=(row:ManualRow,viewer:StocktakeViewer)=>viewer.admin||row.created_by===viewer.memberId;
+const forbidden=()=>manualError("只有建立者或管理員可以修改或刪除手動盤點紀錄",403,"ACCESS_DENIED");
+export async function createManualRecord(db:D1Database,viewer:StocktakeViewer,actorName:string,body:unknown,requestId:string,now:string):Promise<StocktakeRecord>{
+ const input=parseStocktakeManualRecord(body);
+ if(typeof input==="string")throw manualError(input);
+ for(let attempt=0;attempt<3;attempt++){
+  const id=((await db.prepare("SELECT COALESCE(MAX(id),0)+1 AS n FROM stocktake_manual_records").first<{n:number}>())?.n)??1;
+  try{
+   await db.batch([db.prepare(`INSERT INTO stocktake_manual_records(id,record_date,sheet_no,content,first_person,recount_person,note,
+     created_by,created_name,created_at,updated_by,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`)
+    .bind(id,input.recordDate,input.sheetNo,input.content,input.firstPerson,input.recountPerson,input.note,viewer.memberId,actorName,now,viewer.memberId,now),
+    manualAudit(db,id,"manual_record_created",viewer.memberId,requestId,null,input)]);
+   return manualRecord(await loadManual(db,id),viewer);
+  }catch(e){if(!String(e).includes("UNIQUE constraint")||attempt===2)throw e}
+ }
+ throw manualError("盤點紀錄無法新增，請重試",409,"STOCKTAKE_DUPLICATE");
+}
+export async function updateManualRecord(db:D1Database,viewer:StocktakeViewer,id:number,body:unknown,requestId:string,now:string):Promise<StocktakeRecord>{
+ const input=parseStocktakeManualRecord(body);
+ if(typeof input==="string")throw manualError(input);
+ const row=await loadManual(db,id);
+ if(!canManage(row,viewer))throw forbidden();
+ await db.batch([db.prepare(`UPDATE stocktake_manual_records SET record_date=?,sheet_no=?,content=?,first_person=?,recount_person=?,note=?,updated_by=?,updated_at=? WHERE id=?`)
+  .bind(input.recordDate,input.sheetNo,input.content,input.firstPerson,input.recountPerson,input.note,viewer.memberId,now,id),
+  manualAudit(db,id,"manual_record_updated",viewer.memberId,requestId,snapshot(row),input)]);
+ return manualRecord(await loadManual(db,id),viewer);
+}
+export async function deleteManualRecord(db:D1Database,viewer:StocktakeViewer,id:number,requestId:string):Promise<void>{
+ const row=await loadManual(db,id);
+ if(!canManage(row,viewer))throw forbidden();
+ await db.batch([db.prepare("DELETE FROM stocktake_manual_records WHERE id=?").bind(id),
+  manualAudit(db,id,"manual_record_deleted",viewer.memberId,requestId,snapshot(row),null)]);
 }
 export async function stocktakeRecordDifferences(db:D1Database,id:number,before:string|null):Promise<StocktakeRecordDifferencePage>{
  if(!Number.isSafeInteger(id)||id<1||before!==null&&!/^[A-Za-z0-9_-]{1,40}$/.test(before))
