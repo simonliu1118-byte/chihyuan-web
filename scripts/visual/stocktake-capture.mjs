@@ -55,10 +55,10 @@ try{
  await p.screenshot({path:output+"/03-records-1440.png"});
  await p.getByRole("button",{name:"顯示詳細"}).nth(1).click();await p.waitForTimeout(300);
  await p.screenshot({path:output+"/04-detail-synced-1440.png"});
- await p.locator("dialog[open] footer button",{hasText:"關閉"}).first().click();await p.waitForTimeout(200);
+ await p.locator("dialog[open] .cy-dialog-close").first().click();await p.waitForTimeout(200);
  await p.getByRole("button",{name:"顯示詳細"}).nth(0).click();await p.waitForTimeout(300);
  await p.screenshot({path:output+"/05-detail-manual-1440.png"});
- await p.locator("dialog[open] footer button",{hasText:"關閉"}).first().click();await p.waitForTimeout(200);
+ await p.locator("dialog[open] .cy-dialog-close").first().click();await p.waitForTimeout(200);
  await p.getByRole("button",{name:"新增紀錄"}).click();await p.waitForTimeout(300);
  await p.screenshot({path:output+"/06-add-form-1440.png"});
  await p.close();

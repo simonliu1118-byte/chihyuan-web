@@ -29,10 +29,15 @@ test("stocktake picker follows ordering list with date between sheet number and 
  assert.match(stocktake,/cy-op-panel cy-md-list cy-stocktake-sheets/);
  assert.match(stocktake,/cy-md-toolbar[\s\S]*?共 \{shownSheets\.length\} 筆/);
  assert.match(stocktake,/搜尋單號、日期/);
+ assert.doesNotMatch(stocktake,/cy-stocktake-actionbar/,"buttons live in the list toolbar, not a row above the layout");
+ assert.match(stocktake,/<IconButton icon=\{Icons\.retry\} label="同步ERP盤點單"/);
+ assert.match(stocktake,/<IconButton icon=\{Icons\.settings\} label="設定忽略底稿"/);
+ assert.match(stocktake,/<IconButton icon=\{Icons\.history\} label="盤點紀錄"/);
+ assert.match(stocktake,/cy-md-toolbar-lead">[\s\S]*?type="search"[\s\S]*?\{listActions\}/);
 });
 
 test("ignore setup dialog is compact, has inline add and uses ordering table styles",()=>{
- assert.match(stocktake,/>設定忽略底稿<\/button>/);
+ assert.match(stocktake,/label="設定忽略底稿"/);
  assert.match(stocktake,/className="cy-stocktake-ignore-dialog"/);
  assert.match(stocktake,/className="cy-stocktake-ignore-input"/);
  assert.match(stocktake,/>新增<\/button>/);

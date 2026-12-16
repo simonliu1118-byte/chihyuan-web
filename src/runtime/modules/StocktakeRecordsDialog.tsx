@@ -2,7 +2,9 @@ import {useCallback,useEffect,useState,type FormEvent} from "react";
 import {apiRequest} from "../../api/client";
 import {Dialog} from "../../ui/overlays/Dialog";
 import {useConfirmation} from "../../ui/overlays/useConfirmation";
-import {RowActions,RowTextButton,rowActionsWidth} from "../../ui/actions/RowActions";
+import {RowActions,RowActionSlot,rowActionsWidth} from "../../ui/actions/RowActions";
+import {IconButton} from "../../ui/actions/IconButton";
+import {Icons} from "../../ui/actions/icons";
 import {Loading} from "../../ui/feedback/Loading";
 import {StatusChip} from "../../ui/primitives/StatusChip";
 import {RecordSheet,type SheetRow} from "../../ui/forms/RecordSheet";
@@ -102,7 +104,7 @@ export function StocktakeRecordsDialog({onClose}:{onClose:()=>void}){
   {error?<p role="alert">{error}</p>:null}
   {!data&&!error?<Loading/>:null}
   {data?<div className="cy-op-table-wrap"><table className="cy-op-table cy-rt cy-stocktake-records-table">
-   <colgroup>{[94,110,72,72].map((width,i)=><col key={i} style={{width}}/>)}<col/><col style={{width:rowActionsWidth(0,1)+12}}/></colgroup>
+   <colgroup>{[94,110,72,72].map((width,i)=><col key={i} style={{width}}/>)}<col/><col style={{width:rowActionsWidth(3)}}/></colgroup>
    <thead><tr><th>盤點日期</th><th>單號</th><th>初盤人員</th><th>複盤人員</th><th>盤點內容</th><th className="cy-stocktake-table-center">操作</th></tr></thead>
    <tbody>{data.records.length?data.records.map(r=><tr key={keyOf(r)} className="cy-stocktake-record">
     <td data-label="盤點日期" className="cy-nowrap">{r.sheetDate?formatDate(r.sheetDate):"—"}</td>
@@ -110,15 +112,15 @@ export function StocktakeRecordsDialog({onClose}:{onClose:()=>void}){
     <td data-label="初盤人員">{(r.manual?r.manual.firstPerson:people(r,"firstCountAt"))||"—"}</td>
     <td data-label="複盤人員">{(r.manual?r.manual.recountPerson:people(r,"recountAt"))||"—"}</td>
     <td data-label="盤點內容" data-priority="wide" className="cy-stocktake-record-items"><span className="cy-stocktake-record-line">{recordContentSummary(r)}</span></td>
-    <td data-label="操作"><RowActions><RowTextButton text="顯示詳細" tone="default" onClick={()=>setDetail(keyOf(r))}/></RowActions></td>
+    <td data-label="操作"><RowActions>
+     <IconButton variant="table" icon={Icons.eye} label="顯示詳細" tooltip="顯示詳細" onClick={()=>setDetail(keyOf(r))}/>
+     {r.manual?.canManage?<IconButton variant="table" icon={Icons.edit} label="修改手動盤點紀錄" disabled={busy} onClick={()=>{setFormError(null);setForm(formOf(r))}}/>:<RowActionSlot/>}
+     {r.manual?.canManage?<IconButton variant="table" icon={Icons.remove} tone="danger" label="刪除手動盤點紀錄" disabled={busy} onClick={()=>void remove(r)}/>:<RowActionSlot/>}
+    </RowActions></td>
    </tr>):<tr><td colSpan={6}>尚無過去盤點紀錄。</td></tr>}</tbody>
   </table></div>:null}
   {data?.nextBefore?<button type="button" className="cy-op-button" disabled={busy} onClick={()=>void more()}>載入更多盤點紀錄</button>:null}
-  {current?<Dialog open size={current.manual?"medium":"large"} showCloseButton={false} title={current.manual?"手動盤點紀錄":"盤點內容（"+(current.sheetNo??"")+"）"} onClose={()=>setDetail(null)}
-   footer={<div className="cy-dialog-action-row">
-    {current.manual?.canManage?<button type="button" className="cy-op-button danger" disabled={busy} onClick={()=>void remove(current)}>刪除</button>:null}
-    {current.manual?.canManage?<button type="button" className="cy-op-button" disabled={busy} onClick={()=>{setFormError(null);setForm(formOf(current))}}>修改</button>:null}
-    <button type="button" className="cy-op-button" onClick={()=>setDetail(null)}>關閉</button></div>}>
+  {current?<Dialog open size={current.manual?"medium":"large"} title={current.manual?"手動盤點紀錄":"盤點內容（"+(current.sheetNo??"")+"）"} onClose={()=>setDetail(null)}>
    <RecordDetail record={current}/>
   </Dialog>:null}
   {form?<Dialog open size="medium" showCloseButton={false} title={form.id===null?"新增盤點紀錄":"修改盤點紀錄"} onClose={()=>setForm(null)}
