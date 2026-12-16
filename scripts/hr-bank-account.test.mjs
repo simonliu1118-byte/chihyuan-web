@@ -180,3 +180,13 @@ test('UI wiring: payroll action only for confirmed rows, 5-minute auto hide, red
  assert.ok(panel.includes('NationalIdReveal')&&panel.includes('plainHint')&&!/text-muted|font-size/.test(css),'reveal reused, no grey or small helper text');
  assert.ok(read('src/runtime/modules/HrEmployeeSheet.tsx').includes('HrBankAccountPanel')&&read('src/runtime/modules/MyProfilePage.tsx').includes('/api/business/hr/me/bank-account'));
 });
+
+test('V0.33.53 layout: 薪資帳戶 sits inside 人事資料 with the shared section spacing and no duplicate empty line',()=>{
+ const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+ const panel=read('src/runtime/modules/HrBankAccountPanel.tsx'),css=read('src/runtime/modules/hr-bank-account.css'),me=read('src/runtime/modules/MyProfilePage.tsx');
+ assert.ok(panel.includes('className="cy-sheet-rows cy-bank"'),'same section class as 學歷／異動紀錄');
+ assert.ok(!panel.includes('尚未設定薪資帳戶'),'the dash row already says it is empty');
+ assert.match(css,/\.cy-bank-actions\{[^}]*margin:-4px 0/);
+ assert.match(me,/<h2>人事資料<\/h2>\s*<FieldSheet[^\n]*\n\s*<HrBankAccountPanel base="\/api\/business\/hr\/me\/bank-account"/);
+ assert.ok(!me.includes('<section className="cy-op-panel"><HrBankAccountPanel'),'no separate card any more');
+});

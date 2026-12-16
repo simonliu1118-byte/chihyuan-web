@@ -76,7 +76,7 @@ export function HrBankAccountPanel({base,lookupUrl,resetKey,hr=false,defaultName
   {label:"戶名",view:account?.accountName??"",edit:input("accountName","戶名",60),required:true},
  ]}];
  const pending=hr&&data?.pendingChange;
- return <section className="cy-bank" aria-label="薪資帳戶">
+ return <section className="cy-sheet-rows cy-bank" aria-label="薪資帳戶">
   <div className="cy-sheet-rows-heading"><h3 className="cy-sheet-rows-title">薪資帳戶</h3>
    <span className="cy-bank-actions">
     {editing?<>
@@ -93,6 +93,5 @@ export function HrBankAccountPanel({base,lookupUrl,resetKey,hr=false,defaultName
   {error?<p role="alert" className="cy-op-notice danger">{error}</p>:null}
   {notice&&!editing?<p role="status" className="cy-op-notice">{notice}</p>:null}
   <RecordSheet label="薪資帳戶" editing={editing} rows={rows}/>
-  {data&&!account&&!editing?<p className="cy-bank-empty">尚未設定薪資帳戶</p>:null}
  </section>;
 }
