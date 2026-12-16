@@ -196,5 +196,5 @@ test("0111 migration, backup columns, validators and docs agree",()=>{
  assert.match(read("scripts/validate_d1_local.py"),/0111_stocktake_manual_records\.sql/);
  for(const doc of ["BACKUP_ARCHITECTURE","CANONICAL_DATA_MODEL","FINAL_DATA_DICTIONARY","API_CONTRACT"])
   assert.match(read("docs/architecture/"+doc+".md"),/stocktake_manual_records|Stocktake manual records/);
- assert.equal(read("VERSION").trim(),"0.33.54");
+ assert.match(read("CHANGELOG.md"),/## CY Web V0\.33\.54 /,"0111 shipped in V0.33.54");
 });

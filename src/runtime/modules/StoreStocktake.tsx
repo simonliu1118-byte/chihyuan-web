@@ -19,7 +19,6 @@ import {STOCKTAKE_LABELS,stocktakeAggregateLines,stocktakeWriteRows,
  type StocktakeDetail,type StocktakeLine,type StocktakeLocationCount,type StocktakeSheet,type StocktakeStatus} from "../../../shared/stocktake";
 import {useCompactLayout} from "../../ui/foundation/useCompactLayout";
 import {MasterDetailBack,MasterDetailEmpty,useMasterDetailPane} from "../../ui/layout/MasterDetail";
-import {ListRow} from "../../ui/mobile/ListRow";
 import "./erp-item-query.css";
 import {StocktakeGroupedDetail} from "./StocktakeGroupedDetail";
 import {StocktakeRecordsDialog} from "./StocktakeRecordsDialog";
@@ -300,12 +299,9 @@ export function StoreStocktake({role}:{role:string}){
     </div>}
     {sheets===null?<Loading/>:null}
     <div className="cy-op-list cy-stocktake-list">
-     {shownSheets.map(s=>compact?<ListRow key={s.sheetNo} title={s.sheetNo} subtitle={sheetDateLabel(s)}
-       trailing={<StatusChip tone={STOCKTAKE_STATUS_TONE[s.status]}>{STOCKTAKE_LABELS[s.status]}</StatusChip>}
-       selected={s.sheetNo===selected} onClick={()=>{setSelected(s.sheetNo);pane.open()}}/>
-      :<button key={s.sheetNo} type="button"
+     {shownSheets.map(s=><button key={s.sheetNo} type="button"
        className={"cy-op-list-row cy-status-row cy-ordering-history-row cy-stocktake-list-row"+(s.sheetNo===selected?" active":"")}
-       aria-current={s.sheetNo===selected?"true":undefined} onClick={()=>setSelected(s.sheetNo)}>
+       aria-current={s.sheetNo===selected?"true":undefined} onClick={()=>{setSelected(s.sheetNo);if(compact)pane.open()}}>
        <strong>{s.sheetNo}</strong>
        <span className="cy-stocktake-list-date">{sheetDateLabel(s)}</span>
        <StatusChip tone={STOCKTAKE_STATUS_TONE[s.status]}>{STOCKTAKE_LABELS[s.status]}</StatusChip>

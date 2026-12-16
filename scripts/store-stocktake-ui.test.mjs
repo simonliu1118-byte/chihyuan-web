@@ -139,3 +139,9 @@ test("ERP book quantities appear in desktop and mobile only after first-count re
  assert.match(css,/\.cy-ordering-grid\.cy-stocktake-list-table\.cy-stocktake-show-book\{min-width:1120px\}/);
  assert.match(css,/\.cy-stocktake-batch-inline\{display:flex;align-items:center;gap:4px;min-width:0;white-space:nowrap\}/);
 });
+
+test("V0.33.55: one-line sheet rows at every width, buttons fill the search width",()=>{
+ assert.doesNotMatch(stocktake,/<ListRow/,"narrow screens use the same one-line row as 叫貨 desktop");
+ const css=readFileSync(new URL("../src/runtime/modules/store.css",import.meta.url),"utf8");
+ assert.match(css,/\.cy-stocktake-list-buttons \.cy-op-button\{flex:1 1 auto/);
+});
