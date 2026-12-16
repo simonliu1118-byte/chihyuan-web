@@ -1,6 +1,7 @@
-.cy-bank{display:grid;gap:8px;margin-top:12px}
-.cy-bank-actions{display:inline-flex;gap:8px;align-items:center}
-.cy-bank-empty{margin:0}
+/* Same spacing as the other sheet sections (學歷, 異動紀錄): 14px above, 5px under the title; the 設定 button must not make the title row taller. */
+.cy-bank{display:flex;flex-direction:column;gap:5px}
+.cy-bank>.cy-sheet-rows-heading{margin-bottom:0}
+.cy-bank-actions{display:inline-flex;gap:8px;align-items:center;margin:-4px 0}
 .cy-bank-changed{color:var(--cy-danger)}
 .cy-bank-table .num{text-align:right;font-variant-numeric:tabular-nums}
 .cy-bank-hint{margin:0 0 8px}

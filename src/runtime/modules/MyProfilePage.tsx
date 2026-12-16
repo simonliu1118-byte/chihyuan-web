@@ -241,9 +241,9 @@ function ProfileTab({profile,account,accountNo,compact}:{profile:Profile;account
  ];
  return <div className="cy-my-profile-stack">
   <section className="cy-op-panel"><h2>帳號資料</h2><FieldSheet label="帳號資料" compact={compact} rows={accountRows(accountNo,account,compact)}/></section>
-  <section className="cy-op-panel"><HrBankAccountPanel base="/api/business/hr/me/bank-account" lookupUrl="/api/business/hr/me/bank-directory" resetKey={e.employee_no} defaultName={e.name}/></section>
   <section className="cy-op-panel"><h2>人事資料</h2>
    <FieldSheet label="人事資料" compact={compact} rows={compact?phoneRows:desktop}/>
+   <HrBankAccountPanel base="/api/business/hr/me/bank-account" lookupUrl="/api/business/hr/me/bank-directory" resetKey={e.employee_no} defaultName={e.name}/>
    {rows<Profile["statusChanges"][number]>("異動紀錄",[col("生效日",c=>formatDate(c.effective_date),"9em"),col("異動",c=>(STATUS[c.previous_status]??c.previous_status)+" → "+(STATUS[c.next_status]??c.next_status))],profile.statusChanges,(c,i)=>c.effective_date+i)}
   </section>
  </div>;
