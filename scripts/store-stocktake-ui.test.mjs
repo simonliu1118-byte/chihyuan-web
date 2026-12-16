@@ -20,12 +20,15 @@ test("stocktake sync uses the existing global ERP toast only after an observed j
 });
 
 test("stocktake picker follows ordering list with date between sheet number and status Pill",()=>{
- assert.match(stocktake,/cy-op-list-row cy-status-row cy-stocktake-list-row/);
+ assert.match(stocktake,/cy-op-list-row cy-status-row cy-ordering-history-row cy-stocktake-list-row/);
  assert.match(stocktake,/<strong>\{s\.sheetNo\}<\/strong>[\s\S]*?<span className="cy-stocktake-list-date">[\s\S]*?<StatusChip/);
  assert.match(stocktake,/formatDate\(s\.sheetDate\)\+"盤點"/);
  assert.doesNotMatch(stocktake,/cy-stocktake-sheet"/);
  assert.doesNotMatch(stocktake,/列已填寫<\/small>/);
- assert.match(css,/\.cy-status-row\.cy-stocktake-list-row\{grid-template-columns:auto minmax\(0,1fr\) auto/);
+ assert.match(stocktake,/cy-md cy-stocktake-md/);
+ assert.match(stocktake,/cy-op-panel cy-md-list cy-stocktake-sheets/);
+ assert.match(stocktake,/cy-md-toolbar[\s\S]*?共 \{shownSheets\.length\} 筆/);
+ assert.match(stocktake,/搜尋單號、日期/);
 });
 
 test("ignore setup dialog is compact, has inline add and uses ordering table styles",()=>{

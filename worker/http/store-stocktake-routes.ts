@@ -6,7 +6,7 @@ import {parseStocktakeQuantity,stocktakeItemTotals,stocktakeWriteRows,stocktakeA
   stocktakeLocations,STOCKTAKE_NO,
   type StocktakeLine,type StocktakeLocationCount,type StocktakeSheet,type StocktakeStatus} from "../../shared/stocktake";
 import {stocktakeJobStatements,StocktakeInputError} from "./stocktake-erp";
-import {stocktakeRecords,stocktakeRecordDifferences} from "./stocktake-records";
+import {stocktakeRecords,stocktakeRecordDifferences,createManualRecord,updateManualRecord,deleteManualRecord} from "./stocktake-records";
 
 type Sheet={sheet_no:string;sheet_date:string|null;status:StocktakeStatus;version:number;
  detail_read_at:string|null;first_confirmed_at:string|null;second_confirmed_at:string|null;
@@ -117,7 +117,13 @@ export async function handleStoreStocktakeRoute(request:Request,env:IdentityRunt
  const member=gate.member.id,role=gate.principal.workspaceRole,admin=role==="ADMIN"||role==="SUPER_ADMIN";
  const method=request.method,path=url.pathname.slice(root.length).replace(/^\//,""),db=env.DB,now=nowIso();
  try{
-  if(path==="records"&&method==="GET")return success(await stocktakeRecords(db,url.searchParams.get("before")),requestId);
+  const viewer={memberId:member,admin};
+  if(path==="records"&&method==="GET")return success(await stocktakeRecords(db,url.searchParams.get("before"),viewer),requestId);
+  if(path==="records/manual"&&method==="POST")
+   return success(await createManualRecord(db,viewer,gate.member.displayName||gate.member.employeeNo||String(member),await request.json().catch(()=>null),requestId,now),requestId,{status:201});
+  const manualMatch=/^records\/manual\/([1-9][0-9]*)$/.exec(path);
+  if(manualMatch&&method==="PUT")return success(await updateManualRecord(db,viewer,Number(manualMatch[1]),await request.json().catch(()=>null),requestId,now),requestId);
+  if(manualMatch&&method==="DELETE"){await deleteManualRecord(db,viewer,Number(manualMatch[1]),requestId);return success({deleted:true},requestId)}
   const recordMatch=/^records\/([1-9][0-9]*)$/.exec(path);
   if(recordMatch&&method==="GET")return success(await stocktakeRecordDifferences(db,Number(recordMatch[1]),url.searchParams.get("before")),requestId);
   if(!path&&method==="GET"){

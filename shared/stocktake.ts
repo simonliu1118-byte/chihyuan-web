@@ -98,12 +98,43 @@ export type StocktakeSyncResult = {outcome:"FOUND"|"NOT_FOUND"|"FAILED";sheets:{
   details:{sheetNo:string;rows:StocktakeSyncRow[]}[];listComplete:boolean};
 export type StocktakeKnownSheet = {sheetNo:string;createdAt:string};
 export type StocktakeRecord = {
- id:number;sheetNo:string;sheetDate:string|null;archivedAt:string;sourceStatus:StocktakeStatus;
+ /** ERP and MANUAL rows have separate id spaces; always key by source+id. */
+ source:"ERP"|"MANUAL";
+ id:number;sheetNo:string|null;sheetDate:string|null;archivedAt:string|null;sourceStatus:StocktakeStatus|null;
  firstConfirmedName:string|null;firstConfirmedAt:string|null;
  secondConfirmedName:string|null;secondConfirmedAt:string|null;erpConfirmedAt:string|null;
  items:{itemCode:string;itemName:string}[];
  participants:{memberId:number;name:string;firstAt:string|null;lastAt:string|null;firstCountAt:string|null;recountAt:string|null}[];
+ /** MANUAL only. */
+ manual:{content:string;firstPerson:string|null;recountPerson:string|null;note:string|null;
+  createdName:string;createdAt:string;updatedAt:string;canManage:boolean}|null;
 };
+/** Manual 盤點紀錄 input. Content is free text, not item-code selection. */
+export type StocktakeManualRecordInput = {recordDate:string;content:string;sheetNo:string|null;
+ firstPerson:string|null;recountPerson:string|null;note:string|null};
+export const STOCKTAKE_MANUAL_LIMITS = {content:2000,sheetNo:40,person:40,note:500} as const;
+/** Returns the cleaned input, or the first Chinese error message. */
+export function parseStocktakeManualRecord(value:unknown):StocktakeManualRecordInput|string{
+ if(!value||typeof value!=="object"||Array.isArray(value))return "資料格式不正確";
+ const v=value as Record<string,unknown>,L=STOCKTAKE_MANUAL_LIMITS;
+ const optional=(x:unknown,name:string,max:number):string|null|undefined=>{
+  if(x===undefined||x===null)return null;
+  if(typeof x!=="string")return undefined;
+  const t=x.trim();
+  return t===""?null:t.length>max?undefined:t;
+ };
+ if(typeof v.recordDate!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(v.recordDate)||
+  new Date(v.recordDate+"T00:00:00Z").toISOString().slice(0,10)!==v.recordDate)return "請填寫正確的盤點日期";
+ if(typeof v.content!=="string"||!v.content.trim())return "請填寫盤點內容";
+ const content=v.content.replace(/\r\n/g,"\n").trim();
+ if(content.length>L.content)return "盤點內容不可超過 "+L.content+" 字";
+ const sheetNo=optional(v.sheetNo,"單號",L.sheetNo);if(sheetNo===undefined)return "單號不可超過 "+L.sheetNo+" 字";
+ const firstPerson=optional(v.firstPerson,"初盤人員",L.person);if(firstPerson===undefined)return "初盤人員不可超過 "+L.person+" 字";
+ const recountPerson=optional(v.recountPerson,"複盤人員",L.person);if(recountPerson===undefined)return "複盤人員不可超過 "+L.person+" 字";
+ const rawNote=typeof v.note==="string"?v.note.replace(/\r\n/g,"\n"):v.note;
+ const note=optional(rawNote,"備註",L.note);if(note===undefined)return "備註不可超過 "+L.note+" 字";
+ return {recordDate:v.recordDate,content,sheetNo,firstPerson,recountPerson,note};
+}
 export type StocktakeRecordPage = {records:StocktakeRecord[];nextBefore:string|null};
 export type StocktakeRecordDifference = {
  lineKey:string;itemCode:string;itemName:string;batch:string;bookQty:string;firstQty:string|null;

@@ -754,6 +754,10 @@ V0.21.0 Build2：超管新增GET／POST `/payroll/legal-cases/:employeeId`（exp
 - 權限：SUPER_ADMIN，或 `checkModuleAccess(HR_LEGAL_CONFIRM)` 通過者；其餘 403。`GET /settings/legal-updates` 對持有人唯讀開放。
 - 新模組 `HR_LEGAL_CONFIRM`（人事－法規更新確認，route:null、無前置權限，SUPER_ADMIN 隱含擁有）；`/api/hub/reminders`、`/summary` 多 `counts.legalProposals` 與 `kind:"legalProposal"`。
 
+### Stocktake manual records (V0.33.54)
+
+`GET /api/business/store/stocktake/records?before=` merges ERP-archived records and hand-entered ones, newest 盤點日期 first (10 per page; cursor `date|id` for ERP rows, `date|M|id` for manual rows). Every row carries `source` (`ERP`|`MANUAL`); ERP and manual ids are separate spaces. Manual rows add `manual:{content,firstPerson,recountPerson,note,createdName,createdAt,updatedAt,canManage}`. `POST /records/manual`, `PUT|DELETE /records/manual/:id` (module `STORE_STOCKTAKE`): body `{recordDate (required YYYY-MM-DD), content (required, <=2000), sheetNo (<=40), firstPerson (<=40), recountPerson (<=40), note (<=500)}`; invalid input is 422 `STOCKTAKE_INVALID`, a missing row 404 `STOCKTAKE_NOT_FOUND`. Edit and delete are allowed for the creator or ADMIN/SUPER_ADMIN only (403 `ACCESS_DENIED`); ERP-archived records are read-only. Each write is one D1 batch with a `stocktake_record` audit event (`stocktake.manual_record_created|updated|deleted`).
+
 ### Application order (V0.33.52)
 
 `GET|PUT /api/identity/admin/application-order` (`worker/http/application-order-routes.ts`): Workspace SUPER_ADMIN only (403 `ACCESS_DENIED` otherwise, enforced by the Worker). `PUT {order: string[]}` replaces the whole list (ids match `^[A-Z0-9_-]{2,64}$`, unique, at most 100, never the core App; else 400 `INVALID_APPLICATION_ORDER`) in one D1 batch with one `application_order.updated` audit event (before/after order); an unchanged list writes nothing. `GET /api/sso/applications` (sidebar 「工具」) returns Apps in this order, unlisted ones after it alphabetically by name. The 已登記的系統 table shows core first, the ordered web Apps (draggable, 上移／下移), then Apps without 登入回跳網址 alphabetically and fixed. CYID is not changed.

@@ -17,6 +17,10 @@ import {useErpJob} from "./useErpJob";
 import {ErpJobStatus} from "./ErpJobStatus";
 import {STOCKTAKE_LABELS,stocktakeAggregateLines,stocktakeWriteRows,
  type StocktakeDetail,type StocktakeLine,type StocktakeLocationCount,type StocktakeSheet,type StocktakeStatus} from "../../../shared/stocktake";
+import {useCompactLayout} from "../../ui/foundation/useCompactLayout";
+import {MasterDetailBack,MasterDetailEmpty,useMasterDetailPane} from "../../ui/layout/MasterDetail";
+import {ListRow} from "../../ui/mobile/ListRow";
+import "./erp-item-query.css";
 import {StocktakeGroupedDetail} from "./StocktakeGroupedDetail";
 import {StocktakeRecordsDialog} from "./StocktakeRecordsDialog";
 
@@ -39,8 +43,11 @@ const STOCKTAKE_STATUS_TONE:Record<StocktakeStatus,StatusTone>={
  IGNORED:"neutral",COUNTING:"info",RECOUNTING:"warning",WRITING:"info",WRITE_FAILED:"danger",ERP_CONFIRMED:"success"
 };
 
+const sheetDateLabel=(s:StocktakeSheet)=>s.sheetDate?formatDate(s.sheetDate)+"盤點":"尚無日期";
 export function StoreStocktake({role}:{role:string}){
  const manager=isAdmin(role);
+ const compact=useCompactLayout(),pane=useMasterDetailPane();
+ const [sheetSearch,setSheetSearch]=useState("");
  const [sheets,setSheets]=useState<StocktakeSheet[]|null>(null);
  const [ignored,setIgnored]=useState<{sheetNo:string;createdAt:string}[]>([]);
 
@@ -131,6 +138,8 @@ export function StoreStocktake({role}:{role:string}){
  },[job.result,loadSheets,loadDetail]);
 
  const currentSheet=detail?.sheet;
+ const shownSheets=(sheets??[]).filter(sh=>{const q=sheetSearch.trim().toLowerCase();
+  return !q||sh.sheetNo.toLowerCase().includes(q)||(sh.sheetDate??"").includes(q)||sheetDateLabel(sh).includes(q)});
  const recountCells=detail?.locationCounts.filter(cell=>!detail.lines.find(l=>l.lineKey===cell.sourceLineKey)?.locked)??[];
  const filledCount=currentSheet?.status==="RECOUNTING"
   ?recountCells.filter(cell=>cell.recountQty!==null).length:currentSheet?.counted??0;
@@ -275,35 +284,40 @@ export function StoreStocktake({role}:{role:string}){
  }
  return <section className="cy-store-stocktake">
   {job.result&&(job.result.status==="QUEUED"||job.result.status==="RUNNING")?<div className="cy-op-panel"><ErpJobStatus result={job.result}/></div>:null}
-  <div className="cy-stocktake-layout">
-   <nav className="cy-stocktake-sheets" aria-label="盤點單清單">
-    <div className="cy-stocktake-list-actions">
-     <button type="button" className="cy-op-button primary" disabled={busy||job.busy} onClick={()=>void update()}>同步ERP盤點單</button>
-     {manager?<button type="button" className="cy-op-button" onClick={()=>setIgnoreForm("")}>設定忽略底稿</button>:null}
-     <button type="button" className="cy-op-button" onClick={()=>setRecordsOpen(true)}>盤點紀錄</button>
-    </div>
-    <select className="cy-op-input cy-stocktake-mobile-select" aria-label="選擇盤點底稿"
-      value={selected??""} onChange={e=>setSelected(e.target.value||null)}>
-      <option value="">請選擇盤點單</option>
-      {(sheets??[]).map(sh=>
-        <option key={sh.sheetNo} value={sh.sheetNo}>
-          {sh.sheetNo} · {sh.sheetDate?formatDate(sh.sheetDate)+"盤點":"尚無日期"} · {STOCKTAKE_LABELS[sh.status]}
-        </option>)}
-    </select>
+  <div className="cy-stocktake-actionbar">
+   <button type="button" className="cy-op-button primary" disabled={busy||job.busy} onClick={()=>void update()}>同步ERP盤點單</button>
+   {manager?<button type="button" className="cy-op-button" onClick={()=>setIgnoreForm("")}>設定忽略底稿</button>:null}
+   <button type="button" className="cy-op-button" onClick={()=>setRecordsOpen(true)}>盤點紀錄</button>
+  </div>
+  <div className="cy-md cy-stocktake-md" data-pane={pane.pane}>
+   <nav className="cy-op-panel cy-md-list cy-stocktake-sheets" aria-label="盤點單清單">
+    {compact?<DataViewToolbar searchValue={sheetSearch} onSearchChange={setSheetSearch} searchLabel="搜尋盤點單清單"
+      searchPlaceholder="搜尋單號、日期" resultSummary={"共 "+shownSheets.length+" 筆"}/>
+    :<div className="cy-md-toolbar">
+      <div className="cy-md-toolbar-lead">
+       <input className="cy-op-input" type="search" aria-label="搜尋盤點單清單" placeholder="搜尋單號、日期" value={sheetSearch} onChange={e=>setSheetSearch(e.target.value)}/>
+      </div>
+      <div className="cy-md-count">共 {shownSheets.length} 筆</div>
+    </div>}
     {sheets===null?<Loading/>:null}
     <div className="cy-op-list cy-stocktake-list">
-     {(sheets??[]).map(s=><button key={s.sheetNo} type="button"
-       className={"cy-op-list-row cy-status-row cy-stocktake-list-row"+(s.sheetNo===selected?" active":"")}
+     {shownSheets.map(s=>compact?<ListRow key={s.sheetNo} title={s.sheetNo} subtitle={sheetDateLabel(s)}
+       trailing={<StatusChip tone={STOCKTAKE_STATUS_TONE[s.status]}>{STOCKTAKE_LABELS[s.status]}</StatusChip>}
+       selected={s.sheetNo===selected} onClick={()=>{setSelected(s.sheetNo);pane.open()}}/>
+      :<button key={s.sheetNo} type="button"
+       className={"cy-op-list-row cy-status-row cy-ordering-history-row cy-stocktake-list-row"+(s.sheetNo===selected?" active":"")}
        aria-current={s.sheetNo===selected?"true":undefined} onClick={()=>setSelected(s.sheetNo)}>
        <strong>{s.sheetNo}</strong>
-       <span className="cy-stocktake-list-date">{s.sheetDate?formatDate(s.sheetDate)+"盤點":"尚無日期"}</span>
+       <span className="cy-stocktake-list-date">{sheetDateLabel(s)}</span>
        <StatusChip tone={STOCKTAKE_STATUS_TONE[s.status]}>{STOCKTAKE_LABELS[s.status]}</StatusChip>
-     </button>)}
+      </button>)}
      {sheets?.length===0?<p className="cy-op-empty">尚無盤點單。請按「同步ERP盤點單」取得底稿。</p>:null}
+     {sheets&&sheets.length>0&&!shownSheets.length?<p className="cy-op-empty">沒有符合條件的盤點單。</p>:null}
     </div>
    </nav>
-   <div className="cy-stocktake-main">
-    {!currentSheet?<p className="cy-op-empty">請選擇盤點單</p>:<>
+   <section className="cy-op-panel cy-md-detail cy-stocktake-main">
+    {compact?<MasterDetailBack label="返回盤點單清單" onBack={pane.close}/>:null}
+    {!currentSheet?<MasterDetailEmpty title="請選擇盤點單"/>:<>
      <header className="cy-record-header">
       <div className="cy-ordering-title">
        <h2>{currentSheet.sheetNo}</h2>
@@ -356,7 +370,7 @@ export function StoreStocktake({role}:{role:string}){
        onRename={renameLocation}/>
      </section>
     </>}
-   </div>
+   </section>
   </div>
   {ignoreForm!==null?<Dialog size="medium" open title="忽略底稿管理" className="cy-stocktake-ignore-dialog" onClose={()=>setIgnoreForm(null)}>
    <form className="cy-stocktake-ignore-form" onKeyDown={enterAdvancesThenSubmits} onSubmit={e=>void addIgnored(e)}>
