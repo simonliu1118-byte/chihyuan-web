@@ -12,6 +12,8 @@ export interface DialogProps {
   description?: ReactNode;
   onClose: () => void;
   footer?: ReactNode;
+  /** Buttons at the right end of the title bar (e.g. 新增紀錄 in 盤點紀錄, user 2026-12-16). */
+  headerActions?: ReactNode;
   dismissible?: boolean;
   /** Hide the header X when this view already provides an explicit cancel action. */
   showCloseButton?: boolean;
@@ -32,6 +34,7 @@ export function Dialog({
   description,
   onClose,
   footer,
+  headerActions,
   dismissible = true,
   showCloseButton = true,
   presentation = "modal",
@@ -124,6 +127,7 @@ export function Dialog({
               </div>
             ) : null}
           </div>
+          {headerActions ? <div className="cy-dialog-header-actions">{headerActions}</div> : null}
           {dismissible && showCloseButton ? (
             <button className="cy-dialog-close" type="button" onClick={onClose} aria-label={closeLabel}>
               {Icons.close}

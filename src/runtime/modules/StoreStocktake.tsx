@@ -137,11 +137,11 @@ export function StoreStocktake({role}:{role:string}){
    void loadSheets().then(()=>selectedRef.current?loadDetail(selectedRef.current):null).catch(()=>undefined);
  },[job.result,loadSheets,loadDetail]);
 
- const listActions=<>
-  <IconButton icon={Icons.retry} label="同步ERP盤點單" tooltip="同步ERP盤點單" disabled={busy||job.busy} onClick={()=>void update()}/>
-  {manager?<IconButton icon={Icons.settings} label="設定忽略底稿" tooltip="設定忽略底稿" onClick={()=>setIgnoreForm("")}/>:null}
-  <IconButton icon={Icons.history} label="盤點紀錄" tooltip="盤點紀錄" onClick={()=>setRecordsOpen(true)}/>
- </>;
+ const listActions=<div className="cy-stocktake-list-buttons">
+  <button type="button" className="cy-op-button compact primary" disabled={busy||job.busy} onClick={()=>void update()}>同步ERP盤點單</button>
+  {manager?<button type="button" className="cy-op-button compact" onClick={()=>setIgnoreForm("")}>設定忽略底稿</button>:null}
+  <button type="button" className="cy-op-button compact" onClick={()=>setRecordsOpen(true)}>盤點紀錄</button>
+ </div>;
  const currentSheet=detail?.sheet;
  const shownSheets=(sheets??[]).filter(sh=>{const q=sheetSearch.trim().toLowerCase();
   return !q||sh.sheetNo.toLowerCase().includes(q)||(sh.sheetDate??"").includes(q)||sheetDateLabel(sh).includes(q)});
@@ -294,10 +294,8 @@ export function StoreStocktake({role}:{role:string}){
     {compact?<DataViewToolbar searchValue={sheetSearch} onSearchChange={setSheetSearch} searchLabel="搜尋盤點單清單"
       searchPlaceholder="搜尋單號、日期" actions={listActions} resultSummary={"共 "+shownSheets.length+" 筆"}/>
     :<div className="cy-md-toolbar">
-      <div className="cy-md-toolbar-lead">
-       <input className="cy-op-input" type="search" aria-label="搜尋盤點單清單" placeholder="搜尋單號、日期" value={sheetSearch} onChange={e=>setSheetSearch(e.target.value)}/>
-       {listActions}
-      </div>
+      <input className="cy-op-input" type="search" aria-label="搜尋盤點單清單" placeholder="搜尋單號、日期" value={sheetSearch} onChange={e=>setSheetSearch(e.target.value)}/>
+      {listActions}
       <div className="cy-md-count">共 {shownSheets.length} 筆</div>
     </div>}
     {sheets===null?<Loading/>:null}

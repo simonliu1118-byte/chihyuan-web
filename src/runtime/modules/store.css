@@ -132,7 +132,6 @@
 .cy-stocktake-batch-inline>.cy-icon-button{flex-shrink:0}
 .cy-stocktake-book-mobile{display:block;margin-top:3px;color:var(--cy-text);font-size:var(--cy-fs-xs);overflow-wrap:anywhere}
 .cy-stocktake-book-mobile strong{font-variant-numeric:tabular-nums}
-.cy-stocktake-records-toolbar{display:flex;justify-content:flex-start;margin-bottom:10px}
 .cy-stocktake-records-table{table-layout:fixed;min-width:0}
 .cy-stocktake-records-table th,.cy-stocktake-records-table td{padding-inline:6px;white-space:normal;overflow-wrap:anywhere;vertical-align:middle}
 .cy-stocktake-records-table .cy-stocktake-record-items{overflow:hidden}
@@ -409,6 +408,7 @@
 .cy-repair-photo-large img{max-width:100%;max-height:70vh;object-fit:contain}
 /* 同一批號跨多個儲位時，ERP 帳面合計只在一個儲位顯示，其他儲位指向它（使用者 2026-11-09）。 */
 .cy-stocktake-book-elsewhere{color:var(--cy-text-muted);font-weight:400;font-size:var(--cy-fs-xs)}
-/* Phone: the three list icons stay in one row beside the result count. */
-.cy-stocktake-sheets .cy-data-actions{flex-direction:row;align-items:center;gap:8px}
-.cy-stocktake-sheets .cy-data-toolbar-secondary{flex-direction:row;align-items:center}
+/* 盤點單清單工具列（使用者 2026-12-16）：搜尋一列、三顆文字按鈕一列、共 N 筆一列。 */
+.cy-stocktake-list-buttons{display:flex;flex-wrap:wrap;gap:6px}
+.cy-stocktake-list-buttons .cy-op-button{flex:0 0 auto;white-space:nowrap}
+.cy-stocktake-sheets .cy-data-actions{width:100%}

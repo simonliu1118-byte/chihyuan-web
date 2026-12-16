@@ -96,11 +96,9 @@ export function StocktakeRecordsDialog({onClose}:{onClose:()=>void}){
   {columns:"minmax(0,1fr)",cells:[{label:"備註",view:"",
    edit:<textarea className={input} rows={2} maxLength={L.note} value={form.note} disabled={busy} onChange={e=>set({note:e.target.value})}/>}]},
  ]:[];
- return <Dialog open size="large" title="過去盤點紀錄" showCloseButton={false} onClose={onClose}
+ return <Dialog open size="large" title="盤點紀錄" showCloseButton={false} onClose={onClose}
+  headerActions={<button type="button" className="cy-op-button compact primary" disabled={busy||!data} onClick={()=>{setFormError(null);setForm(emptyForm())}}>新增紀錄</button>}
   footer={<div className="cy-dialog-action-row"><button type="button" className="cy-op-button" onClick={onClose}>關閉</button></div>}>
-  <div className="cy-stocktake-records-toolbar">
-   <button type="button" className="cy-op-button primary" disabled={busy||!data} onClick={()=>{setFormError(null);setForm(emptyForm())}}>新增紀錄</button>
-  </div>
   {error?<p role="alert">{error}</p>:null}
   {!data&&!error?<Loading/>:null}
   {data?<div className="cy-op-table-wrap"><table className="cy-op-table cy-rt cy-stocktake-records-table">
@@ -117,7 +115,7 @@ export function StocktakeRecordsDialog({onClose}:{onClose:()=>void}){
      {r.manual?.canManage?<IconButton variant="table" icon={Icons.edit} label="修改手動盤點紀錄" disabled={busy} onClick={()=>{setFormError(null);setForm(formOf(r))}}/>:<RowActionSlot/>}
      {r.manual?.canManage?<IconButton variant="table" icon={Icons.remove} tone="danger" label="刪除手動盤點紀錄" disabled={busy} onClick={()=>void remove(r)}/>:<RowActionSlot/>}
     </RowActions></td>
-   </tr>):<tr><td colSpan={6}>尚無過去盤點紀錄。</td></tr>}</tbody>
+   </tr>):<tr><td colSpan={6}>尚無盤點紀錄。</td></tr>}</tbody>
   </table></div>:null}
   {data?.nextBefore?<button type="button" className="cy-op-button" disabled={busy} onClick={()=>void more()}>載入更多盤點紀錄</button>:null}
   {current?<Dialog open size={current.manual?"medium":"large"} title={current.manual?"手動盤點紀錄":"盤點內容（"+(current.sheetNo??"")+"）"} onClose={()=>setDetail(null)}>
