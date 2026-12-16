@@ -409,6 +409,7 @@
 /* 同一批號跨多個儲位時，ERP 帳面合計只在一個儲位顯示，其他儲位指向它（使用者 2026-11-09）。 */
 .cy-stocktake-book-elsewhere{color:var(--cy-text-muted);font-weight:400;font-size:var(--cy-fs-xs)}
 /* 盤點單清單工具列（使用者 2026-12-16）：搜尋一列、三顆文字按鈕一列、共 N 筆一列。 */
-.cy-stocktake-list-buttons{display:flex;flex-wrap:wrap;gap:6px}
-.cy-stocktake-list-buttons .cy-op-button{flex:0 0 auto;white-space:nowrap}
+/* 三顆按鈕合起來與搜尋框同寬；每筆盤點單一列（單號、日期、狀態），窄畫面同叫貨（使用者 2026-12-16）。 */
+.cy-stocktake-list-buttons{display:flex;gap:6px}
+.cy-stocktake-list-buttons .cy-op-button{flex:1 1 auto;white-space:nowrap;padding-inline:6px}
 .cy-stocktake-sheets .cy-data-actions{width:100%}

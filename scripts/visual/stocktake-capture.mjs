@@ -64,7 +64,7 @@ try{
  await p.close();
  p=await open(390,800);
  await p.screenshot({path:output+"/07-mobile-list-390.png"});
- await p.locator(".cy-list-row").first().click();await p.waitForTimeout(400);
+ await p.locator(".cy-stocktake-list-row").first().click();await p.waitForTimeout(400);
  await p.screenshot({path:output+"/08-mobile-detail-390.png"});
  await p.getByRole("button",{name:"盤點紀錄"}).click().catch(()=>{});
  await p.close();
