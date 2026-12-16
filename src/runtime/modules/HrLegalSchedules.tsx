@@ -26,9 +26,9 @@ export function LegalSchedulesSection({states,busy,onSaved}:{states:LegalSchedul
    head={<><th>法規</th><th>修正內容</th><th>施行日期</th><th className="is-center">操作</th></>}>
    {LEGAL_SCHEDULES.map(d=>{const source=HR_LAW_SOURCES.find(x=>"law:"+x.key===d.lawKey),date=effective(d.key);return <tr key={d.key}>
     <td data-label="法規" data-priority="title">{source?<a href={source.url} target="_blank" rel="noreferrer">{d.title}</a>:d.title}</td>
-    <td data-label="修正內容">{d.changes.map((c,i)=><div key={i}>{c}</div>)}<div>施行日期空著時一律照舊規定。</div></td>
-    <td data-label="施行日期" className="cy-nowrap">{legalScheduleText(date)}</td>
-    <td data-label="操作"><RowActions><IconButton variant="table" icon={Icons.edit} label={"填寫施行日期 "+d.title} disabled={busy||saving} onClick={()=>{setValue(date??"");setError("");setEditing(d)}}/></RowActions></td>
+    <td data-label="修正內容">{d.changes.map((c,i)=><div key={i}>{c}</div>)}{d.waiting?null:<div>施行日期空著時一律照舊規定。</div>}</td>
+    <td data-label="施行日期" className={d.waiting?undefined:"cy-nowrap"}>{legalScheduleText(date,d)}</td>
+    <td data-label="操作">{d.waiting?null:<RowActions><IconButton variant="table" icon={Icons.edit} label={"填寫施行日期 "+d.title} disabled={busy||saving} onClick={()=>{setValue(date??"");setError("");setEditing(d)}}/></RowActions>}</td>
    </tr>})}
   </SettingsTable>
   {editing?<SettingsEditor title="填寫施行日期" size="small" busy={saving} error={error} submitLabel="儲存施行日期" onClose={()=>setEditing(null)} onSubmit={e=>void submit(e)}

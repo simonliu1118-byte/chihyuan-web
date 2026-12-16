@@ -26,7 +26,7 @@ export function HrLegalWatchSettings(){
  const [schedules,setSchedules]=useState<LegalScheduleState[]>([]);
  async function load(){const [rows,planned]=await Promise.all([apiRequest<OfficialUpdateState[]>(ROOT),apiRequest<LegalScheduleState[]>(LEGAL_SCHEDULE_ROOT)]);setStates(rows);setSchedules(planned);setLoaded(true)}
  // 待核對但新規定已寫好（待施行）的法規：狀態改說施行日期，仍可按已核對。
- const reviewText=(key:string)=>{const planned=LEGAL_SCHEDULES.filter(d=>d.lawKey===key);return planned.length?planned.map(d=>legalScheduleText(schedules.find(x=>x.key===d.key)?.effective_date??null)).join("；"):LAW_REVIEW_TEXT};
+ const reviewText=(key:string)=>{const planned=LEGAL_SCHEDULES.filter(d=>d.lawKey===key);return planned.length?planned.map(d=>legalScheduleText(schedules.find(x=>x.key===d.key)?.effective_date??null,d)).join("；"):LAW_REVIEW_TEXT};
  // The update itself runs on the server (ctx.waitUntil): leaving this pane never cancels it, and coming back shows 更新中… while it still runs.
  const run=useOfficialUpdateRun({serverRunning:states.some(s=>!!s.running),backgroundActive:states.some(s=>!!s.waiting),latestCheck:latestTime(states.map(s=>s.checked_at)),reload:load,onDone:started=>{
   const done=states.filter(s=>(s.checked_at??"")>=started);

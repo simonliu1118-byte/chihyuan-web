@@ -16,6 +16,7 @@ export async function saveLegalSchedule(db:D1Database,raw:unknown,ctx:HrContext)
  const v=(raw&&typeof raw==="object"?raw:{}) as Record<string,unknown>;
  const definition=LEGAL_SCHEDULES.find(d=>d.key===v.key);
  if(!definition)throw new HrValidationError("key","待施行項目不正確");
+ if(definition.waiting)throw new HrValidationError("key","此項新規定尚未寫入系統，不能填施行日期");
  const effective=nullableDate(v.effectiveDate,"effectiveDate");
  const before=(await legalSchedules(db)).find(r=>r.key===definition.key)?.effective_date??null;
  if(before===effective)return {saved:true};
