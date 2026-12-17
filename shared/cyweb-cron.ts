@@ -17,7 +17,7 @@ export interface CywebCronTasks {
   erpRetention: boolean;
   /** Taiwan 03:15 (same slot): BOT 巡視成果與場次超過 90 天的清理。 */
   botRetention: boolean;
-  /** Taiwan 03:30, and 03:45 as a second chance: the daily backup (when its schedule is on). */
+  /** Taiwan 03:30-04:25, reserving 04:00 for HR. One backup stage per tick. */
   backup: boolean;
   /** Taiwan 6/20 and 12/20 at 04:00: official payroll, holidays and legal source checks. */
   hrOfficialUpdates: boolean;
@@ -28,5 +28,5 @@ export function cywebCronTasks(scheduledTime: number): CywebCronTasks {
   const tw = new Date(scheduledTime+8*3600000);
   const hrOfficialUpdates = h===20&&m===0&&tw.getUTCDate()===20&&[5,11].includes(tw.getUTCMonth());
   return { erp: true, hrOfficialUpdates, storeMonthly: h === 16 && m === 0, hrCurrentValues: h === 16 && (m === 0 || m === 30), programCatalog: h === 19 && m === 0,
-    erpRetention: h === 19 && m === 15, botRetention: h === 19 && m === 15, backup: h === 19 && (m === 30 || m === 45) };
+    erpRetention: h === 19 && m === 15, botRetention: h === 19 && m === 15, backup: m % 5 === 0 && ((h === 19 && m >= 30) || (h === 20 && m > 0 && m <= 25)) };
 }

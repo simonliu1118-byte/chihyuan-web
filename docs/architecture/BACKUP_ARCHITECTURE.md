@@ -48,7 +48,11 @@ Purpose:
 
 Policy:
 
-- schedule: daily, 03:30 Taiwan time (a failed backup is retried once at 03:45; both run inside the single CY Web cron);
+- schedule: daily via the existing five-minute cron, 03:30–04:25 Taiwan time except 04:00 (reserved for HR);
+- normally upload R2 at 03:30, verify at 03:35, then on replication days upload GCS at 03:40 and verify at 03:45. These are stages, not fixed deadlines. A missing tick, an expired lease, a large snapshot or an older pending copy can shift completion;
+- stage progress is durable in the catalog and audit log. A stored pair alone never authorizes restore. Each verification pass reads the entire pair, checks SHA-256 and catalog metadata, then validates up to 50,000 rows. A second pass is bound to the same provider, backup ID and manifest digest. The 24 MiB and 100,000 record limits still apply;
+- expire unpopulated claims after ten minutes. If no usable copy survives, allow one new same-day export under a distinct retry key. Replication retries always use the original verified R2 pair. During an R2 upload outage, try GCS directly when scheduled;
+- after 04:30 the next Super Admin reminder refresh reports unverified copies for the latest recorded daily and cross-cloud runs in the last week. This is an in-app notice, not an email or a missing-cron monitor;
 - application retention: 30 rolling days of verified backup copies;
 - read-back verification required after upload;
 - normal restore selection prefers R2 when an equivalent valid copy exists.

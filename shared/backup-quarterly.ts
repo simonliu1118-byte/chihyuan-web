@@ -13,6 +13,7 @@ export interface QuarterlyRehearsalReminder {
   lastVerifiedAt: string | null;
   /** An empty target still requires a reviewed rotation and independent authorization. */
   frequency: "quarterly";
+  incompleteCopies?: string[];
 }
 export function quarterlyRehearsalReminder(now: string, lastVerifiedAt: string | null): QuarterlyRehearsalReminder {
   const quarter = taiwanQuarter(now);

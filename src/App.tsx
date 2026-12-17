@@ -459,6 +459,13 @@ function OperationalApp({
     ? Math.round(topDatabase[primaryKey] / usageToday[primaryKey] * 100) : 0;
   const showUsageAlert = role === "SUPER_ADMIN" && !usageError && usageToday
     && usageToday.level !== "ok" && dismissedUsageDay !== usageDate && !dismissedInSession;
+  const backupBanner = role === "SUPER_ADMIN" && quarterlyReminder?.incompleteCopies?.length
+    ? <div className="cy-notice cy-notice-danger" role="alert">
+      <strong>排程備份逾時未驗證（{quarterlyReminder.incompleteCopies.join("、")}）</strong>
+      <button className="cy-op-button compact" type="button" onClick={() => {
+        void guardedNavigation.request("backups", "link");
+      }}>前往備份管理</button>
+    </div> : null;
   const quarterlyBanner = role === "SUPER_ADMIN" && quarterlyReminder?.due
     && dismissedQuarter !== quarterlyReminder.quarter
     ? <div className="cy-notice cy-notice-warning" role="status">
@@ -485,7 +492,7 @@ function OperationalApp({
 
   return (
     <AppShell
-      systemNotice={usageBanner || quarterlyBanner ? <>{quarterlyBanner}{usageBanner}</> : null}
+      systemNotice={backupBanner || usageBanner || quarterlyBanner ? <>{backupBanner}{quarterlyBanner}{usageBanner}</> : null}
       appName="CY Web"
       // 商品 and 瑕疵 are two tabs of one module: the header stays 「商品」 with its settings gear on both (user 2026-12-09).
       pageTitle={PAGE_META[route==="defects"?"items":route].title}

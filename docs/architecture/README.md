@@ -38,7 +38,7 @@ Archive、舊 preview、review backlog、readiness checkpoint、已結案舊 han
 - API 使用 same-origin `/api/*`，server-side validation/authorization 才是權威。
 - 一個 shared Audit Core 記錄需要追溯的重要業務動作。
 - Production infrastructure metadata/credentials 不進 Public source；runtime/deployment 透過受控 binding/secret boundary 注入。
-- Backup target architecture 是 D1 live → R2 operational recovery tier → GCS cross-cloud DR tier；同一 logical backup 只 export D1 一次。每日排程備份台灣 03:30、失敗時 03:45 補做一次。
+- Backup target architecture 是 D1 live → R2 operational recovery tier → GCS cross-cloud DR tier；同一 logical backup 只 export D1 一次。每日台灣時間 03:30 開始，至 04:25 每五分鐘接續一個階段，04:00 保留給人事。整份失敗當日最多另建一次。
 - 網站所有排程由唯一的 `*/5 * * * *` cron 依時間分派（`shared/cyweb-cron.ts`，V0.9.86）。
 
 最新 implementation status、尚未完成的 gate 與工作順序：讀根 `TODO.md`。

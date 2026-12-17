@@ -326,7 +326,7 @@ function validScope(scope: Scope): void {
   check(typeof scope.workspaceScope === "string" && scope.workspaceScope.trim().length > 0, "BACKUP_SCOPE_REQUIRED");
   check(/^\d+\.\d+\.\d+$/.test(scope.appVersion), "BACKUP_APP_VERSION_INVALID");
 }
-async function sha256(bytes: Uint8Array): Promise<string> {
+export async function sha256(bytes: Uint8Array): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   return [...new Uint8Array(digest)].map(value => value.toString(16).padStart(2, "0")).join("");
 }
@@ -353,13 +353,15 @@ function validCell(cell: unknown): boolean {
     && (Number.isInteger(cell) ? Number.isSafeInteger(cell) : true));
 }
 function canonicalData(data: Data): Uint8Array {
-  for (const table of BACKUP_TABLES) data.tables[table].rows.sort((a, b) => {
-    const x = JSON.stringify(a), y = JSON.stringify(b);
-    return x < y ? -1 : x > y ? 1 : 0;
-  });
+  // Preserve JSON lexical order without serializing each row on every comparison.
+  for (const table of BACKUP_TABLES) {
+    const keyed = data.tables[table].rows.map(row => ({ row, key: JSON.stringify(row) }));
+    keyed.sort((a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+    data.tables[table].rows = keyed.map(entry => entry.row);
+  }
   return encoder.encode(JSON.stringify(data));
 }
-export async function exportPortableBackup(db: D1Database, scope: Scope, event?: { backupId: string; createdAtUtc: string }): Promise<PortableBackup> {
+export async function exportPortableBackup(db: D1Database, scope: Scope, event?: { backupId: string; createdAtUtc: string }): Promise<PortableBackup & { manifest: Manifest }> {
   validScope(scope);
   const target = await layout(db);
   // Every data table is read in one D1 transaction; no provider-specific re-export.
@@ -388,12 +390,24 @@ export async function exportPortableBackup(db: D1Database, scope: Scope, event?:
     createdAtUtc: event?.createdAtUtc ?? new Date().toISOString(), sourceDatabaseEngine: "d1", workspaceScope: scope.workspaceScope,
     recordCounts, totalRecordCount, dataObjectName: "data.json", dataSha256: await sha256(dataBytes), dataByteLength: dataBytes.byteLength,
   };
-  return { manifestBytes: encoder.encode(JSON.stringify(manifest)), dataBytes };
+  return { manifest, manifestBytes: encoder.encode(JSON.stringify(manifest)), dataBytes };
 }
 const MIGRATION_NAME = /^\d{4}_[a-z0-9_]+$/;
 /** The migration a backup's data is at: recorded (v2), or the 0045 layout v1 backups are brought to. */
 const backupLevel = (manifest: Manifest) => manifest.formatVersion === 1 ? V1_LEVEL : manifest.schemaMigration!;
 export async function verifyPortableBackup(bundle: PortableBackup, workspaceScope: string): Promise<{ manifest: Manifest; data: Data }> {
+  return verifyRange(bundle, workspaceScope, 0, MAX_ROWS);
+}
+// A checkpoint never exposes data as restorable. Each pass still checks the complete
+// content digest, manifest, table inventory and counts before accepting any row range.
+export async function verifyBackupBatch(bundle: PortableBackup, workspaceScope: string, start: number) {
+  const size = 50000;
+  check(start === 0 || start === size, "BACKUP_COUNTS_INVALID");
+  const { manifest } = await verifyRange(bundle, workspaceScope, start, start + size);
+  check(start === 0 || start < manifest.totalRecordCount, "BACKUP_COUNTS_INVALID");
+  return { manifest, next: manifest.totalRecordCount > start + size ? start + size : null };
+}
+async function verifyRange(bundle: PortableBackup, workspaceScope: string, start: number, end: number) {
   check(bundle.manifestBytes.byteLength <= 65536 && bundle.dataBytes.byteLength <= MAX_BYTES, "BACKUP_CAPACITY_EXCEEDED");
   const manifest = JSON.parse(decoder.decode(bundle.manifestBytes)) as Manifest;
   check(manifest?.format === "CYBackupSet" && (manifest.formatVersion === 1 || manifest.formatVersion === 2) && manifest.appId === "cyweb"
@@ -426,7 +440,9 @@ export async function verifyPortableBackup(bundle: PortableBackup, workspaceScop
     check(manifest.recordCounts[table] === value.rows.length, "BACKUP_COUNTS_INVALID");
     count += value.rows.length;
     check(count <= MAX_ROWS, "BACKUP_CAPACITY_EXCEEDED");
-    for (const row of value.rows) {
+    const offset = count - value.rows.length;
+    for (let i = Math.max(0, start - offset); i < Math.min(value.rows.length, end - offset); i++) {
+      const row = value.rows[i];
       check(Array.isArray(row) && row.length === value.columns.length, "BACKUP_ROW_INVALID");
       check(row.every(validCell), "BACKUP_UNSUPPORTED_CELL");
     }
@@ -434,11 +450,16 @@ export async function verifyPortableBackup(bundle: PortableBackup, workspaceScop
   check(count === manifest.totalRecordCount, "BACKUP_COUNTS_INVALID");
   return { manifest, data };
 }
+export async function uploadBackup(provider: BackupStorageProvider, id: string, bundle: PortableBackup): Promise<void> {
+  const prefix = `cyweb/${id}/`;
+  await provider.putObject(prefix + "data.json", bundle.dataBytes.slice());
+  // Manifest last: an interrupted upload is not a complete pair.
+  await provider.putObject(prefix + "manifest.json", bundle.manifestBytes.slice());
+}
 export async function storeVerifiedCopy(provider: BackupStorageProvider, bundle: PortableBackup, workspaceScope: string): Promise<void> {
   const { manifest } = await verifyPortableBackup(bundle, workspaceScope);
   const prefix = `cyweb/${manifest.backupId}/`;
-  await provider.putObject(prefix + "data.json", bundle.dataBytes.slice());
-  await provider.putObject(prefix + "manifest.json", bundle.manifestBytes.slice());
+  await uploadBackup(provider, manifest.backupId, bundle);
   const dataBytes = await provider.getObject(prefix + "data.json"), manifestBytes = await provider.getObject(prefix + "manifest.json");
   check(dataBytes && manifestBytes, "BACKUP_READBACK_MISSING");
   check(sameBytes(manifestBytes, bundle.manifestBytes) && sameBytes(dataBytes, bundle.dataBytes), "BACKUP_COPY_BYTES_CHANGED");
