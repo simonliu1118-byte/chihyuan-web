@@ -100,8 +100,10 @@ export async function acceptTieredBackup(db: D1Database, bucket: R2Bucket): Prom
   assert(JSON.stringify((await keys()).map(k => k.status_code)) === '["failed"]', "ACCEPT_BACKUP_NIGHTLY_FIRST_FAILURE");
   down = false; fail = false;
   await nightly.scheduled(day("19:45"));
+  assert((await keys())[1]?.status_code === "creating", "ACCEPT_BACKUP_UPLOAD_NOT_VERIFIED");
+  await nightly.scheduled(day("19:50"));
   const after = await keys();
   assert(after.length === 2 && after[1].trigger_key === "daily:2026-10-13:retry" && after[1].status_code === "verified", "ACCEPT_BACKUP_NIGHTLY_RETRY");
-  await nightly.scheduled({ ...day("19:45"), requestId: "synthetic-nightly-again" });
+  await nightly.scheduled({ ...day("19:55"), requestId: "synthetic-nightly-again" });
   assert((await keys()).length === 2, "ACCEPT_BACKUP_NIGHTLY_RETRY_ONCE");
 }

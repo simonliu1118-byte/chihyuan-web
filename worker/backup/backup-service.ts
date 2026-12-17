@@ -1,7 +1,7 @@
 import { AuditService } from "../audit/audit-service";
 import { quarterlyRehearsalReminder, type QuarterlyRehearsalReminder } from "../../shared/backup-quarterly";
 import { BACKUP_REHEARSAL_ERROR_MESSAGES, type BackupHistory, type BackupProvider, type BackupRehearsalHistoryEntry } from "../../shared/backups";
-import { exportPortableBackup, restoreIntoEmptyDatabase, validateEmptyBackupTarget, storeVerifiedCopy, verifyPortableBackup, type BackupStorageProvider, type PortableBackup } from "./portable-backup";
+import { exportPortableBackup, restoreIntoEmptyDatabase, validateEmptyBackupTarget, sha256, uploadBackup, verifyBackupBatch, storeVerifiedCopy, verifyPortableBackup, type BackupStorageProvider, type PortableBackup } from "./portable-backup";
 import { BACKUP_ID, storageCheck } from "./storage-guard";
 
 type ProviderCode = "r2" | "gcs";
@@ -34,7 +34,7 @@ export async function loadBackupHistory(db: D1Database, workspace: string, confi
     };
   }) };
 }
-/** One small, workspace-scoped query used for a persistent Super Admin notice.
+/** Workspace-scoped quarterly and backup health checks for the Super Admin notice.
  * This is independent from the 90-day diagnostic history window. */
 export async function loadQuarterlyRehearsalReminder(db: D1Database, workspace: string, now: string): Promise<QuarterlyRehearsalReminder> {
   const policy = quarterlyRehearsalReminder(now, null);
@@ -46,7 +46,24 @@ export async function loadQuarterlyRehearsalReminder(db: D1Database, workspace: 
     WHERE ae.entity_type='backup' AND ae.action='backup.rehearsal.verified'
       AND ae.occurred_at>=? AND ae.occurred_at<=?
     ORDER BY ae.occurred_at DESC, ae.id DESC LIMIT 1`).bind(workspace, start, now).first<{occurred_at:string}>();
-  return quarterlyRehearsalReminder(now, last?.occurred_at ?? null);
+  const reminder = quarterlyRehearsalReminder(now, last?.occurred_at ?? null);
+  // Do not alert on a first failure, or while the retry window is still open.
+  const local = new Date(Date.parse(now) + 8 * 3600000);
+  if (local.getUTCHours() * 60 + local.getUTCMinutes() < 270) local.setUTCDate(local.getUTCDate() - 1);
+  const cutoff = "daily:" + local.toISOString().slice(0, 10);
+  const recent = await db.prepare(`SELECT substr(s.trigger_key,1,16) AS day,
+      max(CASE WHEN c.provider_code='r2' AND c.status_code='verified' THEN 1 ELSE 0 END) AS r2,
+      max(CASE WHEN c.provider_code='gcs' AND c.status_code='verified' THEN 1 ELSE 0 END) AS gcs
+    FROM backup_sets s LEFT JOIN backup_copies c USING(backup_id)
+    WHERE s.workspace_scope=? AND s.trigger_kind='scheduled' AND s.trigger_key BETWEEN ? AND ?
+    GROUP BY day ORDER BY day DESC`).bind(workspace, "daily:" + new Date(local.getTime() - 7 * 86400000)
+      .toISOString().slice(0,10), cutoff + ":retry").all<{ day: string; r2: number; gcs: number }>();
+  const nights = recent.results.filter(r => /^daily:\d{4}-\d\d-\d\d$/.test(r.day));
+  const crossCloud = nights.find(n => taiwanBackupPolicy(n.day.slice(6) + "T00:00:00Z").gcs);
+  const incompleteCopies = [];
+  if (nights[0] && !nights[0].r2) incompleteCopies.push(nights[0].day.slice(6) + " R2");
+  if (crossCloud && !crossCloud.gcs) incompleteCopies.push(crossCloud.day.slice(6) + " GCS");
+  return incompleteCopies.length ? { ...reminder, incompleteCopies } : reminder;
 }
 // Only stable, public-safe codes may be persisted or shown. No exception text, stack or data payload.
 function safeRehearsalCode(error: unknown): string {
@@ -119,6 +136,49 @@ export class BackupService {
       metadata: provider ? { provider } : undefined });
   }
   async list(): Promise<BackupHistory> { return loadBackupHistory(this.db, this.workspace, true); }
+  private async readObjects(id: string, provider: ProviderCode) {
+    storageCheck(BACKUP_ID.test(id), "BACKUP_ID_INVALID");
+    const prefix = `cyweb/${id}/`;
+    const dataBytes = await this.providers[provider].getObject(prefix + "data.json");
+    const manifestBytes = await this.providers[provider].getObject(prefix + "manifest.json");
+    storageCheck(dataBytes && manifestBytes, "BACKUP_READBACK_MISSING");
+    return { dataBytes, manifestBytes };
+  }
+  private checkCatalog(row: SetRow & { app_version: string; schema_version: string },
+    manifest: Awaited<ReturnType<typeof verifyPortableBackup>>["manifest"]) {
+    storageCheck(manifest.backupId === row.backup_id && manifest.createdAtUtc === row.created_at && manifest.dataSha256 === row.data_sha256
+      && manifest.dataByteLength === row.data_byte_length && manifest.totalRecordCount === row.total_record_count
+      && manifest.appVersion === row.app_version && manifest.schemaVersion === row.schema_version, "BACKUP_CATALOG_MISMATCH");
+  }
+  private async verifyStage(id: string, provider: ProviderCode, context: Context, lease: string) {
+    const row = await this.db.prepare("SELECT * FROM backup_sets WHERE backup_id=? AND workspace_scope=?")
+      .bind(id, this.workspace).first<SetRow & { app_version: string; schema_version: string }>();
+    storageCheck(row, "BACKUP_SCOPE_OR_ID_INVALID");
+    const bundle = await this.readObjects(id, provider);
+    const digest = await sha256(bundle.manifestBytes);
+    // Pre-upgrade pairs still require full catalog and byte validation.
+    const witness = await this.db.prepare(`SELECT json_extract(metadata_json,'$.manifestSha256') AS digest
+      FROM audit_events WHERE entity_type='backup' AND entity_key=? AND action='backup.exported' LIMIT 1`)
+      .bind(id).first<{ digest: string }>();
+    if (witness) storageCheck(witness.digest === digest, "BACKUP_COPY_BYTES_CHANGED");
+    const checkpoint = row.total_record_count > 50000 ? await this.db.prepare(`SELECT json_extract(metadata_json,'$.next') AS cursor
+      FROM audit_events WHERE entity_type='backup' AND entity_key=? AND action='backup.copy.progress'
+      AND json_extract(metadata_json,'$.provider')=? AND json_extract(metadata_json,'$.manifestSha256')=?
+      ORDER BY id DESC LIMIT 1`).bind(id, provider, digest).first<{ cursor: number }>() : null;
+    const { manifest, next } = await verifyBackupBatch(bundle, this.workspace, checkpoint?.cursor ?? 0);
+    this.checkCatalog(row, manifest);
+    if (next === null) return true;
+    await this.db.batch([
+      new AuditService(this.db).prepareRecord({ entityType: "backup", entityKey: id, action: "backup.copy.progress",
+        actorEmployeeId: null, occurredAt: context.now, requestId: context.requestId,
+        metadata: { provider, manifestSha256: digest, next } },
+        { sql: "EXISTS(SELECT 1 FROM backup_copies WHERE backup_id=? AND provider_code=? AND lease_until=?)",
+          values: [id, provider, lease] }),
+      this.db.prepare(`UPDATE backup_copies SET status_code='pending',lease_until=NULL,last_error_code=NULL,updated_at=?
+        WHERE backup_id=? AND provider_code=? AND lease_until=?`).bind(context.now, id, provider, lease),
+    ]);
+    return false;
+  }
   async loadVerified(id: string, onlyProvider?: ProviderCode): Promise<{ bundle: PortableBackup; provider: ProviderCode }> {
     storageCheck(BACKUP_ID.test(id), "BACKUP_ID_INVALID");
     const results = await this.db.batch([
@@ -131,14 +191,8 @@ export class BackupService {
     for (const provider of onlyProvider ? [onlyProvider] : ["r2", "gcs"] as const) {
       if (!(results[1].results as { provider_code: string }[]).some(copy => copy.provider_code === provider)) continue;
       try {
-        const prefix = `cyweb/${id}/`;
-        const dataBytes = await this.providers[provider].getObject(prefix + "data.json");
-        const manifestBytes = await this.providers[provider].getObject(prefix + "manifest.json");
-        storageCheck(dataBytes && manifestBytes, "BACKUP_READBACK_MISSING");
-        const bundle = { dataBytes, manifestBytes }, { manifest } = await verifyPortableBackup(bundle, this.workspace);
-        storageCheck(manifest.backupId === id && manifest.createdAtUtc === row.created_at && manifest.dataSha256 === row.data_sha256
-          && manifest.dataByteLength === row.data_byte_length && manifest.totalRecordCount === row.total_record_count
-          && manifest.appVersion === row.app_version && manifest.schemaVersion === row.schema_version, "BACKUP_CATALOG_MISMATCH");
+        const bundle = await this.readObjects(id, provider);
+        this.checkCatalog(row, (await verifyPortableBackup(bundle, this.workspace)).manifest);
         return { bundle, provider };
       } catch {}
     }
@@ -192,7 +246,8 @@ export class BackupService {
     }
   }
   /** `retry`: the scheduled backup's one same-day second attempt, recorded under its own key. */
-  async create(kind: "manual" | "scheduled" | "pre_restore", context: Context, attempt?: "retry"): Promise<string> {
+  async create(kind: "manual" | "scheduled" | "pre_restore", context: Context, attempt?: "retry", staged = false): Promise<string> {
+    storageCheck(!staged || kind === "scheduled", "BACKUP_CONFIG_INVALID");
     const policy = taiwanBackupPolicy(context.now), id = crypto.randomUUID();
     const triggerKey = kind === "scheduled" ? `daily:${policy.date}${attempt ? ":retry" : ""}` : `${kind}:${context.requestId}`;
     const claim = await this.db.prepare(`INSERT OR IGNORE INTO backup_sets
@@ -207,15 +262,26 @@ export class BackupService {
     try {
       await this.audit(id, "backup.started", context).run();
       const bundle = await exportPortableBackup(this.db, { workspaceScope: this.workspace, appVersion: this.version }, { backupId: id, createdAtUtc: context.now });
-      const { manifest } = await verifyPortableBackup(bundle, this.workspace);
+      // The exporter already validated cells, counts and capacity. Re-parse on readback.
+      const manifest = staged ? bundle.manifest : (await verifyPortableBackup(bundle, this.workspace)).manifest;
       const both = kind !== "scheduled" || policy.gcs;
       await this.db.batch([
         this.db.prepare("UPDATE backup_sets SET data_sha256=?,data_byte_length=?,total_record_count=? WHERE backup_id=? AND workspace_scope=?")
           .bind(manifest.dataSha256, manifest.dataByteLength, manifest.totalRecordCount, id, this.workspace),
+        ...(staged ? [new AuditService(this.db).prepareRecord({
+          entityType: "backup", entityKey: id, action: "backup.exported", actorEmployeeId: null,
+          occurredAt: context.now, requestId: context.requestId, metadata: { manifestSha256: await sha256(bundle.manifestBytes) },
+        })] : []),
         ...(["r2", "gcs"] as const).map(provider => this.db.prepare(`INSERT INTO backup_copies
           (backup_id,provider_code,status_code,object_prefix,updated_at) VALUES (?,?,?,?,?)`)
           .bind(id, provider, provider === "r2" || both ? "pending" : "absent", `cyweb/${id}/`, context.now)),
       ]);
+      if (staged) {
+        const uploaded = await this.copy(id, "r2", bundle, context, "upload");
+        // Keep the original independent fallback on a storage outage.
+        if (!uploaded && both) await this.copy(id, "gcs", bundle, context, "upload");
+        return id;
+      }
       // Each provider verifies the same immutable export independently. An R2
       // outage must still allow the scheduled/manual cross-cloud copy to run.
       await this.copy(id, "r2", bundle, context);
@@ -231,58 +297,123 @@ export class BackupService {
     }
     return id;
   }
-  private async copy(id: string, provider: ProviderCode, bundle: PortableBackup, context: Context): Promise<boolean> {
+  private async copy(id: string, provider: ProviderCode, bundle: PortableBackup | null, context: Context,
+    mode: "inline" | "upload" | "verify" | "replicate" = "inline"): Promise<boolean> {
     const lease = new Date(Date.parse(context.now) + 10 * 60 * 1000).toISOString();
-    const claimed = await this.db.prepare(`UPDATE backup_copies SET lease_until=? WHERE backup_id=? AND provider_code=?
+    const claimed = await this.db.prepare(`UPDATE backup_copies SET lease_until=?,
+      last_error_code=CASE WHEN lease_until IS NOT NULL THEN 'BACKUP_RETRY_INTERRUPTED' ELSE last_error_code END
+      WHERE backup_id=? AND provider_code=?
       AND status_code IN ('pending','failed') AND (lease_until IS NULL OR lease_until<=?)
       AND EXISTS(SELECT 1 FROM backup_sets WHERE backup_id=? AND workspace_scope=?)`)
       .bind(lease, id, provider, context.now, id, this.workspace).run();
     if (!claimed.meta.changes) return false;
     let ok = false, errorCode = "BACKUP_COPY_FAILED";
-    try { await storeVerifiedCopy(this.providers[provider], bundle, this.workspace); ok = true; }
+    try {
+      const target = this.providers[provider];
+      if (mode === "upload" || (mode === "replicate" && !await target.getObject(`cyweb/${id}/manifest.json`))) {
+        const source = bundle ?? (await this.loadVerified(id, "r2")).bundle;
+        await uploadBackup(target, id, source);
+        await this.db.prepare(`UPDATE backup_copies SET status_code='pending',lease_until=NULL,last_error_code=NULL,updated_at=?
+          WHERE backup_id=? AND provider_code=? AND lease_until=?`).bind(context.now, id, provider, lease).run();
+        return true;
+      }
+      if (mode === "inline") {
+        storageCheck(bundle, "BACKUP_READBACK_MISSING");
+        await storeVerifiedCopy(target, bundle, this.workspace);
+      } else if (!await this.verifyStage(id, provider, context, lease)) return false;
+      ok = true;
+    }
     catch (error) { if (error instanceof Error && COPY_ERROR_CODES.has(error.message)) errorCode = error.message; }
-    await this.db.batch([
+    const result = await this.db.batch([
+      new AuditService(this.db).prepareRecord({ entityType: "backup", entityKey: id,
+        action: ok ? "backup.copy.verified" : "backup.copy.failed", actorEmployeeId: context.actorMemberId,
+        occurredAt: context.now, requestId: context.requestId, metadata: { provider } },
+        { sql: "EXISTS(SELECT 1 FROM backup_copies WHERE backup_id=? AND provider_code=? AND lease_until=?)",
+          values: [id, provider, lease] }),
       this.db.prepare(`UPDATE backup_copies SET status_code=?,verified_at=?,last_error_code=?,updated_at=?,lease_until=NULL
         WHERE backup_id=? AND provider_code=? AND lease_until=?`)
         .bind(ok ? "verified" : "failed", ok ? context.now : null, ok ? null : errorCode, context.now, id, provider, lease),
       this.db.prepare(`UPDATE backup_sets SET status_code=CASE WHEN EXISTS
         (SELECT 1 FROM backup_copies WHERE backup_id=? AND status_code='verified') THEN 'verified' ELSE 'failed' END
-        WHERE backup_id=? AND workspace_scope=?`).bind(id, id, this.workspace),
-      this.audit(id, ok ? "backup.copy.verified" : "backup.copy.failed", context, provider),
+        WHERE backup_id=? AND workspace_scope=? AND EXISTS (SELECT 1 FROM backup_copies WHERE backup_id=? AND provider_code=? AND updated_at=? AND lease_until IS NULL)`).bind(id, id, this.workspace, id, provider, context.now),
     ]);
-    return ok;
+    return ok && result[1].meta.changes === 1;
   }
   async retry(id: string, context: Context): Promise<void> {
     storageCheck(BACKUP_ID.test(id), "BACKUP_ID_INVALID");
     const row = await this.db.prepare(`SELECT bs.* FROM backup_sets bs JOIN backup_copies bc ON bc.backup_id=bs.backup_id
       WHERE bs.backup_id=? AND bs.workspace_scope=? AND bc.provider_code='r2' AND bc.status_code='verified'`)
-      .bind(id, this.workspace).first<SetRow>();
+      .bind(id, this.workspace).first<SetRow & { app_version: string; schema_version: string }>();
     storageCheck(row, "BACKUP_VERIFIED_SOURCE_REQUIRED");
-    const prefix = `cyweb/${id}/`;
-    const dataBytes = await this.providers.r2.getObject(prefix + "data.json"), manifestBytes = await this.providers.r2.getObject(prefix + "manifest.json");
-    storageCheck(dataBytes && manifestBytes, "BACKUP_READBACK_MISSING");
-    const bundle = { dataBytes, manifestBytes }, { manifest } = await verifyPortableBackup(bundle, this.workspace);
-    storageCheck(manifest.backupId === id && manifest.createdAtUtc === row.created_at && manifest.dataSha256 === row.data_sha256
-      && manifest.dataByteLength === row.data_byte_length && manifest.totalRecordCount === row.total_record_count, "BACKUP_CATALOG_MISMATCH");
+    const bundle = await this.readObjects(id, "r2");
+    this.checkCatalog(row, (await verifyPortableBackup(bundle, this.workspace)).manifest);
     await this.copy(id, "gcs", bundle, context);
     await this.retain("gcs", id, context);
   }
-  /**
-   * Runs at Taiwan 03:30 and again at 03:45 (shared/backup-schedule.ts). The first run makes the day's
-   * backup; a later run makes one fresh attempt only if that backup failed outright (no copy verified).
-   * A backup with only its GCS copy failed is not redone: the pending-copy retry below handles it.
-   */
+  /** One heavy step per invocation. A killed Worker cannot run catch/finally:
+   * recover by reading the original immutable pair after the claim expires. */
   async scheduled(context: Context): Promise<void> {
-    const today = await this.db.prepare("SELECT status_code FROM backup_sets WHERE workspace_scope=? AND trigger_key=?")
-      .bind(this.workspace, `daily:${taiwanBackupPolicy(context.now).date}`).first<{ status_code: string }>();
-    if (!today) await this.create("scheduled", context);
-    else if (today.status_code === "failed") await this.create("scheduled", context, "retry");
-    const pending = await this.db.prepare(`SELECT bs.backup_id FROM backup_sets bs JOIN backup_copies bc ON bc.backup_id=bs.backup_id
-      WHERE bs.workspace_scope=? AND bc.provider_code='gcs' AND bc.status_code IN ('pending','failed')
-      AND (bc.lease_until IS NULL OR bc.lease_until<=?)
-      AND EXISTS(SELECT 1 FROM backup_copies r WHERE r.backup_id=bs.backup_id AND r.provider_code='r2' AND r.status_code='verified')
-      ORDER BY bs.created_at LIMIT 1`).bind(this.workspace, context.now).first<{ backup_id: string }>();
-    if (pending) await this.retry(pending.backup_id, context);
+    const key = `daily:${taiwanBackupPolicy(context.now).date}`;
+    const today = await this.db.prepare(`SELECT backup_id,status_code,trigger_key FROM backup_sets
+      WHERE workspace_scope=? AND trigger_key IN (?,?) ORDER BY trigger_key DESC LIMIT 1`)
+      .bind(this.workspace, key, key + ":retry").first<{ backup_id: string; status_code: string; trigger_key: string }>();
+    if (!today) { await this.create("scheduled", context, undefined, true); return; }
+
+    // Includes previous nights. A crash before catalog population leaves no objects to read.
+    const stale = new Date(Date.parse(context.now) - 600000).toISOString();
+    const orphan = await this.db.prepare(`SELECT backup_id FROM backup_sets s WHERE workspace_scope=? AND trigger_kind='scheduled'
+      AND status_code='creating' AND created_at<=? AND NOT EXISTS
+      (SELECT 1 FROM backup_copies c WHERE c.backup_id=s.backup_id) ORDER BY created_at LIMIT 1`)
+      .bind(this.workspace, stale).first<{ backup_id: string }>();
+    if (orphan) {
+      await this.db.batch([
+        this.db.prepare(`UPDATE backup_sets SET status_code='failed' WHERE backup_id=? AND status_code='creating'
+          AND NOT EXISTS (SELECT 1 FROM backup_copies WHERE backup_id=?)`).bind(orphan.backup_id, orphan.backup_id),
+        this.audit(orphan.backup_id, "backup.failed", context),
+      ]);
+      return;
+    }
+    // A second hard kill during verification must not monopolize all future ticks.
+    const pending = await this.db.prepare(`SELECT s.backup_id,c.provider_code,c.lease_until,c.last_error_code FROM backup_sets s
+      JOIN backup_copies c USING(backup_id) WHERE s.workspace_scope=? AND s.trigger_kind='scheduled'
+      AND c.status_code='pending' AND (c.lease_until IS NULL OR c.lease_until<=?)
+      AND (c.provider_code='r2' OR (c.provider_code='gcs' AND EXISTS
+        (SELECT 1 FROM backup_copies r WHERE r.backup_id=s.backup_id AND r.provider_code='r2' AND r.status_code='failed')))
+      ORDER BY (s.backup_id=?) DESC,s.created_at LIMIT 1`).bind(this.workspace, context.now, today.backup_id)
+      .first<{ backup_id: string; provider_code: ProviderCode; lease_until: string | null; last_error_code: string | null }>();
+    if (pending) {
+      if (pending.lease_until && pending.last_error_code === "BACKUP_RETRY_INTERRUPTED") {
+        await this.db.batch([
+          this.db.prepare(`UPDATE backup_copies SET status_code='failed',lease_until=NULL,updated_at=?
+            WHERE backup_id=? AND provider_code=? AND lease_until=? AND status_code='pending'`)
+            .bind(context.now, pending.backup_id, pending.provider_code, pending.lease_until),
+          this.db.prepare(`UPDATE backup_sets SET status_code='failed' WHERE backup_id=? AND status_code='creating'
+            AND NOT EXISTS (SELECT 1 FROM backup_copies WHERE backup_id=? AND status_code='verified')`)
+            .bind(pending.backup_id, pending.backup_id),
+          this.audit(pending.backup_id, "backup.copy.failed", context, pending.provider_code),
+        ]);
+        return;
+      }
+      if (await this.copy(pending.backup_id, pending.provider_code, null, context, "verify"))
+        await this.retain(pending.provider_code, pending.backup_id, context);
+      return;
+    }
+    if (today.status_code === "failed" && today.trigger_key === key) {
+      await this.create("scheduled", context, "retry", true);
+      return;
+    }
+    // Only replicate a verified R2 snapshot. Never export live data under an old ID.
+    // Rotate errors to the back of the queue, spacing retries by at least ten minutes.
+    const gcs = await this.db.prepare(`SELECT s.backup_id FROM backup_sets s JOIN backup_copies c USING(backup_id)
+      WHERE s.workspace_scope=? AND c.provider_code='gcs' AND c.status_code IN ('pending','failed')
+      AND (c.lease_until IS NULL OR c.lease_until<=?) AND (c.status_code='pending' OR c.updated_at<=?)
+      AND EXISTS(SELECT 1 FROM backup_copies r WHERE r.backup_id=s.backup_id AND r.provider_code='r2' AND r.status_code='verified')
+      ORDER BY (c.status_code='pending') DESC,(s.backup_id=?) DESC,c.updated_at LIMIT 1`)
+      .bind(this.workspace, context.now, stale, today.backup_id).first<{ backup_id: string }>();
+    if (gcs) {
+      await this.copy(gcs.backup_id, "gcs", null, context, "replicate");
+      await this.retain("gcs", gcs.backup_id, context);
+    }
   }
   private async retain(provider: ProviderCode, freshId: string, context: Context): Promise<void> {
     // At most one old copy per provider/event. Catalog scope, new verified-copy gate and

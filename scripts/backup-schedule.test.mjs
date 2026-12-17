@@ -21,10 +21,10 @@ const at = time => Date.parse("2026-11-03T" + time + ":00Z");
 const quietDb = () => ({ prepare() { return { bind() { return this; }, async first() { return { queued: 0, running: 0 }; },
   async all() { return { results: [] }; }, async run() { return { meta: { changes: 0 } }; } }; }, async batch() { return []; } });
 
-test("backup ticks are Taiwan 03:30 and 03:45 only", async () => {
+test("backup ticks are Taiwan 03:30-04:25 except 04:00", async () => {
   const { cywebCronTasks } = await import("../shared/cyweb-cron.ts");
-  for (const t of ["19:30", "19:45"]) assert.equal(cywebCronTasks(at(t)).backup, true, t);
-  for (const t of ["19:25", "19:35", "03:30", "11:30", "19:00"]) assert.equal(cywebCronTasks(at(t)).backup, false, t);
+  for (const t of ["19:30", "19:35", "19:40", "19:45", "19:50", "19:55", "20:05", "20:10", "20:15", "20:20", "20:25"]) assert.equal(cywebCronTasks(at(t)).backup, true, t);
+  for (const t of ["19:25", "19:36", "20:00", "20:30", "03:30", "11:30", "19:00"]) assert.equal(cywebCronTasks(at(t)).backup, false, t);
 });
 
 test("disabled or absent schedule flag never touches backup providers, even at the backup minute", async () => {
@@ -42,7 +42,7 @@ test("schedule opt-in still requires backup opt-in; other minutes never start a 
   await worker.scheduled({ cron: "*/5 * * * *", scheduledTime: at("19:30") }, env);
   const busy = { BACKUP_SCHEDULE_ENABLED: "true", DB: quietDb() };
   Object.defineProperty(busy, "BACKUP_ENABLED", { get() { throw new Error("backup started outside its minute"); } });
-  await worker.scheduled({ cron: "*/5 * * * *", scheduledTime: at("19:35") }, busy);
+  await worker.scheduled({ cron: "*/5 * * * *", scheduledTime: at("19:25") }, busy);
   assert.equal(env.BACKUP_ENABLED, "false");
 });
 

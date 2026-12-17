@@ -105,6 +105,7 @@ export const actionLabels: Record<string,string> = {
   "backup.started":"開始備份","backup.completed":"完成備份","backup.failed":"備份失敗",
   "backup.rehearsal.started":"開始還原演練","backup.rehearsal.verified":"還原演練驗證成功",
   "backup.rehearsal.failed":"還原演練失敗","backup.copy.failed":"備份副本失敗",
+  "backup.exported":"備份匯出完成","backup.copy.progress":"備份副本分批驗證中",
   "backup.copy.verified":"備份副本完成",
 };
 export function actionLabel(action: string, type = ""): string {

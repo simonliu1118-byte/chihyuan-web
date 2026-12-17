@@ -11,7 +11,7 @@ try {
   const outfile = join(directory, "route.mjs");
   await build({ entryPoints: [fileURLToPath(new URL("../worker/http/backup-routes.ts", import.meta.url))], outfile,
     bundle: true, platform: "node", format: "esm", plugins: [{ name: "inject-storage-service-only", setup(builder) {
-      builder.onLoad({ filter: /worker\/backup\/runtime\.ts$/ }, () => ({ contents: "export const backupService = env => env.testService;", loader: "js" }));
+      builder.onLoad({ filter: /worker[\\/]backup[\\/]runtime\.ts$/ }, () => ({ contents: "export const backupService = env => env.testService;", loader: "js" }));
     } }] });
   ({ handleBackupRoute } = await import(pathToFileURL(outfile)));
 } finally { rmSync(directory, { recursive: true, force: true }); }
