@@ -37,7 +37,7 @@ export interface WorkLogScoringConfig {
   updatedAt: string;
 }
 
-export interface WorkLogPerson {id:number; name:string; enabled:boolean}
+export interface WorkLogPerson {storeId?:number|null; storeName?:string|null; id:number; name:string; enabled:boolean}
 export interface WorkLogConfiguration {
   actorId?:number;
   canReview?:boolean;
@@ -162,6 +162,7 @@ export interface WorkLogListResult {
 }
 
 export interface WorkLogStatisticsQuery {
+  storeId?: number | "unassigned";
   employeeId?: number;
   dateFrom?: string;
   dateTo?: string;

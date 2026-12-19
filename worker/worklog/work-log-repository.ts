@@ -295,6 +295,12 @@ export class WorkLogRepository {
     const where = ["status_code='reviewed'","scoring_enabled=1"];
     const params: D1Scalar[] = [];
     if (query.employeeId != null && Number.isInteger(query.employeeId) && query.employeeId > 0) { where.push("employee_id=?"); params.push(query.employeeId); }
+    if (query.storeId === "unassigned") {
+      where.push("NOT EXISTS (SELECT 1 FROM hr_employee_current e WHERE e.member_id=work_logs.employee_id AND e.store_id IS NOT NULL)");
+    } else if (query.storeId != null) {
+      where.push("employee_id IN (SELECT member_id FROM hr_employee_current WHERE store_id=? AND member_id IS NOT NULL)");
+      params.push(query.storeId);
+    }
     if (query.dateFrom) { where.push("log_date>=?"); params.push(query.dateFrom); }
     if (query.dateTo) { where.push("log_date<=?"); params.push(query.dateTo); }
     const result = await this.db.prepare(`

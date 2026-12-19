@@ -519,6 +519,8 @@ export async function acceptBusinessHttpAuthority(db: D1Database, componentId: n
     data: { reviewedCount: number; totalFinalScore: string; points: { workLogId: number }[] };
   }).data;
   check(stats.reviewedCount === 1 && stats.totalFinalScore === "1" && stats.points[0]?.workLogId === log.id, "WORKLOG_HTTP_REVIEW_STATS");
+  const scopedStats = async (store:string) => (await (await expect("worklogs/statistics?employeeId="+owner.employee_id+"&storeId="+store,200)).json() as {data:{reviewedCount:number}}).data.reviewedCount;
+  check(await scopedStats("unassigned")===1 && await scopedStats("999999")===0,"WORKLOG_HTTP_STORE_SCOPE");
   const finalized = await snapshot();
   employee = "http-acceptance-owner"; role = "USER";
   await expect(logPath + "/withdraw", 422, "POST", { expectedRevision: logRevision });

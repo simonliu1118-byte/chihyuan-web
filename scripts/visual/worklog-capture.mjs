@@ -5,7 +5,7 @@ const output=process.argv[2]??"worklog-shots";
 mkdirSync(output,{recursive:true});
 const origin="http://127.0.0.1:4218";
 const browser=await chromium.launch(process.env.PW_CHANNEL?{channel:process.env.PW_CHANNEL}:{});
-const people=[{id:1,name:"林小安",enabled:false},{id:2,name:"陳小文",enabled:true},{id:3,name:"周主管",enabled:false}];
+const people=[{id:1,name:"林小安",storeId:1,storeName:"台北門市",enabled:false},{id:2,name:"陳小文",storeId:2,storeName:"高雄門市",enabled:true},{id:3,name:"周主管",enabled:false}];
 const categories=["門市作業","客服","商品上架"].map((name,i)=>({id:i+1,name,inputMode:i?"quantity":"boolean",isActive:true}));
 function log(id,statusCode="created",employeeId=1){
  const logDate="2026-12-"+(21-id);
@@ -36,6 +36,7 @@ for(const width of [1440,390]){
   return route.fulfill({json:{ok:true,requestId:"mock",data}});
  });
  async function capture(name){
+  if(process.env.STATS_ONLY&&!name.startsWith("stats"))return;
   await p.waitForTimeout(300);
   if(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error("overflow "+name);
   await p.screenshot({path:output+"/"+name+"-"+width+".png",fullPage:width===1440||!["confirm","score","review","confirmed"].includes(name)});
@@ -62,7 +63,19 @@ for(const width of [1440,390]){
  if(width===390){await p.waitForTimeout(500);await p.getByText("已確認補貨明細",{exact:true}).evaluate(el=>el.scrollIntoView({block:"center"}))}
  await capture("confirmed");
  await p.evaluate(()=>window.scrollTo(0,0));
- await click("績效統計");await capture("stats");await click("工作日誌");await p.waitForTimeout(600);
+ await click("績效統計");
+ const store=p.getByLabel("門市",{exact:true}), employee=p.getByLabel("員工",{exact:true});
+ await capture("stats");
+ if(!await employee.isDisabled())throw Error("employee before store");
+ await store.selectOption("2");
+ if(await employee.locator("option").count()!==2)throw Error("employee scope");
+ await employee.selectOption("2");
+ await capture("stats-selected");
+ await p.locator(".cy-month-label").click();await capture("stats-picker");await p.keyboard.press("Escape");
+ await store.selectOption("1");
+ if(await employee.inputValue()!=="0")throw Error("stale employee");
+ await store.selectOption("unassigned");await employee.selectOption("3");
+ await click("工作日誌");await p.waitForTimeout(600);
  await date(16);await click("確認與計分");await capture("score");await click("取消");
  await p.reload();await p.waitForTimeout(800);await date(15);
  await p.getByRole("button",{name:"撤回",exact:true}).waitFor();
