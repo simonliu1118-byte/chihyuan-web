@@ -81,13 +81,18 @@ export function deleteWorkLogCreated(
 
 function transition(
   workLogId: number,
-  action: "submit" | "withdraw" | "cancel-review",
+  action: "return" | "submit" | "withdraw" | "cancel-review",
   input: WorkLogTransitionRequest,
 ): Promise<WorkLogDetail> {
   return apiRequest<WorkLogDetail>(
     `/api/business/worklogs/${encodeURIComponent(String(workLogId))}/${action}`,
     { method: "POST", json: input },
   );
+}
+
+export function returnWorkLog(id:number,input:WorkLogTransitionRequest){return transition(id,"return",input)}
+export function saveScorer(id:number,enabled:boolean){
+ return apiRequest("/api/business/worklogs/scorer",{method:"PUT",json:{id,enabled}});
 }
 
 export function submitWorkLog(

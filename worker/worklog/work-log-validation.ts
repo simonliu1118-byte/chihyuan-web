@@ -21,6 +21,7 @@ export interface NormalizedWorkLogEntryCategory {
 
 export interface NormalizedWorkLogEntry {
   entryTypeCode: string;
+  note:string|null;
   content: string | null;
   platformId: number | null;
   sortOrder: number;
@@ -125,6 +126,7 @@ function normalizeProfile(raw: unknown): NormalizedWorkLogProfile {
         : {};
       const entryBag = new ValidationBag(row);
       const entryTypeCode = entryBag.requiredText("entryTypeCode", { maxLength: 80 }) ?? "";
+      const note = entryBag.optionalText("note",{maxLength:500});
       const content = entryBag.optionalText("content", { maxLength: 4000 });
       Object.entries(entryBag.fields()).forEach(([key, message]) => { errors[`${path}.${key}`] = message; });
       const platformId = positiveId(row.platformId, `${path}.platformId`, errors, true);
@@ -161,7 +163,7 @@ function normalizeProfile(raw: unknown): NormalizedWorkLogProfile {
         }
       }
       if (!content && categories.length === 0) errors[`${path}.content`] = "內容與分類至少需要一項";
-      entries.push({ entryTypeCode, content, platformId, sortOrder, categories });
+      entries.push({ note, entryTypeCode, content, platformId, sortOrder, categories });
     });
   }
 

@@ -1,6 +1,6 @@
 # CY Web WorkLog Module Contract
 
-> Status: staged domain/service foundation before protected HTTP wiring.
+> V0.34.0 • protected WorkLog API and shared employee sheets.
 >
 > Public source implements the generic configurable WorkLog capability. Chihyuan production category/platform/scoring values are runtime D1 configuration and are not source-code defaults.
 
@@ -170,9 +170,13 @@ The initial statistics contract returns:
 
 Ordinary users are limited to their own statistics unless cross-employee reporting permission is granted.
 
-## 11. Generated reference
+## 11. Internal identity
 
-`work_log_ref` is produced through a server-side reference-provider boundary. The final display format remains intentionally unfrozen in Public source.
+The previous work_log_ref is neither displayed nor searched. Legacy references remain unchanged. New records mirror the internal primary key in this required compatibility column.
+
+## Optional scoring and mandatory review
+
+Migration 0112 snapshots app_members.worklog_scoring (off by default) into work_logs.scoring_enabled on insert. Existing records keep scoring. Unscored reviews store zero only for compatibility with the original review constraint. Public results return null scores and statistics exclude these logs. An administrator may return another employee’s pending record to created with a required reason. Resubmission clears the displayed reason and keeps the audit event. Approval locks edits. Cancellation requires a reason. Work item notes are separate from reviewer remarks.
 
 Legacy readable-ID formatting is not a relational identity contract.
 

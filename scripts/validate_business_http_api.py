@@ -116,7 +116,9 @@ def main() -> int:
         "allowReview: admin",
         "allowCrossEmployeeRead: admin",
         'opaqueReference("WO")',
-        'opaqueReference("WL", logDate)',
+        'new WorkLogService(env.DB)',
+        'service.returnForEdit(',
+        'worklog_scoring',
     ):
         if token not in phase2:
             raise AssertionError(f"phase 2 business HTTP boundary missing: {token}")

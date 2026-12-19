@@ -468,6 +468,11 @@ export async function acceptBusinessHttpAuthority(db: D1Database, componentId: n
   role="USER";
 
   // WorkLog owner scope and ADMIN review are derived from the provider, not body.
+  const scorerId=await memberId();
+  await expect("worklogs/scorer",403,"PUT",{id:scorerId,enabled:true});
+  role="ADMIN";
+  await expect("worklogs/scorer",200,"PUT",{id:scorerId,enabled:true});
+  role="USER";
   const logResponse = await expect("worklogs", 201, "POST", {
     logDate: "2026-10-02", dateFrom: "2026-10-02", dateTo: "2026-10-02", workDays: "1", typeCode: "daily",
     entries: [{ entryTypeCode: "standard", content: "Isolated HTTP WorkLog", sortOrder: 0, categories: [] }], ...spoof,

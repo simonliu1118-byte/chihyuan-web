@@ -1,3 +1,8 @@
+import {ReorderHandle} from "../../ui/actions/ReorderHandle";
+import {RecordSheet,RecordRows,type RowColumn} from "../../ui/forms/RecordSheet";
+import {ModuleSections} from "../../ui/mobile/ModuleSections";
+import {Button} from "../../ui/primitives/Button";
+import {returnWorkLog} from "../api/work-log-runtime-client";
 import { DateInput } from "../../ui/forms/DateInput";
 import {Field,CheckField,FormSection,RequiredRows} from "../../ui/forms/Field";
 import { formatDate } from "../../ui/foundation/format";
@@ -53,6 +58,7 @@ interface CategoryDraft {
 }
 
 interface EntryDraft {
+  note:string;
   key: string;
   entryTypeCode: string;
   content: string;
@@ -70,7 +76,7 @@ interface WorkLogDraft {
 }
 
 const statusText: Record<WorkLogStatusCode, string> = {
-  created: "已建檔",
+  created: "草稿",
   pending_review: "待審核",
   reviewed: "已審核",
 };
@@ -93,7 +99,7 @@ function key(prefix: string): string {
 function newEntry(): EntryDraft {
   return {
     key: key("entry"),
-    entryTypeCode: "",
+    entryTypeCode: "工作",note:"",
     content: "",
     platformId: null,
     categories: [],
@@ -107,7 +113,7 @@ function newDraft(): WorkLogDraft {
     dateFrom: date,
     dateTo: date,
     workDays: "1",
-    typeCode: "",
+    typeCode: "日誌",
     entries: [newEntry()],
   };
 }
@@ -121,7 +127,7 @@ function draftFromDetail(detail: WorkLogDetail): WorkLogDraft {
     typeCode: detail.typeCode,
     entries: detail.entries.map((entry) => ({
       key: `entry-${entry.id}`,
-      entryTypeCode: entry.entryTypeCode,
+      entryTypeCode: entry.entryTypeCode,note:entry.note??"",
       content: entry.content ?? "",
       platformId: entry.platformId,
       categories: entry.categories.map((category) => ({
@@ -148,6 +154,9 @@ function errorMessage(error: unknown): string {
 }
 
 export function WorkLogOperationalPage() {
+  const [tab,setTab]=useState("mine");
+  const [person,setPerson]=useState(0);
+  const [month,setMonth]=useState(today().slice(0,7));
   const [configuration, setConfiguration] = useState<WorkLogConfiguration | null>(null);
   const [statistics, setStatistics] = useState<WorkLogStatisticsResult | null>(null);
   const [rows, setRows] = useState<readonly WorkLogSummary[]>([]);
@@ -176,12 +185,12 @@ export function WorkLogOperationalPage() {
   }))).allowed;
   const [reviewDraft, setReviewDraft] = useState<null | { record: WorkLogDetail; workDays: string; remark: string;
     entries: { entryId: number; content: string; score: string; remark: string }[] }>(null);
-  const [reasonDraft, setReasonDraft] = useState<null | { record: WorkLogDetail; kind: "withdraw" | "cancel"; reason: string }>(null);
+  const [reasonDraft, setReasonDraft] = useState<null | { record: WorkLogDetail; kind: "withdraw" | "cancel" | "return"; reason: string }>(null);
   const reviewFormId = useId(), reasonFormId = useId();
   const reviewGuard = useUnsavedChangesGuard({ active: !!reviewDraft && (reviewDraft.workDays !== reviewDraft.record.workDays ||
     reviewDraft.remark !== (reviewDraft.record.reviewRemark ?? "") || reviewDraft.entries.some(entry => {
       const original = reviewDraft.record.entries.find(row => row.id === entry.entryId);
-      return entry.score !== (original?.reviewScore ?? "") || entry.remark !== (original?.reviewRemark ?? "");
+      return entry.score !== (original?.reviewScore ?? estimate(original?.categories??[])) || entry.remark !== (original?.reviewRemark ?? "");
     })) });
   const reasonGuard = useUnsavedChangesGuard({ active: !!reasonDraft?.reason });
   async function closeReview() {
@@ -198,26 +207,28 @@ export function WorkLogOperationalPage() {
   useSettingsSaved(useCallback(() => setRefreshEpoch(value => value + 1), []));
   useEffect(() => {
     let cancelled = false;
-    void Promise.all([
-      loadWorkLogConfiguration(false),
-      loadWorkLogStatistics(),
-    ])
-      .then(([config, stats]) => {
-        if (cancelled) return;
-        setConfiguration(config);
-        setStatistics(stats);
-      })
-      .catch((error) => {
-        if (!cancelled) reportError(errorMessage(error));
-      });
-    return () => { cancelled = true; };
-  }, [refreshEpoch]);
+    void loadWorkLogConfiguration().then(config=>{if(!cancelled)setConfiguration(config)})
+      .catch(error=>{if(!cancelled)reportError(errorMessage(error))});
+    return ()=>{cancelled=true};
+  },[refreshEpoch]);
+  const actor=configuration?.actorId;
+  const employeeId=tab==="mine"?actor:person||undefined;
+  useEffect(()=>{
+    if(tab!=="stats"||!month)return;
+    let active=true;
+    setStatistics(null);
+    const dateTo=month+"-"+new Date(+month.slice(0,4),+month.slice(5),0).getDate();
+    void loadWorkLogStatistics({employeeId,dateFrom:month+"-01",dateTo})
+      .then(data=>{if(active)setStatistics(data)}).catch(e=>{if(active)reportError(errorMessage(e))});
+    return ()=>{active=false};
+  },[month,employeeId,tab,refreshEpoch]);
 
-  useEffect(() => {
-    let cancelled = false;
+  useEffect(()=>{
+    if(tab==="stats"||!configuration)return;
+    let cancelled=false;
     const timer = window.setTimeout(() => {
       setLoadingList(true);
-      const listQuery = {
+      const listQuery = {employeeId,
         q: query.trim() || undefined,
         statusCode: statusFilter ? statusFilter as WorkLogStatusCode : undefined,
         limit: 100,
@@ -247,11 +258,11 @@ export function WorkLogOperationalPage() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [query, statusFilter, refreshEpoch, editing, creating]);
+  }, [query, statusFilter, refreshEpoch, editing, creating,employeeId,tab,configuration]);
 
   useEffect(() => {
     if (selectedId == null || creating) {
-      if (creating) setSelected(null);
+      setSelected(null);
       return;
     }
     let cancelled = false;
@@ -335,7 +346,8 @@ export function WorkLogOperationalPage() {
   }
 
   function removeEntry(index: number) {
-    if (!draft || draft.entries.length <= 1) return;
+    if(!draft)return;
+    if(draft.entries.length===1){setDraft({...draft,entries:[newEntry()]});return}
     setDraft({ ...draft, entries: draft.entries.filter((_, entryIndex) => entryIndex !== index) });
   }
 
@@ -369,8 +381,8 @@ export function WorkLogOperationalPage() {
   async function save(event: FormEvent) {
     event.preventDefault();
     if (!draft || busy) return;
-    const issues=draft.entries.flatMap((entry,i)=>!entry.entryTypeCode.trim()||(!entry.content.trim()&&entry.categories.length===0)
-      ? ["工作項目 "+(i+1)+" 請填寫項目類型以及工作內容或計分分類"]:[]);
+    const issues=draft.entries.flatMap((entry,i)=>!entry.content.trim()&&!entry.categories.length
+      ? ["工作項目 "+(i+1)+" 請填寫工作內容或分類"]:[]);
     if(issues.length){reportError(issues.join("；"));return;}
 
     const profile = {
@@ -380,7 +392,7 @@ export function WorkLogOperationalPage() {
       workDays: draft.workDays.trim(),
       typeCode: draft.typeCode.trim(),
       entries: draft.entries.map((entry, entryIndex) => ({
-        entryTypeCode: entry.entryTypeCode.trim(),
+        entryTypeCode: entry.entryTypeCode.trim(),note:entry.note.trim()||null,
         content: entry.content.trim() || null,
         platformId: entry.platformId,
         sortOrder: entryIndex,
@@ -453,9 +465,13 @@ export function WorkLogOperationalPage() {
   function review() {
     if (!selected || selected.statusCode !== "pending_review") return;
     setMessage(null);
+    if(!selected.scoring){
+      void runAction(()=>reviewWorkLog(selected.id,{expectedRevision:selected.revision,workDays:selected.workDays,entries:[]}),"工作日誌已審核。");
+      return;
+    }
     setReviewDraft({ record: selected, workDays: selected.workDays, remark: selected.reviewRemark ?? "",
       entries: selected.entries.map(entry => ({ entryId: entry.id, content: entry.content || `工作項目 ${entry.id}`,
-        score: entry.reviewScore ?? "", remark: entry.reviewRemark ?? "" })) });
+        score: entry.reviewScore ?? estimate(entry.categories), remark: entry.reviewRemark ?? "" })) });
   }
 
   async function saveReview(event: FormEvent) {
@@ -485,13 +501,13 @@ export function WorkLogOperationalPage() {
     if (!reasonDraft || busy) return;
     const value = reasonDraft, payload = { expectedRevision: value.record.revision, reason: value.reason.trim() || null };
     if (await runAction(() => value.kind === "withdraw" ? withdrawWorkLog(value.record.id, payload)
-      : cancelWorkLogReview(value.record.id, payload), value.kind === "withdraw" ? "工作日誌已撤回，可繼續修改。"
-      : "審核已取消，工作日誌回到待審核。")) setReasonDraft(null);
+      : value.kind==="return"?returnWorkLog(value.record.id,payload): cancelWorkLogReview(value.record.id, payload), value.kind === "withdraw" ? "工作日誌已撤回，可繼續修改。"
+      : value.kind==="return"?"已退回修改":"審核已取消，工作日誌回到待審核。")) setReasonDraft(null);
   }
 
   async function deleteDraft() {
     if (!selected || selected.statusCode !== "created" || busy) return;
-    if (!await confirm({ title: "刪除工作日誌？", description: `確定刪除 ${selected.workLogRef}？此操作無法復原。`,
+    if (!await confirm({ title: "刪除工作日誌？", description: `確定刪除 ${formatDate(selected.logDate)} 的日誌？此操作無法復原。`,
       confirmLabel: "刪除", confirmTone: "danger" })) return;
     setBusy(true);
     setMessage(null);
@@ -518,49 +534,107 @@ export function WorkLogOperationalPage() {
     return platformById.get(platformId)?.name ?? `Platform #${platformId}`;
   }
 
-  if (!listReady) return <Loading />;
+  if (!listReady) return message?<FeedbackBanner message={message} tone={messageTone}/>:<Loading />;
 
+  const current=draft??(selected&&selected.id===selectedId?draftFromDetail(selected):null);
+  const own=selected?.employeeId===actor&&tab==="mine";
+  const reviewer=!!configuration?.canReview&&selected?.employeeId!==actor&&tab==="review";
+  const scored=creating?configuration?.scoring:selected?.scoring;
+  const name=selected?.employee.displayName||selected?.employee.employeeNo||configuration?.people?.find(p=>p.id===actor)?.name;
+  function estimate(categories:readonly {workLogCategoryId:number|null;quantity:string}[]){
+    const values=categories.flatMap(c=>{
+      const rule=configuration?.scoringRows.find(r=>r.isActive&&r.workLogCategoryId===c.workLogCategoryId);
+      return rule?.scoreValue!=null?[Number(rule.scoreValue)*Number(c.quantity)]:[];
+    });
+    return values.length?String(Number(values.reduce((a,b)=>a+b,0).toFixed(4))):"";
+  }
+  const columns:RowColumn<EntryDraft>[]=[
+    {label:"工作分類",width:"17%",view:r=>r.categories.map(c=>categoryLabel(c.workLogCategoryId!)).join("、")|| (r.entryTypeCode==="工作"?"—":r.entryTypeCode),
+     edit:(r,i)=><div className="wl-stack wl-categories">{(r.categories.length?r.categories:[null]).map((c,j)=>
+      <select className="cy-op-input" key={c?.key??"empty"} aria-label="工作分類" value={c?.workLogCategoryId??""} onChange={e=>{
+       if(!e.target.value)patchEntry(i,{categories:r.categories.filter((_,k)=>k!==j)});
+       else if(!c)patchEntry(i,{categories:[{key:key("category"),workLogCategoryId:+e.target.value,quantity:"1"}]});
+       else selectCategory(i,j,+e.target.value);
+      }}><option value="">未分類</option>{configuration?.categories.filter(a=>a.isActive||a.id===c?.workLogCategoryId).map(a=><option key={a.id} value={a.id} disabled={r.categories.some((v,k)=>k!==j&&v.workLogCategoryId===a.id)}>{a.name}</option>)}</select>)}
+      {r.categories.length>0&&configuration?.categories.some(a=>a.isActive&&!r.categories.some(c=>c.workLogCategoryId===a.id))&&<button aria-label="加入分類" className="cy-op-button mini soft" type="button" onClick={()=>addCategory(i)}>＋</button>}</div>},
+    {label:"平台",width:"14%",view:r=>r.platformId?platformLabel(r.platformId):"—",edit:(r,i)=><select className="cy-op-input" value={r.platformId??""} onChange={e=>patchEntry(i,{platformId:+e.target.value||null})}><option value="">未指定</option>{configuration?.platforms.filter(a=>a.isActive||r.platformId===a.id).map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select>},
+    {label:"工作內容",view:r=>r.content,edit:(r,i)=><textarea className="cy-op-input" rows={1} maxLength={4000} value={r.content} onChange={e=>patchEntry(i,{content:e.target.value})}/>},
+    {label:"數量",width:"10%",view:r=>r.categories.map(c=>categoryById.get(c.workLogCategoryId!)?.inputMode==="boolean"?"✓":c.quantity).join("、")||"—",edit:(r,i)=><div className="wl-stack">{r.categories.map((c,j)=>categoryById.get(c.workLogCategoryId!)?.inputMode==="boolean"?<span key={c.key}>✓</span>:<input className="cy-op-input" key={c.key} aria-label="數量" inputMode="decimal" value={c.quantity} onChange={e=>patchCategory(i,j,{quantity:e.target.value})}/>)}</div>},
+    {label:"備註",width:"17%",view:r=>r.note,edit:(r,i)=><input className="cy-op-input" maxLength={500} value={r.note} onChange={e=>patchEntry(i,{note:e.target.value})}/>},
+  ];
+  if(scored)columns.push({label:selected?.statusCode==="reviewed"?"得分":"試算",width:"11%",view:r=>{
+    const entry=selected?.entries.find(e=>"entry-"+e.id===r.key);
+    return selected?.statusCode==="reviewed"?<>{entry?.reviewScore??"—"} {entry?.reviewRemark}</>:estimate(r.categories)||"—";
+  },edit:r=><output>{estimate(r.categories)||"—"}</output>});
+  function move(from:number,to:number){
+    if(!draft||from===to||from<0||to<0||to>=draft.entries.length)return;
+    const entries=[...draft.entries];entries.splice(to,0,...entries.splice(from,1));
+    setDraft({...draft,entries});
+  }
+  if(editing)columns.unshift({label:"排序",width:"44px",view:()=>null,edit:(r,i)=>
+    <ReorderHandle label={"移動工作項目 "+(i+1)} draggable
+     onDragStart={e=>e.dataTransfer.setData("application/x-cy-worklog",r.key)}
+     onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();move(current!.entries.findIndex(row=>row.key===e.dataTransfer.getData("application/x-cy-worklog")),i)}}
+     onKeyDown={e=>{if(e.key==="ArrowUp"||e.key==="ArrowDown"){e.preventDefault();move(i,i+(e.key==="ArrowUp"?-1:1))}}}/>});
+  const actions=current&&selected&&!editing?<>{own&&selected.statusCode==="created"&&<>
+    <Button type="button" tone="secondary" disabled={busy} onClick={startEdit}>修改</Button>
+    <Button type="button" disabled={busy} onClick={()=>track("submit",submit())}>送出審核</Button>
+    <OverflowMenu items={[{label:"刪除",danger:true,disabled:busy,onClick:()=>track("deleteDraft",deleteDraft())}]}/></>}
+    {own&&selected.statusCode==="pending_review"&&<Button tone="secondary" disabled={busy} onClick={withdraw}>撤回審核</Button>}
+    {reviewer&&selected.statusCode==="pending_review"&&<>
+    <Button tone="secondary" disabled={busy} onClick={()=>setReasonDraft({record:selected,kind:"return",reason:""})}>退回修改</Button>
+    <Button disabled={busy} onClick={review}>{scored?"審核計分":"審核通過"}</Button></>}
+    {reviewer&&selected.statusCode==="reviewed"&&<Button tone="danger" disabled={busy} onClick={cancelReview}>取消審核</Button>}
+    </>:null;
   return (
     <div className="cy-worklog-op">
+      <ModuleSections label="工作日誌功能" value={tab} disabled={busy} sections={[
+        {key:"mine",label:"我的日誌"},...(configuration?.canReview?[{key:"review",label:"日誌審核"}]:[]),
+        ...(configuration?.canReview||configuration?.scoring?[{key:"stats",label:"績效統計"}]:[])
+      ]} onChange={async next=>{
+        if(next===tab||!await canLeave())return;
+        setDraft(null);setCreating(false);setEditing(false);setSelected(null);setSelectedId(null);setRows([]);setPerson(0);pane.close();
+        setQuery("");setStatusFilter(next==="review"?"pending_review":"");setMessage(null);setTab(next);
+      }}/>
+      {tab!=="mine"&&<div className="wl-filter">
+       {tab==="stats"&&<input aria-label="統計月份" className="cy-op-input" type="month" value={month} onChange={e=>{if(e.target.value)setMonth(e.target.value)}}/>}
+       {configuration?.canReview&&<select className="cy-op-input" aria-label="員工" value={person} onChange={e=>setPerson(+e.target.value)}><option value={0}>全部員工</option>{configuration.people?.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select>}
+      </div>}
       {confirmationDialog}
-      <Dialog showCloseButton={false} open={reviewDraft !== null} title="審核工作日誌" size="medium" dismissible={false}
+      <Dialog showCloseButton={false} open={reviewDraft !== null} title="審核工作日誌" size="large" dismissible={false}
         onClose={() => void closeReview()} footer={<div className="cy-dialog-action-row">
           <button type="button" className="cy-op-button" disabled={busy} onClick={() => void closeReview()}>取消</button>
           <button type="submit" form={reviewFormId} className="cy-op-button primary" disabled={busy} aria-busy={busy || undefined}>完成審核</button>
         </div>}>
         {reviewDraft ? <form onKeyDown={enterAdvancesFields} id={reviewFormId} onSubmit={event => void saveReview(event)}>
     <FormSection>
-          <p>{reviewDraft.record.workLogRef}</p>
-          {message ? <p role="alert" className="cy-auth-error">{message}</p> : null}
-          <div className="cy-f-grid">
-            <Field label="工作日數" size="s" required><input className="cy-op-input" inputMode="decimal" disabled={busy} value={reviewDraft.workDays}
-              onChange={event => setReviewDraft({ ...reviewDraft, workDays: event.target.value })} /></Field>
-            <Field label="整體審核備註" size="l"><textarea className="cy-op-input" disabled={busy} value={reviewDraft.remark}
-              onChange={event => setReviewDraft({ ...reviewDraft, remark: event.target.value })} /></Field>
-          </div>
-          {reviewDraft.entries.map((entry, index) => <section className="cy-op-subsection" key={entry.entryId}>
-            <h3>工作項目 {index + 1}</h3><p>{entry.content}</p>
-            <div className="cy-f-grid">
-              <Field label="審核分數（留空不計分）" size="s"><input className="cy-op-input" inputMode="decimal" disabled={busy} value={entry.score}
-                onChange={event => setReviewDraft({ ...reviewDraft, entries: reviewDraft.entries.map((row, i) => i === index ? { ...row, score: event.target.value } : row) })} /></Field>
-              <Field label="項目審核備註" size="l"><textarea className="cy-op-input" disabled={busy} value={entry.remark}
-                onChange={event => setReviewDraft({ ...reviewDraft, entries: reviewDraft.entries.map((row, i) => i === index ? { ...row, remark: event.target.value } : row) })} /></Field>
-            </div>
-          </section>)}
-        
+          {message&&<p role="alert">{message}</p>}
+          <RecordSheet label="審核資料" mobileColumns={2} editing rows={[{columns:"1fr 1fr 1fr 2fr",cells:[
+           {label:"員工",view:reviewDraft.record.employee.displayName},
+           {label:"日誌日期",view:formatDate(reviewDraft.record.logDate)},
+           {label:"工作日數",required:true,view:null,edit:<input className="cy-op-input" inputMode="decimal" disabled={busy} value={reviewDraft.workDays} onChange={e=>setReviewDraft({...reviewDraft,workDays:e.target.value})}/>},
+           {label:"整體審核備註",view:null,edit:<input className="cy-op-input" disabled={busy} value={reviewDraft.remark} onChange={e=>setReviewDraft({...reviewDraft,remark:e.target.value})}/>},
+          ]}]}/>
+          <table className="cy-op-table cy-rt"><thead><tr><th>工作內容</th><th style={{width:"15%"}}>試算</th><th style={{width:"18%"}}>核定分數</th><th style={{width:"28%"}}>項目審核備註</th></tr></thead>
+          <tbody>{reviewDraft.entries.map((entry,i)=><tr key={entry.entryId}>
+            <td data-label="工作內容">{entry.content}</td>
+            <td data-label="試算">{estimate(reviewDraft.record.entries[i].categories)||"—"}</td>
+            <td data-label="核定分數"><input className="cy-op-input" aria-label={"第"+(i+1)+"項核定分數"} inputMode="decimal" disabled={busy} value={entry.score} onChange={e=>setReviewDraft({...reviewDraft,entries:reviewDraft.entries.map(r=>r===entry?{...r,score:e.target.value}:r)})}/></td>
+            <td data-label="項目審核備註"><input className="cy-op-input" aria-label={"第"+(i+1)+"項備註"} disabled={busy} value={entry.remark} onChange={e=>setReviewDraft({...reviewDraft,entries:reviewDraft.entries.map(r=>r===entry?{...r,remark:e.target.value}:r)})}/></td>
+          </tr>)}</tbody></table>
     </FormSection>
   </form> : null}
       </Dialog>
-      <Dialog showCloseButton={false} open={reasonDraft !== null} title={reasonDraft?.kind === "cancel" ? "取消審核" : "撤回審核"}
+      <Dialog showCloseButton={false} open={reasonDraft !== null} title={reasonDraft?.kind==="return"?"退回修改":reasonDraft?.kind === "cancel" ? "取消審核" : "撤回審核"}
         size="small" dismissible={false} onClose={() => void closeReason()} footer={<div className="cy-dialog-action-row">
           <button type="button" className="cy-op-button" disabled={busy} onClick={() => void closeReason()}>取消</button>
           <button type="submit" form={reasonFormId} className="cy-op-button primary" disabled={busy} aria-busy={busy || undefined}>確認</button>
         </div>}>
         {reasonDraft ? <form onKeyDown={enterAdvancesThenSubmits} id={reasonFormId} onSubmit={event => void saveReason(event)}>
     <FormSection>
-          <p>{reasonDraft.record.workLogRef}</p>
+          <p>{formatDate(reasonDraft.record.logDate)}</p>
           {message ? <p role="alert" className="cy-auth-error">{message}</p> : null}
-          <Field label="原因（可留空）" size="l"><textarea className="cy-op-input" disabled={busy} value={reasonDraft.reason}
+          <Field label="原因" required={reasonDraft.kind!=="withdraw"} size="l"><textarea className="cy-op-input" required={reasonDraft.kind!=="withdraw"} disabled={busy} value={reasonDraft.reason}
             onChange={event => setReasonDraft({ ...reasonDraft, reason: event.target.value })} /></Field>
         
     </FormSection>
@@ -569,6 +643,7 @@ export function WorkLogOperationalPage() {
       
       <FeedbackBanner message={message} tone={messageTone} />
 
+      {tab==="stats"?<>
       <section className="cy-worklog-summary" aria-label="已審核統計">
         <div><span>已審核筆數</span><strong>{statistics?.reviewedCount ?? "—"}</strong></div>
         <div><span>工作日數</span><strong>{statistics?.totalWorkDays ?? "—"}</strong></div>
@@ -587,19 +662,21 @@ export function WorkLogOperationalPage() {
         </details> : null}
       </section>
 
-      <div className="cy-md" data-pane={pane.pane}>
+      <table className="cy-op-table cy-rt"><thead><tr><th>日期</th><th>員工</th><th>工作日數</th><th>總分</th><th>平均日分</th></tr></thead>
+      <tbody>{statistics?.points.map(r=><tr key={r.workLogId}><td data-label="日期">{formatDate(r.logDate)}</td><td data-label="員工">{r.employeeName}</td><td data-label="工作日數">{r.workDays}</td><td data-label="總分">{r.finalScore}</td><td data-label="平均日分">{r.averageDailyScore}</td></tr>)}</tbody></table>
+      </>:<div className="cy-md" data-pane={pane.pane}>
         <section className="cy-op-panel cy-md-list" aria-label="工作日誌清單">
           {compact?<DataViewToolbar searchValue={query} onSearchChange={setQuery} searchLabel="搜尋工作日誌"
-             searchPlaceholder="搜尋日誌編號、類型、內容"
+             searchPlaceholder="搜尋姓名、編號、內容"
              filters={<StatusFilter label="日誌狀態" value={statusFilter} onChange={setStatusFilter} counts={statusCounts}
                options={(Object.keys(statusText) as (keyof typeof statusText)[]).map(code=>({code,label:statusText[code],tone:workLogTone[code]}))}/>}
              activeFilterCount={statusFilter?1:0}
-             actions={<button type="button" className="cy-op-button primary" disabled={busy} onClick={()=>void startCreate()}>＋ 新增日誌</button>}
+             actions={tab==="mine"&&<button type="button" className="cy-op-button primary" disabled={busy} onClick={()=>void startCreate()}>＋ 新增日誌</button>}
              resultSummary={loadingList?"載入中":paging.hasMore?`已載入 ${rows.length} 筆，還有更多`:`共 ${rows.length} 筆`}/>
             :          <div className="cy-md-toolbar">
             <div className="cy-md-toolbar-lead">
-              <button type="button" className="cy-op-button primary" disabled={busy} onClick={() => void startCreate()}>＋ 新增日誌</button>
-              <input className="cy-op-input" type="search" aria-label="搜尋工作日誌" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜尋日誌編號、類型、內容" />
+              {tab==="mine"&&<button type="button" className="cy-op-button primary" disabled={busy} onClick={() => void startCreate()}>＋ 新增日誌</button>}
+              <input className="cy-op-input" type="search" aria-label="搜尋工作日誌" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜尋姓名、編號、內容" />
             </div>
             <StatusFilter label="日誌狀態" value={statusFilter} onChange={setStatusFilter} counts={statusCounts}
               options={(Object.keys(statusText) as (keyof typeof statusText)[]).map((code) => ({ code, label: statusText[code], tone: workLogTone[code] }))} />
@@ -607,16 +684,16 @@ export function WorkLogOperationalPage() {
           </div>}
           <div className="cy-op-list">
             {rows.map(row=>compact?<ListRow key={row.id} title={`${formatDate(row.logDate)} · ${row.workDays} 日`}
-               subtitle={`${row.workLogRef} · 員工 #${row.employeeId}`}
-               trailing={<StatusChip tone={workLogTone[row.statusCode]}>{statusText[row.statusCode]}</StatusChip>}
+               subtitle={row.employeeName}
+               trailing={<StatusChip tone={workLogTone[row.statusCode]}>{row.returnReason?"已退回":statusText[row.statusCode]}</StatusChip>}
                selected={selectedId===row.id}
                onClick={async()=>{if(!busy&&await canLeave()){setEditing(false);setCreating(false);setDraft(null);setSelectedId(row.id);pane.open()}}}/>
-             :<button key={row.id} type="button" className={`cy-op-list-row cy-status-row ${selectedId===row.id?"active":""}`}
+             :<button key={row.id} type="button" className={`cy-op-list-row cy-status-row wl-row ${selectedId===row.id?"active":""}`}
                aria-current={selectedId===row.id?"true":undefined}
                onClick={async()=>{if(!busy&&await canLeave()){setEditing(false);setCreating(false);setDraft(null);setSelectedId(row.id);pane.open()}}}>
-               <strong>{formatDate(row.logDate)} · {row.workDays} 日</strong>
-               <span><span className="cy-mono">{row.workLogRef}</span> · 員工 #{row.employeeId}</span>
-               <StatusChip tone={workLogTone[row.statusCode]}>{statusText[row.statusCode]}</StatusChip>
+               <strong>{formatDate(row.logDate)}</strong>
+               <span>{tab==="mine"?row.workDays+" 日":row.employeeName}</span>
+               <StatusChip tone={workLogTone[row.statusCode]}>{row.returnReason?"已退回":statusText[row.statusCode]}</StatusChip>
              </button>)}
             {loadingList && rows.length === 0 ? <Loading /> : null}
             {!loadingList && rows.length === 0 ? <div className="cy-op-empty">沒有符合條件的工作日誌。</div> : null}
@@ -626,104 +703,24 @@ export function WorkLogOperationalPage() {
 
         <section className="cy-op-panel cy-md-detail">
           <MasterDetailBack label="工作日誌清單" disabled={busy} onBack={async () => { if (editing) { if (busy || !await canLeave()) return; setEditing(false); setCreating(false); setDraft(null); } pane.close(); }} />
-          {editing && draft ? (
-          <form onKeyDown={enterAdvancesFields} className="cy-op-form" onSubmit={(event) => void save(event)}>
-    <FormSection>
-            <div className="cy-record-header cy-edit-header">
-              <div><h2>{creating ? "新增工作日誌" : `修改 ${selected?.workLogRef ?? "工作日誌"}`}</h2></div>
-            {compact?<ActionBar><button type="button" className="cy-op-button" disabled={busy} onClick={()=>void cancelEdit()}>取消</button>
-              <button className="cy-op-button primary" disabled={busy} aria-busy={busy||undefined}>{creating?"建立日誌":"儲存修改"}</button></ActionBar>:<div className="cy-record-actions"><button type="button" className="cy-op-button" disabled={busy} onClick={() => void cancelEdit()}>取消</button>
-              <button className="cy-op-button primary" disabled={busy} aria-busy={busy || undefined}>{creating ? "建立日誌" : "儲存修改"}</button></div>}</div>
-            <div className="cy-f-grid cy-worklog-head-grid cy-mobile-form-stack cy-form-grid-spaced">
-              <Field label="日誌日期" size="s"><DateInput density="regular" className="cy-op-input" max="9999-12-31" value={draft.logDate} disabled={busy} onChange={(event) => setDraft({ ...draft, logDate: event })} /></Field>
-              <Field label="期間起" size="s"><DateInput density="regular" className="cy-op-input" max="9999-12-31" value={draft.dateFrom} disabled={busy} onChange={(event) => setDraft({ ...draft, dateFrom: event })} /></Field>
-              <Field label="期間迄" size="s"><DateInput density="regular" className="cy-op-input" max="9999-12-31" value={draft.dateTo} disabled={busy} onChange={(event) => setDraft({ ...draft, dateTo: event })} /></Field>
-              <Field label="工作日數" size="s" required><input className="cy-op-input" value={draft.workDays} inputMode="decimal" disabled={busy} onChange={(event) => setDraft({ ...draft, workDays: event.target.value })} /></Field>
-              <Field label="日誌類型" size="s" required><input className="cy-op-input" value={draft.typeCode} disabled={busy} onChange={(event) => setDraft({ ...draft, typeCode: event.target.value })} placeholder="輸入日誌類型" /></Field>
-            </div>
-
-            <RequiredRows label="工作項目" satisfied={draft.entries.length>0}/>
-            <section className="cy-form-block">
-              <div className="cy-form-block-head"><div><h3>工作內容<span className="cy-field-required" aria-hidden="true">＊</span></h3></div><button type="button" className="cy-op-button compact" disabled={busy} onClick={addEntry}>＋ 增加工作項目</button></div>
-              <div className="cy-form-block-body">
-              {draft.entries.map((entry, entryIndex) => (
-                <div className="cy-worklog-entry" key={entry.key}>
-                  <div className="cy-worklog-entry-head"><strong>工作項目 {entryIndex + 1}</strong><button type="button" className="cy-op-button compact soft cy-row-remove" disabled={busy || draft.entries.length <= 1} onClick={() => removeEntry(entryIndex)}>移除</button></div>
-                  <div className="cy-f-grid">
-                    <Field label="項目類型" size="s" required><input className="cy-op-input" value={entry.entryTypeCode} disabled={busy} onChange={(event) => patchEntry(entryIndex, { entryTypeCode: event.target.value })} placeholder="輸入項目類型" /></Field>
-                    <Field label="平台" size="m"><select className="cy-op-input" value={entry.platformId ?? ""} disabled={busy} onChange={(event) => patchEntry(entryIndex, { platformId: Number(event.target.value) || null })}>
-                        <option value="">未指定</option>
-                        {(configuration?.platforms ?? []).map((platform) => <option key={platform.id} value={platform.id}>{platform.name}</option>)}
-                      </select></Field>
-                    <Field label="工作內容" size="l" required={entry.categories.length===0} oneOf="與計分分類擇一" reportAs={"工作項目 "+(entryIndex+1)+" 內容或計分分類"}><textarea className="cy-op-input" rows={3} value={entry.content} disabled={busy} onChange={(event) => patchEntry(entryIndex, { content: event.target.value })} /></Field>
-                  </div>
-                  <div className="cy-worklog-categories">
-                    <div className="cy-worklog-categories-head"><span>計分分類</span><button type="button" className="cy-op-button compact" disabled={busy} onClick={() => addCategory(entryIndex)}>＋ 加入分類</button></div>
-                    {entry.categories.map((category, categoryIndex) => {
-                      const config = category.workLogCategoryId == null ? null : categoryById.get(category.workLogCategoryId);
-                      return <div className="cy-worklog-category cy-mobile-category-row" key={category.key}>
-                        <select className="cy-op-input" value={category.workLogCategoryId ?? ""} disabled={busy} onChange={(event) => selectCategory(entryIndex, categoryIndex, Number(event.target.value) || null)}>
-                          <option value="">請選擇</option>
-                          {(configuration?.categories ?? []).map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}
-                        </select>
-                        <input className="cy-op-input" value={category.quantity} inputMode="decimal" disabled={busy || config?.inputMode === "boolean"} onChange={(event) => patchCategory(entryIndex, categoryIndex, { quantity: event.target.value })} placeholder={config?.unitLabel ?? "數量"} />
-                        <button type="button" className="cy-op-button compact soft cy-row-remove" disabled={busy} onClick={() => patchEntry(entryIndex, { categories: entry.categories.filter((_, index) => index !== categoryIndex) })}>移除</button>
-                      </div>;
-                    })}
-                  </div>
-                </div>
-              ))}
-              </div>
-            </section>
-
-          
-    </FormSection>
-  </form>
-          ) : selected ? <div>
-            <div className="cy-record-header"><div><h2>{formatDate(selected.logDate)} 工作日誌</h2><p><span className="cy-mono">{selected.workLogRef}</span> · {selected.employee.displayName || selected.employee.employeeNo || `員工 #${selected.employeeId}`}</p></div>
-              {compact?<OverflowMenu items={[
-                ...(selected.statusCode==="created"?[{label:"刪除",danger:true,disabled:busy,onClick:()=>track("deleteDraft",deleteDraft())}]:[]),
-                ...(selected.statusCode==="pending_review"?[{label:"撤回審核",disabled:busy,onClick:()=>withdraw()}]:[]),
-                ...(selected.statusCode==="reviewed"?[{label:"取消審核",danger:true,disabled:busy,onClick:()=>cancelReview()}]:[])
-              ]}/>:              <div className="cy-record-actions">
-                {selected.statusCode === "created" ? <>
-                <button className="cy-op-button" disabled={busy} onClick={startEdit}>修改</button>
-                <button className="cy-op-button primary" disabled={busy} aria-busy={(busy && pending === "submit") || undefined} onClick={() => track("submit", submit())}>送出審核</button>
-                <button className="cy-op-button danger" disabled={busy} aria-busy={(busy && pending === "deleteDraft") || undefined} onClick={() => track("deleteDraft", deleteDraft())}>刪除</button>
-              </> : null}
-              {selected.statusCode === "pending_review" ? <>
-                <button className="cy-op-button" disabled={busy} onClick={() => withdraw()}>撤回審核</button>
-                <button className="cy-op-button primary" disabled={busy} onClick={() => review()}>審核計分</button>
-              </> : null}
-              {selected.statusCode === "reviewed" ? <button className="cy-op-button danger" disabled={busy} onClick={() => cancelReview()}>取消審核</button> : null}
-              </div>}
-              </div>
-              {compact?<ActionBar>
-                {selected.statusCode==="created"?<><button type="button" className="cy-op-button" disabled={busy} onClick={startEdit}>修改</button><button type="button" className="cy-op-button primary" disabled={busy} onClick={()=>track("submit",submit())}>送出審核</button></>:null}
-                {selected.statusCode==="pending_review"?<button type="button" className="cy-op-button primary" disabled={busy} onClick={()=>review()}>審核計分</button>:null}
-              </ActionBar>:null}
-            <ol className="cy-progress" aria-label="日誌進度">{progressSteps.map((step, index) => { const current = progressSteps.findIndex(item => item.code === selected.statusCode); return <li key={step.code} data-state={index < current ? "done" : index === current ? "current" : "todo"} aria-current={index === current ? "step" : undefined}>{step.label}</li>; })}</ol>
-            <div className="cy-op-detail-grid">
-              <div><span>日誌日期</span><strong>{formatDate(selected.logDate)}</strong></div>
-              <div><span>期間</span><strong>{formatDate(selected.dateFrom)} ～ {formatDate(selected.dateTo)}</strong></div>
-              <div><span>工作日數</span><strong>{selected.workDays}</strong></div>
-              <div><span>類型</span><strong>{selected.typeCode}</strong></div>
-              <div><span>總分</span><strong>{selected.finalScore ?? "—"}</strong></div>
-              <div><span>平均日分</span><strong>{selected.averageDailyScore ?? "—"}</strong></div>
-              <div className="wide"><span>審核備註</span><strong>{selected.reviewRemark ?? "—"}</strong></div>
-            </div>
-            <div className="cy-op-subsection">
-              <h3>工作內容</h3>
-              {selected.entries.map((entry: WorkLogEntry) => <div className="cy-worklog-entry" key={entry.id}>
-                <div className="cy-op-read-row"><strong>{entry.entryTypeCode}</strong> · {platformLabel(entry.platformId)}</div>
-                <p>{entry.content ?? "—"}</p>
-                <div className="cy-op-chip-list">{entry.categories.map((category) => <span className="cy-op-chip" key={category.id}>{categoryLabel(category.workLogCategoryId)}：{category.quantity}</span>)}</div>
-                {entry.reviewScore != null || entry.reviewRemark ? <div className="cy-op-read-row">審核：{entry.reviewScore ?? "未計分"}{entry.reviewRemark ? ` · ${entry.reviewRemark}` : ""}</div> : null}
-              </div>)}
-            </div>
-          </div> : <MasterDetailEmpty title="尚未選擇工作日誌" />}
+          {current?<form onKeyDown={enterAdvancesFields} onSubmit={e=>{e.preventDefault();if(editing)void save(e)}}>
+            <div className="cy-record-header"><h2>{creating?"新增工作日誌":formatDate(current.logDate)}　{name} {selected&&<StatusChip tone={workLogTone[selected.statusCode]}>{selected.returnReason?"已退回":statusText[selected.statusCode]}</StatusChip>}</h2>
+            <div className="cy-record-actions">{editing?<><Button type="button" tone="secondary" disabled={busy} onClick={()=>void cancelEdit()}>取消</Button><Button type="submit" disabled={busy}>儲存</Button></>:compact?null:actions}</div></div>
+            {selected?.returnReason&&<p className="cy-op-notice">退回原因　{selected.returnReason}</p>}
+            <fieldset disabled={busy} className="wl-fields">
+            <RecordSheet label="日誌資料" editing={editing} mobileColumns={2} rows={[{columns:"repeat(4,minmax(0,1fr))",cells:[
+              {label:"日誌日期",view:formatDate(current.logDate),edit:<DateInput className="cy-op-input" value={current.logDate} onChange={v=>setDraft({...current,logDate:v,...(current.logDate===current.dateFrom&&current.logDate===current.dateTo?{dateFrom:v,dateTo:v}:{})})}/>},
+              {label:"期間起",view:formatDate(current.dateFrom),edit:<DateInput className="cy-op-input" value={current.dateFrom} onChange={v=>setDraft({...current,dateFrom:v})}/>},
+              {label:"期間迄",view:formatDate(current.dateTo),edit:<DateInput className="cy-op-input" value={current.dateTo} onChange={v=>setDraft({...current,dateTo:v})}/>},
+              {label:"工作日數",view:current.workDays,edit:<input className="cy-op-input" inputMode="decimal" value={current.workDays} onChange={e=>setDraft({...current,workDays:e.target.value})}/>},
+            ]}]}/>
+            <RecordRows title="工作內容" addLabel="項目" editing={editing} rows={current.entries} rowKey={r=>r.key} columns={columns} busy={busy} onInsert={addEntry} onRemove={removeEntry}/>
+            </fieldset>
+            {!editing&&selected?.reviewedAt&&<p>已審核　{new Date(selected.reviewedAt).toLocaleString("zh-TW",{timeZone:"Asia/Taipei"})}　{scored&&"總分 "+selected.finalScore+"　平均日分 "+selected.averageDailyScore}　{selected.reviewRemark}</p>}
+          </form>:<MasterDetailEmpty title="尚未選擇工作日誌"/>}
+          {compact&&!editing&&current&&selected&&((own&&selected.statusCode!=="reviewed")||(reviewer&&selected.statusCode!=="created"))&&<ActionBar>{actions}</ActionBar>}
         </section>
-      </div>
+      </div>}
     </div>
   );
 }

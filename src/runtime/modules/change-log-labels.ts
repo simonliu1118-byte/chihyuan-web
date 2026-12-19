@@ -83,6 +83,7 @@ export const actionLabels: Record<string,string> = {
   "contractor.deleted":"刪除協力廠商","contractor.disabled":"停用協力廠商","contractor.enabled":"啟用協力廠商","contractor_price.adjusted":"調整代工單價","bom.deleted":"刪除材料清單","bom.disabled":"停用材料清單","bom.enabled":"啟用材料清單","contractor_price.created":"新增代工單價",
   "contractor_price.changed":"修改代工單價","bom.created":"新增材料清單",
   "bom.changed":"修改材料清單","bom_recipe.created":"新增材料清單","bom_recipe.changed":"修改材料清單",
+  "work_log.scoring.member":"調整日誌計分人員","work_log.review.returned":"退回工作日誌",
   "work_log.created":"新增工作日誌","work_log.updated":"修改工作日誌",
   "work_log.submitted":"送審工作日誌","work_log.withdrawn":"撤回送審",
   "work_log.review.submitted":"送出工作日誌審核","work_log.review.withdrawn":"撤回工作日誌審核",

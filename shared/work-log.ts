@@ -37,7 +37,12 @@ export interface WorkLogScoringConfig {
   updatedAt: string;
 }
 
+export interface WorkLogPerson {id:number; name:string; enabled:boolean}
 export interface WorkLogConfiguration {
+  actorId?:number;
+  canReview?:boolean;
+  scoring?:boolean;
+  people?:WorkLogPerson[];
   categories: readonly WorkLogCategoryRef[];
   platforms: readonly WorkLogPlatformRef[];
   scoringRows: readonly WorkLogScoringRow[];
@@ -53,6 +58,7 @@ export interface WorkLogEntryCategory {
 
 export interface WorkLogEntry {
   id: number;
+  note?:string|null;
   entryTypeCode: string;
   content: string | null;
   platformId: number | null;
@@ -63,6 +69,9 @@ export interface WorkLogEntry {
 }
 
 export interface WorkLogSummary {
+  scoring?:boolean;
+  employeeName?:string;
+  returnReason?:string|null;
   id: number;
   workLogRef: string;
   logDate: string;
@@ -94,6 +103,7 @@ export interface WorkLogEntryCategoryInput {
 }
 
 export interface WorkLogEntryInput {
+  note?:string|null;
   entryTypeCode: string;
   content?: string | null;
   platformId?: number | null;
@@ -157,6 +167,7 @@ export interface WorkLogStatisticsQuery {
 }
 
 export interface WorkLogStatisticsPoint {
+  employeeName?:string;
   workLogId: number;
   workLogRef: string;
   logDate: string;

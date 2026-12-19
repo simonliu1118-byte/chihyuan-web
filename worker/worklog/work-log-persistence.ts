@@ -37,15 +37,15 @@ function appendEntryStatements(
       : "";
     statements.push(db.prepare(`
       INSERT INTO work_log_entries(
-        work_log_id,entry_type_code,content,platform_id,review_remark,review_score,sort_order
-      ) SELECT ${workLogIdSql},?${workLogIdValues.length + 1},?${workLogIdValues.length + 2},?${workLogIdValues.length + 3},NULL,NULL,?${workLogIdValues.length + 4}
+        work_log_id,entry_type_code,content,platform_id,review_remark,review_score,sort_order,note
+      ) SELECT ${workLogIdSql},?${workLogIdValues.length + 1},?${workLogIdValues.length + 2},?${workLogIdValues.length + 3},NULL,NULL,?${workLogIdValues.length + 4},?${workLogIdValues.length + 5}
       ${revisionGate ? `WHERE 1=1${gate}` : ""}
     `).bind(
       ...workLogIdValues,
       entry.entryTypeCode,
       entry.content,
       entry.platformId,
-      entry.sortOrder,
+      entry.sortOrder,entry.note,
       ...(revisionGate ? [revisionGate.workLogId, revisionGate.expectedRevision] : []),
     ));
     entry.categories.forEach((category) => {
@@ -74,7 +74,6 @@ export class WorkLogPersistence {
   }
 
   async create(
-    workLogRef: string,
     input: NormalizedWorkLogProfile,
     context: WorkLogMutationContext,
   ): Promise<number> {
@@ -84,10 +83,10 @@ export class WorkLogPersistence {
         INSERT INTO work_logs(id,
           work_log_ref,log_date,date_from,date_to,work_days,type_code,employee_id,status_code,
           reviewed_by,reviewed_at,review_remark,final_score,average_daily_score,
-          created_at,created_by,updated_at,updated_by,revision
-        ) VALUES(${nextEntityIdSql("work_logs")}, ?1,?2,?3,?4,?5,?6,?7,'created',NULL,NULL,NULL,NULL,NULL,?8,?7,?8,?7,1)
+          created_at,created_by,updated_at,updated_by,revision,scoring_enabled
+        ) VALUES(${nextEntityIdSql("work_logs")}, CAST(${nextEntityIdSql("work_logs")} AS TEXT),?1,?2,?3,?4,?5,?6,'created',NULL,NULL,NULL,NULL,NULL,?7,?6,?7,?6,1,(SELECT worklog_scoring FROM app_members WHERE id=?6))
       `).bind(
-        workLogRef,input.logDate,input.dateFrom,input.dateTo,input.workDaysScaled4,input.typeCode,
+        input.logDate,input.dateFrom,input.dateTo,input.workDaysScaled4,input.typeCode,
         context.actorMemberId,context.now,
       ),
     ];
@@ -139,9 +138,9 @@ export class WorkLogPersistence {
     const results = await this.db.batch([
       this.db.prepare(`
         UPDATE work_logs
-           SET status_code=?1,updated_at=?2,updated_by=?3,revision=revision+1
+           SET status_code=?1,return_reason=?7,updated_at=?2,updated_by=?3,revision=revision+1
          WHERE id=?4 AND revision=?5 AND status_code=?6
-      `).bind(toStatus,context.now,context.actorMemberId,state.id,state.revision,state.statusCode),
+      `).bind(toStatus,context.now,context.actorMemberId,state.id,state.revision,state.statusCode,action==="work_log.review.returned"?input.reason:null),
       this.audit.prepareRecord({
         entityType:"work_log",entityKey:String(state.id),action,
         actorEmployeeId:context.actorMemberId,occurredAt:context.now,requestId:context.requestId,

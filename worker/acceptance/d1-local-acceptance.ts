@@ -555,9 +555,8 @@ async function runAcceptance(db: D1Database, restoreDb: D1Database, bucket: R2Bu
     `).bind(t3),
   ]);
 
-  const workLogService = new WorkLogService(db, {
-    nextReference: async () => "ACC-WL-001",
-  });
+  await db.prepare("UPDATE app_members SET worklog_scoring=1 WHERE id=1").run();
+  const workLogService = new WorkLogService(db);
   const workLogCreated = await workLogService.create(
     {
       logDate: "2026-09-28",
@@ -734,6 +733,25 @@ async function runAcceptance(db: D1Database, restoreDb: D1Database, bucket: R2Bu
   await assertWorkLogRejected(() => workLogService.withdrawReview(workLogCreated.id,
     { expectedRevision: withdrawn.revision }, { actorMemberId: 1, now: t9 }), "WORK_LOG_TRANSITION_NOT_ALLOWED");
 
+  await db.prepare("UPDATE app_members SET worklog_scoring=0 WHERE id=1").run();
+  const ownerContext={actorMemberId:1,now:t9};
+  const supervisor={actorMemberId:2,allowReview:true,allowCrossEmployeeRead:true,now:t9};
+  const ordinaryInput={logDate:"2026-09-29",dateFrom:"2026-09-29",dateTo:"2026-09-29",workDays:"1",typeCode:"日誌",entries:[{entryTypeCode:"工作",content:"整理門市",note:"測試備註"}]};
+  const ordinary=await workLogService.create(ordinaryInput,ownerContext);
+  assertAcceptance(!ordinary.scoring&&ordinary.entries[0]?.note==="測試備註","WORKLOG_NOTE");
+  const sent=await workLogService.submitForReview(ordinary.id,{expectedRevision:ordinary.revision},ownerContext);
+  const back=await workLogService.returnForEdit(sent.id,{expectedRevision:sent.revision,reason:"補充地點"},supervisor);
+  assertAcceptance(back.statusCode==="created"&&back.returnReason==="補充地點","WORKLOG_RETURN");
+  const changed=await workLogService.updateCreated(back.id,{...ordinaryInput,expectedRevision:back.revision},ownerContext);
+  const resent=await workLogService.submitForReview(back.id,{expectedRevision:changed.revision},ownerContext);
+  assertAcceptance(!resent.returnReason,"WORKLOG_RESUBMIT");
+  const approved=await workLogService.review(resent.id,{expectedRevision:resent.revision,workDays:"1",entries:[]},supervisor);
+  assertAcceptance(approved.statusCode==="reviewed"&&approved.finalScore===null,"WORKLOG_NO_SCORE");
+  assertAcceptance(!(await workLogService.statistics({employeeId:1},supervisor)).reviewedCount,"WORKLOG_NO_SCORE_STATS");
+  let locked=false;
+  try{await workLogService.updateCreated(approved.id,{...ordinaryInput,expectedRevision:approved.revision},ownerContext)}
+  catch(e){locked=errorCode(e)==="WORK_LOG_EDIT_NOT_ALLOWED"}
+  assertAcceptance(locked,"WORKLOG_LOCK");
   await acceptHrPhase1(db);
   await acceptHrPhase2a(db);
   await acceptHrPhase2b(db,hrFiles);
