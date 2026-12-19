@@ -1,6 +1,6 @@
 # V0.33.57 薪資帳戶銀行與分行選單
 
-基準 main 6a598ee。交 Claude 審查，尚未合併部署。
+基準 main 6a598ee。已合併部署，交 Claude 事後審查。
 
 ## 修正與範圍
 
@@ -15,5 +15,11 @@
 - 重跑方式：vite --config vite.operational.config.ts --host 127.0.0.1 --port 4218，另執行 node scripts/visual/bank-account-capture.mjs <輸出資料夾>。截圖 setup-picker、me-picker、hr-picker 各有 -1440.png 及 -390.png。請覆核長機構名稱、舊資料重新選擇及無清單備援。
 
 - 薪資帳戶標題列改用共用 Button 與 mini cy-header-action。設定、修改、取消、儲存及本人變更確認共用間距。移除負邊距後，1440 與 390 初設及編輯均實測距下方框線 8px，見 setup-view 與 setup-picker。兩組型別檢查與 12 項測試重跑通過。
+
+## 部署紀錄
+
+- [PR #655](https://github.com/simonliu1118-byte/chihyuan-web/pull/655) 六項 CI 通過，依使用者授權 squash 合併至 main，提交 a707f98984606cba550da0a1fa86c5fb63e34113。
+- [部署 50509948707](https://github.com/simonliu1118-byte/chihyuan-web/actions/runs/50509948707) 於台灣時間 2026/12/20 00:18:40 成功完成。主網域與 workers.dev 的 V0.33.57、來源提交及 D1 健康檢查通過。HTTPS、靜態資源與登入入口檢查通過。
+- 本版無新增 migration。銀行選取與儲存以隔離資料驗證，未用正式員工帳戶試存。
 
 ## Claude 審查
