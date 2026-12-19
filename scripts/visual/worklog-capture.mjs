@@ -36,7 +36,7 @@ for(const width of [1440,390]){
   return route.fulfill({json:{ok:true,requestId:"mock",data}});
  });
  async function capture(name){
-  if(process.env.STATS_ONLY&&!name.startsWith("stats"))return;
+  if(process.env.STATS_ONLY&&!name.startsWith("stats")&&!name.endsWith("list"))return;
   await p.waitForTimeout(300);
   if(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error("overflow "+name);
   await p.screenshot({path:output+"/"+name+"-"+width+".png",fullPage:width===1440||!["confirm","score","review","confirmed"].includes(name)});

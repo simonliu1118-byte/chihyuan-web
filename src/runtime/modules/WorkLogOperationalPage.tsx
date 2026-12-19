@@ -581,6 +581,16 @@ export function WorkLogOperationalPage() {
      onKeyDown={e=>{if(e.key==="ArrowUp"||e.key==="ArrowDown"){e.preventDefault();move(i,i+(e.key==="ArrowUp"?-1:1))}}}/>});
   const people=configuration?.people??[];
   const stores=new Map(people.map(m=>[m.storeId,m.storeName]));
+  const listInfo=(row:typeof rows[number])=>{
+    const year=row.logDate.slice(0,4);
+    const start=row.dateFrom.startsWith(year)&&row.dateTo.startsWith(year)?5:2;
+    const name=configuration?.canReview?row.employeeName:row.workDays+" 日";
+    return <span className="wl-info">
+      <strong>{formatDate(row.logDate)}</strong>
+      <span title={name??undefined}>{name}</span>
+      <small title={period(row)}>{formatDate(row.dateFrom).slice(start)}~{formatDate(row.dateTo).slice(start)}</small>
+    </span>;
+  };
   const employeeFilter=configuration?.canReview&&<select className="cy-op-input" aria-label="員工" value={person} disabled={editing||busy} onChange={e=>{setPerson(+e.target.value);setSelectedId(null);setRows([]);pane.close()}}><option value={0}>全部員工</option>{configuration.people?.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select>;
   const period=(log:{dateFrom:string;dateTo:string})=>formatDate(log.dateFrom)+"~"+formatDate(log.dateTo);
   const actions=current&&selected&&!editing?<>{own&&selected.statusCode==="created"&&<>
@@ -696,16 +706,14 @@ export function WorkLogOperationalPage() {
               options={(Object.keys(statusText) as (keyof typeof statusText)[]).map(code=>({code,label:statusText[code],tone:workLogTone[code]}))}/>
           </div>
           <div className="cy-op-list">
-            {rows.map(row=>compact?<ListRow key={row.id} title={`${formatDate(row.logDate)} · ${configuration?.canReview?row.employeeName:row.workDays+" 日"}`}
-               subtitle={period(row)}
+            {rows.map(row=>compact?<ListRow key={row.id} title={listInfo(row)} chevron={false}
                trailing={<StatusChip tone={workLogTone[row.statusCode]}>{statusText[row.statusCode]}</StatusChip>}
                selected={selectedId===row.id}
                onClick={async()=>{if(!busy&&await canLeave()){setEditing(false);setCreating(false);setDraft(null);setSelectedId(row.id);pane.open()}}}/>
              :<button key={row.id} type="button" className={`cy-op-list-row cy-status-row wl-row ${selectedId===row.id?"active":""}`}
                aria-current={selectedId===row.id?"true":undefined}
                onClick={async()=>{if(!busy&&await canLeave()){setEditing(false);setCreating(false);setDraft(null);setSelectedId(row.id);pane.open()}}}>
-               <span className="wl-info"><span><strong>{formatDate(row.logDate)}</strong>　{configuration?.canReview?row.employeeName:row.workDays+" 日"}</span>
-                <small>{period(row)}</small></span>
+               {listInfo(row)}
                <StatusChip tone={workLogTone[row.statusCode]}>{statusText[row.statusCode]}</StatusChip>
              </button>)}
             {loadingList && rows.length === 0 ? <Loading /> : null}
