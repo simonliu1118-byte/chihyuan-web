@@ -137,16 +137,6 @@ export class WorkLogService {
     return this.ownerTransition(workLogId, raw, context, "pending_review", "created", "work_log.review.withdrawn");
   }
 
-  async returnForEdit(id:number,raw:unknown,context:WorkLogMutationContext) {
-    const input=normalizeWorkLogTransitionRequest(raw);
-    const state=await this.requireState(normalizeId(id));
-    if(!context.allowReview||state.employeeId===context.actorMemberId) throw new WorkLogServiceError("WORK_LOG_REVIEW_NOT_ALLOWED",403,"Reviewer required");
-    if(!input.reason?.trim()) throw new FieldValidationError({reason:"請填寫退回原因"});
-    this.assertRevision(state,input.expectedRevision);
-    if(state.statusCode!=="pending_review"||!await this.persistence.transition(state,"created","work_log.review.returned",input,context)) this.throwRevisionConflict();
-    return this.getDetail(id,{actorMemberId:context.actorMemberId,allowCrossEmployeeRead:true});
-  }
-
   async review(workLogId: number, raw: unknown, context: WorkLogMutationContext): Promise<WorkLogDetail> {
     if (context.allowReview !== true) {
       throw new WorkLogServiceError("WORK_LOG_REVIEW_NOT_ALLOWED", 403, "WorkLog review permission is required");
@@ -191,6 +181,7 @@ export class WorkLogService {
     if (state.statusCode !== "reviewed") {
       throw new WorkLogServiceError("WORK_LOG_TRANSITION_NOT_ALLOWED", 422, "Only reviewed WorkLog can cancel review");
     }
+    if(state.employeeId===context.actorMemberId)throw new WorkLogServiceError("WORK_LOG_REVIEW_NOT_ALLOWED",403,"Cannot cancel own confirmation");
     if(!input.reason?.trim())throw new FieldValidationError({reason:"請填寫取消原因"});
     const changed = await this.persistence.cancelReview(state, input, context);
     if (!changed) this.throwRevisionConflict();

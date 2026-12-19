@@ -71,9 +71,7 @@ export interface WorkLogEntry {
 export interface WorkLogSummary {
   scoring?:boolean;
   employeeName?:string;
-  returnReason?:string|null;
   id: number;
-  workLogRef: string;
   logDate: string;
   dateFrom: string;
   dateTo: string;
@@ -90,6 +88,8 @@ export interface WorkLogSummary {
 }
 
 export interface WorkLogDetail extends WorkLogSummary {
+  note?:string|null;
+  reviewerName?:string|null;
   employee: { employeeNo: string | null; displayName: string | null };
   reviewRemark: string | null;
   createdAt: string;
@@ -112,6 +112,7 @@ export interface WorkLogEntryInput {
 }
 
 export interface CreateWorkLogRequest {
+  note?:string|null;
   logDate: string;
   dateFrom: string;
   dateTo: string;
@@ -169,7 +170,6 @@ export interface WorkLogStatisticsQuery {
 export interface WorkLogStatisticsPoint {
   employeeName?:string;
   workLogId: number;
-  workLogRef: string;
   logDate: string;
   workDays: string;
   finalScore: string;

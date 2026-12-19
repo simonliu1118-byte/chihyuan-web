@@ -172,11 +172,11 @@ Ordinary users are limited to their own statistics unless cross-employee reporti
 
 ## 11. Internal identity
 
-The previous work_log_ref is neither displayed nor searched. Legacy references remain unchanged. New records mirror the internal primary key in this required compatibility column.
+0112 rebuilds work_logs and its two child tables without work_log_ref. All row IDs and associations remain intact. Earlier backups discard only the retired reference on import. The log-level note is independent of entry notes and the optional supervisor comment.
 
 ## Optional scoring and mandatory review
 
-Migration 0112 snapshots app_members.worklog_scoring (off by default) into work_logs.scoring_enabled on insert. Existing records keep scoring. Unscored reviews store zero only for compatibility with the original review constraint. Public results return null scores and statistics exclude these logs. An administrator may return another employee’s pending record to created with a required reason. Resubmission clears the displayed reason and keeps the audit event. Approval locks edits. Cancellation requires a reason. Work item notes are separate from reviewer remarks.
+Migration 0112 snapshots app_members.worklog_scoring (off by default) into work_logs.scoring_enabled on insert. Existing records keep scoring. Unscored reviews store zero only for compatibility with the original review constraint. Public results return null scores and statistics exclude these logs. A single list shows the owner’s logs or, for administrators, all employees with a filter. Only another administrator with WorkLog access may confirm an employee’s pending record. Confirmation accepts an optional supervisor comment and locks edits. The owner can read the confirmation name, time and comment. Only the owner can withdraw a pending record. There is no return-for-edit operation. Cancelling a confirmation requires a reason and cannot be done by the owner. Work item notes are separate from reviewer remarks.
 
 Legacy readable-ID formatting is not a relational identity contract.
 

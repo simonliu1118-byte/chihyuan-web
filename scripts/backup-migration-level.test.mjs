@@ -131,3 +131,35 @@ test('0088 official holiday origin/exclusions and old 0087 restore',async()=>{
   assert.equal(legacy.sql.prepare("SELECT source FROM hr_holidays WHERE date='2099-07-01'").get().source,'manual');
  }finally{source.sql.close();target.sql.close();legacy.sql.close()}
 });
+
+test('0112 preserves confirmed work logs with entries and categories, and restores pre-0112 backups without references',async()=>{
+ const source=connection(),target=connection(),legacy=new DatabaseSync(':memory:');
+ try{
+  legacy.exec('PRAGMA foreign_keys=ON');
+  const migration=f=>readFileSync(new URL('../migrations/'+f,import.meta.url),'utf8');
+  for(const f of migrations.filter(n=>n<'0112'))legacy.exec(migration(f));
+  const sql=`INSERT INTO work_logs(id,work_log_ref,log_date,date_from,date_to,work_days,type_code,employee_id,status_code,reviewed_by,reviewed_at,review_remark,final_score,average_daily_score,created_at,updated_at)
+    VALUES(19,'WL-OLD','2026-12-18','2026-12-17','2026-12-18',20000,'daily',1,'reviewed',1,'2026-12-19','checked',50000,25000,'2026-12-18','2026-12-19');
+    INSERT INTO work_log_categories(id,code,name,input_mode,sort_order,is_active,updated_at) VALUES(999,'TST','test','boolean',0,1,'2026-12-18');
+    INSERT INTO work_log_entries(id,work_log_id,entry_type_code,content) VALUES(21,19,'work','contents');
+    INSERT INTO work_log_entry_categories(id,work_log_entry_id,work_log_category_id,quantity) VALUES(7,21,999,10000);`;
+  seed(legacy); legacy.exec(sql);
+  const tables=['work_logs','work_log_entries','work_log_entry_categories'];
+  const before=tables.map(t=>legacy.prepare('SELECT * FROM '+t).get());
+  delete before[0].work_log_ref;
+  legacy.exec('BEGIN;'+migration('0112_worklog_optional_scoring.sql')+'COMMIT;');
+  seed(source.sql);source.sql.exec(sql.replace('work_log_ref,','').replace("'WL-OLD',",''));
+  const bundle=edited(await exportPortableBackup(source.db,scope),(d,m)=>{
+   m.schemaMigration='0111_stocktake_manual_records';
+   for(const [t,k] of [['app_members','worklog_scoring'],['work_logs','note'],['work_logs','scoring_enabled'],['work_log_entries','note']])dropColumn(d.tables[t],k);
+   d.tables.work_logs.columns.push('work_log_ref');d.tables.work_logs.rows[0].push('WL-OLD');
+  });
+  await restoreIntoEmptyDatabase(target.db,bundle,'synthetic');
+  for(const db of [legacy,target.sql]){
+   assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);
+   assert.equal(db.prepare("SELECT count(*) n FROM pragma_table_info('work_logs') WHERE name='work_log_ref'").get().n,0);
+   tables.forEach((t,i)=>assert.deepEqual(db.prepare('SELECT '+Object.keys(before[i]).join(',')+' FROM '+t).get(),before[i]));
+   assert.equal(db.prepare('SELECT scoring_enabled FROM work_logs').get().scoring_enabled,1);
+  }
+ }finally{source.sql.close();target.sql.close();legacy.close()}
+});

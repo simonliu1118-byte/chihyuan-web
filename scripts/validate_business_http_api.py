@@ -117,7 +117,7 @@ def main() -> int:
         "allowCrossEmployeeRead: admin",
         'opaqueReference("WO")',
         'new WorkLogService(env.DB)',
-        'service.returnForEdit(',
+        'service.review(workLogId, body, context)',
         'worklog_scoring',
     ):
         if token not in phase2:

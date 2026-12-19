@@ -335,10 +335,10 @@ def validate_worklog_cancel_review_shape(schema: str) -> None:
         conn,
         """
         INSERT INTO work_logs(
-            work_log_ref, log_date, date_from, date_to, work_days, type_code,
+            log_date, date_from, date_to, work_days, type_code,
             employee_id, status_code, review_remark, created_at, updated_at
         ) VALUES (
-            'L1', '2026-09-27', '2026-09-27', '2026-09-27', 10000, 'art',
+            '2026-09-27', '2026-09-27', '2026-09-27', 10000, 'art',
             1, 'pending_review', 'stale review', ?, ?
         )
         """,
@@ -348,11 +348,11 @@ def validate_worklog_cancel_review_shape(schema: str) -> None:
     conn.execute(
         """
         INSERT INTO work_logs(
-            work_log_ref, log_date, date_from, date_to, work_days, type_code,
+            log_date, date_from, date_to, work_days, type_code,
             employee_id, status_code, reviewed_by, reviewed_at, review_remark,
             final_score, average_daily_score, created_at, updated_at
         ) VALUES (
-            'L2', '2026-09-27', '2026-09-27', '2026-09-27', 10000, 'art',
+            '2026-09-27', '2026-09-27', '2026-09-27', 10000, 'art',
             1, 'reviewed', 1, ?, 'ok', 100000, 100000, ?, ?
         )
         """,

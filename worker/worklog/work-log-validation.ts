@@ -34,6 +34,7 @@ export interface NormalizedWorkLogProfile {
   dateTo: string;
   workDaysScaled4: number;
   typeCode: string;
+  note:string|null;
   entries: readonly NormalizedWorkLogEntry[];
 }
 
@@ -105,6 +106,7 @@ function normalizeProfile(raw: unknown): NormalizedWorkLogProfile {
   const logDate = bag.requiredText("logDate", { maxLength: 10 }) ?? "";
   const dateFrom = bag.requiredText("dateFrom", { maxLength: 10 }) ?? "";
   const dateTo = bag.requiredText("dateTo", { maxLength: 10 }) ?? "";
+  const note=bag.optionalText("note",{maxLength:500});
   const typeCode = bag.requiredText("typeCode", { maxLength: 80 }) ?? "";
   const errors: Record<string, string> = { ...bag.fields() };
   if (!validDate(logDate)) errors.logDate = "日期格式必須為 YYYY-MM-DD";
@@ -168,7 +170,7 @@ function normalizeProfile(raw: unknown): NormalizedWorkLogProfile {
   }
 
   if (Object.keys(errors).length > 0) throw new FieldValidationError(errors);
-  return { logDate, dateFrom, dateTo, workDaysScaled4, typeCode, entries };
+  return { note, logDate, dateFrom, dateTo, workDaysScaled4, typeCode, entries };
 }
 
 export function normalizeCreateWorkLogRequest(raw: unknown): NormalizedWorkLogProfile {
@@ -203,7 +205,7 @@ export function normalizeReviewWorkLogRequest(raw: unknown): NormalizedReviewWor
 
   const entries: NormalizedWorkLogEntryReview[] = [];
   if (!Array.isArray(input.entries)) errors.entries = "必須是陣列";
-  else if (input.entries.length > MAX_ENTRIES) errors.entries = `審核項目最多 ${MAX_ENTRIES} 筆`;
+  else if (input.entries.length > MAX_ENTRIES) errors.entries = `確認項目最多 ${MAX_ENTRIES} 筆`;
   else {
     const seen = new Set<number>();
     input.entries.forEach((entryRaw, index) => {
@@ -213,7 +215,7 @@ export function normalizeReviewWorkLogRequest(raw: unknown): NormalizedReviewWor
         : {};
       const entryId = positiveId(row.entryId, `${path}.entryId`, errors) ?? 0;
       if (entryId > 0) {
-        if (seen.has(entryId)) errors[`${path}.entryId`] = "審核項目不可重複";
+        if (seen.has(entryId)) errors[`${path}.entryId`] = "確認項目不可重複";
         seen.add(entryId);
       }
       let reviewRemarkValue: string | null = null;

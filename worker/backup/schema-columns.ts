@@ -1282,7 +1282,7 @@ export const BACKUP_COLUMNS: Record<string, string[]> = {
     "final_score",
     "id",
     "log_date",
-    "return_reason",
+    "note",
     "review_remark",
     "reviewed_at",
     "reviewed_by",
@@ -1292,8 +1292,7 @@ export const BACKUP_COLUMNS: Record<string, string[]> = {
     "type_code",
     "updated_at",
     "updated_by",
-    "work_days",
-    "work_log_ref"
+    "work_days"
   ],
   "store_blacklist_operations": [
     "actor",

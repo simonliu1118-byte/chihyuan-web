@@ -262,6 +262,13 @@ const UPGRADES: { migration: string; apply: (data: Data) => void }[] = [
       rows: items.rows.map(row => ["","","",row[id]]),
     };
   } },
+  { migration: "0112_worklog_optional_scoring", apply: data => {
+    const logs=data.tables.work_logs;
+    const index=logs?.columns.indexOf("work_log_ref")??-1;
+    if(index<0)return;
+    logs.columns.splice(index,1);
+    for(const row of logs.rows)row.splice(index,1);
+  } },
 ];
 // Operational queue, heartbeat and revocable credential hashes are intentionally
 // excluded from durable backup (also the ERP 關閉／暫停 request and BOT ingest token).

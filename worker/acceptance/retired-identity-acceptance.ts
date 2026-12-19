@@ -18,7 +18,7 @@ async function clone(db: D1Database, table: StableEntityTable): Promise<number> 
   const sample = await db.prepare(`SELECT * FROM ${table} ORDER BY id LIMIT 1`).first<Record<string, string | number | null>>();
   check(sample, "SAMPLE_" + table);
   const names = Object.keys(sample);
-  const unique = new Set(["customer_no", "item_no", "work_order_ref", "outsourcing_ref", "work_log_ref"]);
+  const unique = new Set(["customer_no", "item_no", "work_order_ref", "outsourcing_ref"]);
   const values = names.filter(name => name !== "id").map(name => unique.has(name) ? "ACC-RETIRED-" + crypto.randomUUID() : sample[name]);
   const result = await db.prepare(`INSERT INTO ${table} (${names.join(",")}) VALUES (${names.map(name => name === "id" ? nextEntityIdSql(table) : "?").join(",")}) RETURNING id`)
     .bind(...values).all<{ id: number }>();
