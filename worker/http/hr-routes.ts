@@ -6,7 +6,7 @@ import { handleEmployeeFile } from "../hr/hr-employee-files";
 import { HrService } from "../hr/hr-service";
 import { HrSelfService, selfYear } from "../hr/hr-self-service";
 import { HrBankAccountService } from "../hr/hr-bank-account";
-import { bankDirectoryStatus, lookupBank, startBankDirectoryUpdate } from "../hr/hr-bank-directory";
+import { bankDirectoryStatus, bankDirectoryQuery, startBankDirectoryUpdate } from "../hr/hr-bank-directory";
 import { handleHrPhase2aRoute } from "./hr-phase2a-routes";
 import {handleHrPhase2bRoute,type HrFilesEnv} from "./hr-phase2b-routes";
 import { confirmProposal, listProposals, rejectProposal } from "../hr/hr-legal-proposals";
@@ -57,7 +57,7 @@ export async function handleHrRoute(request:Request,env:IdentityRuntimeEnv & HrF
    if(bankPath&&request.method==="GET")return success(await bank.get(employee),requestId);
    if(bankPath&&request.method==="PUT")return success(await bank.save(employee,await request.json().catch(()=>null),bankCtx,"self"),requestId);
    if(bankReveal)return success(await bank.reveal(employee,bankCtx,true),requestId);
-   if(url.pathname==="/api/business/hr/me/bank-directory"){const q=url.searchParams;return success(await lookupBank(env.DB,q.get("bank"),q.get("branch")),requestId);}
+   if(url.pathname==="/api/business/hr/me/bank-directory")return success(await bankDirectoryQuery(env.DB,url.searchParams),requestId);
    if(url.pathname==="/api/business/hr/me/leave")return success(await self.leave(employee,selfYear(url.searchParams.get("year"),today),today),requestId);
    if(url.pathname==="/api/business/hr/me/attendance")return success(await self.attendance(employee,url.searchParams.get("month")??today.slice(0,7)),requestId);
    if(url.pathname==="/api/business/hr/me/roster")return success(await self.roster(employee,url.searchParams.get("month")??today.slice(0,7)),requestId);
@@ -181,7 +181,7 @@ export async function handleHrRoute(request:Request,env:IdentityRuntimeEnv & HrF
     }
   }
   if(url.pathname==="/api/business/hr/bank-directory" && request.method==="GET")
-    return success(await lookupBank(env.DB,url.searchParams.get("bank"),url.searchParams.get("branch")),requestId);
+    return success(await bankDirectoryQuery(env.DB,url.searchParams),requestId);
   if(url.pathname==="/api/business/hr/settings/bank-directory"){
     if(request.method==="GET")return success(await bankDirectoryStatus(env.DB,ctx.now),requestId);
     if(request.method==="POST")return success(await startBankDirectoryUpdate(env.DB,exec,ctx.now,ctx.actor),requestId);

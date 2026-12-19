@@ -1,4 +1,4 @@
-import {BANK_DIRECTORY_KEY,BANK_DIRECTORY_URL,type BankLookup} from "../../shared/hr-bank";
+import {BANK_DIRECTORY_KEY,BANK_DIRECTORY_URL,type BankLookup,type BankOption} from "../../shared/hr-bank";
 import {AuditService} from "../audit/audit-service";
 import {INTERRUPTED_SQL,claim,finish,officialRunning,startOfficialUpdate} from "./hr-official-updates";
 import {parseCsv} from "./hr-payroll-import";
@@ -54,6 +54,16 @@ export async function directoryCount(db:D1Database):Promise<number>{
 export async function bankDirectoryStatus(db:D1Database,now:string=new Date().toISOString()){
  const state=await db.prepare("SELECT key,checked_at,success_at,"+INTERRUPTED_SQL+" AS error,revision,review_required,source_url,CASE WHEN lease_until>? THEN 1 ELSE 0 END AS running FROM hr_official_update_state WHERE key=?").bind(now,now,BANK_DIRECTORY_KEY).first<{running:number}>();
  return {count:await directoryCount(db),sourceUrl:BANK_DIRECTORY_URL,state:state??null,running:!!state?.running};
+}
+/** Shared codes occur across agricultural and fisheries associations. Keep distinct institutions. */
+export async function bankDirectoryQuery(db:D1Database,q:URLSearchParams){
+ const bank=q.get("bank");
+ if(q.get("options")!=="1")return lookupBank(db,bank,q.get("branch"));
+ if(bank!==null&&!/^\d{3}$/.test(bank))throw new HrValidationError("bank","銀行代碼須為 3 碼數字");
+ const statement=bank===null
+  ?db.prepare("SELECT DISTINCT bank_code AS code,bank_name AS name FROM hr_bank_directory ORDER BY code,name")
+  :db.prepare("SELECT branch_code AS code,branch_name AS name FROM hr_bank_directory WHERE bank_code=? AND bank_name=? ORDER BY branch_code").bind(bank,q.get("name")??"");
+ return (await statement.all<BankOption>()).results;
 }
 /** One round trip per lookup; unknown codes return null names so the form falls back to manual entry. */
 export async function lookupBank(db:D1Database,bank:string|null,branch:string|null):Promise<BankLookup>{

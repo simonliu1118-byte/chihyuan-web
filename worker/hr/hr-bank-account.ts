@@ -54,6 +54,10 @@ export class HrBankAccountService{
  /** Effective immediately. The new row, its change record and the audit entry commit together. */
  async save(id:number,raw:unknown,ctx:Ctx,via:"self"|"hr"):Promise<BankAccountResponse>{
   const e=await this.employee(id),input=parseBankAccount(raw),before=await this.row(id);
+  const match=await this.db.prepare(`SELECT EXISTS(SELECT 1 FROM hr_bank_directory) AS populated,
+    EXISTS(SELECT 1 FROM hr_bank_directory WHERE bank_code=? AND bank_name=? AND branch_code=? AND branch_name=?) AS valid`)
+    .bind(input.bankCode,input.bankName,input.branchCode,input.branchName).first<{populated:number;valid:number}>();
+  if(match?.populated&&!match.valid)throw new HrValidationError("branchCode","銀行或分行與官方清單不符，請重新選擇");
   await this.db.batch([
    this.db.prepare("INSERT INTO hr_bank_accounts(employee_id,bank_code,bank_name,branch_code,branch_name,account_no,account_name,updated_at,updated_by,updated_via) VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(employee_id) DO UPDATE SET bank_code=excluded.bank_code,bank_name=excluded.bank_name,branch_code=excluded.branch_code,branch_name=excluded.branch_name,account_no=excluded.account_no,account_name=excluded.account_name,updated_at=excluded.updated_at,updated_by=excluded.updated_by,updated_via=excluded.updated_via")
     .bind(id,input.bankCode,input.bankName,input.branchCode,input.branchName,input.accountNo,input.accountName,ctx.now,ctx.actor,via),

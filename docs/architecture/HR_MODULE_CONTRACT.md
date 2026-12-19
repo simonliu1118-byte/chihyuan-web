@@ -111,7 +111,7 @@ V0.26.0 員工紀錄卡新增獎金，狀態異動移到年資不計左方、寬
 | POST | `/employees/:id/bank-account/acknowledge` | 人事確認本人自行變更（清除鈴鐺提醒） |
 | GET / PUT | `/me/bank-account` | 我的資料：只取／改自己綁定那一列；修改立即生效，稽核 `hr_bank_account.self_updated`，並讓人事鈴鐺多一行 |
 | POST | `/me/bank-account/reveal` | 本人取得自己的完整帳號，稽核 `hr_bank_account.self_viewed` |
-| GET | `/bank-directory`、`/me/bank-directory` | 以 `bank`（3 碼）、`branch`（4 碼）查官方清單的銀行／分行名稱；清單為空時名稱為 null，改手動輸入 |
+| GET | `/bank-directory`、`/me/bank-directory` | 保留原代碼查詢。`options=1` 列銀行，帶 `bank` 和 `name` 列該機構分行，均回傳 `{code,name}` 陣列 |
 | GET / POST | `/settings/bank-directory` | 銀行清單狀態（筆數、來源、最近成功）／管理員「立即更新」 |
 | GET / POST / PATCH | `/settings/salary-item-types` | 津貼類型管理 |
 | GET / POST | `/settings/minimum-wages` | 不可覆寫的最低工資生效日清單 |
@@ -218,6 +218,7 @@ SUPER_ADMIN：GET/POST `/settings/holiday-updates`、`/settings/legal-updates`�
 
 ## 薪資匯款帳戶（V0.33.31）
 
+- 我的資料與人事共用可搜尋的銀行、分行選單。更換銀行即清空分行，同代碼機構依名稱區分。有清單時儲存須符合官方四欄組合，舊資料不批次修改。僅清單為空才手填。
 - 每位員工一組：銀行代碼（3 碼數字）、銀行名稱、分行代碼（4 碼數字）、分行名稱、帳號（1–16 位數字，輸入可含連字號或空白，儲存時去除）、戶名；全部必填，伺服器驗證，資料表也有 CHECK。
 - 可見度同身分證字號：只有人事（超級管理員）能看他人的帳戶；本人在「我的資料」只看／改自己綁定的那一列。帳號平常一律遮罩（`****1234`，四碼以內全遮），完整帳號只經 reveal 呼叫並寫稽核；稽核的前後值只存遮罩帳號。
 - 本人修改立即生效、不需人事核准。每次變更寫一列 `hr_bank_account_changes`（誰、何時、經本人或人事），人事修改不響鈴。本人變更後，超級管理員的鈴鐺多一行「薪資帳戶已變更 N 人」（列姓名），人事在員工資料按「已確認本人變更」（`acknowledged_at`）後消失。

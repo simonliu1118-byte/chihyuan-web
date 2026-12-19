@@ -186,7 +186,25 @@ test('V0.33.53 layout: 薪資帳戶 sits inside 人事資料 with the shared sec
  const panel=read('src/runtime/modules/HrBankAccountPanel.tsx'),css=read('src/runtime/modules/hr-bank-account.css'),me=read('src/runtime/modules/MyProfilePage.tsx');
  assert.ok(panel.includes('className="cy-sheet-rows cy-bank"'),'same section class as 學歷／異動紀錄');
  assert.ok(!panel.includes('尚未設定薪資帳戶'),'the dash row already says it is empty');
- assert.match(css,/\.cy-bank-actions\{[^}]*margin:-4px 0/);
+ assert.doesNotMatch(css,/\.cy-bank-actions\{[^}]*margin:\s*-/);
+ assert.equal(panel.match(/<Button [^>]*cy-header-action/g)?.length,4);
  assert.match(me,/<h2>人事資料<\/h2>\s*<FieldSheet[^\n]*\n\s*<HrBankAccountPanel base="\/api\/business\/hr\/me\/bank-account"/);
  assert.ok(!me.includes('<section className="cy-op-panel"><HrBankAccountPanel'),'no separate card any more');
+});
+
+test("directory options distinguish institutions with a shared code, validate self and HR saves",async()=>{
+ const f=botCenterFixture();try{
+  const id=employee(f,'E001',{bind:true});
+  f.sql.exec("INSERT INTO hr_bank_directory VALUES('004','0037','臺灣銀行','營業部'),('004','1111','合成銀行','合成分行')");
+  for(const prefix of ['/me','']){
+   const choices=async extra=>(await (await call(f,'GET',prefix+'/bank-directory?options=1'+extra)).json()).data;
+   assert.equal((await choices('')).length,2);
+   assert.deepEqual(await choices('&bank=004&name='+encodeURIComponent('臺灣銀行')),[{code:'0037',name:'營業部'}]);
+   assert.deepEqual(await choices('&bank=004&name='+encodeURIComponent('合成銀行')),[{code:'1111',name:'合成分行'}]);
+   assert.equal((await call(f,'GET',prefix+'/bank-directory?options=1&bank=00')).status,422);
+   const path=(prefix||'/employees/'+id)+'/bank-account';
+   assert.equal((await call(f,'PUT',path,{...ACCOUNT,branchCode:'1111',branchName:'合成分行'})).status,422);
+   assert.equal((await call(f,'PUT',path,ACCOUNT)).status,200);
+  }
+ }finally{f.sql.close()}
 });
