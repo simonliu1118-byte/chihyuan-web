@@ -59,7 +59,15 @@ try{
  }
  for(const width of [1440,390]){
   p=await open("new",width,width===390?740:480);
+  async function gap(){
+   const distance=await p.locator(".cy-bank-actions").evaluate(el=>el.parentElement.nextElementSibling.getBoundingClientRect().top-Math.max(...Array.from(el.children,b=>b.getBoundingClientRect().bottom)));
+   console.log(width,distance);
+   if(distance<8)throw Error("header gap");
+  }
+  await gap();
+  await p.screenshot({path:output+"/setup-view-"+width+".png"});
   await p.getByRole("button",{name:"設定"}).click();
+  await gap();
   const bank=p.getByRole("combobox",{name:"銀行"}),branch=p.getByRole("combobox",{name:"分行"});
   if(!await branch.isDisabled())throw Error("branch enabled before bank selection");
   await bank.click();

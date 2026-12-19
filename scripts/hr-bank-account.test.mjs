@@ -186,7 +186,8 @@ test('V0.33.53 layout: 薪資帳戶 sits inside 人事資料 with the shared sec
  const panel=read('src/runtime/modules/HrBankAccountPanel.tsx'),css=read('src/runtime/modules/hr-bank-account.css'),me=read('src/runtime/modules/MyProfilePage.tsx');
  assert.ok(panel.includes('className="cy-sheet-rows cy-bank"'),'same section class as 學歷／異動紀錄');
  assert.ok(!panel.includes('尚未設定薪資帳戶'),'the dash row already says it is empty');
- assert.match(css,/\.cy-bank-actions\{[^}]*margin:-4px 0/);
+ assert.doesNotMatch(css,/\.cy-bank-actions\{[^}]*margin:\s*-/);
+ assert.equal(panel.match(/<Button [^>]*cy-header-action/g)?.length,4);
  assert.match(me,/<h2>人事資料<\/h2>\s*<FieldSheet[^\n]*\n\s*<HrBankAccountPanel base="\/api\/business\/hr\/me\/bank-account"/);
  assert.ok(!me.includes('<section className="cy-op-panel"><HrBankAccountPanel'),'no separate card any more');
 });

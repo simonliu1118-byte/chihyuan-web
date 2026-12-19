@@ -14,4 +14,6 @@
 - scripts/visual/bank-account-capture.mjs 使用本機模擬 API。1440、390 實際執行本人初設、本人修改、人事修改、代碼及台臺搜尋、切換銀行清空分行、提交欄位與水平溢位檢查。僅示範資料，無正式薪資帳戶操作。
 - 重跑方式：vite --config vite.operational.config.ts --host 127.0.0.1 --port 4218，另執行 node scripts/visual/bank-account-capture.mjs <輸出資料夾>。截圖 setup-picker、me-picker、hr-picker 各有 -1440.png 及 -390.png。請覆核長機構名稱、舊資料重新選擇及無清單備援。
 
+- 薪資帳戶標題列改用共用 Button 與 mini cy-header-action。設定、修改、取消、儲存及本人變更確認共用間距。移除負邊距後，1440 與 390 初設及編輯均實測距下方框線 8px，見 setup-view 與 setup-picker。兩組型別檢查與 12 項測試重跑通過。
+
 ## Claude 審查

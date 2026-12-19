@@ -1,3 +1,4 @@
+import { Button } from "../../ui/primitives/Button";
 import {useEffect,useRef,useState} from "react";
 import {apiRequest} from "../../api/client";
 import {RecordSheet,type SheetRow} from "../../ui/forms/RecordSheet";
@@ -93,11 +94,11 @@ export function HrBankAccountPanel({base,lookupUrl,resetKey,hr=false,defaultName
   <div className="cy-sheet-rows-heading"><h3 className="cy-sheet-rows-title">薪資帳戶</h3>
    <span className="cy-bank-actions">
     {editing?<>
-     <button type="button" className="cy-op-button compact" disabled={busy} onClick={()=>{setEditing(false);setError("")}}>取消</button>
-     <button type="button" className="cy-op-button compact primary" disabled={busy} onClick={()=>void save()}>儲存</button>
+     <Button type="button" size="small" tone="secondary" className="cy-op-button mini soft cy-header-action" disabled={busy} onClick={()=>{setEditing(false);setError("")}}>取消</Button>
+     <Button type="button" size="small" tone="primary" className="cy-op-button mini primary cy-header-action" disabled={busy} onClick={()=>void save()}>儲存</Button>
     </>:<>
-     {pending?<button type="button" className="cy-op-button compact" disabled={busy||!data} onClick={()=>void acknowledge()}>已確認本人變更</button>:null}
-     <button type="button" className="cy-op-button compact" disabled={busy||!data} onClick={startEdit}>{account?"修改":"設定"}</button>
+     {pending?<Button type="button" size="small" tone="secondary" className="cy-op-button mini soft cy-header-action" disabled={busy||!data} onClick={()=>void acknowledge()}>已確認本人變更</Button>:null}
+     <Button type="button" size="small" tone="secondary" className="cy-op-button mini soft cy-header-action" disabled={busy||!data} onClick={startEdit}>{account?"修改":"設定"}</Button>
     </>}
    </span></div>
   {pending?<p role="status" className="cy-op-notice">本人已自行變更薪資帳戶，請核對後按「已確認本人變更」。</p>:null}
