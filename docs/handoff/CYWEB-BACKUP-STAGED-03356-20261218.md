@@ -1,6 +1,6 @@
 # CYWEB V0.33.56｜排程備份分段驗證與中斷接續
 
-2026-12-18（台灣）｜基準 main c9dcb40（V0.33.55）｜交 Claude 審查，未合併、未部署。
+2026-12-18（台灣）｜基準 main c9dcb40（V0.33.55）｜依使用者授權合併 [PR #652](https://github.com/simonliu1118-byte/chihyuan-web/pull/652) 並部署。Claude 審查欄保留。
 
 ## 事件與已執行的正式補驗
 
@@ -10,12 +10,12 @@
 
 | 台灣日期 | R2 補驗 | GCS 回查 |
 |---|---|---|
-| 12/13 | 通過 | pending |
+| 12/13 | 通過 | 依使用者更正取消 GCS 補傳，保留 R2 |
 | 12/14 | 通過 | 未排定 |
-| 12/16 | 通過 | pending |
+| 12/16 | 通過 | 補傳完成，12/18 03:45:17（台灣）回讀驗證通過 |
 | 12/17 | 通過 | 未排定 |
 
-GCS 兩筆仍須核對。現行排程也可能先行補做，請依目錄與原始備份日期確認。禁止用今日資料補成過去快照。這次正式補驗沒有執行正式資料還原演練。
+12/13 原排定 GCS，依使用者更正將尚未執行的 GCS 目錄從 pending 改為 absent，留下 backup.copy.skipped 稽核。介面顯示本次未排定，未刪除任何物件。12/20 回查 12/16 原備份 GCS 狀態 verified，無錯誤，與 backup.copy.verified 稽核時間相符。12/18、12/19 的 V0.33.56 排程 R2 均於當日 03:35:17 完成驗證。這次正式補驗沒有執行正式資料還原演練。
 
 ## 修改與審查重點
 
@@ -32,6 +32,6 @@ GCS 兩筆仍須核對。現行排程也可能先行補做，請依目錄與原�
 - node --test scripts/backup*.test.mjs scripts/erp-housekeeping.test.mjs scripts/store-backup-upgrade.test.mjs scripts/provision-backup-recovery.test.mjs scripts/check-roster-migration-backup.test.mjs 共 106/106。另 change-log-labels 3/3。歷史 schema 指紋使用 Git 原始 LF 換行重跑，未更改 migration 或預期雜湊。
 - 合成 25,099 筆、14,615,446 bytes，Node SQLite 與記憶體供應商四次執行 CPU 約 218、125、63、47 ms。僅供本機參考。超過五萬列另測雙份均分兩次驗證。
 - scripts/validate_d1_local.py 通過。Wrangler 隔離 D1 migrations、Worker + D1 共 20 項，含 tieredBackup、portableBackupRecovery、isolatedRecovery。未連正式庫進行還原。
-- 部署須另行授權。部署後核對實際排程 CPU、兩筆 GCS 補傳、跨雲日、04:30 後超管提醒與歷史清理。CI 以 PR 最新 SHA 為準。
+- PR #652 的六項適用檢查均成功。[部署工作 50113679347](https://github.com/simonliu1118-byte/chihyuan-web/actions/runs/50113679347) 成功，main 6a598ee。已核對排程、部署來源、D1 健康、HTTPS 與登入入口。
 
 ## Claude 審查
