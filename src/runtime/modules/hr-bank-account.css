@@ -6,3 +6,10 @@
 .cy-bank-table .num{text-align:right;font-variant-numeric:tabular-nums}
 .cy-bank-hint{margin:0 0 8px}
 .cy-bank .cy-op-notice{margin:0}
+
+.cy-bank>.cy-sheet.editing{overflow:visible}
+.cy-bank .cy-bank-picker{display:block;min-width:0;width:100%;margin:0}
+.cy-bank .cy-bank-picker>.cy-field-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.cy-bank .cy-bank-picker .cy-entity-picker-input{width:100%;height:34px;border:0;border-radius:0;padding:6px 32px 6px 8px;background:transparent}
+.cy-bank .cy-bank-picker .cy-entity-picker-list{max-height:min(240px,35dvh)}
+.cy-bank .cy-bank-picker .cy-entity-picker-option{padding:6px 8px;overflow-wrap:anywhere}

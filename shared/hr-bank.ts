@@ -22,6 +22,7 @@ export interface BankAccountResponse {
  /** HR view only: the employee changed it themselves and HR has not acknowledged yet. */
  pendingChange?: { changedAt: string } | null;
 }
+export interface BankOption { code: string; name: string }
 export interface BankLookup { bankName: string | null; branchName: string | null; directoryCount: number }
 export interface BankTransferRow {
  employeeId: number; employeeNo: string; name: string; net: number; changed: boolean;
