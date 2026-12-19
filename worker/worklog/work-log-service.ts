@@ -104,7 +104,7 @@ export class WorkLogService {
     this.assertAccessActor(access);
     return this.repository.statistics(access.allowCrossEmployeeRead === true
       ? query
-      : { ...query, employeeId: access.actorMemberId });
+      : { ...query, storeId:undefined, employeeId: access.actorMemberId });
   }
 
   async create(raw: unknown, context: WorkLogMutationContext): Promise<WorkLogDetail> {

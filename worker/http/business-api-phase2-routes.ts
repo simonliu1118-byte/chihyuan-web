@@ -226,11 +226,13 @@ function workLogSearch(url: URL): WorkLogSearchQuery {
 }
 
 function workLogStatistics(url: URL): WorkLogStatisticsQuery {
+  const store = url.searchParams.get("storeId");
   const from = dateQuery(url.searchParams.get("dateFrom"), "dateFrom");
   const to = dateQuery(url.searchParams.get("dateTo"), "dateTo");
   assertDateRange(from, to, "dateTo");
   return {
     employeeId: positiveInteger(url.searchParams.get("employeeId"), "employeeId"),
+    storeId: store === "unassigned" ? store : positiveInteger(store,"storeId"),
     dateFrom: from,
     dateTo: to,
   };
@@ -506,9 +508,13 @@ async function handleWorkLogs(request: Request, env: IdentityRuntimeEnv, request
 
   if (url.pathname === "/api/business/worklogs/configuration" && request.method === "GET") {
     const includeInactive = booleanQuery(url.searchParams.get("includeInactive"), "includeInactive") ?? false;
-    const members=await env.DB.prepare("SELECT id,COALESCE(display_name,employee_no,'未命名') AS name,worklog_scoring FROM app_members WHERE id=? OR (?=1 AND is_active=1) ORDER BY employee_no,id")
-      .bind(access.actorMemberId,admin?1:0).all<{id:number;name:string;worklog_scoring:number}>();
-    const people=members.results.map(m=>({id:m.id,name:m.name,enabled:!!m.worklog_scoring}));
+    const members=await env.DB.prepare(`SELECT m.id,COALESCE(m.display_name,m.employee_no,'未命名') AS name,m.worklog_scoring,
+      ${admin?"e.store_id,s.name AS store_name":"NULL AS store_id,NULL AS store_name"}
+      FROM app_members m
+      ${admin?"LEFT JOIN hr_employee_current e ON e.member_id=m.id LEFT JOIN hr_stores s ON s.id=e.store_id":""}
+      WHERE m.id=? OR (?=1 AND m.is_active=1) ORDER BY m.employee_no,m.id`)
+      .bind(access.actorMemberId,admin?1:0).all<{id:number;name:string;worklog_scoring:number;store_id:number|null;store_name:string|null}>();
+    const people=members.results.map(m=>({id:m.id,name:m.name,enabled:!!m.worklog_scoring,...(admin?{storeId:m.store_id,storeName:m.store_name}:{})}));
     const scoring=!!people.find(m=>m.id===access.actorMemberId)?.enabled;
     return success({...await service.configuration(includeInactive, admin),actorId:access.actorMemberId,canReview:admin,scoring,people},requestId);
   }

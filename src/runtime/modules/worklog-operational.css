@@ -28,8 +28,15 @@
 }
 
 .cy-worklog-op .wl-fields{margin:12px 0;padding:0;border:0;min-width:0}
-.cy-worklog-op .wl-filter{display:flex;gap:8px;margin:10px 0}
-.cy-worklog-op .wl-filter>*{max-width:180px;min-width:0}
+.cy-worklog-op .wl-filter{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:10px 0}
+.cy-worklog-op .wl-filter .cy-field{display:flex;align-items:center;gap:6px;min-width:0;margin:0}
+.cy-worklog-op .wl-filter .cy-field-label{white-space:nowrap;margin:0}
+.cy-worklog-op .wl-filter .cy-select{width:148px;min-width:0}
+@media(max-width:720px){
+ .cy-worklog-op .wl-filter .cy-month-picker{width:100%;justify-content:center}
+ .cy-worklog-op .wl-filter .cy-field{flex:1 1 0}
+ .cy-worklog-op .wl-filter .cy-select{width:100%}
+}
 .cy-worklog-op .wl-stack{display:grid;gap:2px;width:100%;min-width:0}
 .cy-worklog-op .wl-stack>*{min-width:0;width:100%}
 .cy-worklog-op .cy-sheet-value{white-space:pre-wrap;overflow-wrap:anywhere}
@@ -43,7 +50,7 @@
 .cy-worklog-op .wl-stack span,.cy-worklog-op .cy-sheet-table output{padding:6px 8px}
 .cy-worklog-op .cy-sheet-table textarea.cy-op-input{min-height:34px;height:34px;resize:vertical}
 
-.cy-worklog-op .cy-md-list .wl-row.cy-status-row{display:flex;gap:12px;align-items:center;border-radius:0;border-bottom:1px solid var(--cy-border)}
+.cy-worklog-op .cy-md-list .wl-row.cy-status-row{display:flex;gap:6px;align-items:center;border-radius:0;border-bottom:1px solid var(--cy-border)}
 .cy-worklog-op .wl-row>:last-child{margin-left:auto}
 
 .cy-worklog-op .wl-tools{display:grid;gap:8px}
@@ -52,8 +59,10 @@
 .wl-search .cy-data-toolbar,.wl-search .cy-data-toolbar-primary,.wl-search .cy-data-search{flex:1;min-width:0;width:100%;margin:0;padding:0}
 .wl-search .cy-data-toolbar-secondary{display:none}
 .wl-search select.cy-op-input{width:110px;min-width:0}
-.wl-info{display:grid;gap:2px;text-align:left;min-width:0}
-.wl-info small{color:var(--cy-text-muted);font-size:12px;font-weight:400}
+.wl-info{display:flex;align-items:baseline;gap:6px;text-align:left;min-width:0;white-space:nowrap}
+.wl-info>span{overflow:hidden;text-overflow:ellipsis}
+.wl-info>strong,.wl-info>small{flex:none}
+.wl-info small{color:var(--cy-text-muted);font-size:11px;font-weight:400}
 .cy-worklog-op .wl-tools .cy-status-filter{gap:4px}
 .wl-period{gap:2px}
 .wl-period .cy-date-input{flex:1}

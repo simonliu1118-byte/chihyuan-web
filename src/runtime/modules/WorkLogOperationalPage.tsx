@@ -1,3 +1,5 @@
+import { MonthPicker } from "../../ui/forms/MonthPicker";
+import { SelectField } from "../../ui/primitives/SelectField";
 import {ReorderHandle} from "../../ui/actions/ReorderHandle";
 import {RecordSheet,RecordRows,type RowColumn} from "../../ui/forms/RecordSheet";
 import {ModuleSections} from "../../ui/mobile/ModuleSections";
@@ -155,6 +157,7 @@ function errorMessage(error: unknown): string {
 
 export function WorkLogOperationalPage() {
   const [tab,setTab]=useState("mine");
+  const [store,setStore]=useState("");
   const [person,setPerson]=useState(0);
   const [month,setMonth]=useState(today().slice(0,7));
   const [configuration, setConfiguration] = useState<WorkLogConfiguration | null>(null);
@@ -220,10 +223,10 @@ export function WorkLogOperationalPage() {
     let active=true;
     setStatistics(null);
     const dateTo=month+"-"+new Date(+month.slice(0,4),+month.slice(5),0).getDate();
-    void loadWorkLogStatistics({employeeId,dateFrom:month+"-01",dateTo})
+    void loadWorkLogStatistics({employeeId,storeId:store==="unassigned"?store:Number(store)||undefined,dateFrom:month+"-01",dateTo})
       .then(data=>{if(active)setStatistics(data)}).catch(e=>{if(active)reportError(errorMessage(e))});
     return ()=>{active=false};
-  },[month,employeeId,tab,refreshEpoch]);
+  },[month,employeeId,store,tab,refreshEpoch]);
 
   useEffect(()=>{
     if(tab==="stats"||!configuration)return;
@@ -576,6 +579,18 @@ export function WorkLogOperationalPage() {
      onDragStart={e=>e.dataTransfer.setData("application/x-cy-worklog",r.key)}
      onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();move(current!.entries.findIndex(row=>row.key===e.dataTransfer.getData("application/x-cy-worklog")),i)}}
      onKeyDown={e=>{if(e.key==="ArrowUp"||e.key==="ArrowDown"){e.preventDefault();move(i,i+(e.key==="ArrowUp"?-1:1))}}}/>});
+  const people=configuration?.people??[];
+  const stores=new Map(people.map(m=>[m.storeId,m.storeName]));
+  const listInfo=(row:typeof rows[number])=>{
+    const year=row.logDate.slice(0,4);
+    const start=row.dateFrom.startsWith(year)&&row.dateTo.startsWith(year)?5:2;
+    const name=configuration?.canReview?row.employeeName:row.workDays+" 日";
+    return <span className="wl-info">
+      <strong>{formatDate(row.logDate)}</strong>
+      <span title={name??undefined}>{name}</span>
+      <small title={period(row)}>{formatDate(row.dateFrom).slice(start)}~{formatDate(row.dateTo).slice(start)}</small>
+    </span>;
+  };
   const employeeFilter=configuration?.canReview&&<select className="cy-op-input" aria-label="員工" value={person} disabled={editing||busy} onChange={e=>{setPerson(+e.target.value);setSelectedId(null);setRows([]);pane.close()}}><option value={0}>全部員工</option>{configuration.people?.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select>;
   const period=(log:{dateFrom:string;dateTo:string})=>formatDate(log.dateFrom)+"~"+formatDate(log.dateTo);
   const actions=current&&selected&&!editing?<>{own&&selected.statusCode==="created"&&<>
@@ -593,12 +608,22 @@ export function WorkLogOperationalPage() {
         {key:"stats",label:"績效統計"}
       ]} onChange={async next=>{
         if(next===tab||!await canLeave())return;
-        setDraft(null);setCreating(false);setEditing(false);setSelected(null);setSelectedId(null);setRows([]);setPerson(0);pane.close();
+        setDraft(null);setCreating(false);setEditing(false);setSelected(null);setSelectedId(null);setRows([]);setPerson(0);setStore("");pane.close();
         setQuery("");setStatusFilter("");setMessage(null);setTab(next);
       }}/>}
       {tab==="stats"&&<div className="wl-filter">
-       {tab==="stats"&&<input aria-label="統計月份" className="cy-op-input" type="month" value={month} onChange={e=>{if(e.target.value)setMonth(e.target.value)}}/>}
-       {employeeFilter}
+       <MonthPicker label="統計月份" value={month} onChange={setMonth}/>
+       {configuration?.canReview&&<>
+        <SelectField label="門市" value={store} onChange={e=>{setStore(e.target.value);setPerson(0)}}>
+          <option value="">全部門市</option>
+          {[...stores].map(([id,name])=>id!=null&&<option key={id} value={id}>{name||"門市 "+id}</option>)}
+          {people.some(m=>m.storeId==null)&&<option value="unassigned">未分配門市</option>}
+        </SelectField>
+        <SelectField label="員工" value={person} disabled={!store} onChange={e=>setPerson(Number(e.target.value))}>
+          <option value={0}>全部員工</option>
+          {people.filter(m=>String(m.storeId??"unassigned")===store).map(m=><option key={m.id} value={m.id}>{m.name}</option>)}
+        </SelectField>
+       </>}
       </div>}
       {confirmationDialog}
       <Dialog showCloseButton={false} open={reviewDraft !== null} title="確認工作日誌" size={reviewDraft?.record.scoring?"large":"small"} dismissible={false}
@@ -681,16 +706,14 @@ export function WorkLogOperationalPage() {
               options={(Object.keys(statusText) as (keyof typeof statusText)[]).map(code=>({code,label:statusText[code],tone:workLogTone[code]}))}/>
           </div>
           <div className="cy-op-list">
-            {rows.map(row=>compact?<ListRow key={row.id} title={`${formatDate(row.logDate)} · ${configuration?.canReview?row.employeeName:row.workDays+" 日"}`}
-               subtitle={period(row)}
+            {rows.map(row=>compact?<ListRow key={row.id} title={listInfo(row)} chevron={false}
                trailing={<StatusChip tone={workLogTone[row.statusCode]}>{statusText[row.statusCode]}</StatusChip>}
                selected={selectedId===row.id}
                onClick={async()=>{if(!busy&&await canLeave()){setEditing(false);setCreating(false);setDraft(null);setSelectedId(row.id);pane.open()}}}/>
              :<button key={row.id} type="button" className={`cy-op-list-row cy-status-row wl-row ${selectedId===row.id?"active":""}`}
                aria-current={selectedId===row.id?"true":undefined}
                onClick={async()=>{if(!busy&&await canLeave()){setEditing(false);setCreating(false);setDraft(null);setSelectedId(row.id);pane.open()}}}>
-               <span className="wl-info"><span><strong>{formatDate(row.logDate)}</strong>　{configuration?.canReview?row.employeeName:row.workDays+" 日"}</span>
-                <small>{period(row)}</small></span>
+               {listInfo(row)}
                <StatusChip tone={workLogTone[row.statusCode]}>{statusText[row.statusCode]}</StatusChip>
              </button>)}
             {loadingList && rows.length === 0 ? <Loading /> : null}

@@ -130,6 +130,7 @@ export function loadWorkLogStatistics(
 ): Promise<WorkLogStatisticsResult> {
   return apiRequest<WorkLogStatisticsResult>(
     `/api/business/worklogs/statistics${queryString({
+      storeId: query.storeId,
       employeeId: query.employeeId,
       dateFrom: query.dateFrom,
       dateTo: query.dateTo,
