@@ -18,7 +18,7 @@ async function clone(db: D1Database, table: StableEntityTable): Promise<number> 
   const sample = await db.prepare(`SELECT * FROM ${table} ORDER BY id LIMIT 1`).first<Record<string, string | number | null>>();
   check(sample, "SAMPLE_" + table);
   const names = Object.keys(sample);
-  const unique = new Set(["customer_no", "item_no", "work_order_ref", "outsourcing_ref", "work_log_ref"]);
+  const unique = new Set(["customer_no", "item_no", "work_order_ref", "outsourcing_ref"]);
   const values = names.filter(name => name !== "id").map(name => unique.has(name) ? "ACC-RETIRED-" + crypto.randomUUID() : sample[name]);
   const result = await db.prepare(`INSERT INTO ${table} (${names.join(",")}) VALUES (${names.map(name => name === "id" ? nextEntityIdSql(table) : "?").join(",")}) RETURNING id`)
     .bind(...values).all<{ id: number }>();
@@ -42,7 +42,7 @@ export async function acceptRetiredIdentitySource(db: D1Database): Promise<void>
   const frequent = await related.createFrequentItem(customer.id, frequentInput, context);
   await related.deleteFrequentItem(customer.id, frequent, { expectedUpdatedAt: context.now });
   check(await related.createFrequentItem(customer.id, frequentInput, context) > frequent, "FREQUENT_SERVICE_NONREUSE");
-  const logs = new WorkLogService(db, { nextReference: async () => "ACC-RETIRED-WL-" + crypto.randomUUID() });
+  const logs = new WorkLogService(db);
   const logInput = { logDate: "2026-10-02", dateFrom: "2026-10-02", dateTo: "2026-10-02", workDays: "1", typeCode: "daily", entries: [{ entryTypeCode: "standard", content: "Isolated deletion", sortOrder: 0 }] };
   const log = await logs.create(logInput, context);
   await logs.deleteCreated(log.id, log.revision, context);

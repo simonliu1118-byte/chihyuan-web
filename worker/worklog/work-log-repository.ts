@@ -14,8 +14,8 @@ import { formatScaled4 } from "../../shared/fixed-point";
 type D1Scalar = string | number | null;
 
 type LogRow = {
+  note?:string|null; scoring_enabled:number; reviewer_name?:string|null; employee_name?:string;
   id: number;
-  work_log_ref: string;
   log_date: string;
   date_from: string;
   date_to: string;
@@ -34,8 +34,8 @@ type LogRow = {
 };
 
 export interface WorkLogRecordState {
+  scoring:boolean;
   id: number;
-  workLogRef: string;
   employeeId: number;
   statusCode: WorkLogStatusCode;
   workDaysScaled4: number;
@@ -82,7 +82,7 @@ function decodeCursor(cursor: string | undefined): number | null {
 function toSummary(row: LogRow): WorkLogSummary {
   return {
     id: row.id,
-    workLogRef: row.work_log_ref,
+    scoring:!!row.scoring_enabled,employeeName:row.employee_name,
     logDate: row.log_date,
     dateFrom: row.date_from,
     dateTo: row.date_to,
@@ -92,8 +92,8 @@ function toSummary(row: LogRow): WorkLogSummary {
     statusCode: row.status_code,
     reviewedBy: row.reviewed_by,
     reviewedAt: row.reviewed_at,
-    finalScore: row.final_score == null ? null : formatScaled4(row.final_score),
-    averageDailyScore: row.average_daily_score == null ? null : formatScaled4(row.average_daily_score),
+    finalScore: !row.scoring_enabled || row.final_score == null ? null : formatScaled4(row.final_score),
+    averageDailyScore: !row.scoring_enabled || row.average_daily_score == null ? null : formatScaled4(row.average_daily_score),
     revision: row.revision,
     updatedAt: row.updated_at,
   };
@@ -108,7 +108,7 @@ export class WorkLogRepository {
     const keyword = query.q?.trim() ?? "";
     if (keyword) {
       const like = `%${escapeLike(keyword)}%`;
-      where.push("(l.work_log_ref LIKE ? ESCAPE '\\' OR l.type_code LIKE ? ESCAPE '\\' OR EXISTS(SELECT 1 FROM work_log_entries e WHERE e.work_log_id=l.id AND e.content LIKE ? ESCAPE '\\'))");
+      where.push("(EXISTS(SELECT 1 FROM app_members m WHERE m.id=l.employee_id AND (m.display_name LIKE ? ESCAPE '\\' OR m.employee_no LIKE ? ESCAPE '\\')) OR EXISTS(SELECT 1 FROM work_log_entries e WHERE e.work_log_id=l.id AND e.content LIKE ? ESCAPE '\\'))");
       params.push(like, like, like);
     }
     if (query.employeeId != null && Number.isInteger(query.employeeId) && query.employeeId > 0) {
@@ -137,7 +137,7 @@ export class WorkLogRepository {
     const cursor = decodeCursor(query.cursor);
     if (query.cursor && cursor == null) return { items: [], nextCursor: null };
     if (cursor != null) {
-      where.push("l.id < ?");
+      where.push("(l.log_date,l.id) < (SELECT log_date,id FROM work_logs WHERE id=?)");
       params.push(cursor);
     }
     const limit = query.limit != null && Number.isInteger(query.limit) && query.limit > 0
@@ -145,12 +145,12 @@ export class WorkLogRepository {
       : 30;
     params.push(limit + 1);
     const result = await this.db.prepare(`
-      SELECT l.id,l.work_log_ref,l.log_date,l.date_from,l.date_to,l.work_days,l.type_code,
+      SELECT l.scoring_enabled,(SELECT COALESCE(display_name,employee_no) FROM app_members WHERE id=l.employee_id) employee_name,l.id,l.log_date,l.date_from,l.date_to,l.work_days,l.type_code,
              l.employee_id,l.status_code,l.reviewed_by,l.reviewed_at,l.final_score,
              l.average_daily_score,l.updated_at,l.revision
         FROM work_logs l
         ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
-       ORDER BY l.id DESC
+       ORDER BY l.log_date DESC,l.id DESC
        LIMIT ?
     `).bind(...params).all<LogRow>();
     const rows = result.results ?? [];
@@ -163,12 +163,12 @@ export class WorkLogRepository {
   async getDetail(workLogId: number): Promise<WorkLogDetail | null> {
     const results = await this.db.batch([
       this.db.prepare(`
-        SELECT id,work_log_ref,log_date,date_from,date_to,work_days,type_code,employee_id,status_code,
+        SELECT note,scoring_enabled,(SELECT COALESCE(display_name,employee_no) FROM app_members WHERE id=work_logs.reviewed_by) reviewer_name,id,log_date,date_from,date_to,work_days,type_code,employee_id,status_code,
                reviewed_by,reviewed_at,review_remark,final_score,average_daily_score,created_at,updated_at,revision
           FROM work_logs WHERE id=? LIMIT 1
       `).bind(workLogId),
       this.db.prepare(`
-        SELECT id,entry_type_code,content,platform_id,review_remark,review_score,sort_order
+        SELECT note,id,entry_type_code,content,platform_id,review_remark,review_score,sort_order
           FROM work_log_entries WHERE work_log_id=? ORDER BY sort_order,id
       `).bind(workLogId),
       this.db.prepare(`
@@ -182,7 +182,7 @@ export class WorkLogRepository {
     const row = (results[0]?.results?.[0] ?? null) as LogRow | null;
     if (!row) return null;
     const entries = (results[1]?.results ?? []) as Array<{
-      id:number;entry_type_code:string;content:string|null;platform_id:number|null;
+      note:string|null;id:number;entry_type_code:string;content:string|null;platform_id:number|null;
       review_remark:string|null;review_score:number|null;sort_order:number;
     }>;
     const categories = (results[2]?.results ?? []) as Array<{
@@ -199,12 +199,12 @@ export class WorkLogRepository {
     return {
       ...toSummary(row),
       employee: { employeeNo: owner?.employee_no ?? null, displayName: owner?.display_name ?? null },
-      reviewRemark: row.review_remark ?? null,
+      note:row.note,reviewerName:row.reviewer_name,reviewRemark: row.review_remark ?? null,
       createdAt: row.created_at ?? row.updated_at,
       entries: entries.map((entry) => ({
         id: entry.id,
         entryTypeCode: entry.entry_type_code,
-        content: entry.content,
+        note:entry.note,content: entry.content,
         platformId: entry.platform_id,
         reviewRemark: entry.review_remark,
         reviewScore: entry.review_score == null ? null : formatScaled4(entry.review_score),
@@ -221,12 +221,11 @@ export class WorkLogRepository {
 
   async getRecordState(workLogId: number): Promise<WorkLogRecordState | null> {
     const row = await this.db.prepare(`
-      SELECT id,work_log_ref,employee_id,status_code,work_days,revision
+      SELECT scoring_enabled,id,employee_id,status_code,work_days,revision
         FROM work_logs WHERE id=? LIMIT 1
-    `).bind(workLogId).first<{id:number;work_log_ref:string;employee_id:number;status_code:WorkLogStatusCode;work_days:number;revision:number}>();
+    `).bind(workLogId).first<{scoring_enabled:number;id:number;employee_id:number;status_code:WorkLogStatusCode;work_days:number;revision:number}>();
     return row ? {
-      id: row.id,
-      workLogRef: row.work_log_ref,
+      scoring:!!row.scoring_enabled,id: row.id,
       employeeId: row.employee_id,
       statusCode: row.status_code,
       workDaysScaled4: row.work_days,
@@ -293,18 +292,18 @@ export class WorkLogRepository {
   }
 
   async statistics(query: WorkLogStatisticsQuery): Promise<WorkLogStatisticsResult> {
-    const where = ["status_code='reviewed'"];
+    const where = ["status_code='reviewed'","scoring_enabled=1"];
     const params: D1Scalar[] = [];
     if (query.employeeId != null && Number.isInteger(query.employeeId) && query.employeeId > 0) { where.push("employee_id=?"); params.push(query.employeeId); }
     if (query.dateFrom) { where.push("log_date>=?"); params.push(query.dateFrom); }
     if (query.dateTo) { where.push("log_date<=?"); params.push(query.dateTo); }
     const result = await this.db.prepare(`
-      SELECT id,work_log_ref,log_date,work_days,final_score,average_daily_score
+      SELECT (SELECT COALESCE(display_name,employee_no) FROM app_members WHERE id=work_logs.employee_id) AS employee_name,id,log_date,work_days,final_score,average_daily_score
         FROM work_logs
        WHERE ${where.join(" AND ")}
        ORDER BY log_date ASC,id ASC
-       LIMIT 1000
-    `).bind(...params).all<{id:number;work_log_ref:string;log_date:string;work_days:number;final_score:number;average_daily_score:number}>();
+
+    `).bind(...params).all<{employee_name:string;id:number;log_date:string;work_days:number;final_score:number;average_daily_score:number}>();
     const rows = result.results ?? [];
     let totalWorkDays = 0;
     let totalFinalScore = 0;
@@ -315,7 +314,7 @@ export class WorkLogRepository {
       totalWorkDays: formatScaled4(totalWorkDays),
       totalFinalScore: formatScaled4(totalFinalScore),
       weightedAverageDailyScore: weightedAverage == null ? null : formatScaled4(weightedAverage),
-      points: rows.map((row) => ({workLogId:row.id,workLogRef:row.work_log_ref,logDate:row.log_date,workDays:formatScaled4(row.work_days),finalScore:formatScaled4(row.final_score),averageDailyScore:formatScaled4(row.average_daily_score)})),
+      points: rows.map((row) => ({employeeName:row.employee_name,workLogId:row.id,logDate:row.log_date,workDays:formatScaled4(row.work_days),finalScore:formatScaled4(row.final_score),averageDailyScore:formatScaled4(row.average_daily_score)})),
     };
   }
 }

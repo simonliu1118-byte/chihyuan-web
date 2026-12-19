@@ -9,7 +9,7 @@ export const BACKUP_TABLES = Object.keys(BACKUP_COLUMNS).sort();
  * The latest migration in migrations/ (file name without .sql). Bump it with every migration; a test
  * keeps it in step. A backup records it, and a restore maps its data by table and column name.
  */
-export const CURRENT_MIGRATION = "0111_stocktake_manual_records";
+export const CURRENT_MIGRATION = "0112_worklog_optional_scoring";
 /**
  * Only for a migration that changes what existing data means (moves, renames, drops or recomputes
  * values). New tables, new columns with a default, new indexes and wider checks need nothing here:
@@ -261,6 +261,13 @@ const UPGRADES: { migration: string; apply: (data: Data) => void }[] = [
       columns: [...BACKUP_COLUMNS.item_erp_detail_checks],
       rows: items.rows.map(row => ["","","",row[id]]),
     };
+  } },
+  { migration: "0112_worklog_optional_scoring", apply: data => {
+    const logs=data.tables.work_logs;
+    const index=logs?.columns.indexOf("work_log_ref")??-1;
+    if(index<0)return;
+    logs.columns.splice(index,1);
+    for(const row of logs.rows)row.splice(index,1);
   } },
 ];
 // Operational queue, heartbeat and revocable credential hashes are intentionally

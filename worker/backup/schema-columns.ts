@@ -50,7 +50,8 @@ export const BACKUP_COLUMNS: Record<string, string[]> = {
     "id",
     "identity_employee_id",
     "is_active",
-    "updated_at"
+    "updated_at",
+    "worklog_scoring"
   ],
   "app_tag_modules": [
     "module_code",
@@ -1228,6 +1229,7 @@ export const BACKUP_COLUMNS: Record<string, string[]> = {
     "content",
     "entry_type_code",
     "id",
+    "note",
     "platform_id",
     "review_remark",
     "review_score",
@@ -1280,16 +1282,17 @@ export const BACKUP_COLUMNS: Record<string, string[]> = {
     "final_score",
     "id",
     "log_date",
+    "note",
     "review_remark",
     "reviewed_at",
     "reviewed_by",
     "revision",
+    "scoring_enabled",
     "status_code",
     "type_code",
     "updated_at",
     "updated_by",
-    "work_days",
-    "work_log_ref"
+    "work_days"
   ],
   "store_blacklist_operations": [
     "actor",

@@ -18,6 +18,7 @@ import { OutsourcingFlowService, OutsourcingFlowError } from "../outsourcing/flo
 import { BusinessLookupService } from "../reference/business-lookup-service";
 import { SalesWorkOrderService, SalesWorkOrderServiceError } from "../sales-order/sales-order-service";
 import { FieldValidationError } from "../validation/fields";
+import { AuditService as WorkAudit } from "../audit/audit-service";
 import { WorkLogService, WorkLogServiceError } from "../worklog/work-log-service";
 import { identityClient, type IdentityRuntimeEnv } from "./auth-routes";
 import { failure, success } from "./response";
@@ -148,7 +149,7 @@ function expectedRevision(value: unknown): number {
   return revision;
 }
 
-function opaqueReference(prefix: "WO" | "OUT" | "WL", date?: string): string {
+function opaqueReference(prefix: "WO" | "OUT", date?: string): string {
   const suffix = crypto.randomUUID().replace(/-/g, "").slice(0, 16).toUpperCase();
   const datePart = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? `-${date.replace(/-/g, "")}` : "";
   return `${prefix}${datePart}-${suffix}`;
@@ -489,9 +490,7 @@ async function handleWorkLogs(request: Request, env: IdentityRuntimeEnv, request
   const guarded = await requireBusinessModule(request, env, requestId, "WORKLOGS");
   if (isGuardedResponse(guarded)) return guarded.response;
   const admin = isWorkspaceAdmin(guarded.gate);
-  const service = new WorkLogService(env.DB, {
-    nextReference: async (logDate: string) => opaqueReference("WL", logDate),
-  });
+  const service = new WorkLogService(env.DB);
   const access = {
     actorMemberId: guarded.gate.member.id,
     allowCrossEmployeeRead: admin,
@@ -507,7 +506,22 @@ async function handleWorkLogs(request: Request, env: IdentityRuntimeEnv, request
 
   if (url.pathname === "/api/business/worklogs/configuration" && request.method === "GET") {
     const includeInactive = booleanQuery(url.searchParams.get("includeInactive"), "includeInactive") ?? false;
-    return success(await service.configuration(includeInactive, admin), requestId);
+    const members=await env.DB.prepare("SELECT id,COALESCE(display_name,employee_no,'未命名') AS name,worklog_scoring FROM app_members WHERE id=? OR (?=1 AND is_active=1) ORDER BY employee_no,id")
+      .bind(access.actorMemberId,admin?1:0).all<{id:number;name:string;worklog_scoring:number}>();
+    const people=members.results.map(m=>({id:m.id,name:m.name,enabled:!!m.worklog_scoring}));
+    const scoring=!!people.find(m=>m.id===access.actorMemberId)?.enabled;
+    return success({...await service.configuration(includeInactive, admin),actorId:access.actorMemberId,canReview:admin,scoring,people},requestId);
+  }
+  if(url.pathname==="/api/business/worklogs/scorer" && request.method==="PUT"){
+    if(!admin)throw new WorkLogServiceError("WORK_LOG_REVIEW_NOT_ALLOWED",403,"Admin required");
+    const body=await jsonBody(request) as {id:number;enabled:boolean};
+    if(!body||!Number.isSafeInteger(body.id)||typeof body.enabled!=="boolean")throw new FieldValidationError({id:"設定無效"});
+    const result=await env.DB.batch([
+      env.DB.prepare("UPDATE app_members SET worklog_scoring=? WHERE id=? AND is_active=1 AND worklog_scoring<>?").bind(+body.enabled,body.id,+body.enabled),
+      new WorkAudit(env.DB).prepareRecord({entityType:"setting",entityKey:"worklog-scoring-"+body.id,action:"work_log.scoring.member",actorEmployeeId:context.actorMemberId,occurredAt:context.now,requestId,metadata:{enabled:body.enabled}},{sql:"changes()=1",values:[]})
+    ]);
+    if(!result[0].meta.changes)throw new FieldValidationError({id:"人員設定已變更，請重新載入"});
+    return success({enabled:body.enabled},requestId);
   }
   if (url.pathname === "/api/business/worklogs/statistics" && request.method === "GET") {
     return success(await service.statistics(workLogStatistics(url), access), requestId);

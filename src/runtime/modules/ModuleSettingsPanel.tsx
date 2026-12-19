@@ -1,3 +1,4 @@
+import {WorkLogPeople} from "./WorkLogPeople";
 import {createPortal} from "react-dom";
 import {IconButton} from "../../ui/actions/IconButton";
 import {Icons} from "../../ui/actions/icons";
@@ -178,6 +179,7 @@ export function ModuleSettingsPanel({ role, only, onDirtyChange, footerHost, ini
         onReorder={reorderLookup} onToggle={toggleLookup} onDelete={row => void deleteLookup(row)} />
       {confirmationDialog}
     </> : section === "scoring" ? <>
+      <WorkLogPeople/>
       <form id={formId+"-scoring-config"} onKeyDown={enterAdvancesFields} className="cy-op-panel cy-op-form-card" onSubmit={event => { event.preventDefault(); void save("worklog-scoring-config", "PUT", { targetAverageDailyScore: target || null, minimumAverageDailyScore: minimum || null, expectedRevision: snapshot.workLogScoringConfig?.revision ?? null }); }}>
     <FormSection>
         <h2>每日平均分數</h2><p>已審核日誌的結果保留，不因設定變更重新計分。</p><div className="cy-op-grid-two"><Field label="目標" size="s"><input className="cy-op-input" inputMode="decimal" value={target} onChange={e => setTarget(e.target.value)} /></Field><Field label="最低" size="s"><input className="cy-op-input" inputMode="decimal" value={minimum} onChange={e => setMinimum(e.target.value)} /></Field></div>{!score&&actions(<button type="submit" form={formId+"-scoring-config"} className="cy-op-button primary" disabled={busy}>儲存門檻</button>)}

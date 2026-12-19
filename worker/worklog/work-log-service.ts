@@ -18,9 +18,6 @@ import {
   type NormalizedWorkLogProfile,
 } from "./work-log-validation";
 
-export interface WorkLogReferenceProvider {
-  nextReference(logDate: string): Promise<string>;
-}
 
 export interface WorkLogAccessContext {
   actorMemberId: number;
@@ -75,7 +72,7 @@ export class WorkLogService {
   private readonly repository: WorkLogRepository;
   private readonly persistence: WorkLogPersistence;
 
-  constructor(db: D1Database, private readonly referenceProvider: WorkLogReferenceProvider) {
+  constructor(db: D1Database) {
     this.repository = new WorkLogRepository(db);
     this.persistence = new WorkLogPersistence(db);
   }
@@ -113,11 +110,7 @@ export class WorkLogService {
   async create(raw: unknown, context: WorkLogMutationContext): Promise<WorkLogDetail> {
     const input = normalizeCreateWorkLogRequest(raw);
     await this.validateProfileReferences(input);
-    const workLogRef = (await this.referenceProvider.nextReference(input.logDate)).trim();
-    if (!workLogRef || workLogRef.length > 120) {
-      throw new WorkLogServiceError("WORK_LOG_REFERENCE_INVALID", 422, "Generated WorkLog reference is invalid");
-    }
-    const id = await this.persistence.create(workLogRef, input, context);
+    const id = await this.persistence.create(input, context);
     return this.getDetail(id, { actorMemberId: context.actorMemberId, allowCrossEmployeeRead: true });
   }
 
@@ -155,6 +148,9 @@ export class WorkLogService {
     if (state.statusCode !== "pending_review") {
       throw new WorkLogServiceError("WORK_LOG_TRANSITION_NOT_ALLOWED", 422, "WorkLog must be pending review");
     }
+    if(state.employeeId===context.actorMemberId) throw new WorkLogServiceError("WORK_LOG_REVIEW_NOT_ALLOWED",403,"Cannot approve own log");
+    if(!state.scoring && (input.entries.some(e=>e.reviewScoreScaled4!=null)||input.workDaysScaled4!==state.workDaysScaled4))
+      throw new FieldValidationError({entries:"本日誌未啟用計分"});
     const validEntryIds = await this.repository.entryIds(id);
     if (input.entries.some((entry) => !validEntryIds.has(entry.entryId))) {
       throw new WorkLogServiceError("WORK_LOG_REVIEW_ENTRY_INVALID", 422, "Review entry does not belong to this WorkLog");
@@ -185,6 +181,8 @@ export class WorkLogService {
     if (state.statusCode !== "reviewed") {
       throw new WorkLogServiceError("WORK_LOG_TRANSITION_NOT_ALLOWED", 422, "Only reviewed WorkLog can cancel review");
     }
+    if(state.employeeId===context.actorMemberId)throw new WorkLogServiceError("WORK_LOG_REVIEW_NOT_ALLOWED",403,"Cannot cancel own confirmation");
+    if(!input.reason?.trim())throw new FieldValidationError({reason:"請填寫取消原因"});
     const changed = await this.persistence.cancelReview(state, input, context);
     if (!changed) this.throwRevisionConflict();
     return this.getDetail(id, { actorMemberId: context.actorMemberId, allowCrossEmployeeRead: true });

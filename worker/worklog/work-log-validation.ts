@@ -21,6 +21,7 @@ export interface NormalizedWorkLogEntryCategory {
 
 export interface NormalizedWorkLogEntry {
   entryTypeCode: string;
+  note:string|null;
   content: string | null;
   platformId: number | null;
   sortOrder: number;
@@ -33,6 +34,7 @@ export interface NormalizedWorkLogProfile {
   dateTo: string;
   workDaysScaled4: number;
   typeCode: string;
+  note:string|null;
   entries: readonly NormalizedWorkLogEntry[];
 }
 
@@ -104,6 +106,7 @@ function normalizeProfile(raw: unknown): NormalizedWorkLogProfile {
   const logDate = bag.requiredText("logDate", { maxLength: 10 }) ?? "";
   const dateFrom = bag.requiredText("dateFrom", { maxLength: 10 }) ?? "";
   const dateTo = bag.requiredText("dateTo", { maxLength: 10 }) ?? "";
+  const note=bag.optionalText("note",{maxLength:500});
   const typeCode = bag.requiredText("typeCode", { maxLength: 80 }) ?? "";
   const errors: Record<string, string> = { ...bag.fields() };
   if (!validDate(logDate)) errors.logDate = "日期格式必須為 YYYY-MM-DD";
@@ -125,6 +128,7 @@ function normalizeProfile(raw: unknown): NormalizedWorkLogProfile {
         : {};
       const entryBag = new ValidationBag(row);
       const entryTypeCode = entryBag.requiredText("entryTypeCode", { maxLength: 80 }) ?? "";
+      const note = entryBag.optionalText("note",{maxLength:500});
       const content = entryBag.optionalText("content", { maxLength: 4000 });
       Object.entries(entryBag.fields()).forEach(([key, message]) => { errors[`${path}.${key}`] = message; });
       const platformId = positiveId(row.platformId, `${path}.platformId`, errors, true);
@@ -161,12 +165,12 @@ function normalizeProfile(raw: unknown): NormalizedWorkLogProfile {
         }
       }
       if (!content && categories.length === 0) errors[`${path}.content`] = "內容與分類至少需要一項";
-      entries.push({ entryTypeCode, content, platformId, sortOrder, categories });
+      entries.push({ note, entryTypeCode, content, platformId, sortOrder, categories });
     });
   }
 
   if (Object.keys(errors).length > 0) throw new FieldValidationError(errors);
-  return { logDate, dateFrom, dateTo, workDaysScaled4, typeCode, entries };
+  return { note, logDate, dateFrom, dateTo, workDaysScaled4, typeCode, entries };
 }
 
 export function normalizeCreateWorkLogRequest(raw: unknown): NormalizedWorkLogProfile {
@@ -201,7 +205,7 @@ export function normalizeReviewWorkLogRequest(raw: unknown): NormalizedReviewWor
 
   const entries: NormalizedWorkLogEntryReview[] = [];
   if (!Array.isArray(input.entries)) errors.entries = "必須是陣列";
-  else if (input.entries.length > MAX_ENTRIES) errors.entries = `審核項目最多 ${MAX_ENTRIES} 筆`;
+  else if (input.entries.length > MAX_ENTRIES) errors.entries = `確認項目最多 ${MAX_ENTRIES} 筆`;
   else {
     const seen = new Set<number>();
     input.entries.forEach((entryRaw, index) => {
@@ -211,7 +215,7 @@ export function normalizeReviewWorkLogRequest(raw: unknown): NormalizedReviewWor
         : {};
       const entryId = positiveId(row.entryId, `${path}.entryId`, errors) ?? 0;
       if (entryId > 0) {
-        if (seen.has(entryId)) errors[`${path}.entryId`] = "審核項目不可重複";
+        if (seen.has(entryId)) errors[`${path}.entryId`] = "確認項目不可重複";
         seen.add(entryId);
       }
       let reviewRemarkValue: string | null = null;

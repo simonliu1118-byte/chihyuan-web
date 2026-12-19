@@ -90,6 +90,10 @@ function transition(
   );
 }
 
+export function saveScorer(id:number,enabled:boolean){
+ return apiRequest("/api/business/worklogs/scorer",{method:"PUT",json:{id,enabled}});
+}
+
 export function submitWorkLog(
   workLogId: number,
   input: WorkLogTransitionRequest,
