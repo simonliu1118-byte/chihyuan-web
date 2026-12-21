@@ -11,7 +11,7 @@ const stubs={
  '../../ui/overlays/useConfirmation':'export const useConfirmation=()=>({confirm:options=>globalThis.storeConfirm(options),confirmationDialog:null});',
  '../../ui/feedback/FeedbackProvider':`export const FeedbackBanner=()=>null;export const useFeedbackMessage=()=>[null,globalThis.storeSetMessage,globalThis.storeError,'neutral'];`,
 };
-for(const [p,names] of [['../../ui/forms/Field',['Field','CheckField','FormSection']],['../../ui/data/DataViewToolbar',['DataViewToolbar']],['../../ui/data/StatusFilter',['StatusFilter']],['../../ui/primitives/StatusChip',['StatusChip']],['../../ui/overlays/Dialog',['Dialog']]])stubs[p]=names.map(n=>`export function ${n}(){return null}`).join('\n');
+for(const [p,names] of [['../../ui/forms/Field',['Field','CheckField','FormSection']],['../../ui/data/DataViewToolbar',['DataViewToolbar']],['../../ui/data/StatusFilter',['StatusFilter']],['../../ui/primitives/StatusChip',['StatusChip']],['../../ui/overlays/Dialog',['Dialog']],['./StoreOrderingLinkDialog',['StoreOrderingLinkDialog']]])stubs[p]=names.map(n=>`export function ${n}(){return null}`).join('\n');
 stubs['../../../ui/forms/Field']=stubs['../../ui/forms/Field'];
 let CustomerOrders;
 try{await build({entryPoints:['src/runtime/modules/StoreCustomerOrders.tsx'],outfile:join(dir,'page.mjs'),bundle:true,platform:'node',format:'esm',packages:'external',jsx:'automatic',plugins:[{name:'page-boundaries',setup(b){b.onResolve({filter:/.*/},a=>a.path in stubs?{path:a.path==='../../../ui/forms/Field'?'../../ui/forms/Field':a.path,namespace:'stub'}:undefined);b.onLoad({filter:/.*/,namespace:'stub'},a=>({contents:stubs[a.path]}))}}]});({CustomerOrders}=await import(pathToFileURL(join(dir,'page.mjs'))))}finally{rmSync(dir,{recursive:true,force:true})}

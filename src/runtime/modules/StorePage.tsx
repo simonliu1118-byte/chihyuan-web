@@ -17,6 +17,6 @@ export function StorePage({role,allowedModules}:{role:string;allowedModules:Read
  const active=tabs.find(t=>t.key===tab&&t.allowed)?.key??tabs.find(t=>t.allowed)?.key;
  return <section className="cy-store-page">
   <ModuleSections label="門市" sections={tabs.filter(t=>t.allowed)} value={active??"orders"} onChange={setTab}/>
-  {active==="orders"?<CustomerOrders/>:active==="repairs"?<StoreAfterSales/>:active==="stocktake"?<StoreStocktake role={role}/>:active==="monthly"?<StoreMonthlyTodos/>:null}
+  {active==="orders"?<CustomerOrders canOrdering={allowedModules.has("ORDERING")}/>:active==="repairs"?<StoreAfterSales/>:active==="stocktake"?<StoreStocktake role={role}/>:active==="monthly"?<StoreMonthlyTodos/>:null}
  </section>;
 }

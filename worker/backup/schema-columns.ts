@@ -664,6 +664,7 @@ export const BACKUP_COLUMNS: Record<string, string[]> = {
     "updated_at",
     "updated_by"
   ],
+  "store_order_ordering_links": ["created_at","created_by","id","ordering_line_id","ordering_order_id","quantity","store_order_id","store_order_line_id"],
   "stocktake_manual_records": ["content","created_at","created_by","created_name","first_person","id","note","record_date","recount_person","sheet_no","updated_at","updated_by"],
   "application_display_order": ["application_id","position","updated_at","updated_by"],
   "item_photos": ["bytes","created_at","created_by","created_by_name","file_id","height","item_id","position","thumb_bytes","width"],

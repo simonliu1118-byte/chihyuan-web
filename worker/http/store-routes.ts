@@ -5,6 +5,8 @@ import {requireModuleAccess} from "../auth/guard";
 import {identityClient,type IdentityRuntimeEnv} from "./auth-routes";
 import {success,failure} from "./response";
 import {AuditService} from "../audit/audit-service";
+import {checkModuleAccess} from "../auth/app-access";
+import {LinkError,addStoreOrderToOrdering,orderingLinkLines,removeStoreOrderLinkFromOrdering} from "../store/ordering-link";
 import {orderHistoryPresentation,retiredArrivalEvent} from "../../shared/store-history";
 import {STORE_BLACKLIST_ACTIONS,STORE_ORDER_STATUSES,STORE_STEPS,STORE_MILESTONES,STORE_CANCEL_REASONS,STORE_EDIT_REASONS,STORE_CALL_RESULTS,isSupplyUnavailable,isOrderClosed,canAmendClosure,pricesComplete,normalizePhone,orderTotal,type Honorific,type StoreCallResult,type StoreBlacklistAction,type StoreOrderStatus,type StoreMilestone} from "../../shared/store";
 
@@ -90,6 +92,26 @@ export async function handleStoreRoute(request:Request,env:IdentityRuntimeEnv,re
    const duplicate=await one<{order_id:number}>(c.db,"SELECT order_id FROM store_order_events WHERE kind='建立' AND request_key=? AND actor=?",key,c.actor);if(duplicate)return success(await getOrder(c,duplicate.order_id),requestId);
    const state=await contactState(c,f);enforceBlacklist(resolvedMatches({...state,lineCandidates:state.lineCandidates.filter(b=>b.active)},v),f.deposit,f.total,pricesComplete(f.lines));const id=randomId();
    await c.db.batch([state.check,c.db.prepare("INSERT INTO store_customer_orders(id,order_date,customer_name,honorific,phone,mobile,line_name,deposit,note,created_at,created_by,updated_at,updated_by,customer_code,list_sequence) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,(SELECT COUNT(*)+1 FROM store_customer_orders WHERE (order_date,julianday(created_at),id)<(?,julianday(?),?)))").bind(id,f.orderDate,f.customerName,f.honorific,f.phone,f.mobile,f.lineName,f.deposit,f.note,c.now,c.actor,c.now,c.actor,f.customerCode,f.orderDate,c.now,id),insertedOrderSequence(c.db,id),...lineInserts(c,id,f.lines),event(c,id,key,"建立",{},f,""),audit(c,"store_order",id,"store_order.created",{items:f.lines.length})]);return success(await getOrder(c,id),requestId);
+  }
+  // 加入叫貨單 (V0.34.3): needs the 叫貨 grant on top of 門市訂購; links lines to the draft 叫貨單 of a 來源.
+  const linkRoute=/^orders\/(\d+)\/(ordering-links|ordering)(?:\/(\d+))?$/.exec(path);
+  if(linkRoute){
+   if(!gate.principal||!(await checkModuleAccess(c.db,gate.principal,"ORDERING")).allowed)return failure({code:"ACCESS_DENIED",message:"沒有叫貨權限"},requestId,403);
+   const id=Number(linkRoute[1]),o=await one<OrderRow>(c.db,"SELECT * FROM store_customer_orders WHERE id=?",id);if(!o)throw new Bad("STORE_NOT_FOUND","訂購不存在",404);
+   if(linkRoute[2]==="ordering-links"&&!linkRoute[3]&&method==="GET")return success({lines:await orderingLinkLines(c.db,id)},requestId);
+   if(linkRoute[2]==="ordering"&&!linkRoute[3]&&method==="POST"){
+    const v=await body(request),key=keyOf(v);
+    if(await one(c.db,"SELECT id FROM store_order_events WHERE order_id=? AND request_key=? AND actor=?",id,key,c.actor))return success(await getOrder(c,id),requestId);
+    await addStoreOrderToOrdering(c,{id,version:o.version,status:o.status,customer_name:o.customer_name,honorific:o.honorific},{sourceId:Number(v.sourceId),lineIds:Array.isArray(v.lineIds)?v.lineIds.map(Number):[],expectedVersion:Number(v.expectedVersion),requestKey:key});
+    return success(await getOrder(c,id),requestId);
+   }
+   if(linkRoute[2]==="ordering"&&linkRoute[3]&&method==="DELETE"){
+    const v=await body(request),key=keyOf(v);
+    if(await one(c.db,"SELECT id FROM store_order_events WHERE order_id=? AND request_key=? AND actor=?",id,key,c.actor))return success(await getOrder(c,id),requestId);
+    await removeStoreOrderLinkFromOrdering(c,{id,version:o.version,customer_name:o.customer_name,honorific:o.honorific},{lineId:Number(linkRoute[3]),expectedVersion:Number(v.expectedVersion),requestKey:key});
+    return success(await getOrder(c,id),requestId);
+   }
+   throw new Bad("STORE_INVALID","操作方法不正確");
   }
   let m=/^orders\/(\d+)(?:\/(status|date|history|price))?$/.exec(path);
   if(m){
@@ -203,5 +225,5 @@ export async function handleStoreRoute(request:Request,env:IdentityRuntimeEnv,re
   }
   if(path==="item"&&method==="GET")return success(await one(c.db,"SELECT item_name,unit FROM erp_sales_items WHERE item_code=? ORDER BY updated_at DESC,unit LIMIT 1",text(url.searchParams.get("itemCode"),"品號",40,true)),requestId);
   return failure({code:"NOT_FOUND",message:"找不到門市功能"},requestId,404);
- }catch(e){if(e instanceof Bad)return failure({code:e.code,message:e.message},requestId,e.status);if(String(e).includes("malformed JSON")||String(e).includes("UNIQUE constraint"))return failure({code:"STORE_VERSION_CONFLICT",message:"資料已變更或操作已送出，請重新載入",},requestId,409);return failure({code:"STORE_UNAVAILABLE",message:"門市操作失敗"},requestId,500)}
+ }catch(e){if(e instanceof LinkError)return failure({code:e.code,message:e.message},requestId,e.status);if(e instanceof Bad)return failure({code:e.code,message:e.message},requestId,e.status);if(String(e).includes("malformed JSON")||String(e).includes("UNIQUE constraint"))return failure({code:"STORE_VERSION_CONFLICT",message:"資料已變更或操作已送出，請重新載入",},requestId,409);return failure({code:"STORE_UNAVAILABLE",message:"門市操作失敗"},requestId,500)}
 }

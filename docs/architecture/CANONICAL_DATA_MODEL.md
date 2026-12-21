@@ -794,6 +794,8 @@ V0.33.16（0098）人事月結：`hr_month_closes(store_id,month)`（`closed_at`
 
 `0111_stocktake_manual_records.sql`（V0.33.54）新增 `stocktake_manual_records`：`id`、`record_date`（YYYY-MM-DD）、`sheet_no`（選填，最多 40 字）、`content`（盤點內容，自由文字，最多 2000 字）、`first_person`／`recount_person`（選填自由文字，最多 40 字）、`note`（選填，最多 500 字）、`created_by`／`created_name`／`created_at`、`updated_by`／`updated_at`。與 ERP 歸檔的 `stocktake_records` 分開（後者有 NOT NULL 的 ERP 欄位與 UNIQUE(sheet_no, source_created_at)，SQLite 無法安全放寬）；列表依 (日期, 來源, id) 倒序合併。新增／修改／刪除各寫一筆 `stocktake_record` 異動（`stocktake.manual_record_created|updated|deleted`，含前後內容）。納入可攜備份。
 
+`0113_store_order_ordering_links.sql`（V0.34.3）新增 `store_order_ordering_links`：`id`、`store_order_id`（FK 門市訂購，CASCADE）、`store_order_line_id`（FK 訂購品項，**UNIQUE**，CASCADE）、`ordering_order_id`（FK 叫貨單，CASCADE）、`ordering_line_id`（FK 叫貨明細，CASCADE）、`quantity`（本次加進叫貨明細的數量，>0）、`created_at`、`created_by`。一個訂購品項只連一次（「已加入」）；叫貨明細被刪、草稿被刪或作廢（尚未送出）時連結隨之消失，品項可再加入，但**已加進叫貨單的數量不會回扣**，由使用者自行處理。修改門市訂購會重建其品項，連結一併消失；取消門市訂購不動叫貨草稿（叫貨人員從備註看到客人）。納入備份。
+
 `0110_application_display_order.sql`（V0.33.52）新增 `application_display_order`：`application_id`（PK）、`position`（1–100，UNIQUE）、`updated_at`、`updated_by`。只存側欄「工具」中網頁 App 的順序（超級管理員拖拉設定）；未列入的 App 排在後面、依名稱排序；整份清單在單一 D1 batch 取代並寫 `application_order.updated` 異動。納入備份；CYID 不變。
 
 `0109_item_photos.sql`（V0.33.47）新增 `item_photos`：`item_id`（FK items，ON DELETE CASCADE）、`position`（1–3）、`file_id`（UNIQUE，R2 物件 id）、`width`、`height`、`bytes`、`thumb_bytes`、`created_at`、`created_by`、`created_by_name`；主鍵 `(item_id, position)`。只存中繼資料並納入可攜備份；JPEG 本體在私有 R2 `ITEM_FILES`（`items/<itemId>/<fileId>.jpg`、`…-thumb.jpg`），不在備份內。

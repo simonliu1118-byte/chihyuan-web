@@ -3,6 +3,7 @@ import {identityClient,type IdentityRuntimeEnv} from "./auth-routes";
 import {success,failure} from "./response";
 import {AuditService} from "../audit/audit-service";
 import {checkModuleAccess} from "../auth/app-access";
+import {autoOrderedCandidates,autoOrderedStatements} from "../store/ordering-link";
 import {cnPurchasedLineIds,handleCnPurchase} from "./ordering-cn-routes";
 import {inspectJpeg,JpegUploadError,putJpegWithRecords} from "../files/jpeg-upload";
 import {CLOSED_AS_LABELS,defaultSection,orderingSections,sectionLabel,lineIsOpen,lineState,orderStatus,orderingLineHasName,parseErpPurchaseNo,parseQuantity,pickDraft,receiptItemSummary,vendorItemKey,type OrderingClosedAs,type OrderingStoredStatus} from "../../shared/ordering";
@@ -392,7 +393,10 @@ async function orderingRoute(request:Request,env:OrderingEnv,requestId:string,ti
     if(incomplete.length)throw new Bad("ORDERING_INVALID",incomplete.slice(0,10).join("、")+(incomplete.length>10?" 等 "+incomplete.length+" 列":"")+"：品名（一般／廠商來源亦可填廠商品名）、數量必填");
     const guard=ctx.db.prepare("SELECT CASE WHEN EXISTS(SELECT 1 FROM ordering_orders WHERE id=? AND version=? AND status='DRAFT') THEN 1 ELSE json('') END").bind(id,expected);
     const drop=all.filter(blank).map(x=>ctx.db.prepare("DELETE FROM ordering_lines WHERE id=? AND order_id=?").bind(x.id,id));
-    await run(ctx,[guard,...drop,ctx.db.prepare("UPDATE ordering_orders SET status='SENT',sent_at=?,sent_by=?,revision=1,version=version+1,updated_at=? WHERE id=? AND version=?").bind(ctx.now,ctx.actor,ctx.now,id,expected),audit(ctx,id,"sent",{sourceId:o.source_id,items:lines.length})]);
+    // 門市訂購 added to this 叫貨單 (V0.34.3): once all their lines are on sent 叫貨單, they are registered 已叫貨 in this same batch.
+    const storeOrders=await autoOrderedCandidates(ctx.db,id);
+    try{await run(ctx,[guard,...drop,ctx.db.prepare("UPDATE ordering_orders SET status='SENT',sent_at=?,sent_by=?,revision=1,version=version+1,updated_at=? WHERE id=? AND version=?").bind(ctx.now,ctx.actor,ctx.now,id,expected),audit(ctx,id,"sent",{sourceId:o.source_id,items:lines.length}),...autoOrderedStatements(ctx,id,storeOrders)])}
+    catch(e){if(String(e).includes("malformed JSON"))throw new Bad("ORDERING_VERSION_CONFLICT","已被其他人修改，請重新載入",409);throw e}
     return success(await getOrder(ctx,id),requestId);
    }
    if(!action&&method==="DELETE"){
@@ -477,7 +481,8 @@ async function orderingRoute(request:Request,env:OrderingEnv,requestId:string,ti
    }
    if(action==="void"&&method==="POST"){
     if(o.status==="VOID")throw new Bad("ORDERING_INVALID","已作廢");
-    return success(await mutate(ctx,o,expected,[ctx.db.prepare("UPDATE ordering_orders SET status='VOID' WHERE id=?").bind(id)],"單據作廢","voided"),requestId);
+    // A voided draft was never sent: its 門市訂購 links go, so those lines can be added again (V0.34.3).
+    return success(await mutate(ctx,o,expected,[ctx.db.prepare("UPDATE ordering_orders SET status='VOID' WHERE id=?").bind(id),...(o.status==="DRAFT"?[ctx.db.prepare("DELETE FROM store_order_ordering_links WHERE ordering_order_id=?").bind(id)]:[])],"單據作廢","voided"),requestId);
    }
    if(action==="lines"&&method==="POST"){
     if(o.status!=="DRAFT")throw new Bad("ORDERING_INVALID","只有草稿可修改，已送出或作廢的叫貨明細為唯讀",409);

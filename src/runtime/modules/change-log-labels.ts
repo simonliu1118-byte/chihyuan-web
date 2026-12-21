@@ -20,7 +20,7 @@ const entityNames: Record<string,string> = {
 export const entityLabel = (type: string): string => entityNames[type] ?? "資料";
 export const actionLabels: Record<string,string> = {
   "store_equipment.created":"新增出機紀錄","store_equipment.updated":"修改出機紀錄","store_maintenance.updated":"修改維護紀錄",
-  "store_monthly.settings_updated":"修改月度待辦設定","store_repair.print_settings_updated":"修改維修單列印設定",
+  "store_monthly.settings_updated":"修改月度待辦設定","store_order.auto_ordered":"叫貨單送出自動登記已叫貨","store_order.ordering_linked":"門市訂購加入叫貨單","store_order.ordering_unlinked":"門市訂購移出叫貨單","store_repair.print_settings_updated":"修改維修單列印設定",
   "store_monthly.cell_updated":"修改月度待辦辦理紀錄",
   "stocktake.sheet_synced":"更新盤點底稿",
   "stocktake.records_archived":"ERP 清除盤點單，轉入盤點紀錄",
@@ -34,7 +34,7 @@ export const actionLabels: Record<string,string> = {
   "stocktake.manual_record_created":"新增手動盤點紀錄",
   "stocktake.manual_record_updated":"修改手動盤點紀錄",
   "stocktake.manual_record_deleted":"刪除手動盤點紀錄",
-  "ordering.source_created":"新增叫貨來源","ordering.source_updated":"修改叫貨來源","ordering.created":"新增叫貨草稿","ordering.updated":"修改叫貨單","ordering.sent":"送出叫貨單","ordering.voided":"作廢叫貨單","ordering.line_saved":"儲存叫貨品項","ordering.line_deleted":"刪除叫貨品項","ordering.received":"登記叫貨到貨","ordering.closed":"指定結案叫貨餘額",
+  "ordering.source_created":"新增叫貨來源","ordering.source_updated":"修改叫貨來源","ordering.created":"新增叫貨草稿","ordering.updated":"修改叫貨單","ordering.sent":"送出叫貨單","ordering.store_order_added":"門市訂購加入叫貨單","ordering.store_order_removed":"門市訂購移出叫貨單","ordering.voided":"作廢叫貨單","ordering.line_saved":"儲存叫貨品項","ordering.line_deleted":"刪除叫貨品項","ordering.received":"登記叫貨到貨","ordering.closed":"指定結案叫貨餘額",
   "hr_leave.created":"新增正式假單","hr_leave.cancelled":"銷假",
   "hr_leave_attachment.uploaded":"上傳請假證明","hr_annual_leave.notified":"記錄特休書面通知","hr_annual_leave.adjusted":"調整特休應給時數",
   "hr_overtime.updated":"修改加班標記","hr_comp_time.granted":"給予補休或換休",

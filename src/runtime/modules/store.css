@@ -413,3 +413,15 @@
 .cy-stocktake-list-buttons{display:flex;gap:6px}
 .cy-stocktake-list-buttons .cy-op-button{flex:1 1 auto;white-space:nowrap;padding-inline:6px}
 .cy-stocktake-sheets .cy-data-actions{width:100%}
+
+/* 門市訂購 → 加入叫貨單 dialog (V0.34.3) */
+.cy-ordering-grid.cy-store-ordering-link-table{table-layout:fixed;width:100%;min-width:0}
+.cy-store-link-col-select{width:34px}.cy-store-link-col-quantity{width:48px}.cy-store-link-col-state{width:34%}
+.cy-store-ordering-link-table .cy-store-link-num{text-align:right}
+.cy-store-link-state{display:flex;align-items:center;justify-content:space-between;gap:4px}
+.cy-store-ordering-link-table td{padding:6px 8px;overflow-wrap:anywhere;vertical-align:middle}
+.cy-store-ordering-link-table td.cy-num{text-align:right;font-variant-numeric:tabular-nums}
+.cy-store-link-state>span{min-width:0}
+@media (max-width:640px){.cy-store-link-col-state{width:38%}}
+.cy-store-ordering-link-table th{padding:4px 8px;vertical-align:middle}
+.cy-store-ordering-link-table th .cy-f-check{margin:0;min-height:0;align-items:center}

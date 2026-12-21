@@ -355,6 +355,8 @@ CURRENT_MIGRATION更新為0072_item_platform_fee_categories。納入item_platfor
 
 `CURRENT_MIGRATION` 目前為 `0100_erp_official_download`（`worker/backup/portable-backup.ts`；測試要求它等於 `migrations/` 最後一個檔）。這段期間新增並**納入**可攜備份的表：`item_erp_warehouses`、`item_erp_detail_checks`、`item_erp_sync_settings`、`item_erp_sync_runs`（0092）、`hr_employee_files`（只有檔案中繼資料；JPEG 本體在私有 R2 `HR_FILES`，不在備份內）（0093）、`hr_month_closes`（0098）、`contractor_price_history`（0099）以及 0091 的委外驗收／入庫四表；既有表新增的欄位（`items` ERP 欄位、`hr_salary_records`、`hr_salary_item_types.kind`、`hr_shift_types.is_flexible`、`hr_schedule_days.store_support`、`contractors.phone2` 等）依欄位名稱還原，舊備份缺欄時取預設或 NULL。**不納入**（屬暫存／可重建）：`erp_item_queries`（含 `ITEM_SYNC`、`OFFICIAL_DOWNLOAD` 工作）、`item_erp_sync_pages`、`erp_sales_items`／`erp_sales_daily`／`erp_sales_days`（進貨輔助銷售歷史，重跑進貨輔助可重建）。
 
+V0.34.3（0113）：`CURRENT_MIGRATION` 為 `0113_store_order_ordering_links`；新增納入備份的 `store_order_ordering_links`（門市訂購品項與叫貨單品項的連結）。純新增表，不需資料升級；舊備份補空表。
+
 V0.33.54（0111）：`CURRENT_MIGRATION` 為 `0111_stocktake_manual_records`；新增納入備份的 `stocktake_manual_records`（手動新增的盤點紀錄）。
 
 V0.33.52（0110）：`CURRENT_MIGRATION` 為 `0110_application_display_order`；新增納入備份的 `application_display_order`（側欄「工具」順序）。
