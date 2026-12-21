@@ -129,7 +129,7 @@ test("review dialog: 不採用｜退回…｜通過 per item and per draft, no b
  assert.match(review,/<select className="cy-op-input cy-bot-review-switch"/);assert.match(review,/description=\{switcher\}/);
  assert.match(review,/第 \{i\+1\}／\{ids\.length\} 件/);assert.match(review,/待審 \$\{waiting\} 則/);
  // item arrows are icon-only; phone footer buttons share the width
- assert.match(review,/aria-label="上一則"[^\n]*\}>‹<\/button>/);assert.match(review,/aria-label="下一則"[^\n]*\}>›<\/button>/);
+ assert.match(review,/<IconButton icon=\{Icons\.chevronLeft\} label="上一則"/);assert.match(review,/<IconButton icon=\{Icons\.chevronRight\} label="下一則"/);
  assert.match(css,/\.cy-bot-review-footer>button\{flex:1/);
  // auto-advance after every decision
  assert.match(review,/function advance\(/);assert.match(review,/if\(next\)advance\(next,fromSeq\)/);

@@ -2,6 +2,8 @@ import {useCallback,useEffect,useRef,useState} from "react";
 import {BOT_DRAFT_KIND_LABELS,BOT_SKIP_REASON,botReviewLabel,isBotSkipped,type BotDraftDetail,type BotDraftView,type BotReviewStatus} from "../../../shared/bot-center";
 import {loadDraftDetail,reviewDraft,reviewDraftItem,reviewImageUrl} from "../api/bot-center-client";
 import {Dialog} from "../../ui/overlays/Dialog";
+import {IconButton} from "../../ui/actions/IconButton";
+import {Icons} from "../../ui/actions/icons";
 import {StatusChip} from "../../ui/primitives/StatusChip";
 import {Loading} from "../../ui/feedback/Loading";
 import {formatDateTime} from "../../ui/foundation/format";
@@ -79,7 +81,7 @@ export function BotReviewDialog({ids,initialId,canReview,onClose,onChanged,onlyI
    {error?<p className="cy-notice cy-notice-danger" role="alert">{error}</p>:null}
    {detail.items.length?<div className={"cy-bot-review-layout"+(onlyItemSeq!==undefined?" cy-bot-single-item":"")}>
     {onlyItemSeq===undefined&&compact?<section className="cy-bot-mobile-note"><ExpandToggle expanded={showNote} label="送審說明" onToggle={()=>setShowNote(v=>!v)}/><span>送審說明</span>{showNote?<><RichText text={detail.draft.body}/><Images images={imagesOf(null)} onOpen={image=>setZoom(image.id)}/></>:null}</section>:null}
-    {onlyItemSeq===undefined&&compact?<nav className="cy-bot-mobile-item-nav" aria-label="逐則切換"><button type="button" className="cy-op-button compact" aria-label="上一則" disabled={busy||activeSeq<=1} onClick={()=>setActiveSeq(n=>n-1)}>‹</button><span>第 {activeSeq}／{detail.items.length} 則</span><button type="button" className="cy-op-button compact" aria-label="下一則" disabled={busy||activeSeq>=detail.items.length} onClick={()=>setActiveSeq(n=>n+1)}>›</button></nav>:null}
+    {onlyItemSeq===undefined&&compact?<nav className="cy-bot-mobile-item-nav" aria-label="逐則切換"><IconButton icon={Icons.chevronLeft} label="上一則" tooltip="上一則" disabled={busy||activeSeq<=1} onClick={()=>setActiveSeq(n=>n-1)}/><span>第 {activeSeq}／{detail.items.length} 則</span><IconButton icon={Icons.chevronRight} label="下一則" tooltip="下一則" disabled={busy||activeSeq>=detail.items.length} onClick={()=>setActiveSeq(n=>n+1)}/></nav>:null}
     {onlyItemSeq===undefined&&!compact?<nav className="cy-bot-review-toc" aria-label="目錄">{detail.items.map(item=><a key={item.id} href={"#bot-item-"+item.id} onClick={e=>{e.preventDefault();document.getElementById("bot-item-"+item.id)?.scrollIntoView({block:"start",behavior:"smooth"})}}>
      <StatusChip tone={toneOf(item.status,item.reason)}>{item.seq}</StatusChip><span>{item.title}</span></a>)}</nav>:null}
     <div className="cy-bot-review-main">
