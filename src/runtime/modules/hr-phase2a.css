@@ -60,7 +60,7 @@
 .hr-cell-choices{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
 .hr-cell-title{display:flex;align-items:center;gap:12px;min-width:0}
 .hr-cell-date{display:inline-flex;align-items:center;gap:4px;font-weight:400}
-.hr-cell-date-text{min-width:7em;text-align:center;white-space:nowrap}
+.hr-cell-date-text{min-width:6em;text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums}
 .hr-cell-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 .hr-cell-grid .cy-op-button{width:100%;justify-content:center;text-align:center;white-space:nowrap;padding-inline:4px}
 .hr-cell-form section>.cy-f,.hr-cell-form section>.hr-cell-grid+.cy-f{margin-top:8px}
