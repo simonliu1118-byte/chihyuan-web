@@ -102,3 +102,12 @@ test('leave forms: 產假 offers its legal days again, the new days need the dat
   assert.ok((await leave.types()).find(t=>t.code==='育').legal_effective_date==='2027-05-01');
  }finally{f.sql.close()}
 });
+
+test('V0.33.56: 就業保險法 is listed as a reminder only — no date can be filled, nothing applies',async()=>{
+ assert.equal(legalScheduleText(null,{key:'x',lawKey:'law:employment',title:'t',changes:[],waiting:'等正式分級表與施行日期公布，不會自動套用'}),'等正式分級表與施行日期公布，不會自動套用');
+ const f=botCenterFixture();try{
+  const list=await call(f,'GET');assert.deepEqual(list.body.data.map(r=>r.key),['gender-equality-2026','employment-insurance-2026']);
+  assert.equal((await call(f,'PATCH',{key:'employment-insurance-2026',effectiveDate:'2027-01-01'})).status,422);
+  assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM hr_legal_schedules WHERE key='employment-insurance-2026'").get().n,0);
+ }finally{f.sql.close()}
+});

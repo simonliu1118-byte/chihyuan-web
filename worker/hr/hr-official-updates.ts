@@ -120,14 +120,6 @@ export async function officialUpdateStatus(db:D1Database,kind:"holidays"|"legal"
  for(const j of jobs)if(j.target_code&&!latest.has("law:"+j.target_code))latest.set("law:"+j.target_code,{status:j.status,createdAt:j.created_at,startedAt:j.started_at,completedAt:j.completed_at});
  return rows.map(r=>{const d=HR_AGENT_LAW_SOURCES.some(x=>"law:"+x.key===r.key)?latest.get(r.key)??null:null;return {...r,waiting:d&&(d.status==="QUEUED"||d.status==="RUNNING")?1:0,download:d}});
 }
-/** 鈴鐺：有修正（待核對、沒有錯誤）的法規；人事權限（超級管理員）才查。 */
-export async function legalReviewPending(db:D1Database,allowed:boolean):Promise<{count:number;names:string[]}>{
- if(!allowed)return {count:0,names:[]};
- const rows=(await db.prepare("SELECT key FROM hr_official_update_state WHERE key LIKE 'law:%' AND review_required=1 AND error='' ORDER BY key LIMIT 100").all<{key:string}>()).results??[];
- const name=(key:string):string|undefined=>HR_LAW_SOURCES.find(x=>"law:"+x.key===key)?.name;
- const names=rows.map(r=>name(r.key)).filter((n):n is string=>!!n);
- return {count:names.length,names};
-}
 /** First fetch is a baseline (not flagged). Only a later change of revision date flags 待核對; an unacknowledged flag stays. */
 const reviewFlag=(previous:{revision:string;review_required:number}|null,revision:string)=>previous?.revision?(previous.revision!==revision||previous.review_required?1:0):0;
 const revisionMessage=(previous:{revision:string}|null,revision:string)=>!previous?.revision?"首次建立基準":previous.revision!==revision?"修正日期異動，"+LAW_REVIEW_TEXT:"修正日期未變";

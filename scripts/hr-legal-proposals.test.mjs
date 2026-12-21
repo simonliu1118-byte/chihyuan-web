@@ -104,7 +104,7 @@ test('permission: SUPER_ADMIN without a grant can; ADMIN and USER need HR_LEGAL_
  const s=botCenterFixture('SUPER_ADMIN');try{const id=propose(s);assert.equal((await call(s,'POST',ROOT+'/'+id+'/confirm',{})).status,200)}finally{s.sql.close()}
 });
 
-test('bell: 「人事法規更新提案，待確認 N 項」 for holders and SUPER_ADMIN only; the legalWatch line is worded 待核對',async()=>{
+test('bell: 「人事法規更新提案，待確認 N 項」 for holders and SUPER_ADMIN only; the legalWatch line is 法規修正待施行',async()=>{
  for(const role of ['SUPER_ADMIN','ADMIN','USER']){
   const f=botCenterFixture(role);try{
    propose(f);propose(f,marriage(15),null);
@@ -116,7 +116,8 @@ test('bell: 「人事法規更新提案，待確認 N 項」 for holders and SUP
  }
  const f=botCenterFixture();try{
   f.sql.prepare("INSERT INTO hr_official_update_state(key,revision,review_required,error) VALUES('law:leave','2026-12-02',1,'')").run();
-  assert.equal((await bell(f)).data.items.find(i=>i.kind==='legalWatch').title,'人事法規有更新，待核對 1 項');
+  const line=(await bell(f)).data.items.find(i=>i.kind==='legalWatch');
+  assert.equal(line.title,'法規修正待施行 2 項','待核對 flags no longer ring the bell; the schedule does');assert.doesNotMatch(line.title,/待核對/);
  }finally{f.sql.close()}
 });
 
