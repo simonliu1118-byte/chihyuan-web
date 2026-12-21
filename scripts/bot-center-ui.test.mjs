@@ -136,6 +136,7 @@ test("review dialog: 不採用｜退回…｜通過 per item and per draft, no b
  assert.equal((picker.match(/className="cy-month-picker cy-stepper"/g)??[]).length,3);
  assert.equal((picker.match(/className="cy-stepper-arrow"/g)??[]).length,6);
  assert.match(readFileSync("src/ui/actions/Stepper.tsx","utf8"),/export function Stepper\(/);
+ for(const f of ["src/runtime/modules/HrRosterPanel.tsx","src/runtime/modules/item/ItemPhotos.tsx","src/ui/data/DataPagination.tsx"])assert.match(readFileSync(f,"utf8"),/<Stepper /,f);
  assert.match(css,/\.cy-bot-review-footer>button\{flex:1/);
  // auto-advance after every decision
  assert.match(review,/function advance\(/);assert.match(review,/if\(next\)advance\(next,fromSeq\)/);

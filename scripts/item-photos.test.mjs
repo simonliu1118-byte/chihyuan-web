@@ -174,7 +174,7 @@ test("dialog footer meta uses ｜ and the position sits between ‹ › under th
  const ui=readFileSync("src/runtime/modules/item/ItemPhotos.tsx","utf8");
  assert.match(ui,/photoMetaText\(view/);
  const nav=ui.slice(ui.indexOf('className="cy-item-photo-nav"'));
- assert.ok(nav.indexOf("上一張")<nav.indexOf("cy-item-photo-index")&&nav.indexOf("cy-item-photo-index")<nav.indexOf("下一張"));
+ assert.match(nav,/<Stepper label="切換照片" previousLabel="上一張" nextLabel="下一張"[\s\S]*?>\{index \+ 1\}\/\{views\.length\}<\/Stepper>/);
  assert.match(ui,/views\.length > 1 \? <div className="cy-item-photo-nav"/);
 });
 test("view layout: one large square plus the other photos as small squares; thumbnails open the dialog at their photo",()=>{

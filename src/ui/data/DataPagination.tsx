@@ -1,4 +1,4 @@
-import { Button } from "../primitives/Button";
+import { Stepper } from "../actions/Stepper";
 
 export interface DataPaginationProps {
   label?: string;
@@ -8,22 +8,13 @@ export interface DataPaginationProps {
   onNext: () => void;
 }
 
-export function DataPagination({
-  label,
-  canPrevious,
-  canNext,
-  onPrevious,
-  onNext,
-}: DataPaginationProps) {
+/** 分頁：‹ 第 2／5 頁 › 切換膠囊（V0.34.5，使用者 2026-12-21），不用兩顆有框的「上一頁／下一頁」。 */
+export function DataPagination({ label, canPrevious, canNext, onPrevious, onNext }: DataPaginationProps) {
   return (
-    <div className="cy-data-pagination" aria-label="資料分頁">
-      <Button type="button" tone="secondary" size="small" disabled={!canPrevious} onClick={onPrevious}>
-        上一頁
-      </Button>
-      {label ? <span className="cy-data-pagination-label">{label}</span> : null}
-      <Button type="button" tone="secondary" size="small" disabled={!canNext} onClick={onNext}>
-        下一頁
-      </Button>
+    <div className="cy-data-pagination">
+      <Stepper label="資料分頁" previousLabel="上一頁" nextLabel="下一頁" previousDisabled={!canPrevious} nextDisabled={!canNext} onPrevious={onPrevious} onNext={onNext}>
+        <span className="cy-data-pagination-label">{label ?? "分頁"}</span>
+      </Stepper>
     </div>
   );
 }
