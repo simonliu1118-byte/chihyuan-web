@@ -225,7 +225,7 @@ test("0113 migration, backup columns, validators and docs agree",()=>{
  assert.match(read("scripts/validate_schema.py"),/store_order_ordering_links/);
  for(const doc of ["BACKUP_ARCHITECTURE","CANONICAL_DATA_MODEL","FINAL_DATA_DICTIONARY","API_CONTRACT","STORE_CUSTOMER_ORDERS","ORDERING_MODULE"])assert.match(read("docs/architecture/"+doc+".md"),/store_order_ordering_links|加入叫貨單/);
  assert.match(read("CHANGELOG.md"),/## CY Web V0\.34\.3 /);
- for(const f of ["VERSION"])assert.equal(read(f).trim(),"0.34.3");
+ for(const f of ["VERSION"])assert.equal(read(f).trim(),"0.34.4");
 });
 test("UI: the 操作 column offers 加入叫貨單 only with the 叫貨 grant, and the dialog follows the dialog rules",()=>{
  const page=read("src/runtime/modules/StorePage.tsx"),orders=read("src/runtime/modules/StoreCustomerOrders.tsx"),dialog=read("src/runtime/modules/StoreOrderingLinkDialog.tsx");

@@ -1,6 +1,6 @@
 import {useCallback,useEffect,useRef,useState} from "react";
 import {ApiClientError} from "../../api/client";
-import {BOT_REVIEW_LABELS,botAttention,taipeiTodayRange,type BotAttentionItem,type BotCenterState,type BotCompletionView,type BotDraftView,type BotPatrolSummary,type BotReviewStatus} from "../../../shared/bot-center";
+import {BOT_REVIEW_LABELS,botReviewLabel,isBotSkipped,botAttention,taipeiTodayRange,type BotAttentionItem,type BotCenterState,type BotCompletionView,type BotDraftView,type BotPatrolSummary,type BotReviewStatus} from "../../../shared/bot-center";
 import {issueBotCredential,loadBotCenter,loadBotProgress,revokeBotCredential,saveBotPush,retryBotPush,loadPublishedPosts} from "../api/bot-center-client";
 import {IconButton} from "../../ui/actions/IconButton";
 import {Icons} from "../../ui/actions/icons";
@@ -38,6 +38,7 @@ function statusOf(draft:BotDraftView):{label:string;tone:"warning"|"success"|"da
   if(draft.status==="approved")return {label:"同意",tone:"success"};
   if(draft.status==="rejected")return {label:"不同意",tone:"danger"};
  }
+ if(isBotSkipped(draft.status,draft.reason))return {label:botReviewLabel(draft.status,draft.reason),tone:"neutral"};
  return {label:BOT_REVIEW_LABELS[draft.status],tone:REVIEW_TONE[draft.status]};
 }
 const versionText=(draft:BotDraftView)=>draft.revisionNumber===1?"初稿":draft.revisionNumber+"修";
@@ -191,7 +192,7 @@ export function BotCenterPage(){
   {publication!==null?<BotDeliveryDialog id={publication} onClose={()=>setPublication(null)}/>:null}
   {patrolOpen?<BotSentPatrolDialog botCode={state.botCode??undefined} onClose={()=>setPatrolOpen(false)}/>:null}
   {session?<BotSentPatrolDialog botCode={state.botCode??undefined} session={session} onClose={()=>setSession(null)} onReview={ids=>{setSession(null);setReviewing({ids,id:ids[0]})}}/>:null}
-  {reviewing?<BotReviewDialog ids={reviewing.ids} initialId={reviewing.id} onlyItemSeq={reviewing.itemSeq} canReview={!reviewing.readOnly} onClose={()=>setReviewing(null)} onChanged={()=>void refresh(draftStatus).catch(()=>{})}/>:null}
+  {reviewing?<BotReviewDialog drafts={state.drafts} ids={reviewing.ids} initialId={reviewing.id} onlyItemSeq={reviewing.itemSeq} canReview={!reviewing.readOnly} onClose={()=>setReviewing(null)} onChanged={()=>void refresh(draftStatus).catch(()=>{})}/>:null}
   {deciding!==null?<BotDecisionDialog id={deciding} canReview onClose={()=>setDeciding(null)} onChanged={()=>void refresh(draftStatus).catch(()=>{})}/>:null}
   {attentionBot?<Dialog open size="small" title={attentionBot.label+(attentionBot.kind==="blocked"?"・受阻":"・無回報")} dismissible={false} showCloseButton={false} onClose={()=>setAttentionBot(null)} footer={<button type="button" className="cy-op-button" onClick={()=>setAttentionBot(null)}>關閉</button>}>
    <div className="cy-bot-review-meta"><StatusChip tone={attentionBot.kind==="blocked"?"danger":"warning"}>{attentionBot.kind==="blocked"?"受阻":"進行中"}</StatusChip><time dateTime={attentionBot.updatedAt}>最後回報 {formatDateTime(attentionBot.updatedAt)}</time></div>

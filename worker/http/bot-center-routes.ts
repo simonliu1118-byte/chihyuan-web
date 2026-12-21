@@ -1,7 +1,7 @@
 import { AuditService } from "../audit/audit-service";
 import { requireModuleAccess } from "../auth/guard";
 import {
-  BOT_DECISION_LIMITS, canonicalBotPlatform, BOT_WORK_TYPES, BOT_LIMITS, BOT_DRAFT_KINDS, BOT_ITEM_LIMITS, BOT_IMAGE_LIMITS,
+  BOT_DECISION_LIMITS, canonicalBotPlatform, BOT_WORK_TYPES, BOT_LIMITS, BOT_SKIP_REASON, BOT_DRAFT_KINDS, BOT_ITEM_LIMITS, BOT_IMAGE_LIMITS,
   type BotDeliveryDetail,type BotPatrolSummary,type BotSentItemSummary,type BotSentItemView,type BotSentItemPage,type BotDraftKind, type BotDraftDetail, type BotDraftItemView, type BotReviewImageView, type BotImageType, BOT_PAGE_SIZE, BOT_REVIEW_STATUSES, BOT_STATUSES, INITIAL_BOTS,
   taipeiTodayRange, type BotCenterState, type BotCompletionView, type BotCredentialView,
   type BotDecisionView, BOT_PATROL_COUNT_MAX, derivePatrolStatus, type BotPatrolCounts, type BotPatrolSessionItem, type BotDraftView, type BotProfileView, type BotProgressState, type BotReportView, type BotReviewStatus, type BotStatus, type BotWorkType,
@@ -21,7 +21,7 @@ type DraftRow = {
   review_status: BotReviewStatus; review_reason: string | null; reviewed_at: string | null;
   display_name: string | null; employee_no: string | null; created_at: string;bot_id:number;push_status:BotDraftView["pushStatus"];
   revision_number: number; previous_draft_id: number|null; superseded_by_id: number|null;
-  kind: BotDraftKind; sent_at: string | null; item_total: number; item_pending: number; item_approved: number; item_rejected: number; image_count: number;
+  kind: BotDraftKind; sent_at: string | null; item_total: number; item_pending: number; item_approved: number; item_rejected: number; item_skipped?: number; image_count: number;
   session_id: number | null; is_decision: number; decision_category: string | null; decision_amount: number | null; decision_deadline: string | null; decision_options: string | null; decision_chosen: number | null;
 };
 type ReportRow = { id: number; code: string; label: string; title: string; body: string; reported_at: string };
@@ -106,7 +106,7 @@ const draftView = (row: DraftRow): BotDraftView => ({
   status: row.review_status, reason: row.review_reason, reviewedAt: row.reviewed_at, createdAt: row.created_at,
   reviewer: row.reviewed_at ? { displayName: row.display_name, employeeNo: row.employee_no } : null,
   pushStatus:row.push_status, kind: row.kind ?? "general", sentAt: row.sent_at ?? null, imageCount: row.image_count ?? 0,
-  itemCounts: row.item_total ? { total: row.item_total, pending: row.item_pending, approved: row.item_approved, rejected: row.item_rejected, ...(row.item_total>row.item_pending+row.item_approved+row.item_rejected?{external:row.item_total-row.item_pending-row.item_approved-row.item_rejected}:{}) } : null,
+  itemCounts: row.item_total ? { total: row.item_total, pending: row.item_pending, approved: row.item_approved, rejected: row.item_rejected - (row.item_skipped ?? 0), ...(row.item_skipped ? { skipped: row.item_skipped } : {}), ...(row.item_total>row.item_pending+row.item_approved+row.item_rejected?{external:row.item_total-row.item_pending-row.item_approved-row.item_rejected}:{}) } : null,
 });
 const reportView = (row: ReportRow): BotReportView => ({
   id: row.id, botCode: row.code, botLabel: row.label, title: row.title, body: row.body, reportedAt: row.reported_at,
@@ -121,6 +121,7 @@ const DRAFT_SQL = `SELECT d.id,d.bot_id,b.code,b.label,d.external_ref,d.title,d.
  (SELECT count(*) FROM bot_draft_items i WHERE i.draft_id=d.id AND i.review_status='pending' AND i.externally_completed_at IS NULL) AS item_pending,
  (SELECT count(*) FROM bot_draft_items i WHERE i.draft_id=d.id AND i.review_status='approved') AS item_approved,
  (SELECT count(*) FROM bot_draft_items i WHERE i.draft_id=d.id AND i.review_status='rejected') AS item_rejected,
+ (SELECT count(*) FROM bot_draft_items i WHERE i.draft_id=d.id AND i.review_status='rejected' AND i.review_reason='${BOT_SKIP_REASON}') AS item_skipped,
  (SELECT count(*) FROM bot_review_images g WHERE g.draft_id=d.id) AS image_count,
  d.session_id,(dd.draft_id IS NOT NULL) AS is_decision,dd.category AS decision_category,dd.amount AS decision_amount,dd.deadline_at AS decision_deadline,dd.options_json AS decision_options,dd.chosen_option AS decision_chosen
  FROM bot_drafts d JOIN bot_profiles b ON b.id=d.bot_id LEFT JOIN app_members m ON m.id=d.reviewed_by LEFT JOIN bot_review_push_outbox p ON p.draft_id=d.id LEFT JOIN bot_draft_decisions dd ON dd.draft_id=d.id`;
@@ -163,8 +164,8 @@ function finishDraftStatements(db: D1Database, id: number, actor: number, now: s
   return [
     db.prepare(`UPDATE bot_drafts SET review_status=CASE WHEN EXISTS(SELECT 1 FROM bot_draft_items WHERE draft_id=?1 AND review_status='approved') THEN 'approved' ELSE 'rejected' END,
       review_reason=CASE WHEN EXISTS(SELECT 1 FROM bot_draft_items WHERE draft_id=?1 AND review_status='approved') THEN
-        CASE WHEN EXISTS(SELECT 1 FROM bot_draft_items WHERE draft_id=?1 AND review_status='rejected') THEN '部分通過' ELSE NULL END ELSE '全部退回' END,
-      reviewed_by=?2,reviewed_at=?3 WHERE id=?1 AND review_status='pending' AND externally_completed_at IS NULL AND NOT EXISTS(SELECT 1 FROM bot_drafts newer WHERE newer.previous_draft_id=bot_drafts.id) AND NOT EXISTS(SELECT 1 FROM bot_draft_items WHERE draft_id=?1 AND review_status='pending' AND externally_completed_at IS NULL)`).bind(id, actor, now),
+        CASE WHEN EXISTS(SELECT 1 FROM bot_draft_items WHERE draft_id=?1 AND review_status='rejected') THEN '部分通過' ELSE NULL END ELSE CASE WHEN EXISTS(SELECT 1 FROM bot_draft_items WHERE draft_id=?1 AND review_status='rejected' AND COALESCE(review_reason,'')<>?4) THEN '全部退回' ELSE ?4 END END,
+      reviewed_by=?2,reviewed_at=?3 WHERE id=?1 AND review_status='pending' AND externally_completed_at IS NULL AND NOT EXISTS(SELECT 1 FROM bot_drafts newer WHERE newer.previous_draft_id=bot_drafts.id) AND NOT EXISTS(SELECT 1 FROM bot_draft_items WHERE draft_id=?1 AND review_status='pending' AND externally_completed_at IS NULL)`).bind(id, actor, now, BOT_SKIP_REASON),
     ...(notify ? [db.prepare("INSERT INTO bot_review_push_outbox(draft_id,next_attempt_at,created_at,updated_at) SELECT ?,?,?,? WHERE changes()=1 ON CONFLICT DO NOTHING").bind(id, now, now, now)] : []),
   ];
 }
