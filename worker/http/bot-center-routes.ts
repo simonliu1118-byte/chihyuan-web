@@ -144,7 +144,7 @@ async function profileByCode(db: D1Database, code: string): Promise<ProfileRow> 
 }
 async function draftById(db: D1Database, id: number, owner?: number): Promise<DraftRow> {
   const row = await one<DraftRow>(db, `${DRAFT_SQL} WHERE d.id=?${owner === undefined ? "" : " AND d.bot_id=?"}`, id, ...(owner === undefined ? [] : [owner]));
-  if (!row) throw new Bad("BOT_NOT_FOUND", "找不到這篇審稿", 404);
+  if (!row) throw new Bad("BOT_NOT_FOUND", "找不到這件審稿", 404);
   return row;
 }
 
@@ -499,7 +499,7 @@ async function human(request: Request, env: BotEnv, requestId: string, url: URL,
     const reason = decision === "rejected" ? text(body.reason, "退回理由", BOT_LIMITS.reason, true) : null;
     const current = await draftById(db, id);
     if(current.superseded_by_id)throw new Bad("BOT_SUPERSEDED","此稿已有新版",409);
-    if (current.review_status !== "pending") throw new Bad("ALREADY_REVIEWED", "這篇審稿已經有結果", 409);
+    if (current.review_status !== "pending") throw new Bad("ALREADY_REVIEWED", "這件審稿已經有結果", 409);
     const item = await one<ItemRow>(db, "SELECT id,seq,ref,title,body,CASE WHEN externally_completed_at IS NOT NULL THEN 'external' ELSE review_status END AS review_status,review_reason,reviewed_at,sent_at FROM bot_draft_items WHERE draft_id=? AND seq=?", id, seq);
     if (!item) throw new Bad("BOT_NOT_FOUND", "找不到這一則", 404);
     if (item.review_status !== "pending") throw new Bad("ALREADY_REVIEWED", "這一則已經有結果", 409);
@@ -526,7 +526,7 @@ async function human(request: Request, env: BotEnv, requestId: string, url: URL,
     const reason = decision === "rejected" ? text(body.reason, "退回理由", BOT_LIMITS.reason, true) : null;
     const current = await draftById(db, id);
     if(current.superseded_by_id)throw new Bad("BOT_SUPERSEDED","此稿已有新版",409);
-    if (current.review_status !== "pending") throw new Bad("ALREADY_REVIEWED", "這篇審稿已經有結果", 409);
+    if (current.review_status !== "pending") throw new Bad("ALREADY_REVIEWED", "這件審稿已經有結果", 409);
     const notify=await one<{enabled:number}>(db,"SELECT enabled FROM bot_review_push_settings WHERE bot_id=?",current.bot_id);
     if (current.item_total) {
       // Multi-item draft: 全部通過／全部退回 decides every item still pending, then finishes the draft.
@@ -538,7 +538,7 @@ async function human(request: Request, env: BotEnv, requestId: string, url: URL,
         }, { sql: "changes()>0" }),
         ...finishDraftStatements(db, id, actor, now, notify?.enabled === 1),
       ]);
-      if (items.meta.changes < 1) throw new Bad("ALREADY_REVIEWED", "這篇審稿已經有結果", 409);
+      if (items.meta.changes < 1) throw new Bad("ALREADY_REVIEWED", "這件審稿已經有結果", 409);
       if (notify?.enabled === 1) ctx?.waitUntil(deliverReviewPushes(env, { draftId: id }).catch(() => undefined));
       return success(draftView(await draftById(db, id)), requestId);
     }
@@ -567,7 +567,7 @@ async function human(request: Request, env: BotEnv, requestId: string, url: URL,
       ...(notify?.enabled===1?[db.prepare("INSERT INTO bot_review_push_outbox(draft_id,next_attempt_at,created_at,updated_at) SELECT ?,?,?,? WHERE changes()=1 ON CONFLICT DO NOTHING").bind(id,now,now,now)]:[]),
     ]);
     const updated = batch[chosen !== null ? 1 : 0];
-    if (updated.meta.changes !== 1) throw new Bad("ALREADY_REVIEWED", "這篇審稿已經有結果", 409);
+    if (updated.meta.changes !== 1) throw new Bad("ALREADY_REVIEWED", "這件審稿已經有結果", 409);
     if(notify?.enabled===1)ctx?.waitUntil(deliverReviewPushes(env,{draftId:id}).catch(()=>undefined));
     const saved = await draftById(db, id);
     return success(draftView(saved), requestId);
@@ -834,7 +834,7 @@ async function ingest(request: Request, env: BotEnv, requestId: string, url: URL
     requireBotScope(url.searchParams.get("botCode"),bot);
     const externalRef = text(url.searchParams.get("externalRef"), "外部編號", BOT_LIMITS.externalRef, true);
     const row = await one<DraftRow>(db, `${DRAFT_SQL} WHERE d.bot_id=? AND d.external_ref=?`, bot.id, externalRef);
-    if (!row) throw new Bad("BOT_NOT_FOUND", "找不到這篇審稿", 404);
+    if (!row) throw new Bad("BOT_NOT_FOUND", "找不到這件審稿", 404);
     return success(draftView(row), requestId);
   }
   const draft = /^drafts\/(\d+)$/.exec(path);
