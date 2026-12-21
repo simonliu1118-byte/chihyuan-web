@@ -51,6 +51,7 @@ EXPECTED_MIGRATIONS = {
     "0110_application_display_order.sql",
     "0111_stocktake_manual_records.sql",
     "0112_worklog_optional_scoring.sql",
+    "0113_store_order_ordering_links.sql",
 }
 
 

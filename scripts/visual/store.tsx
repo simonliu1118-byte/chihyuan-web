@@ -11,4 +11,4 @@ import "../../src/ui/overlays/overlay.css";
 import "../../src/ui/mobile/mobile.css";
 import "../../src/ui/feedback/toast.css";
 import "../../src/runtime/modules/hr-operational.css";
-createRoot(document.getElementById("root")!).render(<StrictMode><FeedbackProvider><UnsavedChangesBoundary><main style={{maxWidth:1440,padding:16,margin:"0 auto"}}><CustomerOrders/></main></UnsavedChangesBoundary></FeedbackProvider></StrictMode>);
+createRoot(document.getElementById("root")!).render(<StrictMode><FeedbackProvider><UnsavedChangesBoundary><main style={{maxWidth:1440,padding:16,margin:"0 auto"}}><CustomerOrders canOrdering/></main></UnsavedChangesBoundary></FeedbackProvider></StrictMode>);
