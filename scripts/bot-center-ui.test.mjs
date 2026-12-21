@@ -111,3 +111,26 @@ test("platform pills use the existing token palette per platform",()=>{
  for(const [name,token] of [["fb","info"],["ig","copper"],["threads","accent"]])assert.match(css,new RegExp("\\.cy-bot-platform-"+name+"\\{background:var\\(--cy-"+token+"-soft\\);color:var\\(--cy-"+token+"\\)"));
  assert.doesNotMatch(css,/\.cy-bot-platform[^{]*\{[^}]*#[0-9a-fA-F]{3,6}/,"no inline colours");
 });
+
+test("review dialog: 不採用｜退回…｜通過 per item and per draft, no batch buttons, no 上一篇／下一篇, select switcher, auto-advance",()=>{
+ const review=readFileSync("src/runtime/modules/BotReviewDialog.tsx","utf8");
+ const shared=readFileSync("shared/bot-center.ts","utf8");
+ const css=readFileSync("src/runtime/modules/bot-center.css","utf8");
+ assert.doesNotMatch(review,/全部通過|全部退回|批次審核|OverflowMenu|上一篇|下一篇|篇/);
+ assert.match(shared,/export const BOT_SKIP_REASON = "不採用"/);
+ assert.match(review,/BOT_SKIP_REASON/);
+ const order=(from)=>{const a=review.indexOf(">不採用</button>",from),b=review.indexOf(">退回…</button>",a),c=review.indexOf(">通過</button>",b);assert.ok(a>=0&&b>a&&c>b,"不採用 → 退回… → 通過");return c};
+ order(review.indexOf("cy-bot-review-item-actions"));order(review.indexOf("const decisionButtons="));
+ // footer holds only the three decisions: no close button; header × stays, backdrop does not close
+ assert.doesNotMatch(review.slice(review.indexOf("const footer="),review.indexOf("const switcher=")),/關閉/);
+ assert.doesNotMatch(review.slice(review.indexOf("<Dialog open size=\"large\" className=\"cy-bot-review-dialog\"")).split("\n")[0],/showCloseButton=\{false\}|dismissible=\{false\}|closeOnBackdrop/);
+ assert.doesNotMatch(review.split("\n").filter(l=>l.includes(">不採用</button>")).join(""),/danger|primary/);
+ // switcher: native select under the title with 第 i／N 件, pending counts
+ assert.match(review,/<select className="cy-op-input cy-bot-review-switch"/);assert.match(review,/description=\{switcher\}/);
+ assert.match(review,/第 \{i\+1\}／\{ids\.length\} 件/);assert.match(review,/待審 \$\{waiting\} 則/);
+ // item arrows are icon-only; phone footer buttons share the width
+ assert.match(review,/<IconButton icon=\{Icons\.chevronLeft\} label="上一則"/);assert.match(review,/<IconButton icon=\{Icons\.chevronRight\} label="下一則"/);
+ assert.match(css,/\.cy-bot-review-footer>button\{flex:1/);
+ // auto-advance after every decision
+ assert.match(review,/function advance\(/);assert.match(review,/if\(next\)advance\(next,fromSeq\)/);
+});

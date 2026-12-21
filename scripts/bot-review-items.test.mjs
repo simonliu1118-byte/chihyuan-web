@@ -129,3 +129,45 @@ test('images of reviewed drafts are removed the next day; pending drafts keep th
  assert.equal(f.env.HR_FILES.store.size,1);
  assert.equal(f.sql.prepare('SELECT count(*) n FROM bot_draft_items WHERE draft_id=?').get(done.id).n,1);
 });
+
+// V0.34.4: 不採用 = rejected with the fixed reason; the BOT protocol is unchanged.
+test('不採用: item stored as rejected+不採用, counts split, all-skipped draft is 不採用, mixed stays 全部退回',async t=>{
+ const f=await setup(t);
+ const skip={decision:'rejected',reason:'不採用'};
+ const patrol=ok(await f.multi('patrol',3));
+ const afterSkip=ok(await f.call(`/api/bot-center/drafts/${patrol.id}/items/1/review`,'POST',skip));
+ assert.deepEqual(afterSkip.draft.itemCounts,{total:3,pending:2,approved:0,rejected:0,skipped:1});
+ assert.equal(afterSkip.items[0].status,'rejected');assert.equal(afterSkip.items[0].reason,'不採用');
+ const row=f.sql.prepare('SELECT review_status,review_reason FROM bot_draft_items WHERE draft_id=? AND seq=1').get(patrol.id);
+ assert.deepEqual({...row},{review_status:'rejected',review_reason:'不採用'});
+ ok(await f.call(`/api/bot-center/drafts/${patrol.id}/items/2/review`,'POST',{decision:'rejected',reason:'合成退回'}));
+ const mixed=ok(await f.call(`/api/bot-center/drafts/${patrol.id}/items/3/review`,'POST',skip));
+ assert.equal(mixed.draft.status,'rejected');assert.equal(mixed.draft.reason,'全部退回');
+ assert.deepEqual(mixed.draft.itemCounts,{total:3,pending:0,approved:0,rejected:1,skipped:2});
+ // the BOT sees the same shape as an ordinary rejection
+ const seen=ok(await f.ingest(`drafts/${patrol.id}`,'GET'));
+ assert.deepEqual(seen.items.map(i=>[i.seq,i.status,i.reason]),[[1,'rejected','不採用'],[2,'rejected','合成退回'],[3,'rejected','不採用']]);
+
+ const all=ok(await f.multi('post',2));
+ for(const seq of[1,2])ok(await f.call(`/api/bot-center/drafts/${all.id}/items/${seq}/review`,'POST',skip));
+ const done=ok(await f.call(`/api/bot-center/drafts/${all.id}`));
+ assert.equal(done.draft.status,'rejected');assert.equal(done.draft.reason,'不採用');
+
+ const part=ok(await f.multi('post',2));
+ ok(await f.call(`/api/bot-center/drafts/${part.id}/items/1/review`,'POST',skip));
+ const partDone=ok(await f.call(`/api/bot-center/drafts/${part.id}/items/2/review`,'POST',{decision:'approved'}));
+ assert.equal(partDone.draft.status,'approved');assert.equal(partDone.draft.reason,'部分通過');
+ assert.equal(f.sql.prepare("SELECT count(*) n FROM audit_events WHERE action='bot_draft.item_rejected'").get().n,6);
+});
+
+test('不採用 on a single draft stores rejected+不採用 and 不採用 items are not 待送出',async t=>{
+ const f=await setup(t);
+ const single=ok(await f.ingest('drafts','POST',{title:'合成單篇',body:'合成本文'}));
+ const r=ok(await f.call(`/api/bot-center/drafts/${single.id}/review`,'POST',{decision:'rejected',reason:'不採用'}));
+ assert.equal(r.status,'rejected');assert.equal(r.reason,'不採用');
+ const seen=ok(await f.ingest(`drafts/${single.id}`,'GET'));assert.equal(seen.status,'rejected');assert.equal(seen.reason,'不採用');
+ const patrol=ok(await f.multi('patrol',2));
+ ok(await f.call(`/api/bot-center/drafts/${patrol.id}/items/1/review`,'POST',{decision:'rejected',reason:'不採用'}));
+ const toSend=f.sql.prepare("SELECT count(*) n FROM bot_draft_items i JOIN bot_drafts d ON d.id=i.draft_id WHERE d.kind='patrol' AND i.review_status IN ('pending','approved') AND i.sent_at IS NULL AND i.externally_completed_at IS NULL").get().n;
+ assert.equal(toSend,1);
+});

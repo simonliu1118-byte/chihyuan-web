@@ -26,6 +26,13 @@ export const BOT_REVIEW_LABELS: Record<BotReviewStatus, string> = {
   external: "外部已處理",
 };
 
+/** 「不採用」＝審稿者決定這則／這篇不用，不必改寫：存成 rejected，理由固定為此字串，BOT 協定不變（V0.34.4）。 */
+export const BOT_SKIP_REASON = "不採用";
+export const BOT_SKIP_LABEL = "不採用";
+/** 退回且理由是 BOT_SKIP_REASON 就顯示為不採用；其餘照 BOT_REVIEW_LABELS。 */
+export const isBotSkipped = (status: BotReviewStatus, reason: string | null | undefined): boolean => status === "rejected" && reason === BOT_SKIP_REASON;
+export const botReviewLabel = (status: BotReviewStatus, reason: string | null | undefined): string => isBotSkipped(status, reason) ? BOT_SKIP_LABEL : BOT_REVIEW_LABELS[status];
+
 export const BOT_LIMITS = {
   code: 32,
   label: 40,
@@ -103,7 +110,7 @@ export interface BotDraftView {
   pushStatus: "queued" | "sending" | "accepted" | "failed" | null;
   kind: BotDraftKind;
   /** Multi-item drafts only: how many items are in each review state. Null for a single draft. */
-  itemCounts: { total: number; pending: number; approved: number; rejected: number; external?:number } | null;
+  itemCounts: { total: number; pending: number; approved: number; rejected: number; skipped?: number; external?:number } | null;
   /** Single draft: when the BOT reported it carried the approved work out. */
   sentAt: string | null;
   imageCount: number;
