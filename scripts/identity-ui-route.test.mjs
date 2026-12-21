@@ -94,6 +94,10 @@ test("worker routes the component before any login-gated handler; the page loads
   assert.ok(ui > 0);
   for (const gated of ["handleSsoRoute(request", "handleAuthRoute(request", "handleHrRoute(request", "handleBusinessApiRoute(request"]) assert.ok(index.indexOf(gated) > ui, gated);
   const html = readFileSync("index.html", "utf8");
-  assert.match(html, /<script type="module" src="\/_cyid\/ui\/account-menu\/v1\.js"><\/script>/);
+  // Loaded at runtime by the wrapper (dynamic import, @vite-ignore) — never a static <script> the bundler would try to resolve.
+  assert.doesNotMatch(html, /_cyid\/ui\/account-menu/);
+  const menu = readFileSync("src/ui/shell/AccountMenu.tsx", "utf8");
+  assert.match(menu, /const ACCOUNT_MENU_MODULE = "\/_cyid\/ui\/account-menu\/v1\.js";/);
+  assert.match(menu, /import\(\/\* @vite-ignore \*\/ ACCOUNT_MENU_MODULE\)/);
   assert.doesNotMatch(html + readFileSync("src/ui/shell/AccountMenu.tsx", "utf8"), /workers\.dev|https?:\/\/[^"' ]*cyid/i);
 });

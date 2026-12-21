@@ -3,7 +3,7 @@ import { useThemePreference } from "../foundation/ThemeToggle";
 
 /**
  * Top-right person button. The visual and keyboard behaviour live in the shared CYID Web Component
- * `<cy-account-menu>` (CYID docs/SHARED_ACCOUNT_MENU.md), loaded once from index.html through the same-origin
+ * `<cy-account-menu>` (CYID docs/SHARED_ACCOUNT_MENU.md), loaded once at runtime (dynamic import, not bundled) through the same-origin
  * `/_cyid/ui/account-menu/v1.js` forward. This file is only the React binding: nothing of the menu is copied here.
  */
 export interface AccountMenuProps {
@@ -22,6 +22,15 @@ export interface AccountMenuProps {
   onLogout: () => void;
 }
 
+/** The module is served by the Worker at runtime (CYID via IDENTITY), so the bundler must not resolve it. Loaded once. */
+const ACCOUNT_MENU_MODULE = "/_cyid/ui/account-menu/v1.js";
+let accountMenuLoad: Promise<unknown> | null = null;
+export function loadAccountMenu(): Promise<unknown> {
+  if (typeof window === "undefined" || customElements.get("cy-account-menu")) return Promise.resolve();
+  accountMenuLoad ??= import(/* @vite-ignore */ ACCOUNT_MENU_MODULE).catch(() => { accountMenuLoad = null; });
+  return accountMenuLoad;
+}
+
 interface AccountMenuElement extends HTMLElement { items: { id: string; label: string; danger?: boolean; disabled?: boolean }[]; }
 
 declare module "react" {
@@ -38,6 +47,7 @@ const MENU_ITEMS = [{ id: "todos", label: "我的待辦事項" }, { id: "account
 
 export function AccountMenu({ displayName, roleLabel, role, compact, signingOut, appearance, onAccount, onTodos, onLogout }: AccountMenuProps) {
   const ref = useRef<AccountMenuElement>(null);
+  useEffect(() => { void loadAccountMenu(); }, []);
   const preference = useThemePreference();
   // Event handlers change every render; the element keeps one set of listeners that reads the latest ones.
   const latest = useRef({ onAccount, onTodos, onLogout });
