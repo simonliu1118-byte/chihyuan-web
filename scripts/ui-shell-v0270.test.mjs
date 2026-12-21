@@ -38,11 +38,16 @@ test('shell: desktop puts tools after the title, phone puts them in the right cl
  const app=read('src/App.tsx');
  assert.match(app,/appearance=\{compact \? undefined : <ThemeSwitch \/>\}/);
  assert.match(app,/appearance=\{compact \? <ThemeToggle iconOnly direct \/> : undefined\}/);
- const account=read('src/ui/shell/AccountMenu.tsx');assert.match(account,/cy-account-appearance/);
+ const account=read('src/ui/shell/AccountMenu.tsx');
+ assert.match(account,/<cy-account-menu ref=\{ref\}>/);
+ assert.match(account,/slot="appearance"/);
+ assert.match(account,/\{ id: "todos", label: "我的待辦事項" \}, \{ id: "account", label: "我的資料" \}/);
+ assert.match(account,/cy-account-select/);assert.match(account,/cy-account-logout/);
+ assert.doesNotMatch(account,/cy-account-popover|cy-account-trigger|role="menu"/);
  const css=read('src/app.css');
- assert.match(css,/\.cy-account-popover \{ width: max-content; min-width: 200px; max-width: 220px; \}/);
- assert.match(css,/\.cy-account-popover > button \{ min-height: 44px;/);
- assert.match(css,/\.cy-account-appearance \.cy-theme-toggle \{ width: 44px; height: 44px;/);
+ assert.doesNotMatch(css,/\.cy-account-popover|\.cy-account-trigger|\.cy-account-avatar/);
+ assert.match(css,/cy-account-menu:not\(:defined\)/);
+ assert.match(css,/\.cy-account-appearance-slot \.cy-theme-toggle \{ width: 44px; height: 44px;/);
 });
 test('dialog widths follow the V0.27.0 rule: small 400, medium 560 (default), large 860',()=>{
  const css=read('src/ui/overlays/overlay.css');

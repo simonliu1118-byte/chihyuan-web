@@ -47,7 +47,7 @@ function setPreference(value: ThemePreference) {
   listeners.forEach(listener => listener());
 }
 
-function useThemePreference() {
+export function useThemePreference() {
   return useSyncExternalStore(listener => { listeners.add(listener); return () => listeners.delete(listener); },
     () => preference, () => "system" as ThemePreference);
 }

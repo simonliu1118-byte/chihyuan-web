@@ -1,5 +1,13 @@
 # CY Web 版本紀錄
 
+## CY Web V0.34.7 — 右上角帳號選單改用 CYID 共用元件（2026-12-21）
+
+- 右上角帳號選單（頭像、姓名、角色、「我的待辦事項／我的資料／登出」）改為 CYID 提供的共用元件 `<cy-account-menu>`；所有走 CYID 的網站都用同一份程式，不再各自複製。外觀以 CY Web 原本的樣子為標準：姓名與角色欄固定五個字寬（三字、五字姓名按鈕一樣寬）、超級管理員金色、管理員銅色、一般使用者灰色，顏色鎖在元件內不得變更。
+- Worker 新增公開路由 `GET|HEAD /_cyid/ui/account-menu/v1.js`：經既有 `IDENTITY` service binding 向 CYID 取元件，只轉送 `If-None-Match`，絕不轉送 Cookie／Authorization；只回 `Content-Type`、`Cache-Control`、`ETag`（含 304）與 `nosniff`；CYID 失敗回 502。瀏覽器不直接連 CYID。
+- `src/ui/shell/AccountMenu.tsx` 縮為薄 React 包裝：屬性、選單項目（順序與文字不變）、事件、手機版「外觀」切換（slot）、依「系統／淺色／深色」設定 `theme`；元件載入前或載入失敗時顯示「姓名＋登出」。移除舊的選單 CSS。
+- 同步 CYID 契約鏡像並採用 consumer 契約 1.5.0（治理 1.1.36）。
+- 新增 `scripts/identity-ui-route.test.mjs`，改寫 `ui-shell-v0270` 對帳號選單的斷言；新增視覺腳本 `scripts/visual/account-menu-capture.mjs`（元件由環境變數指向 CYapps 檔案提供，不在本 repo 存放副本）。
+
 ## CY Web V0.34.6 — 切換膠囊底色調淡、排班日期對視窗置中（2026-12-21）
 
 - 切換膠囊底色改為更淡的灰（`--cy-surface-sunken`），滑過箭頭才加深。

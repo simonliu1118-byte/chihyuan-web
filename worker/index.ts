@@ -7,6 +7,7 @@ import { rollHrCurrentValues } from "./hr/hr-current-values";
 import { backupService, type BackupRuntimeEnv } from "./backup/runtime";
 import { handleBackupRoute } from "./http/backup-routes";
 import { handleSettingsAuditRoute } from "./http/settings-audit-routes";
+import { handleIdentityUiRoute } from "./http/identity-ui-routes";
 import { handleSsoRoute } from "./http/sso-routes";
 import { handleApplicationOrderRoute } from "./http/application-order-routes";
 import { handleAuthRoute, type IdentityRuntimeEnv } from "./http/auth-routes";
@@ -71,6 +72,10 @@ async function routeRequest(request: Request, env: Env, url: URL,ctx?:ExecutionC
   if (request.method === "GET" && url.pathname === "/api/health") {
     return health(env, requestId);
   }
+
+  // Public (no login): the shared account-menu component served by CYID, forwarded without any credentials.
+  const identityUiResponse = await handleIdentityUiRoute(request, env, url);
+  if (identityUiResponse) return identityUiResponse;
 
   const ssoResponse = await handleSsoRoute(request, env, requestId);
   if (ssoResponse) return ssoResponse;

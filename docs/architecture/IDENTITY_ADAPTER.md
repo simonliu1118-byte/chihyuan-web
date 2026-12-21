@@ -97,6 +97,10 @@ A normal Session may only be created from a successful **permanent-password logi
 
 **登入逾時提示（V0.33.12）：** Session 到期或失效時，`AuthGate` 自動登出並以對話框提示，標題「請重新登入」、內容「為了帳號安全，登入一段時間後會自動登出，請重新輸入密碼登入。」；登入表單不再以紅字重複同一段訊息。各業務頁取得 `AUTH_REQUIRED`／`AUTH_INVALID` 時的錯誤訊息統一為「登入已逾時，請重新登入。」帳號已無法使用系統時（`ACCESS_DENIED`）改提示「此帳號目前已無法使用系統，請聯絡管理員。」
 
+### Shared account menu (V0.34.7, consumer contract 1.5.0 §22)
+
+The top-right person menu is the CYID Web Component `<cy-account-menu>`; the program exists only in CYID. CY Web serves it same-origin at `GET|HEAD /_cyid/ui/account-menu/v1.js` (`worker/http/identity-ui-routes.ts`): public route, fresh provider request through the `IDENTITY` binding forwarding only `If-None-Match` (never cookies or Authorization), response limited to `Content-Type`/`Cache-Control`/`ETag`/`304` + `nosniff`, `502` on provider failure. `index.html` loads it once with `<script type="module">`; `src/ui/shell/AccountMenu.tsx` is a thin React binding (attributes, `items` property, `cy-account-select`／`cy-account-logout` events, `slot="appearance"`, `theme` from the 系統／淺色／深色 setting) whose children are the plain fallback. Colours and the five-character name block are locked inside the component; no copy of it may be committed here.
+
 ## 7. First Email verification / first login
 
 New Employee flow is named **Email 驗證**. CY Web must not expose a separate「啟用帳號」entry.
