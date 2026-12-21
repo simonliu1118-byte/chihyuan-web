@@ -62,20 +62,18 @@ export function StoreOrderingLinkDialog({order,busy,onClose,onSubmit}:{order:Sto
    {error?<p role="alert" className="cy-notice cy-notice-danger">{error}</p>:null}
    <div className="cy-f cy-f-l" role="group" aria-label="叫貨來源"><span className="cy-f-label">叫貨來源<span className="cy-field-required" aria-hidden="true">＊</span></span>
     <OrderingSourceChips sources={sources} value={sourceId} onChange={setSourceId} draftSourceIds={draftSourceIds} vendorOrder={vendorOrder}/></div>
-   <div className="cy-op-table-wrap" role="region" aria-label="訂購品項" tabIndex={0}><table className="cy-op-table cy-rt cy-ordering-grid cy-store-ordering-link-table">
-    <colgroup><col className="cy-store-link-col-select"/><col className="cy-store-link-col-code"/><col/><col className="cy-store-link-col-quantity"/><col className="cy-store-link-col-state"/><col className="cy-store-link-col-action"/></colgroup>
+   <div className="cy-op-table-wrap" role="region" aria-label="訂購品項" tabIndex={0}><table className="cy-op-table cy-ordering-grid cy-store-ordering-link-table">
+    <colgroup><col className="cy-store-link-col-select"/><col/><col className="cy-store-link-col-quantity"/><col className="cy-store-link-col-state"/></colgroup>
     <thead><tr>
      <th scope="col" className="is-center" aria-label="選取"><CheckField ref={all} label={<span className="cy-ordering-visually-hidden">全選</span>} data-enter-skip="true" disabled={!open.length} checked={open.length>0&&count===open.length} onChange={e=>setSelected(e.target.checked?new Set(open.map(l=>l.id!)):new Set())}/></th>
-     <th scope="col">品號</th><th scope="col">品名</th><th scope="col">數量</th><th scope="col">狀態</th><th scope="col" className="is-center">操作</th>
+     <th scope="col">品項</th><th scope="col" className="cy-store-link-num">數量</th><th scope="col">狀態</th>
     </tr></thead>
     <tbody>{order.lines.map((l,i)=>{const link=links?.find(k=>k.lineId===l.id),done=!!link?.linked;
      return <tr key={l.id??i}>
-      <td data-label="選取" className="is-center"><CheckField label={<span className="cy-ordering-visually-hidden">選取 {l.itemName}</span>} data-enter-skip="true" disabled={done||!links||l.id===undefined} checked={!done&&selected.has(l.id!)} onChange={e=>toggle(l.id!,e.target.checked)}/></td>
-      <td data-label="品號" className="cy-mono">{l.itemCode}</td>
-      <td data-label="品名" data-priority="title">{displayOrderItem(l)}</td>
-      <td data-label="數量" className="cy-num">{l.quantity}</td>
-      <td data-label="狀態">{done?"已加入 "+link!.sourceName+(link!.sent?"（已送出）":""):""}</td>
-      <td data-label="操作" className="is-center">{done&&!link!.sent?<IconButton variant="table" icon={Icons.remove} tone="danger" label={"移除 "+l.itemName} tooltip="移除" disabled={busy||removing} onClick={()=>void remove(l.id!,link!.sourceName)}/>:null}</td>
+      <td className="is-center"><CheckField label={<span className="cy-ordering-visually-hidden">選取 {l.itemName}</span>} data-enter-skip="true" disabled={done||!links||l.id===undefined} checked={!done&&selected.has(l.id!)} onChange={e=>toggle(l.id!,e.target.checked)}/></td>
+      <td>{l.itemCode?l.itemCode+" ":""}{displayOrderItem(l)}</td>
+      <td className="cy-num">{l.quantity}</td>
+      <td>{done?<span className="cy-store-link-state"><span>已加入 {link!.sourceName}{link!.sent?"（已送出）":""}</span>{!link!.sent?<IconButton variant="table" icon={Icons.remove} tone="danger" label={"移除 "+l.itemName} tooltip="移除" disabled={busy||removing} onClick={()=>void remove(l.id!,link!.sourceName)}/>:null}</span>:null}</td>
      </tr>})}</tbody></table></div>
   </form>
  </Dialog>{confirmationDialog}</>;
