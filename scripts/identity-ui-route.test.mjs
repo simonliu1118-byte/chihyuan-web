@@ -101,3 +101,9 @@ test("worker routes the component before any login-gated handler; the page loads
   assert.match(menu, /import\(\/\* @vite-ignore \*\/ ACCOUNT_MENU_MODULE\)/);
   assert.doesNotMatch(html + readFileSync("src/ui/shell/AccountMenu.tsx", "utf8"), /workers\.dev|https?:\/\/[^"' ]*cyid/i);
 });
+
+test("V0.34.9: items are set after the element is defined (a property set before upgrade would hide the setter)", () => {
+  const menu = readFileSync("src/ui/shell/AccountMenu.tsx", "utf8");
+  assert.match(menu, /customElements\.whenDefined\("cy-account-menu"\)\.then\(/);
+  assert.match(menu, /hasOwnProperty\.call\(element, "items"\)\) delete/);
+});
