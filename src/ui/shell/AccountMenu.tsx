@@ -56,7 +56,14 @@ export function AccountMenu({ displayName, roleLabel, role, compact, signingOut,
   useEffect(() => {
     const element = ref.current;
     if (!element) return;
-    element.items = MENU_ITEMS;
+    // The module loads at runtime: a property set before the element is defined would become a plain own property that
+    // hides the component's `items` setter, so the entries vanished (V0.34.7). Set it once the element is defined.
+    let alive = true;
+    void customElements.whenDefined("cy-account-menu").then(() => {
+      if (!alive) return;
+      if (Object.prototype.hasOwnProperty.call(element, "items")) delete (element as Partial<AccountMenuElement>).items;
+      element.items = MENU_ITEMS;
+    });
     const select = (event: Event) => {
       const id = (event as CustomEvent<{ id?: string }>).detail?.id;
       if (id === "todos") latest.current.onTodos();
@@ -65,7 +72,7 @@ export function AccountMenu({ displayName, roleLabel, role, compact, signingOut,
     const logout = () => latest.current.onLogout();
     element.addEventListener("cy-account-select", select);
     element.addEventListener("cy-account-logout", logout);
-    return () => { element.removeEventListener("cy-account-select", select); element.removeEventListener("cy-account-logout", logout); };
+    return () => { alive = false; element.removeEventListener("cy-account-select", select); element.removeEventListener("cy-account-logout", logout); };
   }, []);
 
   // Attributes are set imperatively: React would otherwise treat names such as `role` or `compact` as properties.
