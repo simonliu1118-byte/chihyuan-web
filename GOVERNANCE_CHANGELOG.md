@@ -1,5 +1,10 @@
 # CY Web Governance Changelog
 
+## 1.1.36 — 2026/12/21
+
+- 同步 CYID 契約鏡像 `docs/contracts/cyid/`（CYID 0.5.0：共用帳號選單 `<cy-account-menu>`，consumer 契約 1.5.0 §22，向下相容）。
+- `CYID_CONSUMER_VERSION` 1.4.0 → 1.5.0：CY Web V0.34.7 起右上角帳號選單改用 CYID 共用元件，並提供同源轉送 `/_cyid/ui/account-menu/v1.js`。
+
 ## 1.1.35 — 2026/11/25
 
 - 同步 CYID 契約鏡像 `docs/contracts/cyid/`（CYapps #646：CYID 0.4.3，`session/resolve` 對 core portal 提供選填已驗證 `email`，consumer 契約 1.4.0，向下相容）。

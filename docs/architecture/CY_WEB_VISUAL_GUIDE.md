@@ -311,7 +311,7 @@
 
 - 單一樣式來源：`src/app.css`（tokens、外框、共用元件）＋`src/ui/forms.css`（表單）。模組 CSS 只能使用 tokens，不得自訂顏色值、字級、按鈕或輸入框樣式。
 - 不使用 `!important`；需要提高優先序時用正確的選擇器。
-- 共用元件：`Loading`、`StatusChip`、`StatusFilter`、`NextStep`、`FeedbackBanner`、`Dialog`、`useConfirmation`、`useFormPrompt`、`EntityPicker`、`useMasterDetailPane`／`MasterDetailBack`／`MasterDetailEmpty`、`useLoadMore`／`LoadMoreRow`、`AccountMenu`、`usePendingAction`、`enterAdvancesFields`。
+- 共用元件：`Loading`、`StatusChip`、`StatusFilter`、`NextStep`、`FeedbackBanner`、`Dialog`、`useConfirmation`、`useFormPrompt`、`EntityPicker`、`useMasterDetailPane`／`MasterDetailBack`／`MasterDetailEmpty`、`useLoadMore`／`LoadMoreRow`、`AccountMenu`（CYID 共用元件 `<cy-account-menu>` 的 React 包裝，外觀鎖在元件內）、`usePendingAction`、`enterAdvancesFields`。
 - 新模組先延伸共用元件；真的需要新的共用樣式，加在共用層並更新本文件，不在模組內做第二套。
 - 不得在瀏覽器保存業務資料；外觀偏好以 cookie 保存。
 

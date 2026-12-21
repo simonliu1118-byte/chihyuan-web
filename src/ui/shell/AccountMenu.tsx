@@ -1,9 +1,16 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, type DetailedHTMLProps, type HTMLAttributes, type ReactNode } from "react";
+import { useThemePreference } from "../foundation/ThemeToggle";
 
+/**
+ * Top-right person button. The visual and keyboard behaviour live in the shared CYID Web Component
+ * `<cy-account-menu>` (CYID docs/SHARED_ACCOUNT_MENU.md), loaded once from index.html through the same-origin
+ * `/_cyid/ui/account-menu/v1.js` forward. This file is only the React binding: nothing of the menu is copied here.
+ */
 export interface AccountMenuProps {
   displayName: string;
-  roleLabel: string;
-  /** SUPER_ADMIN / ADMIN tint the avatar like the role label. */
+  /** Kept for callers; the component derives 超級管理員／管理員／一般使用者 from `role` (same wording). */
+  roleLabel?: string;
+  /** SUPER_ADMIN / ADMIN / USER. The component tints avatar and role label itself (colours are locked there). */
   role: string;
   /** Hide the name beside the avatar (phones). */
   compact?: boolean;
@@ -15,36 +22,59 @@ export interface AccountMenuProps {
   onLogout: () => void;
 }
 
-/** Top-right person button; its menu holds 我的帳號 and 登出 (appearance has its own switch). */
+interface AccountMenuElement extends HTMLElement { items: { id: string; label: string; danger?: boolean; disabled?: boolean }[]; }
+
+declare module "react" {
+  // eslint-disable-next-line @typescript-eslint/no-namespace
+  namespace JSX {
+    interface IntrinsicElements {
+      "cy-account-menu": DetailedHTMLProps<HTMLAttributes<AccountMenuElement>, AccountMenuElement>;
+    }
+  }
+}
+
+/** Order and wording are fixed by the CY Web standard (登出 is added by the component). */
+const MENU_ITEMS = [{ id: "todos", label: "我的待辦事項" }, { id: "account", label: "我的資料" }];
+
 export function AccountMenu({ displayName, roleLabel, role, compact, signingOut, appearance, onAccount, onTodos, onLogout }: AccountMenuProps) {
-  const [open, setOpen] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
-  const menuId = useId();
-  const initial = displayName.slice(0, 1) || "人";
+  const ref = useRef<AccountMenuElement>(null);
+  const preference = useThemePreference();
+  // Event handlers change every render; the element keeps one set of listeners that reads the latest ones.
+  const latest = useRef({ onAccount, onTodos, onLogout });
+  latest.current = { onAccount, onTodos, onLogout };
 
   useEffect(() => {
-    if (!open) return;
-    const close = (event: PointerEvent) => { if (!root.current?.contains(event.target as Node)) setOpen(false); };
-    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(false); };
-    document.addEventListener("pointerdown", close);
-    document.addEventListener("keydown", escape);
-    return () => { document.removeEventListener("pointerdown", close); document.removeEventListener("keydown", escape); };
-  }, [open]);
+    const element = ref.current;
+    if (!element) return;
+    element.items = MENU_ITEMS;
+    const select = (event: Event) => {
+      const id = (event as CustomEvent<{ id?: string }>).detail?.id;
+      if (id === "todos") latest.current.onTodos();
+      else if (id === "account") latest.current.onAccount();
+    };
+    const logout = () => latest.current.onLogout();
+    element.addEventListener("cy-account-select", select);
+    element.addEventListener("cy-account-logout", logout);
+    return () => { element.removeEventListener("cy-account-select", select); element.removeEventListener("cy-account-logout", logout); };
+  }, []);
 
-  function pick(action: () => void) { setOpen(false); action(); }
+  // Attributes are set imperatively: React would otherwise treat names such as `role` or `compact` as properties.
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const set = (name: string, value: string | undefined) => { if (value === undefined) element.removeAttribute(name); else element.setAttribute(name, value); };
+    set("display-name", displayName);
+    set("role", role);
+    set("role-label", roleLabel || undefined);
+    set("compact", compact ? "" : undefined);
+    set("signing-out", signingOut ? "" : undefined);
+    set("theme", preference === "system" ? undefined : preference);
+  }, [displayName, role, roleLabel, compact, signingOut, preference]);
 
-  return <div className="cy-account-menu" data-role={role} ref={root}>
-    <button type="button" className="cy-account-trigger" aria-haspopup="menu" aria-expanded={open} aria-controls={menuId}
-      aria-label={compact ? `個人選單：${displayName}` : undefined} onClick={() => setOpen((value) => !value)}>
-      <span className="cy-account-avatar" aria-hidden="true">{initial}</span>
-      {compact ? null : <span className="cy-account-name"><strong>{displayName}</strong><span className="cy-account-role">{roleLabel}</span></span>}
-      {compact ? null : <svg className="cy-account-caret" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>}
-    </button>
-    {open ? <div className="cy-account-popover" id={menuId} role="menu" aria-label="個人選單">
-      <button type="button" role="menuitem" onClick={() => pick(onTodos)}>我的待辦事項</button>
-      <button type="button" role="menuitem" onClick={() => pick(onAccount)}>我的資料</button>
-      {appearance ? <div className="cy-account-appearance"><span id={menuId + "-appearance"}>外觀</span>{appearance}</div> : null}
-      <button type="button" role="menuitem" className="danger" disabled={signingOut} aria-busy={signingOut || undefined} onClick={() => pick(onLogout)}>登出</button>
-    </div> : null}
-  </div>;
+  // Children are the fallback (shown until the module upgrades the element, or when it cannot load): plain name and 登出.
+  return <cy-account-menu ref={ref}>
+    <span className="cy-account-fallback">{displayName}</span>
+    <button type="button" className="cy-account-fallback" disabled={signingOut} onClick={onLogout}>登出</button>
+    {appearance ? <span slot="appearance" className="cy-account-appearance-slot">{appearance}</span> : null}
+  </cy-account-menu>;
 }
