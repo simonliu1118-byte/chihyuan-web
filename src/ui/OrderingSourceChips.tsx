@@ -2,6 +2,8 @@ import {useMemo,useState} from "react";
 import type {OrderingSource} from "../../shared/ordering";
 import "./ordering-source-chips.css";
 
+/** Vendor chips shown without a search (user 2026-12-21). */
+export const VENDOR_CHIP_LIMIT=8;
 const KIND_ORDER:Record<OrderingSource["kind"],number>={GENERAL:0,CN_REGULAR:1,CN_CUSTOM:2,VENDOR:3};
 
 /**
@@ -17,8 +19,12 @@ export function OrderingSourceChips({sources,value,onChange,draftSourceIds=[],ve
  const internal=active.filter(s=>s.kind!=="VENDOR").sort((a,b)=>KIND_ORDER[a.kind]-KIND_ORDER[b.kind]||a.sortOrder-b.sortOrder||a.id-b.id);
  const rank=(id:number)=>{const i=vendorOrder.indexOf(id);return i<0?Number.MAX_SAFE_INTEGER:i};
  const search=query.trim().toLocaleLowerCase();
- const vendors=active.filter(s=>s.kind==="VENDOR"&&(!search||s.name.toLocaleLowerCase().includes(search)))
-  .sort((a,b)=>rank(a.id)-rank(b.id)||a.sortOrder-b.sortOrder||a.id-b.id);
+ const allVendors=active.filter(s=>s.kind==="VENDOR").sort((a,b)=>rank(a.id)-rank(b.id)||a.sortOrder-b.sortOrder||a.id-b.id);
+ // Production has ~26 vendors: without a search only the most recently used ones are chips (vendorOrder is recent use,
+ // else sortOrder); the selected vendor always stays visible. The 全部廠商 list and the search reach every vendor.
+ const top=allVendors.slice(0,VENDOR_CHIP_LIMIT),selected=allVendors.find(s=>s.id===value);
+ const vendors=search?allVendors.filter(s=>s.name.toLocaleLowerCase().includes(search)):selected&&!top.includes(selected)?[...top,selected]:top;
+ const byName=[...allVendors].sort((a,b)=>a.name.localeCompare(b.name,"zh-Hant")||a.id-b.id);
  const chip=(s:OrderingSource)=><button key={s.id} type="button" className="cy-source-chip" aria-pressed={value===s.id} onClick={()=>onChange(s.id)}>
   {s.name}{withDraft.has(s.id)?<span className="cy-source-chip-dot" aria-label="有草稿"/>:null}</button>;
  return <div className="cy-source-chips">
@@ -26,8 +32,13 @@ export function OrderingSourceChips({sources,value,onChange,draftSourceIds=[],ve
    <div className="cy-source-chips-row">{internal.map(s=>chip(s))}</div></div>
   <div className="cy-source-chips-group"><span className="cy-source-chips-label">廠商</span>
    <div className="cy-source-chips-vendors">
-    <input className="cy-op-input cy-source-chips-search" type="search" value={query} placeholder="搜尋廠商" aria-label="搜尋廠商"
-     onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();e.stopPropagation();if(vendors.length===1)onChange(vendors[0].id)}}}/>
+    <div className="cy-source-chips-find">
+     <input className="cy-op-input cy-source-chips-search" type="search" value={query} placeholder="搜尋廠商" aria-label="搜尋廠商"
+      onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();e.stopPropagation();if(vendors.length===1)onChange(vendors[0].id)}}}/>
+     <select className="cy-op-input cy-source-chips-all" aria-label="全部廠商" value={selected?String(selected.id):""} onChange={e=>{if(e.target.value)onChange(Number(e.target.value))}}>
+      <option value="">全部廠商</option>{byName.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
+     </select>
+    </div>
     <div className="cy-source-chips-row">{vendors.length?vendors.map(s=>chip(s)):<span className="cy-source-chips-empty">沒有符合的廠商</span>}</div>
    </div></div>
  </div>;

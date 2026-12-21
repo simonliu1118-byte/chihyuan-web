@@ -179,6 +179,43 @@ test("removing a draft line, deleting or voiding the draft drops the link so the
   assert.equal(f.sql.prepare("SELECT count(*) n FROM store_order_ordering_links").get().n,0);assert.equal(linesOf(f,draftOf(f,sid).id).length,1);
  }finally{f.sql.close()}
 });
+const remove=(f,o,lineId,over={})=>f.store("/orders/"+o.id+"/ordering/"+lineId,"DELETE",{requestKey:key(),expectedVersion:o.version,...over});
+test("removing from a merged draft line subtracts the quantity, drops only that customer's note segment and allows re-adding",async()=>{
+ const f=fixture();try{
+  const sid=await source(f,"台北");
+  const a=await create(f),b=await create(f,{customerName:"李",honorific:"",lines:[{itemCode:"T001",itemName:"測試品名甲",quantity:5,unitPrice:100}]});
+  ok(await add(f,a,sid,[a.lines[0].id]));ok(await add(f,b,sid,[b.lines[0].id]));
+  const draft=draftOf(f,sid);assert.equal(draft.version,2);
+  ok(await remove(f,a,a.lines[0].id));
+  let line=linesOf(f,draft.id);assert.equal(line.length,1);assert.deepEqual([line[0].quantity,line[0].quantity_text,line[0].note],[5,"5","李 5"]);
+  assert.equal(draftOf(f,sid).version,3);
+  assert.equal(ok(await f.store("/orders/"+a.id+"/ordering-links")).lines[0].linked,false);
+  assert(ok(await f.store("/orders/"+a.id+"/history")).rows.some(h=>h.kind==="移除叫貨單"&&h.reason==="移除叫貨單（台北）"));
+  assert.equal(f.sql.prepare("SELECT count(*) n FROM audit_events WHERE action IN ('ordering.store_order_removed','store_order.ordering_unlinked')").get().n,2);
+  ok(await add(f,a,sid,[a.lines[0].id]));line=linesOf(f,draft.id);assert.deepEqual([line[0].quantity,line[0].note],[7,"李 5、王's 2"]);
+  // Removing the middle segment keeps the separators clean.
+  const c=await create(f,{customerName:"張",lines:[{itemCode:"T001",itemName:"測試品名甲",quantity:1,unitPrice:1}]});
+  ok(await add(f,c,sid,[c.lines[0].id]));ok(await remove(f,a,a.lines[0].id));
+  line=linesOf(f,draft.id);assert.deepEqual([line[0].quantity,line[0].note],[6,"李 5、張's 1"]);
+  // A second remove of the same line is rejected (nothing linked any more).
+  assert.equal((await remove(f,a,a.lines[0].id)).status,409);
+ }finally{f.sql.close()}
+});
+test("removing the only contribution deletes the 叫貨 line; a sent 叫貨單 cannot be removed from; stale version and permission are enforced",async()=>{
+ const f=fixture();try{
+  const sid=await source(f,"台北"),o=await create(f);
+  ok(await add(f,o,sid,o.lines.map(l=>l.id)));
+  const draft=draftOf(f,sid);
+  ok(await remove(f,o,o.lines[0].id));assert.equal(linesOf(f,draft.id).length,2);
+  assert.equal((await remove(f,o,o.lines[1].id,{expectedVersion:o.version+3})).status,409);
+  ok(await send(f,draft.id));
+  const r=await remove(f,o,o.lines[1].id);assert.equal(r.status,409);assert.match(r.body.error.message,/已送出/);
+  assert.equal(linesOf(f,draft.id).length,2);
+ }finally{f.sql.close()}
+ const g=fixture("USER",["STORE_CUSTOMER_ORDERS"]);try{
+  const o=await create(g);assert.equal((await remove(g,o,o.lines[0].id)).status,403);
+ }finally{g.sql.close()}
+});
 test("0113 migration, backup columns, validators and docs agree",()=>{
  const migrations=readdirSync(new URL("../migrations/",import.meta.url)).filter(f=>f.endsWith(".sql")).sort();
  assert.equal(migrations.at(-1),"0113_store_order_ordering_links.sql");
@@ -197,4 +234,5 @@ test("UI: the 操作 column offers 加入叫貨單 only with the 叫貨 grant, a
  assert.match(orders,/rowActionsWidth\(canOrdering\?5:4\)/);
  assert.match(dialog,/size="medium" showCloseButton=\{false\}/);
  assert.match(dialog,/>取消<\/button>[\s\S]*?>加入<\/button>/);
+ assert.match(dialog,/icon=\{Icons\.remove\} tone="danger"/);assert.match(dialog,/useConfirmation/);
 });

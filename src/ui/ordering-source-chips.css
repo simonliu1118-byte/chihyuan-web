@@ -14,3 +14,5 @@
 .cy-source-chip-dot{width:6px;height:6px;border-radius:50%;background:var(--cy-text-muted)}
 .cy-source-chip[aria-pressed="true"] .cy-source-chip-dot{background:currentColor}
 .cy-source-chips-empty{font-size:var(--cy-fs-sm);color:var(--cy-text-muted)}
+.cy-source-chips-find{display:flex;flex-wrap:wrap;gap:.4rem;min-width:0}
+.cy-source-chips-all{width:auto;min-width:9rem;max-width:14rem;min-height:32px;padding-block:.2rem}

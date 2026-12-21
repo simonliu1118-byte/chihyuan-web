@@ -39,6 +39,7 @@ const day=(value:unknown)=>display(value,'completionDate').replaceAll('-','/');r
  if(["建立","加入黑名單","加回黑名單"].includes(e.kind))return "";
  if(e.kind==="訂購取消"||e.kind==="移出黑名單")return e.reason;
  if(e.kind==="自動登記叫貨")return e.reason+"（叫貨日期 "+display(record(e.after.dates)?.ORDERED,"ORDERED").replaceAll("-","/")+"）";
+ if(e.kind==="移除叫貨單")return String(e.after.source??"")+"："+(typeof e.after.quantity==="number"?"移除 "+e.after.quantity:"");
  if(e.kind==="加入叫貨單")return String(e.after.source??"")+"："+(Array.isArray(e.after.lines)?(e.after.lines as {itemName?:string;quantity?:number}[]).map(l=>(l.itemName??"")+" ×"+l.quantity).join("；"):"");
  if(e.kind==="確認辦理"||e.kind==="取消完成")return String(e.after.itemName??"");
  if(e.kind==="修改辦理日期")return String(e.after.itemName??"")+"："+display(e.before.completionDate,"completionDate")+" → "+display(e.after.completionDate,"completionDate");

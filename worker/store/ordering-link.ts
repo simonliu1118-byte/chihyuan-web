@@ -97,6 +97,40 @@ export async function addStoreOrderToOrdering(ctx:LinkContext,o:{id:number;versi
  return {orderingOrderId:orderId,sourceName:source.name};
 }
 
+/**
+ * 移除 (user 2026-12-21): undo one 加入 while its 叫貨單 is still a DRAFT. The linked quantity is taken off the 叫貨 line
+ * (the line goes when nothing is left), that customer's 「客人 數量」 segment leaves the note, the link is deleted so the
+ * line can be added again. Lines on a sent 叫貨單 cannot be removed.
+ */
+export async function removeStoreOrderLinkFromOrdering(ctx:LinkContext,o:{id:number;version:number;customer_name:string;honorific:Honorific},input:{lineId:number;expectedVersion:number;requestKey:string}){
+ const {db}=ctx;
+ if(input.expectedVersion!==o.version)throw conflict();
+ if(!Number.isSafeInteger(input.lineId)||input.lineId<1)throw new LinkError("STORE_INVALID","品項不正確");
+ const link=await one<{id:number;quantity:number;ordering_order_id:number;ordering_line_id:number;order_status:string;order_version:number;source_name:string;line_quantity:number|null;quantity_text:string;unit:string;note:string}>(db,
+  "SELECT k.id,k.quantity,k.ordering_order_id,k.ordering_line_id,oo.status order_status,oo.version order_version,s.name source_name,l.quantity line_quantity,l.quantity_text,l.unit,l.note FROM store_order_ordering_links k JOIN ordering_orders oo ON oo.id=k.ordering_order_id JOIN ordering_sources s ON s.id=oo.source_id JOIN ordering_lines l ON l.id=k.ordering_line_id WHERE k.store_order_id=? AND k.store_order_line_id=?",o.id,input.lineId);
+ if(!link)throw new LinkError("STORE_INVALID","此品項尚未加入叫貨單",409);
+ if(link.order_status!=="DRAFT")throw new LinkError("STORE_INVALID","叫貨單已送出，不能移除",409);
+ if(link.line_quantity===null)throw new LinkError("STORE_INVALID","叫貨明細數量已改為無法計算，請直接在叫貨單處理",409);
+ const left=round(link.line_quantity-link.quantity),removeLine=left<=0;
+ const piece=displayCustomerName(o.customer_name,o.honorific)+" "+round(link.quantity);
+ const parts=link.note?link.note.split("、"):[],at=parts.indexOf(piece);
+ if(at>=0)parts.splice(at,1);
+ const note=parts.join("、"),parsed=parseQuantity(link.quantity_text),text=String(left)+(parsed.unit&&link.unit===parsed.unit?parsed.unit:"");
+ const audit=(entityType:string,key:number,action:string,after:Record<string,unknown>)=>new AuditService(db).prepareRecord({entityType,entityKey:String(key),action,actorEmployeeId:ctx.actor,requestId:ctx.requestId,after});
+ const stm:D1PreparedStatement[]=[
+  db.prepare("SELECT CASE WHEN EXISTS(SELECT 1 FROM store_customer_orders WHERE id=? AND version=?) THEN 1 ELSE json('') END").bind(o.id,o.version),
+  db.prepare("SELECT CASE WHEN EXISTS(SELECT 1 FROM ordering_orders WHERE id=? AND version=? AND status='DRAFT') THEN 1 ELSE json('') END").bind(link.ordering_order_id,link.order_version),
+  ...(removeLine?[db.prepare("DELETE FROM ordering_lines WHERE id=? AND order_id=?").bind(link.ordering_line_id,link.ordering_order_id)]
+   :[db.prepare("UPDATE ordering_lines SET quantity_text=?,quantity=?,note=? WHERE id=? AND order_id=?").bind(text,left,note,link.ordering_line_id,link.ordering_order_id)]),
+  db.prepare("DELETE FROM store_order_ordering_links WHERE id=?").bind(link.id),
+  db.prepare("UPDATE ordering_orders SET version=version+1,updated_at=?,updated_by=? WHERE id=? AND version=?").bind(ctx.now,ctx.actor,link.ordering_order_id,link.order_version),
+  audit("ordering",link.ordering_order_id,"ordering.store_order_removed",{storeOrderId:o.id,removedLine:removeLine}),
+  db.prepare("INSERT INTO store_order_events(order_id,actor,at,kind,before_json,after_json,reason,request_key) VALUES(?,?,?,?,?,?,?,?)").bind(o.id,ctx.actor,ctx.now,"移除叫貨單","{}",JSON.stringify({source:link.source_name,orderingOrderId:link.ordering_order_id,quantity:link.quantity}),"移除叫貨單（"+link.source_name+"）",input.requestKey),
+  audit("store_order",o.id,"store_order.ordering_unlinked",{orderingOrderId:link.ordering_order_id})];
+ try{await db.batch(stm)}catch(e){if(String(e).includes("malformed JSON")||String(e).includes("UNIQUE"))throw conflict();throw e}
+ return {sourceName:link.source_name};
+}
+
 /** 門市訂購 that have a line on this 叫貨單: the only ones its sending can advance. */
 export async function autoOrderedCandidates(db:D1Database,orderingOrderId:number){
  return (await rows<{store_order_id:number}>(db,"SELECT DISTINCT store_order_id FROM store_order_ordering_links WHERE ordering_order_id=?",orderingOrderId)).map(r=>r.store_order_id);
