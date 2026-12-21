@@ -8,6 +8,13 @@ export async function legalSchedules(db:D1Database):Promise<LegalScheduleState[]
  const rows=(await db.prepare("SELECT key,effective_date,updated_at FROM hr_legal_schedules ORDER BY key LIMIT 50").all<LegalScheduleState>()).results??[];
  return LEGAL_SCHEDULES.map(d=>rows.find(r=>r.key===d.key)??{key:d.key,effective_date:null,updated_at:null});
 }
+/** 鈴鐺：法規修正待施行（施行日期未填，或只是提醒的 waiting 項）；已填施行日期的視為處理完畢。只有超級管理員查。 */
+export async function legalSchedulePending(db:D1Database,allowed:boolean):Promise<{count:number;names:string[]}>{
+ if(!allowed)return {count:0,names:[]};
+ const states=await legalSchedules(db);
+ const names=LEGAL_SCHEDULES.filter(d=>d.waiting||!states.find(r=>r.key===d.key)?.effective_date).map(d=>d.title);
+ return {count:names.length,names};
+}
 export async function genderEqualityEffective(db:D1Database):Promise<string|null>{
  return (await db.prepare("SELECT effective_date FROM hr_legal_schedules WHERE key=?").bind(GENDER_EQUALITY_2026).first<{effective_date:string|null}>())?.effective_date??null;
 }

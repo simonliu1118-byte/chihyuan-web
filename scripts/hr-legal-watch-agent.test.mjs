@@ -6,7 +6,7 @@ import {botCenterFixture} from './test-support/bot-center-fixture.mjs';
 import {compiled} from './test-support/hr-ui-fixture.mjs';
 import {companyPcAgent} from './test-support/company-pc-agent.mjs';
 import {HR_AGENT_LAW_SOURCES,HR_DIRECT_LAW_SOURCES} from '../shared/hr-official-updates.ts';
-// V0.33.33: 人事法規 first fetch is a baseline; 勞動部 pages come through the company PC (OFFICIAL_DOWNLOAD); bell line 「人事法規有修正 N 項」.
+// V0.33.33: 人事法規 first fetch is a baseline; 勞動部 pages come through the company PC (OFFICIAL_DOWNLOAD); the bell no longer follows 待核對 flags (V0.34.2: 「法規修正待施行 N 項」 follows LEGAL_SCHEDULES).
 const alias={'cloudflare:workers':'./scripts/test-support/cloudflare-workers-shim.mjs'};
 async function bundled(entry){const r=await build({entryPoints:[entry],bundle:true,write:false,platform:'node',format:'esm',alias});return import('data:text/javascript;base64,'+Buffer.from(r.outputFiles[0].text).toString('base64'))}
 const {updateLaws,officialUpdateStatus,acknowledgeLaw,retryLawDownloads}=await compiled('worker/hr/hr-official-updates.ts');
@@ -52,38 +52,46 @@ test('勞動部 sources enqueue one OFFICIAL_DOWNLOAD per URL, never fetch direc
   await updateLaws(f.db,'2026-12-14T02:10:00.000Z',noFetch);assert.equal(jobs(f).length,2);
   const rows=await officialUpdateStatus(f.db,'legal');
   assert.deepEqual(rows.filter(r=>r.waiting).map(r=>r.key).sort(),['law:disaster','law:part-time']);
-  assert.equal((await bell(f)).data.counts.legalWatch,0,'waiting is not a revision');
+  assert.equal((await bell(f)).data.counts.legalWatch,2,'waiting is not a revision; the bell counts 待施行 (性平法 + 就保法) only');
  }finally{f.sql.close()}
 });
 
-test('a completed job is parsed: first result is a baseline, a later changed date flags 待核對, the bell line follows and clears on 已核對',async()=>{
+test('a completed job is parsed: first result is a baseline, a later changed date flags 待核對, the bell ignores the flag, and acknowledging still clears it',async()=>{
  const f=botCenterFixture(),agent=companyPcAgent(f.db,f.sql);try{
   await ok(f);
   await answerAll(f,agent,j=>page(src(j).name,src(j)===PART?'109 年 03 月 02 日':'108 年 01 月 01 日'));
   assert.equal(jobs(f).filter(j=>j.status==='DONE').length,2);
   let r=row(f,'part-time');assert.deepEqual({rev:r.revision,flag:r.review_required,err:r.error},{rev:'2020-03-02',flag:0,err:''});assert.ok(r.success_at);
   assert.equal(row(f,'disaster').revision,'2019-01-01');
-  assert.equal((await bell(f)).data.counts.legalWatch,0,'baseline is not a review item');
+  assert.equal(row(f,'part-time').review_required,0);
   await updateLaws(f.db,'2026-12-15T02:00:00.000Z',noFetch);
   await answerAll(f,agent,j=>page(src(j).name,src(j)===PART?'115 年 12 月 02 日':'108 年 01 月 01 日'));
   r=row(f,'part-time');assert.deepEqual({rev:r.revision,flag:r.review_required},{rev:'2026-12-02',flag:1});
   assert.equal(row(f,'disaster').review_required,0,'unchanged date stays clean');
-  let b=(await bell(f)).data;assert.equal(b.counts.legalWatch,1);assert.equal(b.counts.total,1);
-  const line=b.items.find(i=>i.kind==='legalWatch');assert.equal(line.title,'人事法規有更新，待核對 1 項');assert.equal(line.subtitle,PART.name);
+  let b=(await bell(f)).data;assert.equal(b.counts.legalWatch,2,'a 待核對 flag does not change the bell');assert.ok(!b.items.some(i=>/待核對/.test(i.title)));
   await acknowledgeLaw(f.db,'law:part-time',1);
-  b=(await bell(f)).data;assert.equal(b.counts.legalWatch,0);assert.equal(b.items.some(i=>i.kind==='legalWatch'),false);
+  assert.equal(row(f,'part-time').review_required,0,'acknowledge API (AI/admin use) still clears the flag');
+  b=(await bell(f)).data;assert.equal(b.counts.legalWatch,2);
  }finally{f.sql.close()}
 });
 
-test('bell lists the first three law names then 等, skips rows with an error, and only SUPER_ADMIN sees it',async()=>{
+test('bell 「法規修正待施行 N 項」: SUPER_ADMIN only, 2 with no dates, 性平法 date handled, 就保 (waiting) always counted',async()=>{
  const f=botCenterFixture(),admin=botCenterFixture('ADMIN');try{
   for(const k of ['labor','leave','gender','insurance'])f.sql.prepare("INSERT OR REPLACE INTO hr_official_update_state(key,revision,review_required,error) VALUES(?,?,1,'')").run('law:'+k,'2026-12-02');
-  f.sql.prepare("INSERT OR REPLACE INTO hr_official_update_state(key,revision,review_required,error) VALUES('law:health','2026-12-02',1,'無法連線官方網站')").run();
-  const b=(await bell(f)).data,line=b.items.find(i=>i.kind==='legalWatch');
-  assert.equal(b.counts.legalWatch,4);assert.equal(line.title,'人事法規有更新，待核對 4 項');assert.match(line.subtitle,/等$/);assert.equal(line.subtitle.split('、').length,3);
-  admin.sql.prepare("INSERT OR REPLACE INTO hr_official_update_state(key,revision,review_required,error) VALUES('law:labor','2026-12-02',1,'')").run();
-  assert.equal((await bell(admin)).data.counts.legalWatch,0);
+  let b=(await bell(f)).data,line=b.items.find(i=>i.kind==='legalWatch');
+  assert.equal(b.counts.legalWatch,2);assert.equal(line.title,'法規修正待施行 2 項');assert.equal(line.subtitle,'性別平等工作法（115/12/02 修正）、就業保險法（115/12/02 修正）');assert.doesNotMatch(line.subtitle,/等$/);
+  f.sql.prepare("INSERT OR REPLACE INTO hr_legal_schedules(key,law_key,effective_date,updated_at,updated_by) VALUES('gender-equality-2026','law:gender','2027-01-01','2026-12-21T00:00:00Z',1)").run();
+  b=(await bell(f)).data;line=b.items.find(i=>i.kind==='legalWatch');
+  assert.equal(b.counts.legalWatch,1);assert.equal(line.title,'法規修正待施行 1 項');assert.equal(line.subtitle,'就業保險法（115/12/02 修正）');
+  f.sql.prepare("INSERT OR REPLACE INTO hr_legal_schedules(key,law_key,effective_date,updated_at,updated_by) VALUES('employment-insurance-2026','law:employment','2027-01-01','2026-12-21T00:00:00Z',1)").run();
+  assert.equal((await bell(f)).data.counts.legalWatch,1,'就保 is a reminder only: a stray date never clears it');
+  assert.equal((await bell(admin)).data.counts.legalWatch,0);assert.equal((await bell(admin)).data.items.some(i=>i.kind==='legalWatch'),false);
  }finally{f.sql.close();admin.sql.close()}
+});
+
+test('V0.34.2: the 人事法規 table has no 已核對 button or 操作 column',()=>{
+ const src=readFileSync(new URL('../src/runtime/modules/HrLegalWatchSettings.tsx',import.meta.url),'utf8');
+ assert.doesNotMatch(src,/已核對/);assert.doesNotMatch(src,/>操作</);assert.doesNotMatch(src,/acknowledge/);
 });
 
 test('waiting, offline after 24 hours, rejected by an old Agent, failed download, unreadable page',async()=>{
@@ -104,7 +112,7 @@ test('waiting, offline after 24 hours, rejected by an old Agent, failed download
   await updateLaws(f.db,'2026-12-17T02:00:00.000Z',noFetch);
   await answerAll(f,agent,()=>Buffer.from('<html>網站維護中</html>'));
   for(const k of ['part-time','disaster']){assert.match(row(f,k).error,/名稱不符/);assert.equal(row(f,k).revision,'')}
-  assert.equal((await bell(f)).data.counts.legalWatch,0);
+  assert.equal((await bell(f)).data.counts.legalWatch,2);
  }finally{f.sql.close()}
 });
 

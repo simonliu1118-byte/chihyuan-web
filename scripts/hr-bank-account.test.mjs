@@ -82,7 +82,7 @@ test('self edit: effective at once, audited and masked, bell line for HR until a
   assert.equal((await call(f,'POST','/me/bank-account/reveal',{}).then(r=>r.json())).data.accountNo,'999988887777');assert.equal(audits(f,'hr_bank_account.self_viewed').length,1);
   assert.equal((await call(f,'DELETE','/me/bank-account')).status,405);
   let r=(await bell(f)).data;assert.equal(r.counts.bankAccounts,1,'two changes by one person count once');
-  const line=r.items.find(i=>i.kind==='bankAccount');assert.equal(line.title,'薪資帳戶已變更 1 人');assert.match(line.subtitle,/員工E001/);assert.equal(r.counts.total,1);
+  const line=r.items.find(i=>i.kind==='bankAccount');assert.equal(line.title,'薪資帳戶已變更 1 人');assert.match(line.subtitle,/員工E001/);assert.equal(r.counts.total,1+r.counts.legalWatch,'+ 法規修正待施行（性平法、就保法，SUPER_ADMIN）');
   assert.equal((await call(f,'GET','/employees/'+me+'/bank-account').then(r=>r.json())).data.pendingChange!==null,true);
   assert.equal((await call(f,'POST','/employees/'+me+'/bank-account/acknowledge',{}).then(r=>r.json())).data.acknowledged,2);
   r=(await bell(f)).data;assert.equal(r.counts.bankAccounts,0);assert.equal(r.items.some(i=>i.kind==='bankAccount'),false);

@@ -6,7 +6,7 @@ import {failure,success} from "./response";
 import type {IdentityPrincipal} from "../identity/contract";
 import {bankChangePending} from "../hr/hr-bank-account";
 import {legalProposalPending} from "../hr/hr-legal-proposals";
-import {legalReviewPending} from "../hr/hr-official-updates";
+import {legalSchedulePending} from "../hr/hr-legal-schedule";
 import {markPriceDeskSeen,NO_PRICE_DESK,priceDeskPending,PriceDeskAlertInputError,type PriceDeskPending} from "../item/item-price-desk-alerts";
 import type {HubNotice,HubReminder,HubReminderCounts,HubPage,HubRecipient,HubReadReceipt,HubSummary,NoticeKind,PersonalTodo} from "../../shared/home-hub";
 
@@ -143,11 +143,11 @@ async function reminderPage(db:Db,memberId:number,day:string,raw:string|null,n:n
  // 薪資帳戶：員工自行變更後，人事（超級管理員）鈴鐺多一行，列出姓名；人事按「已確認」或在人事資料確認後消失。
  if(!raw&&bank.count)items.unshift({tier:-1,kind:"bankAccount",id:"pending",title:"薪資帳戶已變更 "+bank.count+" 人",sortAt:"",
   subtitle:bank.names.slice(0,3).join("、")+(bank.count>3?" 等":"")});
- // 人事法規：官方修正日期變動、人事還沒按「已核對」；點了開人事設定的人事法規頁。
+ // 人事法規：待施行的法規修正（施行日期未填或只是提醒）；點了開人事設定的人事法規頁。
  // 法規修改提案（AI 提案，待確認）：有「人事－法規更新確認」權限的人（含超級管理員）。
  if(!raw&&proposals.count)items.unshift({tier:-1,kind:"legalProposal",id:"pending",title:"人事法規更新提案，待確認 "+proposals.count+" 項",sortAt:"",
   subtitle:proposals.names.slice(0,3).join("、")+(proposals.count>3?" 等":"")});
- if(!raw&&legal.count)items.unshift({tier:-1,kind:"legalWatch",id:"pending",title:"人事法規有更新，待核對 "+legal.count+" 項",sortAt:"",
+ if(!raw&&legal.count)items.unshift({tier:-1,kind:"legalWatch",id:"pending",title:"法規修正待施行 "+legal.count+" 項",sortAt:"",
   subtitle:legal.names.slice(0,3).join("、")+(legal.count>3?" 等":"")});
  // 價格觀測室：一件一行（只寫品名，不寫價格；分類「價格觀測室」由鈴鐺加在副標前），點了開價格觀測室那一件；超過 5 件，其餘併成一行開價格觀測室列表。
  if(!raw&&price.count){
@@ -193,7 +193,7 @@ async function handleAuthorized(request:Request,db:Db,member:AppMemberRecord,pri
  const tagPending=await nameTagPending(db,forBell&&(await checkModuleAccess(db,principal,"ITEMS_NAME_TAG_NOTICE")).allowed);
  const price=await priceDeskPending(db,memberId,forBell&&await priceDeskAllowed(db,principal));
  const bank=await bankChangePending(db,forBell&&principal.workspaceRole==="SUPER_ADMIN");
- const legal=await legalReviewPending(db,forBell&&principal.workspaceRole==="SUPER_ADMIN");
+ const legal=await legalSchedulePending(db,forBell&&principal.workspaceRole==="SUPER_ADMIN");
  const proposals=await legalProposalPending(db,forBell&&(await checkModuleAccess(db,principal,"HR_LEGAL_CONFIRM")).allowed);
  if(method==="GET"&&path==="/api/hub/reminders")return success(await reminderPage(db,memberId,day,url.searchParams.get("before"),limit(url.searchParams.get("limit"),5,20),cutoff,botAllowed,tagPending,price,bank,legal,proposals),requestId);
  if(method==="POST"&&path==="/api/hub/price-desk/seen"){

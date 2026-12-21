@@ -1,6 +1,3 @@
-import {IconButton} from "../../ui/actions/IconButton";
-import {Icons} from "../../ui/actions/icons";
-import {RowActions,RowActionSlot,rowActionsWidth} from "../../ui/actions/RowActions";
 import {useEffect,useRef,useState} from "react";
 import {apiRequest} from "../../api/client";
 import {formatDate,formatDateTime} from "../../ui/foundation/format";
@@ -25,7 +22,7 @@ export function HrLegalWatchSettings(){
  const writing=useRef(false);
  const [schedules,setSchedules]=useState<LegalScheduleState[]>([]);
  async function load(){const [rows,planned]=await Promise.all([apiRequest<OfficialUpdateState[]>(ROOT),apiRequest<LegalScheduleState[]>(LEGAL_SCHEDULE_ROOT)]);setStates(rows);setSchedules(planned);setLoaded(true)}
- // 待核對但新規定已寫好（待施行）的法規：狀態改說施行日期，仍可按已核對。
+ // 待核對但新規定已寫好（待施行）的法規：狀態改說施行日期。待核對＝等 AI 核對，結果是更新提案、待施行或不影響系統。
  const reviewText=(key:string)=>{const planned=LEGAL_SCHEDULES.filter(d=>d.lawKey===key);return planned.length?planned.map(d=>legalScheduleText(schedules.find(x=>x.key===d.key)?.effective_date??null,d)).join("；"):LAW_REVIEW_TEXT};
  // The update itself runs on the server (ctx.waitUntil): leaving this pane never cancels it, and coming back shows 更新中… while it still runs.
  const run=useOfficialUpdateRun({serverRunning:states.some(s=>!!s.running),backgroundActive:states.some(s=>!!s.waiting),latestCheck:latestTime(states.map(s=>s.checked_at)),reload:load,onDone:started=>{
@@ -38,16 +35,11 @@ export function HrLegalWatchSettings(){
   try{const start=await apiRequest<OfficialRunStart>(ROOT,{method:"POST"});setNotice(start.message);run.begin(start);await load()}
   catch(e){setError(e instanceof Error?e.message:"更新失敗")}finally{writing.current=false;setBusy(false)}
  }
- async function acknowledge(key:string){if(writing.current)return;writing.current=true;setBusy(true);setError("");setNotice("");
-  try{await apiRequest(ROOT,{method:"PATCH",json:{key}});await load()}
-  catch(e){setError(e instanceof Error?e.message:"儲存失敗")}finally{writing.current=false;setBusy(false)}
- }
  return <SettingsPane title="人事法規" lastUpdate={latestTime(states.map(s=>s.success_at))} schedule={HR_OFFICIAL_UPDATE_SCHEDULE_HINT} actionLabel="立即更新" busyLabel="更新中…" onAction={update} running={run.running} actionDisabled={!loaded||busy||run.running} error={error} notice={notice}>
   <LegalProposalsSection onChanged={()=>void load().catch(()=>{})}/>
   <LegalSchedulesSection states={schedules} busy={busy} onSaved={setSchedules}/>
-  <SettingsTable stacked className="cy-hrs-law-table" label="人事法規更新狀態" columns={<><col/><col className="cy-hrs-rev-col"/><col className="cy-hrs-success-col"/><col className="cy-hrs-law-state-col"/><col style={{width:rowActionsWidth(1)}}/></>} head={<><th>法規</th><th>官方修正日期</th><th>最近成功</th><th>狀態</th><th className="is-center">操作</th></>}>
-   {HR_LAW_SOURCES.map(source=>{const s=states.find(x=>x.key==="law:"+source.key);return <tr key={source.key}><td className="cy-hrs-law" data-label="法規" data-priority="title"><a href={source.url} target="_blank" rel="noreferrer">{source.name}</a></td><td data-label="官方修正日期" className="cy-nowrap">{s?.revision?formatDate(s.revision):"—"}</td><td className="cy-hrs-time" data-label="最近成功">{s?.success_at?formatDateTime(s.success_at):"尚未成功"}</td><td data-label="狀態" className={s?.error&&!s.waiting?undefined:"cy-hrs-nowrap"}>{lawStatusText(s,s?reviewText(s.key):undefined)}</td>
-    <td data-label="操作"><RowActions>{s?.review_required&&!s.error?<IconButton variant="table" icon={Icons.check} label="已核對" disabled={busy} onClick={()=>void acknowledge(s.key)}/>:<RowActionSlot/>}</RowActions></td></tr>})}
+  <SettingsTable stacked className="cy-hrs-law-table" label="人事法規更新狀態" columns={<><col/><col className="cy-hrs-rev-col"/><col className="cy-hrs-success-col"/><col className="cy-hrs-law-state-col"/></>} head={<><th>法規</th><th>官方修正日期</th><th>最近成功</th><th>狀態</th></>}>
+   {HR_LAW_SOURCES.map(source=>{const s=states.find(x=>x.key==="law:"+source.key),status=lawStatusText(s,s?reviewText(s.key):undefined);return <tr key={source.key}><td className="cy-hrs-law" data-label="法規" data-priority="title"><a href={source.url} target="_blank" rel="noreferrer">{source.name}</a></td><td data-label="官方修正日期" className="cy-nowrap">{s?.revision?formatDate(s.revision):"—"}</td><td className="cy-hrs-time" data-label="最近成功">{s?.success_at?formatDateTime(s.success_at):"尚未成功"}</td><td data-label="狀態" className={(s?.error&&!s.waiting)||status.length>12?undefined:"cy-hrs-nowrap"}>{status}</td></tr>})}
   </SettingsTable>
  </SettingsPane>
 }

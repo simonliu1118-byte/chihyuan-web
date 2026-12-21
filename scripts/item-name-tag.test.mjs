@@ -137,7 +137,7 @@ test('bell: a super admin gets the line without any explicit grant',async()=>{
  try{
   await sync(f,[profile('S1','<新品>甲')]);
   const r=(await bell(f)).data;
-  assert.equal(r.counts.nameTags,1);assert.equal(r.items[0].title,'品名標籤待確認 1 個');
+  assert.equal(r.counts.nameTags,1);assert.equal(r.items.find(i=>i.kind==='nameTag').title,'品名標籤待確認 1 個');
   const summary=await code.handleHomeHubRoute(new Request('https://fixture.invalid/api/hub/summary',{headers:userAuth}),f.env,'s').then(x=>x.json());
   assert.equal(summary.data.counts.nameTags,1);
  }finally{f.sql.close()}
