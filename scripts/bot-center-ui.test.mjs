@@ -159,3 +159,8 @@ test("V0.34.8: attention list has no 無回報／status chips; shows blocked rea
  assert.match(page,/botActivityText\(attentionBot\)/);assert.match(page,/受阻/);
  assert.match(page,/（BOT 沒有說明原因，請直接聯絡 BOT）/);
 });
+
+test("V0.34.10: everything between the stepper arrows is vertically centred regardless of stylesheet order", () => {
+  const css = readFileSync("src/ui/actions/stepper.css", "utf8");
+  assert.match(css, /\.cy-stepper > :not\(\.cy-stepper-arrow\)[^{]*\{ align-self: center; \}/);
+});
