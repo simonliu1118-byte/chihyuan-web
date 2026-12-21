@@ -58,9 +58,12 @@
 .hr-roster-cell small{display:block;font-size:12px;line-height:1.1}
 .hr-roster-cell:focus-visible{outline:2px solid var(--cy-accent)}
 .hr-cell-choices{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
-.hr-cell-title{display:flex;align-items:center;gap:12px;min-width:0}
+/* 日期膠囊放在整個視窗正中間：姓名靠左，標題列延伸到 × 底下（× 30px＋間距 12px），左右兩欄等寬（使用者 2026-12-21）。 */
+.hr-cell-dialog .cy-dialog-heading{flex:1 1 auto}
+.hr-cell-title{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px;min-width:0;margin-right:-42px}
+.hr-cell-name{justify-self:start;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hr-cell-date{display:inline-flex;align-items:center;gap:4px;font-weight:400}
-.hr-cell-date-text{min-width:7em;text-align:center;white-space:nowrap}
+.hr-cell-date-text{min-width:6em;text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums}
 .hr-cell-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 .hr-cell-grid .cy-op-button{width:100%;justify-content:center;text-align:center;white-space:nowrap;padding-inline:4px}
 .hr-cell-form section>.cy-f,.hr-cell-form section>.hr-cell-grid+.cy-f{margin-top:8px}
