@@ -111,6 +111,7 @@ button.cy-bot-work-row:hover:not(:disabled){background:var(--cy-accent-soft)}
 .cy-bot-zoom{display:block;max-width:100%;max-height:75vh;margin:0 auto}
 .cy-bot-review-footer{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;width:100%}
 .cy-bot-review-switch{width:100%;max-width:100%;min-width:0;margin-top:2px}
+@media(max-width:640px){.cy-bot-review-switch{font-size:var(--cy-fs-sm);padding-block:4px}}
 @media (max-width:820px){
  .cy-bot-review-layout{grid-template-columns:1fr}
  .cy-bot-review-toc{position:static;display:flex;overflow-x:auto;max-height:none}
@@ -138,7 +139,13 @@ button.cy-bot-work-row:hover:not(:disabled){background:var(--cy-accent-soft)}
 .cy-bot-mobile-content{font-size:var(--cy-fs-xs)}
 .cy-bot-mobile-drafts .cy-list-row-trailing{margin-left:4px}
 .cy-bot-mobile-title>.cy-bot-mobile-no{min-width:1.4em;color:var(--cy-text-muted);text-align:right}
-.cy-bot-mobile-item-nav{display:flex;align-items:center;justify-content:center;gap:14px}
+/* 手機：送審說明與換則箭頭同一列（使用者 2026-12-21）。 */
+.cy-bot-mobile-bar{display:grid;gap:6px}
+.cy-bot-mobile-bar-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.cy-bot-note-toggle{display:inline-flex;align-items:center;gap:4px;min-height:36px;border:0;background:none;padding:0;color:inherit;font:inherit;cursor:pointer}
+.cy-bot-note-chevron{display:inline-flex;transition:transform .15s}
+.cy-bot-note-toggle[aria-expanded="true"] .cy-bot-note-chevron{transform:rotate(90deg)}
+
 @media(max-width:820px){
  .cy-bot-review-dialog > .cy-dialog-surface > .cy-dialog-header{padding:10px 12px}
  .cy-bot-review-dialog > .cy-dialog-surface > .cy-dialog-body{padding:10px 12px}

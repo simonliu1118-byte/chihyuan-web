@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } f
 import { taipeiToday } from "../../../shared/erp-query-history";
 import {shiftDate} from "../../../shared/date-input";
 import "./month-picker.css";
+import {StepperChevron as Chevron} from "../actions/Stepper";
 
 /**
  * Month chooser shared by every month-based page: ‹  2026 年 11 月 ▾  ›
@@ -36,7 +37,6 @@ export function shiftMonthValue(value: string, delta: number): string {
   const index = Number(m[1]) * 12 + Number(m[2]) - 1 + delta;
   return make(Math.floor(index / 12), index % 12 + 1);
 }
-const Chevron = ({ dir }: { dir: "left" | "right" }) => <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={dir === "left" ? "m15 6-6 6 6 6" : "m9 6 6 6-6 6"} /></svg>;
 
 export function MonthPicker(props: MonthPickerProps) {
   return props.precision === "day" ? <DayStepper {...props} /> : props.precision === "year" ? <YearPicker {...props} /> : <MonthPickerBody {...props} />;
@@ -46,10 +46,10 @@ export function MonthPicker(props: MonthPickerProps) {
 function DayStepper({value,onChange,min,max,disabled=false,label="日期"}:MonthPickerProps){
  const previous=shiftDate(value,-1),next=shiftDate(value,1);
  const blocked=(d:string)=>!d||!!min&&d<min||!!max&&d>max;
- return <span className="cy-month-picker" role="group" aria-label={label}>
-  <button type="button" className="cy-month-arrow" aria-label="上一日" disabled={disabled||blocked(previous)} onClick={()=>onChange(previous)}><Chevron dir="left"/></button>
+ return <span className="cy-month-picker cy-stepper" role="group" aria-label={label}>
+  <button type="button" className="cy-stepper-arrow" aria-label="上一日" disabled={disabled||blocked(previous)} onClick={()=>onChange(previous)}><Chevron dir="left"/></button>
   <span className="cy-month-day-label">{value.replaceAll("-","/")}</span>
-  <button type="button" className="cy-month-arrow" aria-label="下一日" disabled={disabled||blocked(next)} onClick={()=>onChange(next)}><Chevron dir="right"/></button>
+  <button type="button" className="cy-stepper-arrow" aria-label="下一日" disabled={disabled||blocked(next)} onClick={()=>onChange(next)}><Chevron dir="right"/></button>
  </span>;
 }
 
@@ -77,14 +77,14 @@ function YearPicker({ value, onChange, min, max, disabled = false, label = "年�
     return () => { document.removeEventListener("pointerdown", outside); document.removeEventListener("keydown", escape, true); };
   }, [open]);
   const choose = (y: number) => { if (blocked(y)) return; setOpen(false); if (y !== year) onChange(String(y)); };
-  return <span className="cy-month-picker" ref={root} role="group" aria-label={label}>
-    <button type="button" className="cy-month-arrow" aria-label="上一年" disabled={disabled || blocked(year - 1)} onClick={() => choose(year - 1)}><Chevron dir="left" /></button>
+  return <span className="cy-month-picker cy-stepper" ref={root} role="group" aria-label={label}>
+    <button type="button" className="cy-stepper-arrow" aria-label="上一年" disabled={disabled || blocked(year - 1)} onClick={() => choose(year - 1)}><Chevron dir="left" /></button>
     <button type="button" className="cy-month-label" aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? popoverId : undefined} disabled={disabled}
       onClick={() => { if (disabled) return; setPageStart(year - 5); setOpen(v => !v); }}>
       <span>{year} 年</span>
       <svg className="cy-month-caret" viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true"><path d="M5 9h14l-7 8z" /></svg>
     </button>
-    <button type="button" className="cy-month-arrow" aria-label="下一年" disabled={disabled || blocked(year + 1)} onClick={() => choose(year + 1)}><Chevron dir="right" /></button>
+    <button type="button" className="cy-stepper-arrow" aria-label="下一年" disabled={disabled || blocked(year + 1)} onClick={() => choose(year + 1)}><Chevron dir="right" /></button>
     {open ? <div className="cy-month-popover" id={popoverId} role="dialog" aria-label={`${label}選擇`}>
       <div className="cy-month-year">
         <button type="button" className="cy-month-arrow" aria-label="上一組年度" onClick={() => setPageStart(y => y - 12)}><Chevron dir="left" /></button>
@@ -160,10 +160,10 @@ function MonthPickerBody({ value, onChange, min, max, disabled = false, label = 
           aria-pressed={target === value} data-current={target === currentMonth || undefined} onClick={() => choose(target)}>{i + 1} 月</button>;
       })}</div>
     </div> : null;
-  return <span className="cy-month-picker" ref={root} role="group" aria-label={label}>
-    <button type="button" className="cy-month-arrow" aria-label="上個月" disabled={disabled || blocked(previous)} onClick={() => step(previous)}><Chevron dir="left" /></button>
+  return <span className="cy-month-picker cy-stepper" ref={root} role="group" aria-label={label}>
+    <button type="button" className="cy-stepper-arrow" aria-label="上個月" disabled={disabled || blocked(previous)} onClick={() => step(previous)}><Chevron dir="left" /></button>
     {variant === "title" ? <>{before}<span className="cy-month-anchor">{labelButton}{popoverNode}</span>{after}</> : <>{labelButton}</>}
-    <button type="button" className="cy-month-arrow" aria-label="下個月" disabled={disabled || blocked(next)} onClick={() => step(next)}><Chevron dir="right" /></button>
+    <button type="button" className="cy-stepper-arrow" aria-label="下個月" disabled={disabled || blocked(next)} onClick={() => step(next)}><Chevron dir="right" /></button>
     {variant === "title" ? null : popoverNode}
   </span>;
 }

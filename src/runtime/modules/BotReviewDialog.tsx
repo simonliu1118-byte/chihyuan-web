@@ -2,17 +2,19 @@ import {useCallback,useEffect,useRef,useState} from "react";
 import {BOT_DRAFT_KIND_LABELS,BOT_SKIP_REASON,botReviewLabel,isBotSkipped,type BotDraftDetail,type BotDraftView,type BotReviewStatus} from "../../../shared/bot-center";
 import {loadDraftDetail,reviewDraft,reviewDraftItem,reviewImageUrl} from "../api/bot-center-client";
 import {Dialog} from "../../ui/overlays/Dialog";
-import {IconButton} from "../../ui/actions/IconButton";
 import {Icons} from "../../ui/actions/icons";
+import {Stepper} from "../../ui/actions/Stepper";
 import {StatusChip} from "../../ui/primitives/StatusChip";
 import {Loading} from "../../ui/feedback/Loading";
 import {formatDateTime} from "../../ui/foundation/format";
 import {useFormPrompt} from "../../ui/overlays/useFormPrompt";
 
+/** 下拉選單文字：英數與符號轉半形、全形空白轉半形，手機上放得下（使用者 2026-12-21）。 */
+const halfwidth=(text:string)=>text.replace(/[\uFF01-\uFF5E]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).replace(/\u3000/g," ");
+
 const TONE:Record<BotReviewStatus,"warning"|"success"|"danger"|"neutral">={pending:"warning",approved:"success",rejected:"danger",external:"neutral"};
 const toneOf=(status:BotReviewStatus,reason:string|null)=>isBotSkipped(status,reason)?"neutral":TONE[status];
 
-import {ExpandToggle} from "../../ui/data/ExpandToggle";
 import {BotImages as Images} from "./BotImages";
 import {useLatestRequest} from "../../ui/foundation/useLatestRequest";
 import {useCompactLayout} from "../../ui/foundation/useCompactLayout";
@@ -65,7 +67,7 @@ export function BotReviewDialog({ids,initialId,canReview,onClose,onChanged,onlyI
   {ids.map((other,i)=>{const row=known.current.get(other),isCurrent=other===id&&detail;
    const title=isCurrent?detail.draft.title:row?.title??"審稿 "+other;
    const waiting=isCurrent?(detail.items.length?detail.items.filter(item=>item.status==="pending").length:null):done.current.has(other)?0:row?.itemCounts?.pending??null;
-   return <option key={other} value={other}>第 {i+1}／{ids.length} 件　{title}{waiting===null?"":waiting===0?"（已審）":`（待審 ${waiting} 則）`}</option>})}</select>:null;
+   return <option key={other} value={other}>{halfwidth(`${i+1}/${ids.length}件 ${title}${waiting===null?"":waiting===0?" (已審)":` (待審${waiting}則)`}`)}</option>})}</select>:null;
  return <Dialog open size="large" className="cy-bot-review-dialog" title={onlyItemSeq!==undefined?visibleItems[0]?.title??"發布內容":draft?.title??"審稿"} description={switcher} onClose={onClose} footer={footer}>
   {promptDialog}
   {!detail?error?<p className="cy-notice cy-notice-danger" role="alert">{error}<button type="button" className="cy-op-button compact" onClick={()=>void load(id)}>重試</button></p>:<Loading/>:<>
@@ -80,8 +82,10 @@ export function BotReviewDialog({ids,initialId,canReview,onClose,onChanged,onlyI
    </div>
    {error?<p className="cy-notice cy-notice-danger" role="alert">{error}</p>:null}
    {detail.items.length?<div className={"cy-bot-review-layout"+(onlyItemSeq!==undefined?" cy-bot-single-item":"")}>
-    {onlyItemSeq===undefined&&compact?<section className="cy-bot-mobile-note"><ExpandToggle expanded={showNote} label="送審說明" onToggle={()=>setShowNote(v=>!v)}/><span>送審說明</span>{showNote?<><RichText text={detail.draft.body}/><Images images={imagesOf(null)} onOpen={image=>setZoom(image.id)}/></>:null}</section>:null}
-    {onlyItemSeq===undefined&&compact?<nav className="cy-bot-mobile-item-nav" aria-label="逐則切換"><IconButton icon={Icons.chevronLeft} label="上一則" tooltip="上一則" disabled={busy||activeSeq<=1} onClick={()=>setActiveSeq(n=>n-1)}/><span>第 {activeSeq}／{detail.items.length} 則</span><IconButton icon={Icons.chevronRight} label="下一則" tooltip="下一則" disabled={busy||activeSeq>=detail.items.length} onClick={()=>setActiveSeq(n=>n+1)}/></nav>:null}
+    {onlyItemSeq===undefined&&compact?<section className="cy-bot-mobile-bar">
+     <div className="cy-bot-mobile-bar-row"><button type="button" className="cy-bot-note-toggle" aria-expanded={showNote} onClick={()=>setShowNote(v=>!v)}><span className="cy-bot-note-chevron" aria-hidden="true">{Icons.chevronRight}</span>送審說明</button>
+      <Stepper className="cy-bot-item-stepper" label="逐則切換" previousLabel="上一則" nextLabel="下一則" previousDisabled={busy||activeSeq<=1} nextDisabled={busy||activeSeq>=detail.items.length} onPrevious={()=>setActiveSeq(n=>n-1)} onNext={()=>setActiveSeq(n=>n+1)}>第 {activeSeq}／{detail.items.length} 則</Stepper></div>
+     {showNote?<div className="cy-bot-mobile-note"><RichText text={detail.draft.body}/><Images images={imagesOf(null)} onOpen={image=>setZoom(image.id)}/></div>:null}</section>:null}
     {onlyItemSeq===undefined&&!compact?<nav className="cy-bot-review-toc" aria-label="目錄">{detail.items.map(item=><a key={item.id} href={"#bot-item-"+item.id} onClick={e=>{e.preventDefault();document.getElementById("bot-item-"+item.id)?.scrollIntoView({block:"start",behavior:"smooth"})}}>
      <StatusChip tone={toneOf(item.status,item.reason)}>{item.seq}</StatusChip><span>{item.title}</span></a>)}</nav>:null}
     <div className="cy-bot-review-main">

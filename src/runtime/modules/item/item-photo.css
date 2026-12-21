@@ -12,7 +12,6 @@ button.cy-item-photo-box{cursor:pointer}
 .cy-item-photo-large{display:flex;align-items:center;justify-content:center}
 .cy-item-photo-large img{display:block;min-width:0;max-width:100%;max-height:min(70vh,1080px);object-fit:contain}
 .cy-item-photo-nav{display:flex;align-items:center;justify-content:center;gap:16px;margin-top:8px}
-.cy-item-photo-index{color:var(--cy-text);font-weight:700;min-width:3em;text-align:center}
 .cy-item-photo-meta{color:var(--cy-text);font-size:var(--cy-fs-sm)}
 .cy-item-photo-editor{margin-top:6px}
 .cy-item-photo-slots{display:flex;flex-wrap:wrap;gap:16px}

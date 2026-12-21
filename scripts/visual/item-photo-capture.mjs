@@ -171,7 +171,7 @@ try{
     const dialog=page.getByRole("dialog");
     await dialog.locator("img").waitFor();
     await page.waitForTimeout(300);
-    assert.match(await dialog.locator(".cy-item-photo-index").textContent(),/3\/3/);
+    assert.match(await dialog.locator(".cy-item-photo-nav .cy-stepper-value").textContent(),/3\/3/);
     await take("dialog-photo-3");
     await dialog.getByRole("button",{name:"上一張"}).click();
     await page.waitForTimeout(200);

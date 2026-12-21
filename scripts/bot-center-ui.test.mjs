@@ -127,9 +127,16 @@ test("review dialog: 不採用｜退回…｜通過 per item and per draft, no b
  assert.doesNotMatch(review.split("\n").filter(l=>l.includes(">不採用</button>")).join(""),/danger|primary/);
  // switcher: native select under the title with 第 i／N 件, pending counts
  assert.match(review,/<select className="cy-op-input cy-bot-review-switch"/);assert.match(review,/description=\{switcher\}/);
- assert.match(review,/第 \{i\+1\}／\{ids\.length\} 件/);assert.match(review,/待審 \$\{waiting\} 則/);
+ assert.match(review,/halfwidth\(`\$\{i\+1\}\/\$\{ids\.length\}件 /);assert.match(review,/ \(待審\$\{waiting\}則\)/);
+ assert.match(readFileSync('src/runtime/modules/bot-center.css','utf8'),/@media\(max-width:640px\)\{\.cy-bot-review-switch\{font-size:var\(--cy-fs-sm\)/);
  // item arrows are icon-only; phone footer buttons share the width
- assert.match(review,/<IconButton icon=\{Icons\.chevronLeft\} label="上一則"/);assert.match(review,/<IconButton icon=\{Icons\.chevronRight\} label="下一則"/);
+ assert.match(review,/<Stepper className="cy-bot-item-stepper" label="逐則切換" previousLabel="上一則" nextLabel="下一則"/);
+ // V0.34.5: 切換膠囊是共用元件，月份選擇器的外側箭頭也用同一組樣式。
+ const picker=readFileSync("src/ui/forms/MonthPicker.tsx","utf8");
+ assert.equal((picker.match(/className="cy-month-picker cy-stepper"/g)??[]).length,3);
+ assert.equal((picker.match(/className="cy-stepper-arrow"/g)??[]).length,6);
+ assert.match(readFileSync("src/ui/actions/Stepper.tsx","utf8"),/export function Stepper\(/);
+ for(const f of ["src/runtime/modules/HrRosterPanel.tsx","src/runtime/modules/item/ItemPhotos.tsx","src/ui/data/DataPagination.tsx"])assert.match(readFileSync(f,"utf8"),/<Stepper /,f);
  assert.match(css,/\.cy-bot-review-footer>button\{flex:1/);
  // auto-advance after every decision
  assert.match(review,/function advance\(/);assert.match(review,/if\(next\)advance\(next,fromSeq\)/);

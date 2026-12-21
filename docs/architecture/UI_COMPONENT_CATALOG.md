@@ -42,6 +42,7 @@
 - 鍵盤：每個資料輸入 `<form>` 必須 `onKeyDown={enterAdvancesFields}`（或 `enterAdvancesThenSubmits`），查詢表單用 `role="search"`。`scripts/form-keyboard.test.mjs` 會檢查。中文輸入法組字中的 Enter 要忽略（`isComposing`）。
 
 ### 按鈕與圖示
+- `actions/Stepper.tsx`（切換膠囊，V0.34.5）：「上一個／下一個＋目前位置」一律用它，例如審稿「‹ 第 4／5 則 ›」。淺灰圓角膠囊、沒有外框，手機上高 36px、箭頭各 40px 寬，比 44px 方框好按；不要再做兩顆獨立方框箭頭。`MonthPicker` 外側箭頭用同一組樣式（`cy-stepper`／`cy-stepper-arrow`）。
 - `actions/IconButton.tsx`：表格內操作一律用它（`variant="table"`，危險操作 `tone="danger"`，展開用 `expanded`/`controls`）。
 - `actions/icons.tsx`：`Icons.*` 唯一圖示來源（edit、cancel、back、history、camera、print、check、close、add、remove、retry、verify、chevronRight、grip、settings、eye、wrench、undo）。**新圖示加在這裡**，不要在模組內寫 inline SVG。
 - 一般按鈕：`cy-op-button`（`primary`、`compact`；`quiet` 透明文字按鈕；`soft` 淡底色無框，用於列內次要動作，例如「指定結案」「移除」「修改」「載入更多」）。`quiet` 只留給本來就該像文字的地方：返回連結、工具列切換、展開／收合、灰底標題列上的按鈕（灰底上 `soft` 會看不出來）。不要再新增沒有底色也沒有框的一般按鈕。
@@ -209,7 +210,7 @@ EntryFields新增可選columns（1至6）：分組表頭列／輸入列，最後
 
 1. **垂直節奏**：頁籤 → 子頁籤／分段控制 → 工具列 → 內容 → 頁尾，彼此有標準間距（區塊間 12px、標題與內容 10px、章節間 20px 左右），沒有貼在一起或重疊。
 2. **表格**：表頭樣式一致；每張表都有 1px 橫向分隔線（多個 `tbody` 的分組表也要有）並遵守「一般表格直線」規則；內文 14px（不縮到 13px 以下）；數字靠右；日期不換行；沒有過寬或被擠扁的欄；需要對齊的兩張表共用同一組 `<colgroup>`。
-3. **切換日期／月份／年份**一律用共用 `MonthPicker`（`precision="day"` 為有上下限的單日切換，`precision="year"` 為年份），不做有框的「上一年／下一年」按鈕。
+3. **切換日期／月份／年份**一律用共用 `MonthPicker`（`precision="day"` 為有上下限的單日切換，`precision="year"` 為年份），不做有框的「上一年／下一年」按鈕。外觀為切換膠囊（`Stepper` 同一組樣式）。
 4. **工具列**：搜尋框桌機約 240–280px、手機滿版；下拉依內容寬度；輸入框、下拉、按鈕的聚焦外框是單一完整、不被裁切的 2px 外框（`forms.css`）。
 5. **彈窗**寬度只用 400／560／860（`small`／`medium`／`large`），內容不擁擠也不拉得過長；不常開啟的大表格可用 `xlarge`（1180px，V0.33.6 起，例：商品毛利明細），一般視窗不要用。
 6. **手機**：沒有整頁橫向捲動（刻意可捲動的表格區除外）、觸控目標 ≥ 40px、重要文字不被截斷、固定底部列不蓋住內容。

@@ -114,7 +114,7 @@ export function HrLookupSettings({kind}:{kind:LookupKind}){
  </SettingsPane>;
 }
 
-/** 國定假日（人工維護）: a compact ‹ 2026 › year switch and a table; add opens a small dialog. */
+/** 國定假日（人工維護）: the shared year picker (切換膠囊) and a table; add opens a small dialog. */
 export function HrHolidaySettings({initialYear}:{initialYear?:number}={}){
  const [updateStates,setUpdateStates]=useState<OfficialUpdateState[]>([]),[updateNotice,setUpdateNotice]=useState("");
  const [year,setYear]=useState(initialYear??Number(taipeiToday().slice(0,4))),[holidays,setHolidays]=useState<Holiday[]>([]),[loaded,setLoaded]=useState(false);

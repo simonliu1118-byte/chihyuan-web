@@ -1,3 +1,4 @@
+import { Stepper } from "../../../ui/actions/Stepper";
 import { IconButton } from "../../../ui/actions/IconButton";
 import { Icons } from "../../../ui/actions/icons";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -61,11 +62,7 @@ function PhotoDialog({ itemNo, name, views, start, onClose }: { itemNo: string; 
     footer={<><span className="cy-item-photo-meta">{meta}</span>
       <a className="cy-op-button" href={view.url} download={itemNo + (views.length > 1 ? "-" + (index + 1) : "") + ".jpg"}>下載</a></>}>
     <div className="cy-item-photo-large"><img src={view.url} alt={"商品照片 " + (index + 1)} /></div>
-    {views.length > 1 ? <div className="cy-item-photo-nav">
-      <button type="button" className="cy-op-button compact" aria-label="上一張" disabled={index === 0} onClick={() => setIndex(index - 1)}>‹</button>
-      <span className="cy-item-photo-index">{index + 1}/{views.length}</span>
-      <button type="button" className="cy-op-button compact" aria-label="下一張" disabled={index === views.length - 1} onClick={() => setIndex(index + 1)}>›</button>
-    </div> : null}
+    {views.length > 1 ? <div className="cy-item-photo-nav"><Stepper label="切換照片" previousLabel="上一張" nextLabel="下一張" previousDisabled={index === 0} nextDisabled={index === views.length - 1} onPrevious={() => setIndex(index - 1)} onNext={() => setIndex(index + 1)}>{index + 1}/{views.length}</Stepper></div> : null}
   </Dialog>;
 }
 
