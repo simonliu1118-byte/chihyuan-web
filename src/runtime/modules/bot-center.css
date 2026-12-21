@@ -142,10 +142,10 @@ button.cy-bot-work-row:hover:not(:disabled){background:var(--cy-accent-soft)}
 /* 手機：送審說明與換則箭頭同一列（使用者 2026-12-21）。 */
 .cy-bot-mobile-bar{display:grid;gap:6px}
 .cy-bot-mobile-bar-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.cy-bot-note-toggle{display:inline-flex;align-items:center;gap:4px;border:0;background:none;padding:4px 0;color:inherit;font:inherit;cursor:pointer}
+.cy-bot-note-toggle{display:inline-flex;align-items:center;gap:4px;min-height:36px;border:0;background:none;padding:0;color:inherit;font:inherit;cursor:pointer}
 .cy-bot-note-chevron{display:inline-flex;transition:transform .15s}
 .cy-bot-note-toggle[aria-expanded="true"] .cy-bot-note-chevron{transform:rotate(90deg)}
-.cy-bot-mobile-item-nav{display:flex;align-items:center;gap:6px}
+
 @media(max-width:820px){
  .cy-bot-review-dialog > .cy-dialog-surface > .cy-dialog-header{padding:10px 12px}
  .cy-bot-review-dialog > .cy-dialog-surface > .cy-dialog-body{padding:10px 12px}
