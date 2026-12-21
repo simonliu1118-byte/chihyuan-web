@@ -154,3 +154,15 @@ test("BOT 待審稿件 count toward 待辦事項 and the bell only for members w
   assert.ok(!ok(await f.call(2,"/api/hub/reminders")).items.some(x=>x.kind==="bot"));
  }finally{f.close()}
 });
+
+test("V0.34.8: a blocked BOT shows 「BOT 受阻」 in the bell until real work happens after it; only for BOT 管理中心 access",async()=>{
+ const f=fixture();try{
+  f.sql.exec("INSERT INTO bot_profiles(id,code,label,status,summary,updated_at) VALUES(1,'EDITOR','示範小編','blocked','登入失效','2026-11-01T00:00:00Z')");
+  const c=ok(await f.call(1,"/api/hub/summary")).counts;assert.equal(c.botBlocked,1);
+  const item=ok(await f.call(1,"/api/hub/reminders")).items.find(x=>x.kind==="bot"&&x.id==="blocked");
+  assert.equal(item.title,"BOT 受阻：示範小編");
+  assert.equal(ok(await f.call(2,"/api/hub/summary")).counts.botBlocked,0);
+  f.sql.exec("INSERT INTO bot_reports(bot_id,title,body,reported_at) VALUES(1,'回','b','2026-11-02T00:00:00Z')");
+  assert.equal(ok(await f.call(1,"/api/hub/summary")).counts.botBlocked,0,"work after the block resolves it");
+ }finally{f.close()}
+});

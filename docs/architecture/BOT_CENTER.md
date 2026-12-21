@@ -16,7 +16,7 @@
 
 以下為現行契約，優先於下方歷史沿革（0079）。
 
-- **版面**：頁首 BOT 狀態列（只列受阻、或進行中且最後回報超過 6 小時的 BOT，點開看最新摘要；其餘顯示「其餘 N 個 BOT 正常」，由既有 `/progress` 資料計算，無新輪詢）→ 四張同結構摘要卡（新文章通知、Threads 巡視回報、待核准、拍板結案，各最多 3 列）→ 今日完成時間軸 → 待審核表。「BOT 當日摘要」區與進行中／受阻／待命計數已移除。
+- **版面**：頁首 BOT 狀態列（V0.34.8 起只列受阻與 24 小時無動態的 BOT，詳見文末 V0.34.8；其餘顯示「其餘 N 個 BOT 正常」，由既有 `/progress` 資料計算，無新輪詢）→ 四張同結構摘要卡（新文章通知、Threads 巡視回報、待核准、拍板結案，各最多 3 列）→ 今日完成時間軸 → 待審核表。「BOT 當日摘要」區與進行中／受阻／待命計數已移除。
 - **待審核表**：第一欄「項次」連續編號（載入更多續號）、「期限」欄只有拍板事項有值；手機 ListRow 同。待審檢視中拍板事項固定排最前（期限近到遠，無期限在後，只在第一頁），其後內容稿照 id 倒序游標分頁。
 - **拍板事項**：`bot_draft_decisions(draft_id PK, category 1–20 字, amount 分≥0, deadline_at UTC, options_json 2–5 個≤80 字, chosen_option)`，稿件為 kind=general 無 items，與稿件共用審核、版本鏈、推播與稽核。`decision` 物件驗證錯誤回 400；同 externalRef 回原紀錄；改稿須再帶 decision（缺少 400、普通稿改拍板 409）。讀回含 `decision:{category,amount,deadline,options,chosenOption,expired}`。人員審核 `POST /api/bot-center/drafts/:id/review` 加 `choice`（選項序號，從 0 起）：有選項而同意時必填；不同意須備註（reason）；期限已過且仍待決定回 409 `BOT_DECISION_EXPIRED`。介面文字：同意／不同意。
 - **workSummary**：`pending` 改為只計內容稿的 `{count,posts,patrolDrafts,patrolItems,other}`（件；patrolItems 為待審則數）；新增 `decisions:{count,items[≤3]{id,title,deadline}}`，只計尚未逾期者（逾期仍在審核表顯示「已逾期」）。查詢走 `idx_bot_drafts_status`（待審範圍）與 `bot_draft_decisions` 主鍵，不新增全表掃描。
@@ -146,7 +146,7 @@
 | 方法 | 路徑 | 作用 |
 | --- | --- | --- |
 | GET | `/api/bot-ingest/identity` | 回傳憑證實際 botCode／botLabel，供工具核對設定 |
-| POST | `/api/bot-ingest/progress` | `{botCode?,status,summary?}`；idle／working／blocked／done |
+| POST | `/api/bot-ingest/progress` | 已棄用（V0.34.8）：僅用於回報 blocked＋原因，不影響動態判斷；`{botCode?,status,summary?}` |
 | POST | `/api/bot-ingest/reports` | `{botCode?,title,body}` |
 | POST | `/api/bot-ingest/drafts` | `{botCode?,title,body,externalRef?,kind?,items?}`，同 BOT＋externalRef 回原稿、不覆寫；kind=post／patrol 時 items 1–50 則 `{ref?,title,body}` |
 | GET | `/api/bot-ingest/drafts/:id` | 只可讀自己的審核結果；多則稿另回 `items`（各則結果） |
@@ -202,3 +202,11 @@ V0.12.4 Build 1 在審核落庫後喚醒既有 Grok routine；推播沒有核准
 - **圖片**：伺服器以檔頭判斷型別，不信任宣告的 content-type；超過 2MB 回 413，每篇或每則超過 5 張回 409，已審稿不能加圖。每次排程刪除「審核日早於台灣今日」的稿件圖片（每次最多 100 張，R2 與 D1 一起刪）。
 - **送出回報與今日統計**：BOT 實際送出後回報 `sent`。Threads 卡片「已送出」為今日 `sent_at` 的海巡則數，「待送出」為尚未送出且未退回（待審＋已通過）的海巡則數；「今日巡視 N 次」仍是 `threads_patrol` 完成事件數。今日審完清單各取 50 筆。
 - **Grok 工具**：`submit` 加 `kind`／`items`，`review` 回各則結果，新增 `image`（本機絕對路徑）與 `sent`。WEB V0.15.0／0060 部署後再更新工具。
+
+## V0.34.8：BOT 動態由 WEB 判斷，移除工作狀態
+
+- **最近動態**：`GET /progress` 每個 BOT 帶 `lastActivityAt`、`lastActivity {kind,title,at}`（`LATEST_ACTIVITY_SQL`）。來源只含實際工作：`bot_reports.reported_at`（回報）、`bot_completions.completed_at`（完成）、`bot_deliveries.sent_at`（送出）、`bot_drafts.created_at`（送審）、`bot_patrol_sessions.updated_at`（巡視）；各取每 BOT 最新一筆，用既有 `bot_id` 索引子查詢，不新增 migration。**`bot_profiles.updated_at`／狀態不算動態。** 沒有任何動態為 null（顯示「尚無動態」）。
+- **移除工作狀態**：待命／進行中／已完成與摘要不再顯示。`POST /api/bot-ingest/progress` 已棄用但仍接受（向下相容），只用於回報「受阻」；欄位與資料表保留。BOT 不應為了更新狀態耗 token，只在受阻時呼叫一次。
+- **受阻**：`status="blocked"` 且之後沒有任何實際工作動態（`botIsBlocked`）。頁首晶片「<名稱>・受阻 MM/DD HH:mm」，點開看原因（summary）。BOT 之後有動態、或回報非 blocked 即解除。鈴鐺：有 BOT 管理中心權限者多一行「BOT 受阻：<名稱>」（`counts.botBlocked`，計入 total）。
+- **頁首提醒**：非受阻者，最近動態在 24 小時～14 天前才列出「<名稱>・最後動態 MM/DD HH:mm」（`BOT_QUIET_HOURS`／`BOT_DORMANT_DAYS`）；24 小時內為正常，從未動態或超過 14 天視為安靜、不提醒，避免只在固定時段工作的 BOT 每晚誤報。
+- **回報紀錄**：高密度表格（時間 nowrap、BOT、標題單行省略、操作眼睛「查看內容」開小視窗，僅右上 ×）；手機維持表格（時間縮為 MM/dd HH:mm）；保留「載入更多回報」。

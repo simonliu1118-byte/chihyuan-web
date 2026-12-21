@@ -20,6 +20,8 @@ export interface HubReminder {
 export interface HubReminderCounts {overdue:number; today:number; personal:number; company:number; total:number;
  /** BOT 待審稿件（只算有 BOT 管理中心權限的人）；botOverdue 是今天以前送來還沒審的。 */
  bot:number; botOverdue:number;
+ /** V0.34.8：受阻中的 BOT 個數（BOT 回報 blocked 且之後沒有實際工作；只算有 BOT 管理中心權限的人）。 */
+ botBlocked:number;
  /** 品名標籤待確認個數（只算有「品名標籤通知」權限的人，含超級管理員）；確認後消失。 */
  nameTags:number;
  /** 價格觀測室要看的商品（還沒點過的），只算商品權限＋管理員以上；不含任何價格。 */

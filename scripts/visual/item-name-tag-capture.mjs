@@ -25,7 +25,7 @@ const seed=()=>[
 let tags=seed();
 const nameTags={停售:"ended",最後一批:"lastFew",改版:"changed",特訂:"special"};
 const reminders={items:[{tier:-1,kind:"nameTag",id:"pending",title:"品名標籤待確認 2 個",sortAt:"",subtitle:"<缺書特價>、<新品>"}],nextCursor:null,more:false,
-  counts:{overdue:0,today:0,personal:0,company:0,bot:0,botOverdue:0,nameTags:2,total:2}};
+  counts:{overdue:0,today:0,personal:0,company:0,bot:0,botOverdue:0,botBlocked:0,nameTags:2,total:2}};
 mkdirSync(out,{recursive:true});
 const vite=spawn("npx",["vite","--config","scripts/visual/vite.config.ts","--port",String(port)],{stdio:"ignore"});
 try{
