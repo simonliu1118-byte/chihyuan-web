@@ -185,9 +185,14 @@ test("progress polling reads no drafts, reports, completions or historical count
     assert.equal(page.credentials.find(row=>row.botCode==="FINANCE").configured, true);
     assert.equal(page.canManageCredentials, true);
     assert.equal(sql.prepare("SELECT total_changes() n").get().n, before);
-    assert.equal(queries.filter(query => /FROM bot_profiles/i.test(query)).length, 1);
+    assert.equal(queries.filter(query => /FROM bot_profiles/i.test(query) && !/LIMIT 1/.test(query)).length, 1);
     assert.equal(queries.filter(query => /FROM bot_ingest_credentials/i.test(query)).length, 1);
-    assert.equal(queries.some(query => /bot_drafts|bot_reports|bot_completions|bot_deliveries|bot_patrol_sessions|count\s*\(/i.test(query)), false);
+    // V0.34.8: the single latest-activity query (one newest row per BOT per source, LIMIT 1 via bot_id indexes) is the only work-table read; no counts or history.
+    const workReads = queries.filter(query => /bot_drafts|bot_reports|bot_completions|bot_deliveries|bot_patrol_sessions/i.test(query));
+    assert.equal(workReads.length, 1);
+    assert.equal((workReads[0].match(/LIMIT 1/g) ?? []).length, 5);
+    assert.equal(/count\s*\(/i.test(workReads[0]), false);
+    assert.equal(queries.some(query => /count\s*\(/i.test(query)), false);
   } finally { sql.close(); }
   const denied = fixture("USER");
   try { assert.equal((await denied.call("/api/bot-center/progress")).status, 403); }

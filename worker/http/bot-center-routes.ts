@@ -4,7 +4,7 @@ import {
   BOT_DECISION_LIMITS, canonicalBotPlatform, BOT_WORK_TYPES, BOT_LIMITS, BOT_SKIP_REASON, BOT_DRAFT_KINDS, BOT_ITEM_LIMITS, BOT_IMAGE_LIMITS,
   type BotDeliveryDetail,type BotPatrolSummary,type BotSentItemSummary,type BotSentItemView,type BotSentItemPage,type BotDraftKind, type BotDraftDetail, type BotDraftItemView, type BotReviewImageView, type BotImageType, BOT_PAGE_SIZE, BOT_REVIEW_STATUSES, BOT_STATUSES, INITIAL_BOTS,
   taipeiTodayRange, type BotCenterState, type BotCompletionView, type BotCredentialView,
-  type BotDecisionView, BOT_PATROL_COUNT_MAX, derivePatrolStatus, type BotPatrolCounts, type BotPatrolSessionItem, type BotDraftView, type BotProfileView, type BotProgressState, type BotReportView, type BotReviewStatus, type BotStatus, type BotWorkType,
+  type BotDecisionView, type BotActivityKind, type BotLastActivity, BOT_PATROL_COUNT_MAX, derivePatrolStatus, type BotPatrolCounts, type BotPatrolSessionItem, type BotDraftView, type BotProfileView, type BotProgressState, type BotReportView, type BotReviewStatus, type BotStatus, type BotWorkType,
 } from "../../shared/bot-center";
 import { identityClient, type IdentityRuntimeEnv } from "./auth-routes";
 import { failure, success } from "./response";
@@ -86,9 +86,27 @@ function timelineCursor(value: string | null): { at: string; id: number } | null
   return { at: parts[0], id };
 }
 
-const profileView = (row: ProfileRow): BotProfileView => ({
-  id: row.id, code: row.code, label: row.label, status: row.status, summary: row.summary, updatedAt: row.updated_at,
-});
+/** 每個 BOT 各來源的最新一筆（不含 /progress 狀態回報，該端點已棄用、不影響畫面）（走既有 bot_id 索引，一次 UNION 查詢）；WEB 自行判斷 BOT 動態，不要求 BOT 更新狀態（V0.34.8）。 */
+const LATEST_ACTIVITY_SQL = `
+ SELECT b.id AS bot_id,'completion' AS kind,x.completed_at AS at,x.title AS title FROM bot_profiles b JOIN bot_completions x ON x.id=(SELECT id FROM bot_completions WHERE bot_id=b.id ORDER BY completed_at DESC,id DESC LIMIT 1)
+ UNION ALL SELECT b.id,'delivery',x.sent_at,x.title FROM bot_profiles b JOIN bot_deliveries x ON x.id=(SELECT id FROM bot_deliveries WHERE bot_id=b.id ORDER BY sent_at DESC,id DESC LIMIT 1)
+ UNION ALL SELECT b.id,'draft',x.created_at,x.title FROM bot_profiles b JOIN bot_drafts x ON x.id=(SELECT id FROM bot_drafts WHERE bot_id=b.id ORDER BY id DESC LIMIT 1)
+ UNION ALL SELECT b.id,'report',x.reported_at,x.title FROM bot_profiles b JOIN bot_reports x ON x.id=(SELECT id FROM bot_reports WHERE bot_id=b.id ORDER BY id DESC LIMIT 1)
+ UNION ALL SELECT b.id,'session',x.updated_at,x.label FROM bot_profiles b JOIN bot_patrol_sessions x ON x.id=(SELECT id FROM bot_patrol_sessions WHERE bot_id=b.id ORDER BY updated_at DESC,id DESC LIMIT 1)`;
+type ActivityRow = { bot_id: number; kind: BotActivityKind; at: string; title: string };
+function latestActivity(row: ProfileRow, rows: readonly ActivityRow[]): BotLastActivity | null {
+  let best: BotLastActivity | null = null, bestMs = -Infinity;
+  for (const x of rows) {
+    const ms = Date.parse(x.at);
+    if (x.bot_id === row.id && Number.isFinite(ms) && ms > bestMs) { best = { kind: x.kind, title: x.title, at: x.at }; bestMs = ms; }
+  }
+  return best;
+}
+const profileView = (row: ProfileRow, activities: readonly ActivityRow[] = []): BotProfileView => {
+  const last = latestActivity(row, activities);
+  return { id: row.id, code: row.code, label: row.label, status: row.status, summary: row.summary, updatedAt: row.updated_at,
+    lastActivityAt: last?.at ?? null, lastActivity: last };
+};
 const optionsOf = (json: string | null): string[] | null => {
   if (!json) return null;
   try { const parsed = JSON.parse(json); return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string") : null; } catch { return null; }
@@ -193,7 +211,8 @@ async function credential(db: D1Database, bot: ProfileRow): Promise<BotCredentia
 async function progress(db: D1Database, canManageCredentials: boolean, ready:boolean): Promise<BotProgressState> {
   const bots = await many<ProfileRow>(db, "SELECT b.id,b.code,b.label,b.status,b.summary,b.updated_at,p.enabled AS push_enabled,(p.encrypted_target IS NOT NULL) AS push_configured,p.updated_at AS push_updated_at FROM bot_profiles b LEFT JOIN bot_review_push_settings p ON p.bot_id=b.id ORDER BY b.id");
   const rows = await many<CredentialRow>(db, CREDENTIAL_SQL);
-  return { bots: bots.map(profileView), credentials: bots.map(bot => credentialView(bot, rows.find(row => row.bot_id === bot.id))), canManageCredentials,pushReady:ready,
+  const activities = await many<ActivityRow>(db, LATEST_ACTIVITY_SQL);
+  return { bots: bots.map(bot => profileView(bot, activities)), credentials: bots.map(bot => credentialView(bot, rows.find(row => row.bot_id === bot.id))), canManageCredentials,pushReady:ready,
     pushSettings:bots.map(bot=>({botCode:bot.code,configured:!!bot.push_configured,enabled:!!bot.push_enabled,updatedAt:bot.push_updated_at??null})) };
 }
 const COMPLETION_SQL = "SELECT c.id,b.code,b.label,c.title,c.detail,c.completed_at,c.work_type,c.event_ref FROM bot_completions c JOIN bot_profiles b ON b.id=c.bot_id";
@@ -898,7 +917,7 @@ async function ingest(request: Request, env: BotEnv, requestId: string, url: URL
     const summary = text(body.summary, "進度", BOT_LIMITS.summary);
     await db.prepare("UPDATE bot_profiles SET status=?,summary=?,updated_at=? WHERE id=?").bind(status, summary, now, bot.id).run();
     const row = await one<ProfileRow>(db, "SELECT id,code,label,status,summary,updated_at FROM bot_profiles WHERE id=?", bot.id);
-    return success(profileView(row!), requestId);
+    return success(profileView(row!, await many<ActivityRow>(db, LATEST_ACTIVITY_SQL)), requestId);
   }
   if (path === "completions" && request.method === "POST") {
     const body = await readBody(request);

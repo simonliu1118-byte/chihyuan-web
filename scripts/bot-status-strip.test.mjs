@@ -10,33 +10,38 @@ const decision=await load('src/runtime/modules/bot-decision.ts');
 const {botAttention,canonicalBotPlatform}=shared;
 const NOW=Date.parse('2026-11-19T10:00:00.000Z');
 const hoursAgo=h=>new Date(NOW-h*3600000).toISOString();
-const bot=(code,status,updatedAt,summary='')=>({code,label:code+'名',status,summary,updatedAt});
+const bot=(code,lastActivityAt,kind='delivery',title='標題',extra={})=>({code,label:code+'名',status:'idle',summary:'',updatedAt:'2026-11-01T00:00:00.000Z',lastActivityAt,lastActivity:lastActivityAt?{kind,title,at:lastActivityAt}:null,...extra});
 
-test('status strip: a blocked BOT is listed with its Taipei time; working past 6 hours is listed; everything else is normal',()=>{
- const r=botAttention([
-  bot('A','blocked','2026-11-19T04:55:00.000Z','Threads 登入失效'),
-  bot('B','working',hoursAgo(7)),
-  bot('C','working',hoursAgo(1)),
-  bot('D','idle',hoursAgo(30)),
-  bot('E','done',hoursAgo(30)),
- ],NOW);
- assert.deepEqual(r.items.map(i=>[i.code,i.kind,i.text]),[['A','blocked','A名・受阻 12:55'],['B','stale','B名・7 小時無回報']]);
- assert.equal(r.items[0].summary,'Threads 登入失效');assert.equal(r.items[0].updatedAt,'2026-11-19T04:55:00.000Z');
+test('status strip (V0.34.8): quiet 24h to 14 days is listed; recent, never-worked and dormant BOTs are normal',()=>{
+ const r=botAttention([bot('A',hoursAgo(30)),bot('B',hoursAgo(1)),bot('C',null),bot('D',hoursAgo(15*24))],NOW);
+ assert.deepEqual(r.items.map(i=>[i.code,i.kind,i.text]),[['A','quiet','A名・最後動態 11/18 12:00']]);
  assert.equal(r.normal,3);
-});
-test('status strip: 6 hours exactly is still normal; just over is listed; blocked is listed however old',()=>{
- assert.equal(botAttention([bot('B','working',hoursAgo(6))],NOW).items.length,0);
- const over=botAttention([bot('B','working',new Date(NOW-6*3600000-1).toISOString())],NOW).items;
- assert.deepEqual(over.map(i=>i.text),['B名・6 小時無回報']);
- assert.equal(botAttention([bot('B','working',hoursAgo(29.5))],NOW).items[0].text,'B名・29 小時無回報');
- assert.equal(botAttention([bot('A','blocked',hoursAgo(100))],NOW).items.length,1);
- assert.equal(botAttention([bot('A','blocked','2026-11-19T16:05:00.000Z')],Date.parse('2026-11-20T00:00:00Z')).items[0].text,'A名・受阻 00:05','midnight is 00:05, never 24:05');
-});
-test('status strip: all normal, none, and all needing attention',()=>{
- assert.deepEqual(botAttention([bot('A','idle',hoursAgo(1)),bot('B','done',hoursAgo(50))],NOW),{items:[],normal:2});
  assert.deepEqual(botAttention([],NOW),{items:[],normal:0});
- const all=botAttention([bot('A','blocked',hoursAgo(1)),bot('B','working',hoursAgo(9))],NOW);assert.equal(all.items.length,2);assert.equal(all.normal,0);
- assert.deepEqual(botAttention([bot('X','working','not a date')],NOW).items,[],'an unreadable time never raises a false alarm');
+});
+test('status strip: working/idle/done status and stale summaries are ignored (an active BOT with an old 進行中 status is normal)',()=>{
+ for(const status of ['working','idle','done'])assert.deepEqual(botAttention([bot('A',hoursAgo(1),'delivery','x',{status,summary:'12/15 早巡…',updatedAt:hoursAgo(150)})],NOW),{items:[],normal:1});
+});
+test('status strip: blocked is listed with its Taipei time and reason until real work happens after it',()=>{
+ const blocked=(extra)=>bot('A',null,'delivery','x',{status:'blocked',summary:'Threads 登入失效',updatedAt:'2026-11-19T04:55:00.000Z',...extra});
+ const r=botAttention([blocked({})],NOW);
+ assert.deepEqual(r.items.map(i=>[i.kind,i.text,i.summary,i.at]),[['blocked','A名・受阻 11/19 12:55','Threads 登入失效','2026-11-19T04:55:00.000Z']]);
+ assert.equal(botAttention([blocked({lastActivityAt:'2026-11-19T04:00:00.000Z'})],NOW).items[0].kind,'blocked','work before the block does not clear it');
+ assert.deepEqual(botAttention([blocked({lastActivityAt:'2026-11-19T05:00:00.000Z',lastActivity:{kind:'draft',title:'t',at:'2026-11-19T05:00:00.000Z'}})],NOW),{items:[],normal:1},'work after the block resolves it');
+ assert.equal(botAttention([blocked({updatedAt:hoursAgo(100*24)})],NOW).items.length,1,'blocked is listed however old');
+ assert.equal(shared.botIsBlocked({status:'blocked',updatedAt:'bad',lastActivityAt:null}),false);
+});
+test('status strip: 24 hours exactly is normal, just over is listed; 14 days exactly is listed, just over is not; bad time never alarms',()=>{
+ assert.equal(botAttention([bot('B',hoursAgo(24))],NOW).items.length,0);
+ assert.equal(botAttention([bot('B',new Date(NOW-24*3600000-1).toISOString())],NOW).items.length,1);
+ assert.equal(botAttention([bot('B',hoursAgo(14*24))],NOW).items.length,1);
+ assert.equal(botAttention([bot('B',new Date(NOW-14*86400000-1).toISOString())],NOW).items.length,0);
+ assert.deepEqual(botAttention([bot('X','not a date')],NOW).items,[]);
+});
+test('botActivityText: 「MM/DD HH:mm 種類：標題」 in Taipei time, or 尚無動態',()=>{
+ assert.equal(shared.botActivityText(bot('A','2026-11-19T04:55:00.000Z','delivery','晚安貼文')),'11/19 12:55 送出：晚安貼文');
+ for(const [k,l] of Object.entries({completion:'完成',delivery:'送出',draft:'送審',report:'回報',session:'巡視'}))assert.equal(shared.botActivityText(bot('A',hoursAgo(1),k,'T')).includes(l+'：T'),true);
+ assert.equal(shared.botActivityText(bot('A',null)),'尚無動態');
+ assert.equal(shared.BOT_ACTIVITY_KIND_LABELS.status,undefined);
 });
 const sess=(id,status,extra={})=>({id,label:'場'+id,note:'',day:'2026-11-19',sent:0,sentTotal:0,status,pendingItems:0,awaitingItems:0,waitingImages:0,skipped:null,abandoned:null,draftIds:[],...extra});
 test('Threads card rows: 待審核, 待留言, 等待圖片, 進行中, 已完成 in that order, at most three today, each with its own right-hand text',()=>{

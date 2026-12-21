@@ -73,8 +73,9 @@ export interface BotDecisionView {
 }
 
 export const BOT_PAGE_SIZE = 50;
-/** 狀態列：進行中超過此時數沒有回報就提醒。 */
-export const BOT_STALE_HOURS = 6;
+/** 狀態列（V0.34.8）：最近 24 小時沒有實際工作、但 14 天內有過動態的 BOT 才提醒；從未工作或沉寂超過 14 天視為安靜，不提醒。 */
+export const BOT_QUIET_HOURS = 24;
+export const BOT_DORMANT_DAYS = 14;
 export const BOT_WORK_TYPES = ["general", "article_published", "threads_patrol"] as const;
 export type BotWorkType = (typeof BOT_WORK_TYPES)[number];
 
@@ -85,7 +86,14 @@ export interface BotProfileView {
   status: BotStatus;
   summary: string;
   updatedAt: string;
+  /** V0.34.8：WEB 依實際工作自行判斷的最近動態（回報紀錄、完成、送出、送審、巡視取最新）；不含狀態回報，BOT 不必更新狀態。沒有任何動態為 null。 */
+  lastActivityAt: string | null;
+  lastActivity: BotLastActivity | null;
 }
+
+export const BOT_ACTIVITY_KIND_LABELS = { completion: "完成", delivery: "送出", draft: "送審", report: "回報", session: "巡視" } as const;
+export type BotActivityKind = keyof typeof BOT_ACTIVITY_KIND_LABELS;
+export interface BotLastActivity { kind: BotActivityKind; title: string; at: string }
 
 export interface BotReviewerView {
   displayName: string | null;
@@ -258,30 +266,54 @@ export function taipeiTodayRange(now = new Date()): { day: string; start: string
 export interface BotAttentionItem {
   code: string;
   label: string;
-  kind: "blocked" | "stale";
-  /** 晶片文字：受阻 HH:MM（台北時間）或 N 小時無回報。 */
+  kind: "blocked" | "quiet";
+  /** 晶片文字：「<label>・受阻 MM/DD HH:mm」或「<label>・最後動態 MM/DD HH:mm」（台北時間）。 */
   text: string;
+  /** 受阻原因（BOT 回報的摘要）；只有受阻才有。 */
   summary: string;
-  updatedAt: string;
+  /** 受阻時間（blocked）或最後動態時間（quiet）。 */
+  at: string;
+  lastActivityAt: string | null;
+  lastActivity: BotLastActivity | null;
+}
+
+type AttentionBot = Pick<BotProfileView, "code" | "label" | "lastActivityAt" | "lastActivity"> & Partial<Pick<BotProfileView, "status" | "summary" | "updatedAt">>;
+
+/** 受阻中：BOT 最後回報的狀態是 blocked，且之後沒有任何實際工作動態（有動態＝視為已排除）。 */
+export function botIsBlocked(bot: Pick<AttentionBot, "status" | "updatedAt" | "lastActivityAt">): boolean {
+  if (bot.status !== "blocked") return false;
+  const at = Date.parse(bot.updatedAt ?? ""), work = bot.lastActivityAt ? Date.parse(bot.lastActivityAt) : NaN;
+  return Number.isFinite(at) && !(Number.isFinite(work) && work > at);
+}
+
+const taipeiMonthDayClock = (ms: number): string => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Taipei", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+    .formatToParts(new Date(ms)).map(x => [x.type, x.value]));
+  return `${p.month}/${p.day} ${p.hour}:${p.minute}`;
+};
+
+/** 最近動態一行文字「MM/DD HH:mm 送出：標題」；沒有動態為「尚無動態」。 */
+export function botActivityText(bot: Pick<BotProfileView, "lastActivity">): string {
+  const a = bot.lastActivity, ms = a ? Date.parse(a.at) : NaN;
+  return a && Number.isFinite(ms) ? `${taipeiMonthDayClock(ms)} ${BOT_ACTIVITY_KIND_LABELS[a.kind]}：${a.title}` : "尚無動態";
 }
 
 /**
- * 頁首 BOT 狀態列（V0.22.0）：只列需要注意的 BOT。blocked 一律列出；working 且最後回報超過 6 小時列出；
- * 其餘不列，只回正常的個數。資料來自既有 /progress，不另外輪詢。
+ * 頁首 BOT 狀態列：受阻（BOT 以 /progress 回報 blocked，且之後沒有實際工作）一律列出，附 BOT 的原因摘要，
+ * 讓管理者直接去找 BOT；其餘只看實際工作事件：最近 24 小時內有動態＝正常；從未有動態或超過 14 天沒動態＝安靜（不提醒）；
+ * 24 小時～14 天前最後有動態則列出提醒。待命／進行中／已完成的狀態與摘要不顯示。資料來自既有 /progress，不另外輪詢。
  */
-export function botAttention(bots: readonly Pick<BotProfileView, "code" | "label" | "status" | "summary" | "updatedAt">[], nowMs: number): { items: BotAttentionItem[]; normal: number } {
+export function botAttention(bots: readonly AttentionBot[], nowMs: number): { items: BotAttentionItem[]; normal: number } {
   const items: BotAttentionItem[] = [];
   for (const bot of bots) {
-    const updated = Date.parse(bot.updatedAt);
-    if (bot.status === "blocked") {
-      const clock = Number.isFinite(updated)
-        ? new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Taipei", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(updated))
-        : "";
-      items.push({ code: bot.code, label: bot.label, kind: "blocked", text: `${bot.label}・受阻${clock ? " " + clock : ""}`, summary: bot.summary, updatedAt: bot.updatedAt });
-    } else if (bot.status === "working" && Number.isFinite(updated) && nowMs - updated > BOT_STALE_HOURS * 3_600_000) {
-      const hours = Math.floor((nowMs - updated) / 3_600_000);
-      items.push({ code: bot.code, label: bot.label, kind: "stale", text: `${bot.label}・${hours} 小時無回報`, summary: bot.summary, updatedAt: bot.updatedAt });
+    const base = { code: bot.code, label: bot.label, lastActivityAt: bot.lastActivityAt, lastActivity: bot.lastActivity ?? null };
+    if (botIsBlocked(bot)) {
+      items.push({ ...base, kind: "blocked", text: `${bot.label}・受阻 ${taipeiMonthDayClock(Date.parse(bot.updatedAt!))}`, summary: bot.summary ?? "", at: bot.updatedAt! });
+      continue;
     }
+    const at = bot.lastActivityAt ? Date.parse(bot.lastActivityAt) : NaN, age = nowMs - at;
+    if (Number.isFinite(at) && age > BOT_QUIET_HOURS * 3_600_000 && age <= BOT_DORMANT_DAYS * 86_400_000)
+      items.push({ ...base, kind: "quiet", text: `${bot.label}・最後動態 ${taipeiMonthDayClock(at)}`, summary: "", at: bot.lastActivityAt! });
   }
   return { items, normal: bots.length - items.length };
 }

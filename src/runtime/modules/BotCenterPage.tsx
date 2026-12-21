@@ -1,6 +1,6 @@
 import {useCallback,useEffect,useRef,useState} from "react";
 import {ApiClientError} from "../../api/client";
-import {BOT_REVIEW_LABELS,botReviewLabel,isBotSkipped,botAttention,taipeiTodayRange,type BotAttentionItem,type BotCenterState,type BotCompletionView,type BotDraftView,type BotPatrolSummary,type BotReviewStatus} from "../../../shared/bot-center";
+import {BOT_REVIEW_LABELS,botReviewLabel,isBotSkipped,botAttention,botActivityText,taipeiTodayRange,type BotAttentionItem,type BotCenterState,type BotCompletionView,type BotDraftView,type BotPatrolSummary,type BotReviewStatus} from "../../../shared/bot-center";
 import {issueBotCredential,loadBotCenter,loadBotProgress,revokeBotCredential,saveBotPush,retryBotPush,loadPublishedPosts} from "../api/bot-center-client";
 import {IconButton} from "../../ui/actions/IconButton";
 import {Icons} from "../../ui/actions/icons";
@@ -122,7 +122,7 @@ export function BotCenterPage(){
   return()=>{active=false;window.clearInterval(timer)};
  },[state?.timelineDate,draftStatus,refresh]);
 
- // 只更新畫面上的時間（狀態列「N 小時無回報」、期限紅字），不發任何請求。
+ // 只更新畫面上的時間（狀態列「N 小時最後動態」、期限紅字），不發任何請求。
  useEffect(()=>{const timer=window.setInterval(()=>{if(document.visibilityState==="visible")setNowMs(Date.now())},60_000);return()=>window.clearInterval(timer)},[]);
  async function run(action:()=>Promise<void>){
   if(actionBusy.current)return;actionBusy.current=true;setBusy(true);
@@ -183,7 +183,7 @@ export function BotCenterPage(){
  }
  if(loading&&!state)return <Loading/>;
  if(!state)return <section className="cy-op-panel"><h2>BOT 管理中心</h2><p>{message??"目前無法載入。"}</p></section>;
- const attention=botAttention(state.bots,nowMs);
+ const attention=botAttention(state.bots,nowMs),openReportRow=state.reports.find(row=>row.id===openReport)??null;
  const contentIds=state.drafts.filter(row=>!row.decision).map(row=>row.id);
  const openDraft=(draft:BotDraftView)=>draft.decision?setDeciding(draft.id):setReviewing({ids:contentIds,id:draft.id});
  const columns=draftStatus==="pending"?9:11;
@@ -194,9 +194,11 @@ export function BotCenterPage(){
   {session?<BotSentPatrolDialog botCode={state.botCode??undefined} session={session} onClose={()=>setSession(null)} onReview={ids=>{setSession(null);setReviewing({ids,id:ids[0]})}}/>:null}
   {reviewing?<BotReviewDialog drafts={state.drafts} ids={reviewing.ids} initialId={reviewing.id} onlyItemSeq={reviewing.itemSeq} canReview={!reviewing.readOnly} onClose={()=>setReviewing(null)} onChanged={()=>void refresh(draftStatus).catch(()=>{})}/>:null}
   {deciding!==null?<BotDecisionDialog id={deciding} canReview onClose={()=>setDeciding(null)} onChanged={()=>void refresh(draftStatus).catch(()=>{})}/>:null}
-  {attentionBot?<Dialog open size="small" title={attentionBot.label+(attentionBot.kind==="blocked"?"・受阻":"・無回報")} dismissible={false} showCloseButton={false} onClose={()=>setAttentionBot(null)} footer={<button type="button" className="cy-op-button" onClick={()=>setAttentionBot(null)}>關閉</button>}>
-   <div className="cy-bot-review-meta"><StatusChip tone={attentionBot.kind==="blocked"?"danger":"warning"}>{attentionBot.kind==="blocked"?"受阻":"進行中"}</StatusChip><time dateTime={attentionBot.updatedAt}>最後回報 {formatDateTime(attentionBot.updatedAt)}</time></div>
-   <p className="cy-bot-text">{attentionBot.summary||"（沒有摘要）"}</p>
+  {attentionBot?<Dialog open size="small" title={attentionBot.label+(attentionBot.kind==="blocked"?"・受阻":"・最後動態")} dismissible={false} showCloseButton={false} onClose={()=>setAttentionBot(null)} footer={<button type="button" className="cy-op-button" onClick={()=>setAttentionBot(null)}>關閉</button>}>
+   {attentionBot.kind==="blocked"?<><div className="cy-bot-review-meta"><StatusChip tone="danger">受阻</StatusChip><time dateTime={attentionBot.at}>回報時間 {formatDateTime(attentionBot.at)}</time></div>
+    <p className="cy-bot-text">{attentionBot.summary||"（BOT 沒有說明原因，請直接聯絡 BOT）"}</p></>:null}
+   <div className="cy-bot-review-meta"><time dateTime={attentionBot.lastActivityAt??undefined}>最後動態</time></div>
+   <p className="cy-bot-text">{botActivityText(attentionBot)}</p>
   </Dialog>:null}
   {allPostsOpen?<Dialog open size="medium" title="今日發布的貼文" dismissible={false} showCloseButton={false} onClose={()=>setAllPostsOpen(false)} footer={<button type="button" className="cy-op-button" onClick={()=>setAllPostsOpen(false)}>關閉</button>}>
    <div className="cy-bot-work-rows">{state.workSummary.articles.published.items.length?state.workSummary.articles.published.items.map(item=><button key={item.id} type="button" className="cy-bot-work-row" disabled={busy} onClick={()=>setPublication(item.id)}>
@@ -265,9 +267,19 @@ export function BotCenterPage(){
     {state.timelineMore?<div className="cy-bot-more"><button type="button" className="cy-op-button compact" disabled={busy} onClick={()=>void loadMore("timeline")}>載入更多今日完成項目</button></div>:null}
    </Dialog>:null}
 {reportsOpen?<Dialog open title="BOT 回報紀錄" size="medium" dismissible={false} showCloseButton={false} onClose={()=>setReportsOpen(false)} footer={<button type="button" className="cy-op-button" onClick={()=>setReportsOpen(false)}>關閉</button>}>
-   <ul className="cy-bot-report-list">{state.reports.map(report=><li key={report.id}><div className="cy-bot-item-meta"><time dateTime={report.reportedAt}>{formatDateTime(report.reportedAt)}</time><span>{report.botLabel}</span></div>
-    <div className="cy-bot-review-title"><ExpandToggle expanded={openReport===report.id} label={report.title} onToggle={()=>setOpenReport(openReport===report.id?null:report.id)}/><strong>{report.title}</strong></div>{openReport===report.id?<p className="cy-bot-text">{report.body}</p>:null}</li>)}</ul>
-   {!state.reports.length?<p className="cy-bot-empty">尚無回報</p>:null}{state.reportsMore?<div className="cy-bot-more"><button type="button" className="cy-op-button compact" disabled={busy} onClick={()=>void loadMore("reports")}>載入更多回報</button></div>:null}
+   {state.reports.length?<div className="cy-op-table-wrap"><table className="cy-op-table cy-bot-report-table" aria-label="BOT 回報紀錄">
+    <colgroup><col className="cy-bot-report-col-time"/><col className="cy-bot-report-col-bot"/><col/><col style={{width:rowActionsWidth(1)}}/></colgroup>
+    <thead><tr><th>時間</th><th>BOT</th><th>標題</th><th className="is-center">操作</th></tr></thead>
+    <tbody>{state.reports.map(report=><tr key={report.id}>
+     <td><time className="cy-bot-report-time" dateTime={report.reportedAt}><span><span className="cy-bot-report-year">{formatDateTime(report.reportedAt).slice(0,5)}</span>{formatDateTime(report.reportedAt).slice(5,10)}</span> <span>{formatDateTime(report.reportedAt).slice(11)}</span></time></td><td className="cy-bot-report-bot" title={report.botLabel}>{report.botLabel}</td>
+     <td className="cy-bot-report-title" title={report.title}>{report.title}</td>
+     <td><RowActions><IconButton variant="table" icon={Icons.eye} label="查看內容" onClick={()=>setOpenReport(report.id)}/></RowActions></td>
+    </tr>)}</tbody></table></div>:<p className="cy-bot-empty">尚無回報</p>}
+   {state.reportsMore?<div className="cy-bot-more"><button type="button" className="cy-op-button compact" disabled={busy} onClick={()=>void loadMore("reports")}>載入更多回報</button></div>:null}
+  </Dialog>:null}
+  {reportsOpen&&openReportRow?<Dialog open title={openReportRow.title} size="small" onClose={()=>setOpenReport(null)}>
+   <div className="cy-bot-review-meta"><span>{openReportRow.botLabel}</span><time dateTime={openReportRow.reportedAt}>{formatDateTime(openReportRow.reportedAt)}</time></div>
+   <p className="cy-bot-text">{openReportRow.body}</p>
   </Dialog>:null}
      {settingsOpen?<Dialog open title="BOT 設定" size="medium" className="cy-bot-settings-dialog" dismissible={false} showCloseButton={false} onClose={()=>setSettingsOpen(false)}
     footer={<button type="button" className="cy-op-button" disabled={busy} onClick={()=>setSettingsOpen(false)}>關閉</button>}>

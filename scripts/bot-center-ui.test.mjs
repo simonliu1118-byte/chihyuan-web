@@ -141,3 +141,21 @@ test("review dialog: 不採用｜退回…｜通過 per item and per draft, no b
  // auto-advance after every decision
  assert.match(review,/function advance\(/);assert.match(review,/if\(next\)advance\(next,fromSeq\)/);
 });
+
+test("V0.34.8: 回報紀錄 is a high-density table with a 查看內容 icon opening a nested standard dialog; no chevron cards",()=>{
+ const dlg=page.slice(page.indexOf('{reportsOpen?<Dialog'),page.indexOf('{settingsOpen?<Dialog'));
+ assert.match(dlg,/<table className="cy-op-table cy-bot-report-table"/);
+ assert.match(dlg,/<th>時間<\/th><th>BOT<\/th><th>標題<\/th><th className="is-center">操作<\/th>/);
+ assert.match(dlg,/<IconButton variant="table" icon=\{Icons\.eye\} label="查看內容" onClick=\{\(\)=>setOpenReport\(report\.id\)\}\/>/);
+ assert.match(dlg,/載入更多回報/);
+ assert.doesNotMatch(dlg,/ExpandToggle|cy-bot-report-list|cy-rt/);
+ const nested=dlg.slice(dlg.indexOf('{reportsOpen&&openReportRow'));
+ assert.match(nested,/<Dialog open title=\{openReportRow\.title\} size="small" onClose=\{\(\)=>setOpenReport\(null\)\}>/);
+ assert.doesNotMatch(nested,/footer=|showCloseButton=\{false\}/);
+ assert.match(css,/\.cy-bot-report-table\{table-layout:fixed/);assert.match(css,/@media\(max-width:820px\)\{\.cy-bot-report-table/);
+});
+test("V0.34.8: attention list has no 無回報／status chips; shows blocked reason and last activity",()=>{
+ assert.doesNotMatch(page,/小時無回報|最後回報|N 小時無回報/);
+ assert.match(page,/botActivityText\(attentionBot\)/);assert.match(page,/受阻/);
+ assert.match(page,/（BOT 沒有說明原因，請直接聯絡 BOT）/);
+});

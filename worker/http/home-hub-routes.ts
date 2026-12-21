@@ -103,6 +103,12 @@ async function priceDeskAllowed(db:Db,principal:IdentityPrincipal):Promise<boole
 type BankPending={count:number;names:string[]};
 const NO_BANK:BankPending={count:0,names:[]};
 const NO_LEGAL:BankPending=NO_BANK;
+/** BOT 受阻（V0.34.8）：最後回報 blocked，且之後沒有回報、完成、送出、送審、巡視。通知有 BOT 管理中心權限的人，去找 BOT 確認。 */
+async function botBlockedList(db:Db,allowed:boolean):Promise<string[]>{
+ if(!allowed)return [];
+ const rows=(await db.prepare("SELECT b.label FROM bot_profiles b WHERE b.status='blocked' AND NOT EXISTS(SELECT 1 FROM bot_reports x WHERE x.bot_id=b.id AND x.reported_at>b.updated_at) AND NOT EXISTS(SELECT 1 FROM bot_completions x WHERE x.bot_id=b.id AND x.completed_at>b.updated_at) AND NOT EXISTS(SELECT 1 FROM bot_deliveries x WHERE x.bot_id=b.id AND x.sent_at>b.updated_at) AND NOT EXISTS(SELECT 1 FROM bot_drafts x WHERE x.bot_id=b.id AND x.created_at>b.updated_at) AND NOT EXISTS(SELECT 1 FROM bot_patrol_sessions x WHERE x.bot_id=b.id AND x.updated_at>b.updated_at) ORDER BY b.id").all<{label:string}>()).results??[];
+ return rows.map(r=>r.label);
+}
 async function counts(db:Db,memberId:number,day:string,cutoff:string,botAllowed=false,tagPending:TagPending=NO_TAGS,price:PriceDeskPending=NO_PRICE_DESK,bank:BankPending=NO_BANK,legal:BankPending=NO_LEGAL,proposals:BankPending=NO_LEGAL):Promise<HubReminderCounts>{
  const result=await one<{overdue:number;today:number;personal:number;company:number}>(db,
  "SELECT"+
@@ -113,7 +119,8 @@ async function counts(db:Db,memberId:number,day:string,cutoff:string,botAllowed=
  memberId,day,memberId,day,memberId,memberId,cutoff,memberId);
  const c={overdue:result?.overdue??0,today:result?.today??0,personal:result?.personal??0,company:result?.company??0};
  const b=await botPending(db,day,botAllowed);
- return {...c,...b,nameTags:tagPending.count,priceDesk:price.count,bankAccounts:bank.count,legalWatch:legal.count,legalProposals:proposals.count,total:c.overdue+c.today+c.personal+c.company+b.bot+tagPending.count+price.count+bank.count+legal.count+proposals.count};
+ const blocked=await botBlockedList(db,botAllowed);
+ return {...c,...b,botBlocked:blocked.length,nameTags:tagPending.count,priceDesk:price.count,bankAccounts:bank.count,legalWatch:legal.count,legalProposals:proposals.count,total:c.overdue+c.today+c.personal+c.company+b.bot+blocked.length+tagPending.count+price.count+bank.count+legal.count+proposals.count};
 }
 function remindersCursor(raw:string|null):[number,string,string]|null{
  if(!raw)return null;
@@ -136,6 +143,7 @@ async function reminderPage(db:Db,memberId:number,day:string,raw:string|null,n:n
  const items:HubReminder[]=visible.map(r=>({tier:r.tier,kind:r.kind,id:r.item_id,title:r.title,sortAt:r.sort_at,subtitle:r.subtitle}));
  const c=await counts(db,memberId,day,cutoff,botAllowed,tagPending,price,bank,legal,proposals);
  // One summary line on the first page for BOT 待審稿件; it links to the BOT 管理中心.
+ if(!raw&&c.botBlocked){const names=await botBlockedList(db,botAllowed);items.unshift({tier:-1,kind:"bot",id:"blocked",title:"BOT 受阻："+names.join("、"),sortAt:"",subtitle:"請直接找 BOT 確認狀況"})}
  if(!raw&&c.bot)items.unshift({tier:-1,kind:"bot",id:"pending",title:"BOT 待審稿件 "+c.bot+" 件",sortAt:"",subtitle:c.botOverdue?"含 "+c.botOverdue+" 件逾期":"今日送來"});
  // 品名標籤待確認：點進商品頁；副標題列出前 3 個待確認標籤。
  if(!raw&&tagPending.count)items.unshift({tier:-1,kind:"nameTag",id:"pending",title:"品名標籤待確認 "+tagPending.count+" 個",sortAt:"",

@@ -8,7 +8,7 @@ import {LegalProposalsDialog} from "./HrLegalProposals";
 import {requestModuleSettings} from "./settings-events";
 import "./home-hub.css";
 
-const category=(item:HubReminder)=>item.kind==="bot"?"BOT 審稿":item.kind==="nameTag"?"商品":item.kind==="bankAccount"||item.kind==="legalWatch"||item.kind==="legalProposal"?"人事":item.kind==="priceDesk"?"價格觀測室":item.kind==="todo"?"個人待辦":item.kind==="personal"?"個人通知":"公司公告";
+const category=(item:HubReminder)=>item.kind==="bot"?(item.id==="blocked"?"BOT 受阻":"BOT 審稿"):item.kind==="nameTag"?"商品":item.kind==="bankAccount"||item.kind==="legalWatch"||item.kind==="legalProposal"?"人事":item.kind==="priceDesk"?"價格觀測室":item.kind==="todo"?"個人待辦":item.kind==="personal"?"個人通知":"公司公告";
 export function NotificationBell({onNavigate,priceDesk=null,isSuperAdmin=false}:{onNavigate:HubNavigate;priceDesk?:PriceDeskLink|null;isSuperAdmin?:boolean}){
  const [proposals,setProposals]=useState(false),[open,setOpen]=useState(false),[page,setPage]=useState<HubReminderPage|null>(null);
  const [busy,setBusy]=useState(false),[error,setError]=useState("");
