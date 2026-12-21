@@ -15,7 +15,7 @@ const ORDERING="/api/business/ordering",STORE="/api/business/store";
 /**
  * 門市訂購 → 加入叫貨單 (V0.34.3, user 2026-12-21): pick the 叫貨來源 and the lines to add. The server adds them to
  * that source's current draft (merging quantity and note into a same-item line); lines already added show
- * 「已加入 來源」 and cannot be added again.
+ * 「來源 草稿／已送出」 in the 叫貨單 column and cannot be added again.
  */
 export function StoreOrderingLinkDialog({order,busy,onClose,onSubmit}:{order:StoreOrder;busy:boolean;onClose:()=>void;
  onSubmit:(sourceId:number,lineIds:number[])=>Promise<void>}){
@@ -66,14 +66,14 @@ export function StoreOrderingLinkDialog({order,busy,onClose,onSubmit}:{order:Sto
     <colgroup><col className="cy-store-link-col-select"/><col/><col className="cy-store-link-col-quantity"/><col className="cy-store-link-col-state"/></colgroup>
     <thead><tr>
      <th scope="col" className="is-center" aria-label="選取"><CheckField ref={all} label={<span className="cy-ordering-visually-hidden">全選</span>} data-enter-skip="true" disabled={!open.length} checked={open.length>0&&count===open.length} onChange={e=>setSelected(e.target.checked?new Set(open.map(l=>l.id!)):new Set())}/></th>
-     <th scope="col">品項</th><th scope="col" className="cy-store-link-num">數量</th><th scope="col">狀態</th>
+     <th scope="col">品項</th><th scope="col" className="cy-store-link-num">數量</th><th scope="col">叫貨單</th>
     </tr></thead>
     <tbody>{order.lines.map((l,i)=>{const link=links?.find(k=>k.lineId===l.id),done=!!link?.linked;
      return <tr key={l.id??i}>
       <td className="is-center"><CheckField label={<span className="cy-ordering-visually-hidden">選取 {l.itemName}</span>} data-enter-skip="true" disabled={done||!links||l.id===undefined} checked={!done&&selected.has(l.id!)} onChange={e=>toggle(l.id!,e.target.checked)}/></td>
       <td>{l.itemCode?l.itemCode+" ":""}{displayOrderItem(l)}</td>
       <td className="cy-num">{l.quantity}</td>
-      <td>{done?<span className="cy-store-link-state"><span>已加入 {link!.sourceName}{link!.sent?"（已送出）":""}</span>{!link!.sent?<IconButton variant="table" icon={Icons.remove} tone="danger" label={"移除 "+l.itemName} tooltip="移除" disabled={busy||removing} onClick={()=>void remove(l.id!,link!.sourceName)}/>:null}</span>:null}</td>
+      <td>{done?<span className="cy-store-link-state"><span>{link!.sourceName}{link!.sent?" 已送出":" 草稿"}</span>{!link!.sent?<IconButton variant="table" icon={Icons.remove} tone="danger" label={"移除 "+l.itemName} tooltip="移除" disabled={busy||removing} onClick={()=>void remove(l.id!,link!.sourceName)}/>:null}</span>:null}</td>
      </tr>})}</tbody></table></div>
   </form>
  </Dialog>{confirmationDialog}</>;
