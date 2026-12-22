@@ -82,7 +82,7 @@
  .cy-op-table.cy-hrs-table.cy-hr-leave-types tr>.cy-hrs-actions{flex:0 0 44px;text-align:center}
  .cy-hr-leave-types thead tr>th:not(.cy-hrs-grip,.cy-hrs-seq,.cy-hr-leave-name,.cy-hrs-state,.cy-hrs-actions){display:none!important}
  .cy-hr-leave-types tbody tr::after{content:"";order:1;flex:0 0 100%}
- .cy-op-table.cy-hrs-table.cy-hr-leave-types tbody tr>td.cy-hr-leave-meta{order:3;flex:0 1 auto;max-width:100%;padding:0 10px 5px 2px;text-align:left;font-size:var(--cy-fs-sm);color:var(--cy-text-muted)}
+ .cy-op-table.cy-hrs-table.cy-hr-leave-types tbody tr>td.cy-hr-leave-meta{order:3;flex:0 1 auto;max-width:100%;padding:0 10px 5px 2px;text-align:left;color:var(--cy-text)}
  .cy-op-table.cy-hrs-table.cy-hr-leave-types tbody tr>td.cy-hr-leave-meta.blank{display:none}
  .cy-hr-leave-types tbody td.cy-hr-leave-meta:is([data-label="額度"],[data-label="事由"],[data-label="證明"],[data-label="給薪"],[data-label="依據"])::before{content:attr(data-label) " "}
 }
