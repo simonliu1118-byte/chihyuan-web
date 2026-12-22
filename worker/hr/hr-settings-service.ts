@@ -63,8 +63,9 @@ export class HrSettingsService {
    this.audit(ctx,type+(id?":"+id:""),previous,Object.fromEntries(v.fields.map((key,i)=>[key,v.args[i]])))]);
   return {saved:true};
  }
- async reorder(type:HrSettingName,raw:unknown,ctx:HrContext){
-  const table=tables[type];if(!table)throw new HrValidationError("type","設定項目不正確");
+ /** 拖拉排序：整份 id 清單依序編號。假別用 10、20、30…（step=10），其他沿用 1、2、3…。 */
+ async reorder(type:HrSettingName|"leave-types",raw:unknown,ctx:HrContext,step=1){
+  const table=type==="leave-types"?"hr_leave_types":tables[type];if(!table)throw new HrValidationError("type","設定項目不正確");
   const v=object(raw);
   if(!Array.isArray(v.ids)||v.ids.length>100)throw new HrValidationError("ids","排序資料不正確");
   const ids=v.ids.map(x=>integer(x,"id",true));
@@ -72,7 +73,7 @@ export class HrSettingsService {
   const known=new Set(rows.map(x=>x.id));
   if(ids.length!==rows.length||new Set(ids).size!==ids.length||ids.some(id=>!known.has(id)))throw new HrValidationError("ids","設定清單已變更，請重新讀取",409);
   if(ids.every((id,i)=>id===rows[i]?.id))return {saved:true};
-  await this.db.batch([...ids.map((id,i)=>this.db.prepare("UPDATE "+table+" SET sort_order=?,updated_at=? WHERE id=?").bind(i+1,ctx.now,id)),this.audit(ctx,type+":order",{ids:rows.map(x=>x.id)},{ids})]);
+  await this.db.batch([...ids.map((id,i)=>this.db.prepare("UPDATE "+table+" SET sort_order=?,updated_at=? WHERE id=?").bind((i+1)*step,ctx.now,id)),this.audit(ctx,type+":order",{ids:rows.map(x=>x.id)},{ids})]);
   return {saved:true};
  }
  async rosterTextDefaults():Promise<RosterTextDefault[]>{

@@ -7,26 +7,62 @@
 .cy-lookup-table td { height: 30px; }
 .cy-lookup-table .cy-sheet-value { padding: 4px 8px; }
 .cy-lookup-table .cy-sheet-input { height: 30px; padding: 4px 8px; }
-.cy-lookup-table col.cy-lookup-grip { width: 42px; }
+.cy-lookup-table col.cy-lookup-grip { width: 34px; }
 .cy-lookup-table col.cy-sheet-seq { width: 44px; }
-.cy-lookup-table .cy-lookup-grip, .cy-lookup-table .cy-lookup-active { text-align: center; }
-.cy-lookup-table td.cy-lookup-active:has(.cy-status-toggle) { padding-inline: 6px; }
-.cy-lookup-table td.cy-lookup-grip, .cy-lookup-table td.cy-sheet-ops { padding-inline: 6px; }
+.cy-lookup-table .cy-lookup-grip { text-align: center; }
+.cy-lookup-table td.cy-lookup-grip, .cy-lookup-table td.cy-sheet-ops { padding-inline: 4px; }
+.cy-lookup-table td.cy-sheet-ops .cy-row-actions { justify-content: center; }
+.cy-lookup-table .cy-lookup-sub .cy-sheet-value { overflow-wrap: anywhere; }
+.cy-settings-subtitle { margin: 12px 0 6px; font-size: var(--cy-fs-md); }
+.cy-settings-inline-label, .cy-name-tag-unit { display: none; }
+/* 手機：仍是一列一筆的表格，不轉成標籤／值卡片（使用者 2026-12-22）。第一行：握把、項次、名稱、操作；
+   其他欄位排在第二行（沒有內容就不佔位置）。 */
 @media (max-width: 820px) {
-  .cy-lookup-table td.cy-lookup-active:has(.cy-status-toggle) { padding: 0; align-items: center; justify-items: start; }
-  .cy-lookup-table .cy-lookup-active .cy-status-toggle { margin: 4px 6px; }
-  .cy-lookup-table .cy-lookup-name-edit { flex-wrap: wrap; }
+  .cy-settings-inline-label, .cy-name-tag-unit { display: inline; }
+  .cy-sheet-table.cy-lookup-table, .cy-sheet-table.cy-lookup-table thead, .cy-sheet-table.cy-lookup-table tbody { display: block; width: 100%; }
+  .cy-sheet-table.cy-lookup-table { --cy-settings-indent: 0px; border: 1px solid var(--cy-border); background: var(--cy-surface); }
+  .cy-sheet-table.cy-lookup-table.cy-sortable-table { --cy-settings-indent: 54px; }
+  .cy-sheet-table.cy-lookup-table tr { display: flex; flex-wrap: wrap; align-items: center; margin: 0; border: 0; border-bottom: 1px solid var(--cy-border); border-radius: 0; overflow: visible; }
+  .cy-sheet-table.cy-lookup-table tbody tr:last-child { border-bottom: 0; }
+  .cy-sheet-table.cy-lookup-table tbody tr > td, .cy-sheet-table.cy-lookup-table thead tr > th { display: block; order: 0; width: auto; min-width: 0; height: auto; padding: 0; border: 0; }
+  .cy-sheet-table.cy-lookup-table thead tr > th { padding-block: 5px; background: none; }
+  .cy-sheet-table.cy-lookup-table thead tr { background: var(--cy-surface-muted); }
+  .cy-sheet-table.cy-lookup-table tbody tr > td::before { content: none; }
+  .cy-sheet-table.cy-lookup-table tr > .cy-lookup-grip { flex: 0 0 26px; }
+  .cy-sheet-table.cy-lookup-table tr > .cy-sheet-seq { flex: 0 0 28px; background: none; text-align: center; overflow: visible; text-overflow: clip; }
+  .cy-sheet-table.cy-lookup-table tbody tr:last-child > td, .cy-sheet-table.cy-lookup-table tbody tr > td:last-child { border: 0; }
+  .cy-sheet-table.cy-lookup-table tr > .cy-lookup-main { flex: 1 1 0; }
+  .cy-sheet-table.cy-lookup-table thead tr > th.cy-lookup-main { padding-inline: 8px; }
+  .cy-sheet-table.cy-lookup-table tbody tr > td.cy-sheet-ops, .cy-sheet-table.cy-lookup-table thead tr > th.cy-sheet-ops { flex: 0 0 var(--cy-settings-ops); display: flex; justify-content: center; padding-inline: 2px; }
+  .cy-lookup-table td.cy-sheet-ops button.cy-icon-button.cy-icon-button-table { inline-size: 30px; block-size: 36px; min-inline-size: 30px; min-block-size: 36px; }
+  .cy-lookup-table td.cy-sheet-ops .cy-row-actions { justify-content: center; gap: 2px; }
+  .cy-lookup-table td.cy-sheet-ops .cy-row-action-slot { display: block; flex: 0 0 30px; width: 30px; }
+  /* 換行點與第二行縮排。 */
+  .cy-sheet-table.cy-lookup-table tbody tr::after { content: ""; order: 1; flex: 0 0 100%; }
+  .cy-sheet-table.cy-lookup-table tbody tr::before { content: ""; order: 2; flex: 0 0 var(--cy-settings-indent); }
+  .cy-sheet-table.cy-lookup-table thead tr > th.cy-lookup-sub, .cy-sheet-table.cy-lookup-table tbody tr > td.cy-lookup-sub.blank { display: none; }
+  .cy-sheet-table.cy-lookup-table tbody tr > td.cy-lookup-sub { order: 3; flex: 0 1 auto; max-width: calc(100% - var(--cy-settings-indent)); font-size: var(--cy-fs-sm); color: var(--cy-text-muted); }
+  .cy-sheet-table.cy-lookup-table tbody tr > td.cy-lookup-sub .cy-sheet-value { padding: 0 8px 5px; }
+  .cy-sheet-table.cy-lookup-table tbody tr.editing > td.cy-lookup-sub:has(input, select) { flex: 1 1 6em; margin: 0 4px 4px 0; border: 1px solid var(--cy-border); border-radius: var(--cy-radius-sm); background: var(--cy-surface); }
+  .cy-sheet-table.cy-lookup-table tbody tr.editing > td.cy-lookup-main { margin-block: 3px; }
+  .cy-sheet-table.cy-lookup-table tbody tr.editing > td.cy-lookup-sub:is([data-label="說明"], [data-label="備註"]) { flex-basis: calc(100% - var(--cy-settings-indent) - 4px); margin-left: var(--cy-settings-indent); }
+  .cy-sheet-table.cy-lookup-table tbody tr.editing > td[data-label="說明"] ~ td[data-label="備註"], .cy-sheet-table.cy-lookup-table tbody tr.editing > td[data-label="說明"] { margin-left: var(--cy-settings-indent); }
+  .cy-sheet-table.cy-lookup-table tbody tr.editing > td.cy-sheet-ops { flex-basis: auto; align-self: flex-start; margin-top: 3px; }
+  .cy-sheet-table.cy-lookup-table tbody tr.editing .cy-lookup-main .cy-f-cell { border: 1px solid var(--cy-border); border-radius: var(--cy-radius-sm); background: var(--cy-surface); }
+  .cy-sheet-table.cy-lookup-table tbody tr.editing { background: color-mix(in srgb, var(--cy-accent-soft) 60%, var(--cy-surface)); }
+  .cy-sheet-table.cy-lookup-table tbody tr.editing > td { background: transparent; }
+  .cy-sheet-table.cy-lookup-table tbody tr > td.cy-lookup-empty { flex: 1 1 100%; padding: 10px; }
   .cy-lookup-table .cy-lookup-name-edit > .cy-f-cell { flex-basis: 100%; }
   .cy-lookup-table .cy-lookup-colors { flex-wrap: wrap; padding: 6px; border-left: 0; }
-  .cy-lookup-table td.cy-lookup-grip:empty { display: none; }
-  .cy-lookup-table td.cy-lookup-grip::before { content: none; }
+  .cy-lookup-table .cy-lookup-handle { height: 36px; }
 }
 
 .cy-lookup-table tr.inactive td:not(.cy-sheet-ops) { color: var(--cy-text-muted); }
 .cy-lookup-table tr.dragging td { background: var(--cy-accent-soft); }
 .cy-lookup-table tr.editing td { background: color-mix(in srgb, var(--cy-accent-soft) 60%, var(--cy-surface)); }
-.cy-lookup-name-edit { display: flex; min-width: 0; }
-.cy-lookup-name-edit > .cy-f-cell { flex: 1 1 0; }
+.cy-lookup-name-edit { display: flex; flex-wrap: wrap; min-width: 0; }
+.cy-lookup-name-edit > .cy-f-cell { flex: 1 1 8em; }
+.cy-lookup-name-edit.stacked > .cy-f-cell { flex-basis: 100%; }
 .cy-lookup-colors { display: flex; align-items: center; gap: 4px; padding: 0 6px; border-left: 1px solid var(--cy-border); }
 .cy-lookup-color { --pill: #1f9a55; width: 16px; height: 16px; padding: 0; border: 2px solid var(--cy-surface); border-radius: 50%; background: var(--pill);
   box-shadow: 0 0 0 1px var(--cy-border); cursor: pointer; }
@@ -48,3 +84,10 @@
 
 /* 商品設定 › 品名標籤：筆數靠右。 */
 @media (min-width: 821px) { .cy-name-tag-table th.cy-name-tag-count, .cy-name-tag-table td.cy-name-tag-count { text-align: right; } }
+/* 計分人員：兩欄表格在手機也完整顯示，不轉卡片。 */
+.cy-worklog-people { width: 100%; min-width: 0; table-layout: fixed; }
+/* 日誌平台選色：浮動視窗開在顏色按鈕下方（比照門市訂購選日期，使用者 2026-12-22），點外面或 Esc 關閉。 */
+.cy-color-anchor { position: relative; display: inline-flex; }
+.cy-color-popover { position: absolute; z-index: 30; right: 0; top: calc(100% + 4px); width: max-content; padding: 8px; background: var(--cy-surface); border: 1px solid var(--cy-border); border-radius: var(--cy-radius-sm); box-shadow: 0 4px 16px #0002; text-align: left; }
+.cy-color-popover .cy-op-notice { margin: 0 0 6px; }
+@media (max-width: 820px) { .cy-color-popover { max-width: 216px; } }

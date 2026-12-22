@@ -8,7 +8,7 @@ const browser=await chromium.launch(process.env.PW_EXECUTABLE?{executablePath:pr
 const people=[{id:1,name:"林小安",storeId:1,storeName:"台北門市",enabled:false},{id:2,name:"陳小文",storeId:2,storeName:"高雄門市",enabled:true},{id:3,name:"周主管",enabled:false}];
 const categories=["門市作業","客服","商品上架"].map((name,i)=>({id:i+1,name,inputMode:i?"quantity":"boolean",isActive:true}));
 const platforms=[["蝦皮","#ee4d2d"],["Mo店+","#d6006f"],["酷澎","#00a0e9"],["官網","#2e7d32"],["FB","#1877f2"],["IG","#8a3ab9"],["Threads","#222222"],["其他",null]].map(([name,color],i)=>({id:i+1,code:"P"+(i+1),name,color,sortOrder:i,isActive:true,updatedAt:"2026-12-22T00:00:00Z"}));
-const types=["日常回報","活動支援"].map((name,i)=>({id:i+1,code:"T"+(i+1),name,sortOrder:i,isActive:true}));
+const types=["日常回報","活動支援","舊制週報"].map((name,i)=>({id:i+1,code:"T"+(i+1),name,sortOrder:i,isActive:i<2}));
 const returned={returnReason:"請補上回覆顧客的件數，再重新送出。",returnedByName:"周主管",returnedAt:"2026-12-21T09:12:00Z"};
 function log(id,statusCode="created",employeeId=1){
  const logDate="2026-12-"+(21-id);
@@ -25,7 +25,8 @@ for(const width of [1440,390]){
  await p.route(origin+"/api/**",route=>{
   const url=new URL(route.request().url()),path=url.pathname.split("/").at(-1);
   if(url.pathname==="/api/admin/settings")return route.fulfill({json:{ok:true,requestId:"mock",data:{departments:[],customerCategories:[],customerStatuses:[],regions:[],itemCategories:[],itemPlatforms:[],appTags:[],
-   workLogCategories:categories.map(c=>({...c,code:"C"+c.id,sortOrder:c.id})),workLogPlatforms:platforms,workLogScoringRows:[],workLogScoringConfig:null,workLogTypes:types}}});
+   workLogCategories:categories.map(c=>({...c,code:"C"+c.id,sortOrder:c.id,unitLabel:c.id===1?null:"件",isActive:c.id!==2})),workLogPlatforms:platforms.map(x=>x.id===7?{...x,isActive:false}:x),
+   workLogScoringRows:[{id:1,workLogCategoryId:3,customName:null,scoreValue:"5",description:"每件商品含圖片與規格",note:"月底加總",sortOrder:10,isActive:true},{id:2,workLogCategoryId:null,customName:"支援展場活動",scoreValue:"20",description:"以半天為單位計算",note:null,sortOrder:20,isActive:false}],workLogScoringConfig:null,workLogTypes:types}}});
   if(path==="return"){
    const body=route.request().postDataJSON();
    if(body.reason!=="請補上回覆顧客的件數")throw Error("unexpected return");
@@ -41,7 +42,7 @@ for(const width of [1440,390]){
   }
   const employee=url.searchParams.get("employeeId");
   const items=(admin?team:rows).filter(r=>!employee||r.employeeId===Number(employee));
-  const data=path==="configuration"?{actorId:admin?3:1,canReview:admin,people:admin?people:[people[0]],categories:noCategories?[]:categories,types,platforms,scoringRows:[{id:1,workLogCategoryId:3,scoreValue:"5",isActive:true}]}:
+  const data=path==="configuration"?{actorId:admin?3:1,canReview:admin,people:admin?people:[people[0]],categories:noCategories?[]:categories,types:types.filter(t=>t.isActive),platforms,scoringRows:[{id:1,workLogCategoryId:3,scoreValue:"5",isActive:true}]}:
   path==="statistics"?{reviewedCount:1,totalWorkDays:"1",totalFinalScore:"85",weightedAverageDailyScore:"85",points:[{employeeName:"陳小文",workLogId:5,logDate:"2026-12-19",workDays:"1",finalScore:"85",averageDailyScore:"85"}]}:
   path==="worklogs"?{items,nextCursor:null,statusCounts:Object.fromEntries(["pending_review","reviewed","created"].map(code=>[code,items.filter(r=>r.statusCode===code).length]))}:
   [...team,...rows].find(r=>r.id===+path);
@@ -50,7 +51,7 @@ for(const width of [1440,390]){
  async function capture(name){
   await p.waitForTimeout(300);
   if(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error("overflow "+name);
-  await p.screenshot({path:output+"/"+name+"-"+width+".png",fullPage:width===1440||!["confirm","score","review","confirmed","return-dialog","settings-types","settings-categories","settings-platforms","settings-platform-edit","edit-toggled"].includes(name)});
+  await p.screenshot({path:output+"/"+name+"-"+width+".png",fullPage:width===1440||!(["confirm","score","review","confirmed","return-dialog","edit-toggled"].includes(name)||name.startsWith("settings-"))});
  }
  const click=async name=>p.getByText(name,{exact:true}).filter({visible:true}).first().click();
  await p.goto(origin+"/scripts/visual/worklog.html");
@@ -124,11 +125,30 @@ for(const width of [1440,390]){
  await p.goto(origin+"/scripts/visual/worklog.html?view=settings");await capture("settings");
  admin=true;noCategories=true;await p.goto(origin+"/scripts/visual/worklog.html");await p.waitForTimeout(850);
  await p.getByText("尚未設定工作類型").waitFor();await capture("no-work-types");
- await click("前往設定");await p.getByRole("dialog").getByText("尚無設定資料。").or(p.getByRole("dialog").getByText("門市作業")).first().waitFor();await capture("settings-categories");
- await p.getByRole("dialog").getByText("日誌類型",{exact:true}).first().click();await p.getByRole("dialog").getByText("活動支援").waitFor();await capture("settings-types");
- await p.getByRole("dialog").getByText("日誌平台",{exact:true}).first().click();await p.getByRole("dialog").getByText("Threads").waitFor();await capture("settings-platforms");
- await p.getByRole("dialog").getByRole("button",{name:"修改蝦皮"}).click();const swatch=p.getByRole("dialog").getByRole("radio",{name:"橘紅"});
- if(!await swatch.isChecked())throw Error("swatch");await swatch.scrollIntoViewIfNeeded();await capture("settings-platform-edit");
+ await click("前往設定");const d=p.getByRole("dialog");await d.getByRole("table",{name:"工作類型"}).waitFor();
+ // 每個設定清單：列表（含一列停用）、列上編輯、表尾新增列。
+ for(const [tab,key,first] of [["工作類型","categories","門市作業"],["日誌類型","types","日常回報"],["日誌平台","platforms","蝦皮"]]){
+  await d.getByText(tab,{exact:true}).first().click();await d.getByRole("table",{name:tab}).waitFor();await capture("settings-"+key);
+  await d.getByRole("button",{name:`修改「${first}」`}).click();
+  if(await d.getByRole("radio").count())throw Error("colour grid in name edit");
+  if((await d.getByRole("textbox",{name:"名稱"}).boundingBox()).width<100)throw Error("name input squeezed "+key);
+  await capture("settings-"+key+"-edit");await d.getByRole("button",{name:"取消",exact:true}).click();
+  if(await d.getByRole("button",{name:/^(上移|下移)/}).count())throw Error("arrow buttons");
+  if(key==="platforms"){
+   await d.getByRole("button",{name:`修改顏色「${first}」`}).click();const picker=p.getByRole("dialog",{name:`顏色：${first}`});
+   if(!await picker.getByRole("radio",{name:"橘紅"}).isChecked())throw Error("swatch");
+   await capture("settings-platforms-color");
+   const saved=p.waitForRequest(r=>r.method()==="PATCH"&&r.url().endsWith("/worklog-platforms/1"));
+   await picker.getByRole("radio",{name:"天藍"}).click();
+   if((await saved).postDataJSON().color!=="#00a0e9")throw Error("colour not saved");
+   await picker.waitFor({state:"hidden"});
+  }
+  await d.getByRole("button",{name:"＋ 新增"+tab}).click();await d.getByRole("textbox",{name:"名稱"}).fill("新項目");await capture("settings-"+key+"-new");
+  await d.getByRole("button",{name:"取消",exact:true}).click();
+ }
+ await d.getByText("計分設定",{exact:true}).first().click();await d.getByRole("table",{name:"計分參考列"}).waitFor();
+ await d.getByRole("table",{name:"計分參考列"}).scrollIntoViewIfNeeded();await capture("settings-scoring");
+ await d.getByRole("button",{name:"修改「商品上架」"}).click();await capture("settings-scoring-edit");
  await p.close();
 }
 }finally{await browser.close()}

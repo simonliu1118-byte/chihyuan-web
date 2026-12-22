@@ -66,3 +66,30 @@
 .cy-op-table.cy-hrs-table tbody>tr>td.cy-hrs-nowrap{white-space:nowrap;overflow-wrap:normal}
 .cy-hrs-law-table th{white-space:nowrap}.cy-hrs-law-table col.cy-hrs-rev-col{width:100px}.cy-hrs-law-table col.cy-hrs-success-col{width:140px}.cy-hrs-law-table col.cy-hrs-law-state-col{width:132px}
 @media (max-width:820px){.cy-hrs-law-table col{width:auto!important}}
+/* 假別（使用者 2026-12-22：握把排序、手機一列一筆，不轉大卡片）。手機第一行：握把、項次、假別、狀態、修改；
+   其他欄位是第二行的灰色小字，空白（—）不佔位置。 */
+@media (max-width:820px){
+ .cy-op-table.cy-hrs-table.cy-hr-leave-types,.cy-hr-leave-types thead,.cy-hr-leave-types tbody{display:block;width:100%}
+ .cy-hr-leave-types colgroup{display:none}
+ .cy-hr-leave-types tr{display:flex;flex-wrap:wrap;align-items:center;padding-left:60px;border-bottom:1px solid var(--cy-border)}
+ .cy-hr-leave-types tbody tr:last-child{border-bottom:0}
+ .cy-op-table.cy-hrs-table.cy-hr-leave-types tbody tr:hover>td{background:transparent}
+ .cy-op-table.cy-hrs-table.cy-hr-leave-types tr>:is(td,th){display:block;order:0;border:0;padding:4px 2px;width:auto;min-width:0}
+ .cy-op-table.cy-hrs-table.cy-hr-leave-types tr>.cy-hrs-grip{flex:0 0 28px;margin-left:-60px;padding:0}
+ .cy-op-table.cy-hrs-table.cy-hr-leave-types tr>.cy-hrs-seq{display:block;flex:0 0 32px;width:32px;white-space:nowrap}
+ .cy-op-table.cy-hrs-table.cy-hr-leave-types tr>.cy-hr-leave-name{flex:1 1 0;word-break:normal;overflow-wrap:anywhere}
+ .cy-op-table.cy-hrs-table.cy-hr-leave-types tr>.cy-hrs-state{flex:0 0 76px;text-align:center}
+ .cy-op-table.cy-hrs-table.cy-hr-leave-types tr>.cy-hrs-actions{flex:0 0 44px;text-align:center}
+ .cy-hr-leave-types thead tr>th:not(.cy-hrs-grip,.cy-hrs-seq,.cy-hr-leave-name,.cy-hrs-state,.cy-hrs-actions){display:none!important}
+ .cy-hr-leave-types tbody tr::after{content:"";order:1;flex:0 0 100%}
+ .cy-op-table.cy-hrs-table.cy-hr-leave-types tbody tr>td.cy-hr-leave-meta{order:3;flex:0 1 auto;max-width:100%;padding:0 10px 5px 2px;text-align:left;color:var(--cy-text)}
+ .cy-op-table.cy-hrs-table.cy-hr-leave-types tbody tr>td.cy-hr-leave-meta.blank{display:none}
+ .cy-hr-leave-types tbody td.cy-hr-leave-meta:is([data-label="額度"],[data-label="事由"],[data-label="證明"],[data-label="給薪"],[data-label="依據"])::before{content:attr(data-label) " "}
+}
+/* 加了握把與項次後欄位變多：短欄不換行（「100%」「14 天」不拆字），只有假別名稱與法定依據換行。 */
+@media (min-width:821px){
+ .cy-op-table.cy-hrs-table.cy-hr-leave-types :is(th,td){padding-inline:4px}
+ .cy-op-table.cy-hrs-table.cy-hr-leave-types :is(th,td.cy-hr-leave-meta:not([data-label="依據"])){white-space:nowrap;overflow-wrap:normal}
+ .cy-hr-leave-types .cy-hrs-code{min-width:0;margin-right:4px}
+ .cy-hr-leave-types col.cy-hrs-grip{width:28px}.cy-hr-leave-types col.cy-hrs-seq{width:34px}.cy-hr-leave-types col.cy-hrs-status-col{width:68px}
+}

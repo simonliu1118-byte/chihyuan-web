@@ -169,7 +169,7 @@ V0.26.0 員工紀錄卡新增獎金，狀態異動移到年資不計左方、寬
 - POST /api/business/hr/leave-requests 建立 batch_id，一天一列，整天與對應排班格同一 db.batch；補休不足 409 HR_COMP_INSUFFICIENT；假額上限 409 HR_LEAVE_QUOTA。
 - POST /api/business/hr/leave-requests/:batchId/cancel 取消所選日期，整天假清空格子並附稽核；GET /api/business/hr/rosters/:storeId/:month 返回 leaveForms。
 - GET /api/business/hr/leave/summary?year=&storeId=／GET /api/business/hr/employees/:id/leave?year= 批次查詢。
-- GET/PATCH/POST /api/business/hr/settings/leave-types 法定額度不可修改，公司假別可新增修改。
+- GET/PATCH/POST/PUT /api/business/hr/settings/leave-types 法定額度不可修改，公司假別可新增修改；PUT 只調整順序。
 - R2 選擇性綁定 HR_FILES（環境變數 CF_HR_FILES_R2_BUCKET），JPEG 1.5MB、2000px、每單 3 張，上傳寫稽核，查看不寫。
 - 特休依服務年度先扣上年度遞延，未休可遞延一年度；未休工資金額留待第三期。加班費與換休金額不計算。
 - 審查修正（BD-060 第 26～29 點）：補休只有一種，「換」停用、既有排班格改為「補」；補休請假可帶 `advanceHolidayDate` 預支某個國定假日（存 `advance_holiday_date`／`advance_holiday_name`），預支不扣現有餘額，只有該國定假日的補休（`hr_comp_time_grants.kind='holiday'`、`holiday_date` 相同）給予時才抵銷。國定假日補休自該日起可用，於該月的次月底到期。
@@ -208,7 +208,7 @@ V0.26.0 員工紀錄卡新增獎金，狀態異動移到年資不計左方、寬
 新增每月薪資清冊、計算及版本快照、官方級距匯入（現行排程為每年 6/20、12/20 04:00 與手動「立即更新」，見 V0.30.7；一般健保見 V0.33.20）、單次5／6分鐘及全勤規則、結清防重與具名管理員更正能力。Schema0073新增七表及假單法定保護欄；Build2的0074～0076另增法定案件、補充保費版本及差額／唯一套用四表，補月中投保分段、連續產假／公傷與給付日獎金／兼職稅務、公司補充保費及前期差額，沿用主檔與Audit，詳見[正式分支契約](HR_PAYROLL_CONTRACT.md)及[交接](../handoff/CYWEB-HR-PAYROLL-20261115.md)。特殊案例及1440／390目視仍列待補，不能當作全情境薪資驗收或部署授權。
 
 ### V0.30.6 設定排序與國定假日備註
-門市、職稱、班別 PUT `{ids:number[]}` 接收全清單唯一 ID 排列（含停用），依序寫入 sort_order 1..N，整批與稽核同一 D1 batch；不改其他設定欄位。國定假日新增 note（0086，既有資料預設空字串）。班表設定捷徑直接開該年國定假日頁；設定事件刷新假日，不清空排班草稿。
+門市、職稱、班別 PUT `{ids:number[]}` 接收全清單唯一 ID 排列（含停用），依序寫入 sort_order 1..N，整批與稽核同一 D1 batch；不改其他設定欄位。假別（V0.34.14）：PUT `/settings/leave-types` `{ids}` 同樣接收全清單（含停用與法定），寫入 sort_order 10、20、30…，清單不符回 409，稽核鍵 `leave-types:order`；POST／PATCH 省略 `sortOrder` 時新增排最後、修改保留原順序，畫面不再有數字排序欄。國定假日新增 note（0086，既有資料預設空字串）。班表設定捷徑直接開該年國定假日頁；設定事件刷新假日，不清空排班草稿。
 
 ### 排班預設文字與月表文字（0087）
 `GET/POST/PATCH/DELETE /settings/roster-text`：kind note/rule、text、storeIds（非空且唯一）；每門市最多六項 note。月表 GET 提供 noteItems（prefix 固定或 null、text 可填）、rules 唯讀、employeeNotes、legacyNotes；PUT noteItems 驗證固定前綴與六項上限，employeeNotes 僅接受本門市成員的變更，禁止直接修改 rules 或舊 notes。第一次月表儲存建立範本快照；既有月表歷史內容保留。原門市 rules_template 遷移為 rule，舊備份同步升級。

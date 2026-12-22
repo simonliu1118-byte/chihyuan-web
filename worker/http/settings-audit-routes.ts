@@ -3,7 +3,7 @@ import type { StructuralLookupKind } from "../../shared/settings";
 import { resolveAppMember } from "../auth/app-access";
 import { requireIdentity } from "../auth/guard";
 import { AuditService, type AuditQuery } from "../audit/audit-service";
-import { SettingsService, SettingsServiceError } from "../settings/settings-service";
+import { SettingsService, SettingsServiceError, type WorkLogSettingKind } from "../settings/settings-service";
 import { FieldValidationError } from "../validation/fields";
 import { identityClient, type IdentityRuntimeEnv } from "./auth-routes";
 import { failure, success } from "./response";
@@ -103,7 +103,9 @@ export async function handleSettingsAuditRoute(request: Request, env: IdentityRu
     const context = { actorMemberId: member.id, role, now: new Date().toISOString(), requestId };
     const order = /^\/api\/admin\/settings\/lookups\/(department|customer_category|customer_status|item_category)\/order$/.exec(url.pathname);
     let match = /^\/api\/admin\/settings\/lookups\/(department|customer_category|customer_status|item_category)(?:\/(\d+))?$/.exec(url.pathname);
-    if(url.pathname==="/api/admin/settings/lookups/item_platform/order"&&request.method==="PUT")
+    const workLogOrder = /^\/api\/admin\/settings\/(worklog-types|worklog-categories|worklog-platforms|worklog-scoring-rows)\/order$/.exec(url.pathname);
+    if (workLogOrder && request.method === "PUT") await service.reorderWorkLogSetting(workLogOrder[1] as WorkLogSettingKind, body as { ids?: unknown }, context);
+    else if(url.pathname==="/api/admin/settings/lookups/item_platform/order"&&request.method==="PUT")
       await service.reorderItemPlatforms(body as {ids?:unknown},context);
     else if(url.pathname==="/api/admin/settings/lookups/item_platform"&&request.method==="POST")
       await service.createItemPlatform(body as {name?:unknown},context);
