@@ -146,13 +146,13 @@ test("0115 wiring and UI source: toggle pills, coloured pills in view and review
  assert.match(page,/<CheckField key=\{a\.id\} label=\{a\.name\} pill=\{\{color:a\.color\}\}/);
  assert.match(page,/view:r=>platformPills\(r\.platformIds\)/);
  assert.match(page,/platformPills\(reviewDraft\.record\.entries\[i\]\.platformIds\)/);
- assert.match(read("src/runtime/modules/LookupSettingsTable.tsx"),/<ColorSwatches label="顏色"[^>]*colors=\{WORK_LOG_PLATFORM_COLORS\}/);
+ assert.match(read("src/runtime/modules/ModuleSettingsPanel.tsx"),/<ColorSwatches label="顏色"[^>]*colors=\{WORK_LOG_PLATFORM_COLORS\}/);
  assert.match(read("src/ui/forms/Field.tsx"),/<input type=\{type\} \{\.\.\.input\} \/><StatusChip/);
 });
 
 test("V0.34.14: colour swatches are a text-free grid with 無 and one native custom cell", () => {
   const swatches = readFileSync("src/ui/forms/ColorSwatches.tsx", "utf8");
   assert.match(swatches, /role="radio" aria-checked=\{value === cell\.value\} aria-label=\{cell\.label\}\s+data-tooltip=\{cell\.label\}/);
-  assert.match(swatches, /<input type="color" aria-label="自訂顏色"/);
+  assert.match(swatches, /<input ref=\{input\} type="color" aria-label="自訂顏色"/);
   assert.doesNotMatch(swatches, /<label|>\{cell\.label\}<|>自訂</);
 });

@@ -1,7 +1,7 @@
 import type { LookupSetting } from "../../../shared/settings";
-import { WORK_LOG_PLATFORM_COLORS } from "../../../shared/settings";
 import { STATUS_LIGHTS } from "../../../shared/taiwan-regions";
-import { ColorSwatches } from "../../ui/forms/ColorSwatches";
+import { IconButton } from "../../ui/actions/IconButton";
+import { ColorDot } from "../../ui/forms/ColorSwatches";
 import { Field } from "../../ui/forms/Field";
 import { StatusChip } from "../../ui/primitives/StatusChip";
 import { StatusPill } from "./customer/StatusName";
@@ -10,9 +10,9 @@ import { SortableSettingsTable, type SettingsColumn } from "./SortableSettingsTa
 /** One row being edited inline; `id` is absent for a new row. 代碼由伺服器產生，畫面上沒有。 */
 export interface LookupDraft {
   id?: number; name: string; isActive: boolean; light: string; parentId: number | null; expectedUpdatedAt?: string;
-  color: string | null; inputMode: "boolean" | "quantity"; unitLabel: string;
+  inputMode: "boolean" | "quantity"; unitLabel: string;
 }
-export const blankLookup = (): LookupDraft => ({ name: "", isActive: true, light: "GREEN", parentId: null, color: null, inputMode: "boolean", unitLabel: "" });
+export const blankLookup = (): LookupDraft => ({ name: "", isActive: true, light: "GREEN", parentId: null, inputMode: "boolean", unitLabel: "" });
 
 /** A lookup row plus the extra fields some kinds have. */
 export type LookupRow = LookupSetting & { color?: string | null; inputMode?: "boolean" | "quantity"; unitLabel?: string | null };
@@ -23,10 +23,11 @@ const INPUT_MODES = { boolean: "是否完成", quantity: "數量" } as const;
 
 /**
  * 名稱型設定清單（客戶分類、客戶狀態、負責部門、商品分類、網路平台、日誌類型、工作類型、日誌平台）：
- * 共用 `SortableSettingsTable`，在列上直接改名稱與該類型的欄位（狀態燈號、平台顏色、上層分類、輸入方式／單位）。
+ * 共用 `SortableSettingsTable`，在列上直接改名稱與該類型的欄位（狀態燈號、上層分類、輸入方式／單位）；
+ * 日誌平台的顏色是另一顆按鈕（使用者 2026-12-22），由呼叫端開小視窗選色。
  * 刪除只給結構性清單裡沒人使用的列；固定狀態（正常、已歇業）不移動、不停用、不刪除。
  */
-export function LookupSettingsTable({ kind, label, rows, editable, busy, draft, setDraft, onSave, onReorder, onToggle, onDelete }: {
+export function LookupSettingsTable({ kind, label, rows, editable, busy, draft, setDraft, onSave, onReorder, onToggle, onDelete, onColor }: {
   kind: string;
   label: string;
   rows: readonly LookupRow[];
@@ -38,6 +39,8 @@ export function LookupSettingsTable({ kind, label, rows, editable, busy, draft, 
   onReorder: (ids: number[]) => Promise<boolean>;
   onToggle: (row: LookupRow) => void;
   onDelete?: (row: LookupRow) => void;
+  /** 只有日誌平台使用。 */
+  onColor?: (row: LookupRow) => void;
 }) {
   const status = kind === "customer_status", platform = kind === "worklog-platforms";
   const current = draft ?? blankLookup();
@@ -55,7 +58,6 @@ export function LookupSettingsTable({ kind, label, rows, editable, busy, draft, 
           aria-label={light.label} title={light.label} disabled={busy} className={"cy-lookup-color " + light.code.toLowerCase()}
           onClick={() => change({ light: light.code })} />)}
       </div> : null}
-      {platform ? <ColorSwatches label="顏色" value={current.color} colors={WORK_LOG_PLATFORM_COLORS} disabled={busy} onChange={color => change({ color })} /> : null}
     </div>,
   }];
   if (kind === "item_category") columns.push({
@@ -83,6 +85,8 @@ export function LookupSettingsTable({ kind, label, rows, editable, busy, draft, 
   return <SortableSettingsTable label={label} rows={rows} rowName={row => row.name} columns={columns} editable={editable} busy={busy}
     editingId={draft ? draft.id ?? null : undefined} onSave={onSave} onCancel={() => setDraft(null)}
     onEdit={row => setDraft({ ...blankLookup(), id: row.id, name: row.name, isActive: row.isActive, light: row.light ?? "GREEN", parentId: row.parentId ?? null,
-      color: row.color ?? null, inputMode: row.inputMode ?? "boolean", unitLabel: row.unitLabel ?? "", expectedUpdatedAt: row.updatedAt })}
-    onReorder={onReorder} onToggle={onToggle} onDelete={onDelete} canDelete={row => !row.pin && (row.usageCount ?? 1) === 0} />;
+      inputMode: row.inputMode ?? "boolean", unitLabel: row.unitLabel ?? "", expectedUpdatedAt: row.updatedAt })}
+    onReorder={onReorder} onToggle={onToggle} onDelete={onDelete} canDelete={row => !row.pin && (row.usageCount ?? 1) === 0}
+    rowAction={platform && onColor ? (row, disabled) => <IconButton variant="table" icon={<ColorDot color={row.color} />} tooltip="顏色"
+      label={`修改顏色「${row.name}」`} disabled={disabled} onClick={() => onColor(row)} /> : undefined} />;
 }

@@ -45,7 +45,7 @@ This is especially important for WorkLog categories, platforms, score values and
 Structural lookup `code` is stable after creation. It is an internal identifier: the UI never asks for or shows it, and the server generates one when a create request omits it (customer statuses keep their `S` numbering). Existing codes are never rewritten. Normal maintenance changes:
 
 - display name;
-- display order (drag / up-down; no numeric field in the UI);
+- display order (drag, or arrow keys on the focused handle; no numeric field and no up/down buttons);
 - active/inactive state;
 - Item Category parent where applicable.
 

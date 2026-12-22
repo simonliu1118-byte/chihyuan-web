@@ -119,6 +119,28 @@ test("UI source: no 代碼 or 排序 inputs, drag handle, in-row editing, disabl
  assert.match(read("src/runtime/modules/module-settings.css"),/@media \(max-width: 820px\)[\s\S]*tbody tr > td::before \{ content: none; \}/);
 });
 
+test("UI source: no up/down row buttons; platform colour is its own button and small dialog",()=>{
+ const panel=read("src/runtime/modules/ModuleSettingsPanel.tsx"),lookup=read("src/runtime/modules/LookupSettingsTable.tsx"),table=read("src/runtime/modules/SortableSettingsTable.tsx"),swatches=read("src/ui/forms/ColorSwatches.tsx");
+ assert.doesNotMatch(table,/triangleUp|triangleDown|label=\{`[上下]移/);
+ assert.match(lookup,/label=\{`修改顏色「\$\{row\.name\}」`\}/);
+ assert.doesNotMatch(lookup,/<ColorSwatches/,"the inline name edit has no colour grid");
+ assert.match(panel,/<Dialog open size="small" title=\{`顏色：\$\{colorRow\.name\}`\} dismissible=\{!busy\}/);
+ assert.match(swatches,/addEventListener\("change", commit\)/,"custom colour saves once, when picked");
+});
+
+test("platform name and colour are saved independently",async()=>{
+ const f=fixture("ADMIN");try{
+  ok(await f.call("/worklog-platforms","POST",{name:"甲"}));
+  let row=ok(await f.call("")).workLogPlatforms[0];
+  assert.equal(row.color,null,"new platforms start without a colour");
+  ok(await f.call("/worklog-platforms/"+row.id,"PATCH",{name:row.name,isActive:true,color:"#1877f2",expectedUpdatedAt:row.updatedAt}));
+  f.sql.prepare("UPDATE work_log_platforms SET updated_at=?").run(t);
+  ok(await f.call("/worklog-platforms/"+row.id,"PATCH",{name:"乙",isActive:true,expectedUpdatedAt:t}));
+  row=ok(await f.call("")).workLogPlatforms[0];
+  assert.deepEqual([row.name,row.color],["乙","#1877f2"]);
+ }finally{f.sql.close()}
+});
+
 test("colour pills are washed out and readable (WCAG 4.5) for any colour, light and dark",()=>{
  const colors=[...WORK_LOG_PLATFORM_COLORS.map(c=>c.value),"#ee4d2d","#000000","#ffffff","#ffff00","#00ff00","#0000ff","#ff0000","#fefefe","#010101","#808080"];
  for(const color of colors)for(const [theme,tone] of Object.entries(chipTones(color))){

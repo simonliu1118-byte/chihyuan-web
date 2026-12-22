@@ -20,7 +20,7 @@ interface IconButtonProps {
 const SHORT_TIPS = new Map<ReactNode, string>([
   [Icons.edit, "修改"], [Icons.remove, "刪除"], [Icons.undo, "撤回"], [Icons.cancel, "取消"], [Icons.history, "操作紀錄"],
   [Icons.add, "新增"], [Icons.print, "列印"], [Icons.camera, "照片"], [Icons.settings, "設定"], [Icons.eye, "查看"], [Icons.retry, "重試"],
-  [Icons.disable, "停用"], [Icons.enable, "啟用"], [Icons.triangleUp, "上移"], [Icons.triangleDown, "下移"],
+  [Icons.disable, "停用"], [Icons.enable, "啟用"],
 ]);
 /** Square icon-only action with the same sizing tokens as other compact buttons. */
 export function IconButton({ icon, label, onClick, disabled = false, variant = "default", tone = "default", expanded, controls, tooltip }: IconButtonProps) {

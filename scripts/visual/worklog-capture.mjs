@@ -130,9 +130,19 @@ for(const width of [1440,390]){
  for(const [tab,key,first] of [["工作類型","categories","門市作業"],["日誌類型","types","日常回報"],["日誌平台","platforms","蝦皮"]]){
   await d.getByText(tab,{exact:true}).first().click();await d.getByRole("table",{name:tab}).waitFor();await capture("settings-"+key);
   await d.getByRole("button",{name:`修改「${first}」`}).click();
-  if(key==="platforms"&&!await d.getByRole("radio",{name:"橘紅"}).isChecked())throw Error("swatch");
+  if(await d.getByRole("radio").count())throw Error("colour grid in name edit");
   if((await d.getByRole("textbox",{name:"名稱"}).boundingBox()).width<100)throw Error("name input squeezed "+key);
   await capture("settings-"+key+"-edit");await d.getByRole("button",{name:"取消",exact:true}).click();
+  if(await d.getByRole("button",{name:/^(上移|下移)/}).count())throw Error("arrow buttons");
+  if(key==="platforms"){
+   await d.getByRole("button",{name:`修改顏色「${first}」`}).click();const picker=p.getByRole("dialog",{name:`顏色：${first}`});
+   if(!await picker.getByRole("radio",{name:"橘紅"}).isChecked())throw Error("swatch");
+   await capture("settings-platforms-color");
+   const saved=p.waitForRequest(r=>r.method()==="PATCH"&&r.url().endsWith("/worklog-platforms/1"));
+   await picker.getByRole("radio",{name:"天藍"}).click();
+   if((await saved).postDataJSON().color!=="#00a0e9")throw Error("colour not saved");
+   await picker.waitFor({state:"hidden"});
+  }
   await d.getByRole("button",{name:"＋ 新增"+tab}).click();await d.getByRole("textbox",{name:"名稱"}).fill("新項目");await capture("settings-"+key+"-new");
   await d.getByRole("button",{name:"取消",exact:true}).click();
  }

@@ -13,6 +13,8 @@ import { useFeedbackMessage } from "../../ui/feedback/FeedbackProvider";
 import { useUnsavedChangesGuard } from "../../ui/foundation/useUnsavedChangesGuard";
 import { useConfirmation } from "../../ui/overlays/useConfirmation";
 import "./module-settings.css";
+import { ColorSwatches } from "../../ui/forms/ColorSwatches";
+import { WORK_LOG_PLATFORM_COLORS } from "../../../shared/settings";
 import { LookupSettingsTable, blankLookup, type LookupDraft, type LookupRow } from "./LookupSettingsTable";
 import { SortableSettingsTable, type SettingsColumn } from "./SortableSettingsTable";
 import { OPEN_MODULE_SETTINGS_EVENT, SETTINGS_SAVED_EVENT, takeModuleSettingsRequest } from "./settings-events";
@@ -76,6 +78,8 @@ export function ModuleSettingsPanel({ role, only, onDirtyChange, footerHost, ini
   const [marginDirty, setMarginDirty] = useState(false);
   const [syncDirty, setSyncDirty] = useState(false);
   const [lookupDraft, setLookupDraft] = useState<LookupDraft | null>(null);
+  const [colorId, setColorId] = useState<number | null>(null);
+  const [colorError, setColorError] = useState("");
   const { confirm, confirmationDialog } = useConfirmation();
   const dirty = marginDirty || syncDirty || lookupDraft !== null || score !== null || (!!snapshot && (target !== (snapshot.workLogScoringConfig?.targetAverageDailyScore ?? "") || minimum !== (snapshot.workLogScoringConfig?.minimumAverageDailyScore ?? "")));
   useUnsavedChangesGuard({ active: dirty, blocked: busy });
@@ -108,10 +112,9 @@ export function ModuleSettingsPanel({ role, only, onDirtyChange, footerHost, ini
     catch (e) { setError(message(e)); }
     finally { setBusy(false); }
   }
-  /** 日誌平台帶顏色、工作類型帶輸入方式與單位、客戶狀態帶燈號；其他清單只有名稱（與上層分類）。 */
-  function extraFields(value: { color?: string | null; inputMode?: "boolean" | "quantity"; unitLabel?: string | null; light?: string }) {
-    return section === "worklog-platforms" ? { color: value.color ?? null }
-      : section === "worklog-categories" ? { inputMode: value.inputMode ?? "boolean", unitLabel: value.unitLabel || null }
+  /** 工作類型帶輸入方式與單位、客戶狀態帶燈號；其他清單只有名稱（與上層分類）。平台顏色另由選色視窗送出，省略＝不變。 */
+  function extraFields(value: { inputMode?: "boolean" | "quantity"; unitLabel?: string | null; light?: string }) {
+    return section === "worklog-categories" ? { inputMode: value.inputMode ?? "boolean", unitLabel: value.unitLabel || null }
       : status ? { light: value.light ?? "GREEN" } : {};
   }
   function saveLookup() {
@@ -134,6 +137,17 @@ export function ModuleSettingsPanel({ role, only, onDirtyChange, footerHost, ini
   function toggleLookup(row: LookupRow) {
     void save(`${lookupPath}/${row.id}`, "PATCH", { name: row.name, isActive: !row.isActive, parentId: row.parentId ?? null,
       expectedUpdatedAt: row.updatedAt, ...extraFields(row) });
+  }
+  /** 日誌平台顏色：點色塊立即儲存並關閉；失敗留在視窗內顯示原因（資料重新讀取，可直接再點一次）。 */
+  async function saveColor(row: LookupRow, color: string | null) {
+    if ((row.color ?? null) === color) { setColorId(null); return; }
+    setBusy(true); setColorError("");
+    try {
+      await saveSetting(`worklog-platforms/${row.id}`, "PATCH", { name: row.name, isActive: row.isActive, color, expectedUpdatedAt: row.updatedAt });
+      setSnapshot(await loadSettings()); setColorId(null); setNotice("設定已儲存");
+      window.dispatchEvent(new CustomEvent(SETTINGS_SAVED_EVENT));
+    } catch (e) { setColorError(message(e)); await loadSettings().then(setSnapshot).catch(() => undefined); }
+    finally { setBusy(false); }
   }
   async function deleteLookup(row: LookupSetting) {
     if (!(await confirm({ title: "刪除設定", description: `確定刪除「${row.name}」？目前沒有任何資料使用它。`, confirmLabel: "刪除", confirmTone: "danger" }))) return;
@@ -165,6 +179,7 @@ export function ModuleSettingsPanel({ role, only, onDirtyChange, footerHost, ini
   const actions = (buttons: React.ReactNode) => footerHost ? createPortal(buttons, footerHost) : <div className="cy-op-form-footer">{buttons}</div>;
   const rows = snapshot ? rowsFor(snapshot, section) : [];
   const sectionLabel = sections.find(row => row.key === section)?.label ?? "";
+  const colorRow: LookupRow | undefined = snapshot?.workLogPlatforms.find(row => row.id === colorId);
   const hasAdd = !!snapshot && editable && !["item_erp_sync", "item_name_tag", "item_margin"].includes(section);
   return <>
     {error ? <div className="cy-op-notice danger" role="alert">{error}<button className="cy-op-button" disabled={busy} onClick={() => loadSettings().then(install).then(() => setError("")).catch(e => setError(message(e)))}>重新讀取</button></div> : null}
@@ -194,7 +209,12 @@ export function ModuleSettingsPanel({ role, only, onDirtyChange, footerHost, ini
       {!editable ? <p className="cy-settings-readonly">僅超級管理員可修改</p> : null}
       <LookupSettingsTable key={section} kind={section} label={sectionLabel} rows={rows} editable={editable} busy={busy}
         draft={lookupDraft} setDraft={setLookupDraft} onSave={saveLookup} onReorder={reorder} onToggle={toggleLookup}
-        onDelete={structural && section !== "item_platform" ? row => void deleteLookup(row) : undefined} />
+        onDelete={structural && section !== "item_platform" ? row => void deleteLookup(row) : undefined}
+        onColor={row => { setColorError(""); setNotice(""); setColorId(row.id); }} />
+      {colorRow ? <Dialog open size="small" title={`顏色：${colorRow.name}`} dismissible={!busy} onClose={() => setColorId(null)}>
+        {colorError ? <p className="cy-op-notice danger" role="alert">{colorError}</p> : null}
+        <ColorSwatches label="顏色" value={colorRow.color ?? null} colors={WORK_LOG_PLATFORM_COLORS} disabled={busy} onChange={color => void saveColor(colorRow, color)} />
+      </Dialog> : null}
       {confirmationDialog}
     </>}
   </>;

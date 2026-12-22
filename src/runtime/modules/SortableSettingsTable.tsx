@@ -17,11 +17,11 @@ export interface SettingsColumn<Row> {
 }
 
 /**
- * 可拖拉排序、表格內編輯的設定清單（使用者 2026-12-22）：握把｜項次｜欄位…｜操作（↑↓、修改、停用／啟用、刪除）。
+ * 可拖拉排序、表格內編輯的設定清單（使用者 2026-12-22）：握把｜項次｜欄位…｜操作（修改、另加的列動作、停用／啟用、刪除）。
  * 第一個欄位是名稱；手機仍是一列一筆（不轉卡片），其他欄位排在名稱下面第二行。沒有數字「排序」欄：
- * 順序就是畫面順序，拖放、握把上的 ↑↓ 或操作欄的上移／下移立即儲存。固定列（pin）不移動。
+ * 順序就是畫面順序，拖放（手機觸控拖拉）或聚焦握把後按鍵盤 ↑↓ 立即儲存；不放上移／下移按鈕。固定列（pin）不移動。
  */
-export function SortableSettingsTable<Row extends SortableRow>({ label, rows, rowName, columns, editingId, editable, busy, onEdit, onSave, onCancel, onReorder, onToggle, canDelete, onDelete }: {
+export function SortableSettingsTable<Row extends SortableRow>({ label, rows, rowName, columns, editingId, editable, busy, onEdit, onSave, onCancel, onReorder, onToggle, canDelete, onDelete, rowAction }: {
   label: string;
   rows: readonly Row[];
   rowName: (row: Row) => string;
@@ -38,6 +38,8 @@ export function SortableSettingsTable<Row extends SortableRow>({ label, rows, ro
   onToggle: (row: Row) => void;
   canDelete?: (row: Row) => boolean;
   onDelete?: (row: Row) => void;
+  /** 某些清單多一顆列按鈕（日誌平台的「修改顏色」），排在修改後面。 */
+  rowAction?: (row: Row, disabled: boolean) => ReactNode;
 }) {
   const movable = rows.filter(row => !row.pin);
   const [order, setOrder] = useState<number[] | null>(null);
@@ -61,7 +63,6 @@ export function SortableSettingsTable<Row extends SortableRow>({ label, rows, ro
     setOrder(next);
     void onReorder(next).then(saved => { if (!saved) setOrder(null); });
   }
-  function step(id: number, by: -1 | 1) { if (canMove) commit(move(ids, id, ids.indexOf(id) + by)); }
   function over(event: DragEvent, id: number) {
     if (dragging === null || dragging === id) return;
     event.preventDefault();
@@ -70,7 +71,7 @@ export function SortableSettingsTable<Row extends SortableRow>({ label, rows, ro
   function handleKeys(event: KeyboardEvent, id: number) {
     if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
     event.preventDefault();
-    step(id, event.key === "ArrowUp" ? -1 : 1);
+    if (canMove) commit(move(ids, id, ids.indexOf(id) + (event.key === "ArrowUp" ? -1 : 1)));
   }
   // Enter 跳到同列下一欄，最後一欄才儲存；Esc 取消。按鈕保留自己的 Enter。
   function editKeys(event: KeyboardEvent<HTMLTableRowElement>) {
@@ -83,7 +84,7 @@ export function SortableSettingsTable<Row extends SortableRow>({ label, rows, ro
     if (next) next.focus(); else onSave();
   }
 
-  const actions = editable ? (onDelete ? 5 : 4) : 0;
+  const actions = editable ? 2 + (rowAction ? 1 : 0) + (onDelete ? 1 : 0) : 0;
   const cellClass = (index: number) => index === 0 ? "cy-lookup-main" : "cy-lookup-sub";
   const editRow = (number: number | null) => <tr key={editingId ?? "new"} className="editing" onKeyDown={editKeys}>
     <td className="cy-lookup-grip" />
@@ -113,7 +114,7 @@ export function SortableSettingsTable<Row extends SortableRow>({ label, rows, ro
       <tbody>
         {shown.map((row, index) => {
           if (editingId === row.id) return editRow(index + 1);
-          const name = rowName(row), at = ids.indexOf(row.id);
+          const name = rowName(row);
           return <tr key={row.id} data-setting-row={row.id} className={(row.isActive ? "" : "inactive") + (dragging === row.id ? " dragging" : "")}
             onDragOver={event => { if (!row.pin) over(event, row.id); }} onDrop={event => { event.preventDefault(); commit(ids); }}>
             <td className="cy-lookup-grip">{row.pin || !editable ? null
@@ -132,11 +133,8 @@ export function SortableSettingsTable<Row extends SortableRow>({ label, rows, ro
                 <span className="cy-sheet-value">{content}{position === 0 && !row.isActive ? <> <StatusChip tone="neutral">停用</StatusChip></> : null}</span></td>;
             })}
             {editable ? <td className="cy-sheet-ops"><RowActions>
-              {row.pin ? <><RowActionSlot /><RowActionSlot /></> : <>
-                <IconButton variant="table" icon={Icons.triangleUp} label={`上移「${name}」`} disabled={!canMove || at <= 0} onClick={() => step(row.id, -1)} />
-                <IconButton variant="table" icon={Icons.triangleDown} label={`下移「${name}」`} disabled={!canMove || at >= ids.length - 1} onClick={() => step(row.id, 1)} />
-              </>}
               <IconButton variant="table" icon={Icons.edit} label={`修改「${name}」`} disabled={busy || editing} onClick={() => onEdit(row)} />
+              {rowAction?.(row, busy || editing)}
               {row.pin ? <RowActionSlot /> : <IconButton variant="table" icon={row.isActive ? Icons.disable : Icons.enable}
                 label={`${row.isActive ? "停用" : "啟用"}「${name}」`} disabled={busy || editing} onClick={() => onToggle(row)} />}
               {!onDelete ? null : canDelete?.(row) ? <IconButton variant="table" tone="danger" icon={Icons.remove}

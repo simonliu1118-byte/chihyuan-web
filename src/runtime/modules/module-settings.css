@@ -49,7 +49,6 @@
   .cy-sheet-table.cy-lookup-table tbody tr.editing > td[data-label="說明"] ~ td[data-label="備註"], .cy-sheet-table.cy-lookup-table tbody tr.editing > td[data-label="說明"] { margin-left: var(--cy-settings-indent); }
   .cy-sheet-table.cy-lookup-table tbody tr.editing > td.cy-sheet-ops { flex-basis: auto; align-self: flex-start; margin-top: 3px; }
   .cy-sheet-table.cy-lookup-table tbody tr.editing .cy-lookup-main .cy-f-cell { border: 1px solid var(--cy-border); border-radius: var(--cy-radius-sm); background: var(--cy-surface); }
-  .cy-lookup-table .cy-lookup-name-edit > .cy-swatches { padding-inline: 4px; }
   .cy-sheet-table.cy-lookup-table tbody tr.editing { background: color-mix(in srgb, var(--cy-accent-soft) 60%, var(--cy-surface)); }
   .cy-sheet-table.cy-lookup-table tbody tr.editing > td { background: transparent; }
   .cy-sheet-table.cy-lookup-table tbody tr > td.cy-lookup-empty { flex: 1 1 100%; padding: 10px; }
@@ -64,7 +63,6 @@
 .cy-lookup-name-edit { display: flex; flex-wrap: wrap; min-width: 0; }
 .cy-lookup-name-edit > .cy-f-cell { flex: 1 1 8em; }
 .cy-lookup-name-edit.stacked > .cy-f-cell { flex-basis: 100%; }
-.cy-lookup-name-edit > .cy-swatches { flex-basis: 100%; padding: 4px 8px 6px; }
 .cy-lookup-colors { display: flex; align-items: center; gap: 4px; padding: 0 6px; border-left: 1px solid var(--cy-border); }
 .cy-lookup-color { --pill: #1f9a55; width: 16px; height: 16px; padding: 0; border: 2px solid var(--cy-surface); border-radius: 50%; background: var(--pill);
   box-shadow: 0 0 0 1px var(--cy-border); cursor: pointer; }
