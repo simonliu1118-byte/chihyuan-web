@@ -2,6 +2,7 @@ import {HrLeaveService,HrLeaveError} from "../hr/hr-leave-service";
 import {HrRosterError} from "../hr/hr-roster-service";
 import {HrCompService} from "../hr/hr-comp-service";
 import {AuditService} from "../audit/audit-service";
+import {HrSettingsService} from "../hr/hr-settings-service";
 import {HrValidationError,date,integer,object,required} from "../hr/hr-validation";
 import type {HrContext} from "../hr/hr-service";
 import {success,failure,json} from "./response";
@@ -27,11 +28,15 @@ export async function handleHrPhase2bRoute(request:Request,db:D1Database,ctx:HrC
  try {
   if(setting){
    if(request.method==="GET")return success(await leave.types(),id);
+   if(request.method==="PUT")return success(await new HrSettingsService(db).reorder("leave-types",await body(),ctx,10),id);
    if(request.method==="POST"||request.method==="PATCH"){
     const v=await body(),itemId=request.method==="PATCH"?integer(v.id,"id",true):null;
     const existing=itemId?await db.prepare("SELECT * FROM hr_leave_types WHERE id=?").bind(itemId).first<Record<string,unknown>>():null;
     if(itemId&&!existing)throw new HrValidationError("id","假別不存在",404);
-    const name=required(v.name,"name",100),sort=integer(v.sortOrder??0,"sortOrder"),active=v.isActive===false?0:1;
+    // 順序只由拖拉排序決定：修改保留原順序，新增排在最後（畫面不送 sortOrder）。
+    const sort=v.sortOrder!=null?integer(v.sortOrder,"sortOrder"):existing?Number(existing.sort_order)
+     :Number((await db.prepare("SELECT COALESCE(MAX(sort_order),0)+10 AS next FROM hr_leave_types").first<{next:number}>())?.next??10);
+    const name=required(v.name,"name",100),active=v.isActive===false?0:1;
     if(v.payRatio!=null&&(typeof v.payRatio!=='number'||!Number.isFinite(v.payRatio)||v.payRatio<0||v.payRatio>1))throw new HrValidationError('payRatio','公司假給薪比例須介於0至1');
     const statements:D1PreparedStatement[]=[];
     if(existing?.is_statutory===1)statements.push(db.prepare("UPDATE hr_leave_types SET name=name,sort_order=?,is_active=?,updated_at=? WHERE id=?").bind(sort,active,ctx.now,itemId));
