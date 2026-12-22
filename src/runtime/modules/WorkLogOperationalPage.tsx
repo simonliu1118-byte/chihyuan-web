@@ -576,12 +576,12 @@ export function WorkLogOperationalPage() {
        if(!e.target.value)patchEntry(i,{categories:r.categories.filter((_,k)=>k!==j)});
        else if(!c)patchEntry(i,{categories:[{key:key("category"),workLogCategoryId:+e.target.value,quantity:"1"}]});
        else selectCategory(i,j,+e.target.value);
-      }}><option value="">請選擇</option>{configuration?.categories.filter(a=>a.isActive||a.id===c?.workLogCategoryId).map(a=><option key={a.id} value={a.id} disabled={r.categories.some((v,k)=>k!==j&&v.workLogCategoryId===a.id)}>{a.name}</option>)}</select>)}
+      }}><option value="">{compact?"工作類型":"請選擇"}</option>{configuration?.categories.filter(a=>a.isActive||a.id===c?.workLogCategoryId).map(a=><option key={a.id} value={a.id} disabled={r.categories.some((v,k)=>k!==j&&v.workLogCategoryId===a.id)}>{a.name}</option>)}</select>)}
       {r.categories.length>0&&configuration?.categories.some(a=>a.isActive&&!r.categories.some(c=>c.workLogCategoryId===a.id))&&<button aria-label="加入工作類型" className="cy-op-button mini soft" type="button" onClick={()=>addCategory(i)}>＋</button>}</div>},
-    {label:"工作內容",view:r=>r.content,edit:(r,i)=><textarea className="cy-op-input" rows={1} maxLength={4000} value={r.content} onChange={e=>patchEntry(i,{content:e.target.value})}/>},
-    {label:"平台",width:"14%",view:r=><>{r.platformId?platformLabel(r.platformId):""}</>,edit:(r,i)=><select className="cy-op-input" value={r.platformId??""} onChange={e=>patchEntry(i,{platformId:+e.target.value||null})}><option value=""></option>{configuration?.platforms.filter(a=>a.isActive||r.platformId===a.id).map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select>},
-    {label:"數量",width:"10%",view:r=>r.categories.map(c=>categoryById.get(c.workLogCategoryId!)?.inputMode==="boolean"?"✓":c.quantity).join("、")||"—",edit:(r,i)=><div className="wl-stack">{r.categories.map((c,j)=>categoryById.get(c.workLogCategoryId!)?.inputMode==="boolean"?<span key={c.key}>✓</span>:<input className="cy-op-input" key={c.key} aria-label="數量" inputMode="decimal" value={c.quantity} onChange={e=>patchCategory(i,j,{quantity:e.target.value})}/>)}</div>},
-    {label:"備註",width:"17%",view:r=><>{r.note}</>,edit:(r,i)=><input className="cy-op-input" maxLength={500} value={r.note} onChange={e=>patchEntry(i,{note:e.target.value})}/>},
+    {label:"工作內容",view:r=>r.content,edit:(r,i)=><textarea className="cy-op-input" rows={1} maxLength={4000} placeholder={compact?"工作內容":undefined} value={r.content} onChange={e=>patchEntry(i,{content:e.target.value})}/>},
+    {label:"平台",width:"14%",view:r=><>{r.platformId?platformLabel(r.platformId):""}</>,edit:(r,i)=><select className="cy-op-input" value={r.platformId??""} onChange={e=>patchEntry(i,{platformId:+e.target.value||null})}><option value="">{compact?"平台":""}</option>{configuration?.platforms.filter(a=>a.isActive||r.platformId===a.id).map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select>},
+    {label:"數量",width:"10%",view:r=>r.categories.map(c=>categoryById.get(c.workLogCategoryId!)?.inputMode==="boolean"?"✓":c.quantity).join("、")||"—",edit:(r,i)=><div className="wl-stack">{r.categories.map((c,j)=>categoryById.get(c.workLogCategoryId!)?.inputMode==="boolean"?<span key={c.key}>✓</span>:<input className="cy-op-input" key={c.key} aria-label="數量" placeholder={compact?"數量":undefined} inputMode="decimal" value={c.quantity} onChange={e=>patchCategory(i,j,{quantity:e.target.value})}/>)}</div>},
+    {label:"備註",width:"17%",view:r=><>{r.note}</>,edit:(r,i)=><input className="cy-op-input" maxLength={500} placeholder={compact?"備註":undefined} value={r.note} onChange={e=>patchEntry(i,{note:e.target.value})}/>},
   ];
   if(scored)columns.push({label:selected?.statusCode==="reviewed"?"得分":"試算",width:"11%",view:r=>{
     const entry=selected?.entries.find(e=>"entry-"+e.id===r.key);
@@ -661,12 +661,12 @@ export function WorkLogOperationalPage() {
            {label:"工作日數",required:true,view:null,edit:<input className="cy-op-input" inputMode="decimal" disabled={busy} value={reviewDraft.workDays} onChange={e=>setReviewDraft({...reviewDraft,workDays:e.target.value})}/>},
            {label:"主管意見",view:null,edit:<input className="cy-op-input" disabled={busy} value={reviewDraft.remark} onChange={e=>setReviewDraft({...reviewDraft,remark:e.target.value})}/>},
           ]}]}/>
-          <table className="cy-op-table cy-rt"><thead><tr><th>工作內容</th><th style={{width:"15%"}}>試算</th><th style={{width:"18%"}}>核定分數</th><th style={{width:"28%"}}>項目備註</th></tr></thead>
+          <table className="cy-op-table cy-rt wl-review"><thead><tr><th>工作內容</th><th style={{width:"15%"}}>試算</th><th style={{width:"18%"}}>核定分數</th><th style={{width:"28%"}}>項目備註</th></tr></thead>
           <tbody>{reviewDraft.entries.map((entry,i)=><tr key={entry.entryId}>
             <td data-label="工作內容">{entry.content}</td>
             <td data-label="試算">{estimate(reviewDraft.record.entries[i].categories)||"—"}</td>
-            <td data-label="核定分數"><input className="cy-op-input" aria-label={"第"+(i+1)+"項核定分數"} inputMode="decimal" disabled={busy} value={entry.score} onChange={e=>setReviewDraft({...reviewDraft,entries:reviewDraft.entries.map(r=>r===entry?{...r,score:e.target.value}:r)})}/></td>
-            <td data-label="項目備註"><input className="cy-op-input" aria-label={"第"+(i+1)+"項備註"} disabled={busy} value={entry.remark} onChange={e=>setReviewDraft({...reviewDraft,entries:reviewDraft.entries.map(r=>r===entry?{...r,remark:e.target.value}:r)})}/></td>
+            <td data-label="核定分數"><input className="cy-op-input" aria-label={"第"+(i+1)+"項核定分數"} inputMode="decimal" placeholder={compact?"核定分數":undefined} disabled={busy} value={entry.score} onChange={e=>setReviewDraft({...reviewDraft,entries:reviewDraft.entries.map(r=>r===entry?{...r,score:e.target.value}:r)})}/></td>
+            <td data-label="項目備註"><input className="cy-op-input" aria-label={"第"+(i+1)+"項備註"} placeholder={compact?"項目備註":undefined} disabled={busy} value={entry.remark} onChange={e=>setReviewDraft({...reviewDraft,entries:reviewDraft.entries.map(r=>r===entry?{...r,remark:e.target.value}:r)})}/></td>
           </tr>)}</tbody></table></>}
     </FormSection>
   </form> : null}

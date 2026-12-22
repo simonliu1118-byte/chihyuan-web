@@ -66,6 +66,8 @@ for(const width of [1440,390]){
  Object.assign(rows[0],returned);await p.reload();await p.waitForTimeout(850);if(width===390){await p.getByText(/2026.12.20/).first().click()}
  await p.getByText(/主管退回：/).waitFor();await capture("returned-draft");
  await click("修改");await capture("returned-edit");
+ rows[0].scoring=true;await p.reload();await p.waitForTimeout(850);if(width===390){await p.getByText(/2026.12.20/).first().click()}
+ await click("修改");await capture("scored-edit");rows[0].scoring=false;
  admin=true;await p.reload();await p.waitForTimeout(850);
  const date=day=>p.getByText(new RegExp("2026.12."+day)).filter({visible:true}).first().click();
  await capture("admin-list");if(width===390){await date(17)}
@@ -98,7 +100,7 @@ for(const width of [1440,390]){
  if(await employee.inputValue()!=="0")throw Error("stale employee");
  await store.selectOption("unassigned");await employee.selectOption("3");
  await click("工作日誌");await p.waitForTimeout(600);
- await date(16);await click("確認與計分");await capture("score");
+ await date(16);await capture("scored-view");await click("確認與計分");await capture("score");
  if(!await p.getByRole("dialog").getByRole("button",{name:"確認與計分",exact:true}).count())throw Error("scored label");
  await click("取消");
  await p.reload();await p.waitForTimeout(800);await date(15);

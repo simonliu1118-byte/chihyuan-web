@@ -83,7 +83,7 @@ export const actionLabels: Record<string,string> = {
   "contractor.deleted":"刪除協力廠商","contractor.disabled":"停用協力廠商","contractor.enabled":"啟用協力廠商","contractor_price.adjusted":"調整代工單價","bom.deleted":"刪除材料清單","bom.disabled":"停用材料清單","bom.enabled":"啟用材料清單","contractor_price.created":"新增代工單價",
   "contractor_price.changed":"修改代工單價","bom.created":"新增材料清單",
   "bom.changed":"修改材料清單","bom_recipe.created":"新增材料清單","bom_recipe.changed":"修改材料清單",
-  "work_log.scoring.member":"調整日誌計分人員",
+  "work_log.scoring.member":"調整日誌計分人員","work_log.scoring.changed":"計分設定變更",
   "work_log.created":"新增工作日誌","work_log.updated":"修改工作日誌",
   "work_log.submitted":"送出工作日誌","work_log.withdrawn":"撤回工作日誌",
   "work_log.review.submitted":"送出工作日誌","work_log.review.withdrawn":"撤回工作日誌","work_log.review.returned":"退回工作日誌",
@@ -140,7 +140,7 @@ const fields:Record<string,string> = {
   phones:"電話",addresses:"地址",notes:"備註",parts:"出庫料件",spec:"規格",
   baseUnit:"基準單位",cost:"成本",costTaxMode:"成本稅別",storePrice:"門市價",clinicPrice:"診所價",
   unitConversions:"單位換算",defectDescription:"瑕疵內容",handling:"處理方式",employeeId:"人員",contractorId:"協力廠商",
-  pricingUnit:"計價單位",subject:"主旨",personSnapshot:"拜訪對象",contactId:"聯絡人",
+  pricingUnit:"計價單位",subject:"主旨",personSnapshot:"拜訪對象",contactId:"聯絡人",scoringEnabled:"計分",
   profileNotes:"客戶描述",prospectItems:"潛在銷售品項",fullNameSnapshot:"客戶全稱",
 };
 // An unmapped key is never shown raw (BD-054 readability); add it to the map above instead.
