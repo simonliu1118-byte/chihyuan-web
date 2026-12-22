@@ -149,3 +149,8 @@ test("0115 wiring and UI source: toggle pills, coloured pills in view and review
  assert.match(read("src/runtime/modules/ModuleSettingsPanel.tsx"),/WORK_LOG_PLATFORM_COLORS/);
  assert.match(read("src/ui/forms/Field.tsx"),/<input type=\{type\} \{\.\.\.input\} \/><StatusChip/);
 });
+
+test("V0.34.14: platform colour has a custom colour picker after the swatches", () => {
+  const panel = readFileSync("src/runtime/modules/ModuleSettingsPanel.tsx", "utf8");
+  assert.match(panel, /<label className="cy-color-custom"><span>自訂<\/span><input type="color" aria-label="自訂顏色"/);
+});

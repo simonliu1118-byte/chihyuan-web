@@ -48,3 +48,8 @@
 
 /* 商品設定 › 品名標籤：筆數靠右。 */
 @media (min-width: 821px) { .cy-name-tag-table th.cy-name-tag-count, .cy-name-tag-table td.cy-name-tag-count { text-align: right; } }
+/* 日誌平台：色塊後的「自訂」顏色選擇器，外觀與膠囊同高（V0.34.14）。 */
+.cy-color-custom { display: inline-flex; align-items: center; gap: 4px; min-height: 22px; padding: 0 2px 0 8px; border: 1px solid var(--cy-border); border-radius: 999px; font-size: var(--cy-fs-sm); color: var(--cy-text); cursor: pointer; }
+.cy-color-custom input[type="color"] { width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+.cy-color-custom input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+.cy-color-custom input[type="color"]::-webkit-color-swatch { border: 1px solid var(--cy-border); border-radius: 50%; }
