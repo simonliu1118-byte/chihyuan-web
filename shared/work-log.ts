@@ -19,6 +19,14 @@ export interface WorkLogPlatformRef {
   isActive: boolean;
 }
 
+export interface WorkLogTypeRef {
+  id: number;
+  code: string;
+  name: string;
+  sortOrder: number;
+  isActive: boolean;
+}
+
 export interface WorkLogScoringRow {
   id: number;
   workLogCategoryId: number | null;
@@ -45,6 +53,8 @@ export interface WorkLogConfiguration {
   people?:WorkLogPerson[];
   categories: readonly WorkLogCategoryRef[];
   platforms: readonly WorkLogPlatformRef[];
+  /** 日誌類型（設定）；沒有任何啟用項目時日誌固定使用「日誌」。 */
+  types: readonly WorkLogTypeRef[];
   scoringRows: readonly WorkLogScoringRow[];
   scoringConfig: WorkLogScoringConfig | null;
 }
@@ -77,6 +87,8 @@ export interface WorkLogSummary {
   dateTo: string;
   workDays: string;
   typeCode: string;
+  /** 設定中的類型名稱；不在清單的舊值為 null，畫面顯示原代碼。 */
+  typeName?: string | null;
   employeeId: number;
   statusCode: WorkLogStatusCode;
   reviewedBy: number | null;
@@ -92,6 +104,10 @@ export interface WorkLogDetail extends WorkLogSummary {
   reviewerName?:string|null;
   employee: { employeeNo: string | null; displayName: string | null };
   reviewRemark: string | null;
+  /** 主管退回（僅草稿有值；重新送出即清除，歷程留在異動紀錄）。 */
+  returnReason?: string | null;
+  returnedAt?: string | null;
+  returnedByName?: string | null;
   createdAt: string;
   entries: readonly WorkLogEntry[];
 }

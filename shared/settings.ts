@@ -122,6 +122,18 @@ export interface UpdateWorkLogPlatformSettingRequest {
   expectedUpdatedAt: string;
 }
 
+export interface WorkLogTypeSetting {
+  id: number;
+  code: string;
+  name: string;
+  sortOrder: number;
+  isActive: boolean;
+  updatedAt: string;
+}
+
+export type CreateWorkLogTypeSettingRequest = CreateWorkLogPlatformSettingRequest;
+export type UpdateWorkLogTypeSettingRequest = UpdateWorkLogPlatformSettingRequest;
+
 export interface WorkLogScoringRowSetting {
   id: number;
   workLogCategoryId: number | null;
@@ -162,6 +174,7 @@ export interface SettingsSnapshot {
   appTags: readonly AppTagSetting[];
   workLogCategories: readonly WorkLogCategorySetting[];
   workLogPlatforms: readonly WorkLogPlatformSetting[];
+  workLogTypes: readonly WorkLogTypeSetting[];
   workLogScoringRows: readonly WorkLogScoringRowSetting[];
   workLogScoringConfig: {
     targetAverageDailyScore: string | null;

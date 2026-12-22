@@ -25,6 +25,7 @@ type LogRow = {
   status_code: WorkLogStatusCode;
   reviewed_by: number | null;
   reviewed_at: string | null;
+  type_name?: string | null; return_reason?: string | null; returned_at?: string | null; returned_by_name?: string | null;
   review_remark?: string | null;
   final_score: number | null;
   average_daily_score: number | null;
@@ -37,6 +38,7 @@ export interface WorkLogRecordState {
   scoring:boolean;
   id: number;
   employeeId: number;
+  typeCode: string;
   statusCode: WorkLogStatusCode;
   workDaysScaled4: number;
   revision: number;
@@ -88,6 +90,7 @@ function toSummary(row: LogRow): WorkLogSummary {
     dateTo: row.date_to,
     workDays: formatScaled4(row.work_days),
     typeCode: row.type_code,
+    typeName: row.type_name ?? null,
     employeeId: row.employee_id,
     statusCode: row.status_code,
     reviewedBy: row.reviewed_by,
@@ -145,7 +148,7 @@ export class WorkLogRepository {
       : 30;
     params.push(limit + 1);
     const result = await this.db.prepare(`
-      SELECT l.scoring_enabled,(SELECT COALESCE(display_name,employee_no) FROM app_members WHERE id=l.employee_id) employee_name,l.id,l.log_date,l.date_from,l.date_to,l.work_days,l.type_code,
+      SELECT l.scoring_enabled,(SELECT COALESCE(display_name,employee_no) FROM app_members WHERE id=l.employee_id) employee_name,l.id,l.log_date,l.date_from,l.date_to,l.work_days,l.type_code,(SELECT name FROM work_log_types WHERE code=l.type_code) type_name,
              l.employee_id,l.status_code,l.reviewed_by,l.reviewed_at,l.final_score,
              l.average_daily_score,l.updated_at,l.revision
         FROM work_logs l
@@ -163,7 +166,7 @@ export class WorkLogRepository {
   async getDetail(workLogId: number): Promise<WorkLogDetail | null> {
     const results = await this.db.batch([
       this.db.prepare(`
-        SELECT note,scoring_enabled,(SELECT COALESCE(display_name,employee_no) FROM app_members WHERE id=work_logs.reviewed_by) reviewer_name,id,log_date,date_from,date_to,work_days,type_code,employee_id,status_code,
+        SELECT note,scoring_enabled,(SELECT COALESCE(display_name,employee_no) FROM app_members WHERE id=work_logs.reviewed_by) reviewer_name,id,log_date,date_from,date_to,work_days,type_code,(SELECT name FROM work_log_types WHERE code=work_logs.type_code) type_name,return_reason,returned_at,(SELECT COALESCE(display_name,employee_no) FROM app_members WHERE id=work_logs.returned_by) returned_by_name,employee_id,status_code,
                reviewed_by,reviewed_at,review_remark,final_score,average_daily_score,created_at,updated_at,revision
           FROM work_logs WHERE id=? LIMIT 1
       `).bind(workLogId),
@@ -200,6 +203,7 @@ export class WorkLogRepository {
       ...toSummary(row),
       employee: { employeeNo: owner?.employee_no ?? null, displayName: owner?.display_name ?? null },
       note:row.note,reviewerName:row.reviewer_name,reviewRemark: row.review_remark ?? null,
+      returnReason: row.return_reason ?? null, returnedAt: row.returned_at ?? null, returnedByName: row.returned_by_name ?? null,
       createdAt: row.created_at ?? row.updated_at,
       entries: entries.map((entry) => ({
         id: entry.id,
@@ -221,12 +225,13 @@ export class WorkLogRepository {
 
   async getRecordState(workLogId: number): Promise<WorkLogRecordState | null> {
     const row = await this.db.prepare(`
-      SELECT scoring_enabled,id,employee_id,status_code,work_days,revision
+      SELECT scoring_enabled,id,employee_id,type_code,status_code,work_days,revision
         FROM work_logs WHERE id=? LIMIT 1
-    `).bind(workLogId).first<{scoring_enabled:number;id:number;employee_id:number;status_code:WorkLogStatusCode;work_days:number;revision:number}>();
+    `).bind(workLogId).first<{scoring_enabled:number;id:number;employee_id:number;type_code:string;status_code:WorkLogStatusCode;work_days:number;revision:number}>();
     return row ? {
       scoring:!!row.scoring_enabled,id: row.id,
       employeeId: row.employee_id,
+      typeCode: row.type_code,
       statusCode: row.status_code,
       workDaysScaled4: row.work_days,
       revision: row.revision,
@@ -266,6 +271,11 @@ export class WorkLogRepository {
     }]));
   }
 
+  async activeTypeCodes(): Promise<ReadonlySet<string>> {
+    const result = await this.db.prepare("SELECT code FROM work_log_types WHERE is_active=1").all<{code:string}>();
+    return new Set((result.results ?? []).map((row) => row.code));
+  }
+
   async entryIds(workLogId: number): Promise<ReadonlySet<number>> {
     const result = await this.db.prepare("SELECT id FROM work_log_entries WHERE work_log_id=?").bind(workLogId).all<{id:number}>();
     return new Set((result.results ?? []).map((row) => row.id));
@@ -278,7 +288,9 @@ export class WorkLogRepository {
       this.db.prepare(`SELECT id,code,name,sort_order,is_active FROM work_log_platforms${active} ORDER BY sort_order,id`),
       this.db.prepare(`SELECT id,work_log_category_id,custom_name,score_value,description,note,sort_order,is_active FROM work_log_scoring_rows${active} ORDER BY sort_order,id`),
       this.db.prepare("SELECT target_average_daily_score,minimum_average_daily_score,revision,updated_at FROM work_log_scoring_config WHERE id=1 LIMIT 1"),
+      this.db.prepare(`SELECT id,code,name,sort_order,is_active FROM work_log_types${active} ORDER BY sort_order,id`),
     ]);
+    const types = (results[4]?.results ?? []) as Array<{id:number;code:string;name:string;sort_order:number;is_active:number}>;
     const categories = (results[0]?.results ?? []) as Array<{id:number;code:string;name:string;input_mode:"boolean"|"quantity";unit_label:string|null;sort_order:number;is_active:number}>;
     const platforms = (results[1]?.results ?? []) as Array<{id:number;code:string;name:string;sort_order:number;is_active:number}>;
     const scoring = (results[2]?.results ?? []) as Array<{id:number;work_log_category_id:number|null;custom_name:string|null;score_value:number|null;description:string|null;note:string|null;sort_order:number;is_active:number}>;
@@ -286,6 +298,7 @@ export class WorkLogRepository {
     return {
       categories: categories.map((row) => ({id:row.id,code:row.code,name:row.name,inputMode:row.input_mode,unitLabel:row.unit_label,sortOrder:row.sort_order,isActive:row.is_active===1})),
       platforms: platforms.map((row) => ({id:row.id,code:row.code,name:row.name,sortOrder:row.sort_order,isActive:row.is_active===1})),
+      types: types.map((row) => ({id:row.id,code:row.code,name:row.name,sortOrder:row.sort_order,isActive:row.is_active===1})),
       scoringRows: scoring.map((row) => ({id:row.id,workLogCategoryId:row.work_log_category_id,customName:row.custom_name,scoreValue:row.score_value==null?null:formatScaled4(row.score_value),description:row.description,note:row.note,sortOrder:row.sort_order,isActive:row.is_active===1})),
       scoringConfig: config ? {targetAverageDailyScore:config.target_average_daily_score==null?null:formatScaled4(config.target_average_daily_score),minimumAverageDailyScore:config.minimum_average_daily_score==null?null:formatScaled4(config.minimum_average_daily_score),revision:config.revision,updatedAt:config.updated_at} : null,
     };

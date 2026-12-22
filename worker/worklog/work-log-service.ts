@@ -109,6 +109,7 @@ export class WorkLogService {
 
   async create(raw: unknown, context: WorkLogMutationContext): Promise<WorkLogDetail> {
     const input = normalizeCreateWorkLogRequest(raw);
+    await this.validateType(input.typeCode);
     await this.validateProfileReferences(input);
     const id = await this.persistence.create(input, context);
     return this.getDetail(id, { actorMemberId: context.actorMemberId, allowCrossEmployeeRead: true });
@@ -123,6 +124,7 @@ export class WorkLogService {
     if (state.statusCode !== "created") {
       throw new WorkLogServiceError("WORK_LOG_EDIT_NOT_ALLOWED", 409, "Only created WorkLog may be ordinarily edited");
     }
+    await this.validateType(input.typeCode, state.typeCode);
     await this.validateProfileReferences(input);
     const changed = await this.persistence.updateCreated(id, input, context);
     if (!changed) this.throwRevisionConflict();
@@ -188,6 +190,25 @@ export class WorkLogService {
     return this.getDetail(id, { actorMemberId: context.actorMemberId, allowCrossEmployeeRead: true });
   }
 
+  /** 主管退回：待確認 → 草稿，必填理由；本人不可退回自己的日誌。 */
+  async returnForEdit(workLogId: number, raw: unknown, context: WorkLogMutationContext): Promise<WorkLogDetail> {
+    if (context.allowReview !== true) {
+      throw new WorkLogServiceError("WORK_LOG_REVIEW_NOT_ALLOWED", 403, "WorkLog review permission is required");
+    }
+    const id = normalizeId(workLogId);
+    const input = normalizeWorkLogTransitionRequest(raw);
+    const state = await this.requireState(id);
+    this.assertRevision(state, input.expectedRevision);
+    if (state.statusCode !== "pending_review") {
+      throw new WorkLogServiceError("WORK_LOG_TRANSITION_NOT_ALLOWED", 422, "WorkLog must be pending review");
+    }
+    if(state.employeeId===context.actorMemberId) throw new WorkLogServiceError("WORK_LOG_REVIEW_NOT_ALLOWED",403,"Cannot return own log");
+    if(!input.reason) throw new FieldValidationError({reason:"請填寫退回理由"});
+    const changed = await this.persistence.returnForEdit(state, input.reason, context);
+    if (!changed) this.throwRevisionConflict();
+    return this.getDetail(id, { actorMemberId: context.actorMemberId, allowCrossEmployeeRead: true });
+  }
+
   async deleteCreated(workLogId: number, expectedRevision: number, context: WorkLogMutationContext): Promise<void> {
     const id = normalizeId(workLogId);
     if (!Number.isInteger(expectedRevision) || expectedRevision <= 0) throw new FieldValidationError({ expectedRevision: "必須是正整數" });
@@ -222,6 +243,13 @@ export class WorkLogService {
     return this.getDetail(id, { actorMemberId: context.actorMemberId, allowCrossEmployeeRead: true });
   }
 
+  /** 有啟用的日誌類型時必須選清單中的項目；修改草稿時可保留原值（舊資料或已停用的類型）。 */
+  private async validateType(typeCode: string, current?: string): Promise<void> {
+    if (typeCode === current) return;
+    const codes = await this.repository.activeTypeCodes();
+    if (codes.size > 0 && !codes.has(typeCode)) throw new FieldValidationError({ typeCode: "請選擇日誌類型" });
+  }
+
   private async validateProfileReferences(input: NormalizedWorkLogProfile): Promise<void> {
     const categoryIds = input.entries.flatMap((entry) => entry.categories.map((category) => category.workLogCategoryId));
     const platformIds = input.entries.flatMap((entry) => entry.platformId == null ? [] : [entry.platformId]);
@@ -239,10 +267,10 @@ export class WorkLogService {
       entry.categories.forEach((categoryInput, categoryIndex) => {
         const category = categories.get(categoryInput.workLogCategoryId);
         const path = `entries.${entryIndex}.categories.${categoryIndex}`;
-        if (!category) errors[`${path}.workLogCategoryId`] = "分類不存在";
-        else if (!category.isActive) errors[`${path}.workLogCategoryId`] = "分類已停用";
+        if (!category) errors[`${path}.workLogCategoryId`] = "工作類型不存在";
+        else if (!category.isActive) errors[`${path}.workLogCategoryId`] = "工作類型已停用";
         else if (category.inputMode === "boolean" && categoryInput.quantityScaled4 !== 10_000) {
-          errors[`${path}.quantity`] = "boolean 分類的數量必須為 1";
+          errors[`${path}.quantity`] = "boolean 工作類型的數量必須為 1";
         }
       });
     });

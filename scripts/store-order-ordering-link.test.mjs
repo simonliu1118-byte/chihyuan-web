@@ -218,8 +218,8 @@ test("removing the only contribution deletes the 叫貨 line; a sent 叫貨單 c
 });
 test("0113 migration, backup columns, validators and docs agree",()=>{
  const migrations=readdirSync(new URL("../migrations/",import.meta.url)).filter(f=>f.endsWith(".sql")).sort();
- assert.equal(migrations.at(-1),"0113_store_order_ordering_links.sql");
- assert.match(read("worker/backup/portable-backup.ts"),/CURRENT_MIGRATION = "0113_store_order_ordering_links"/);
+ assert.equal(migrations.at(-1),"0114_worklog_return_and_types.sql");
+ assert.match(read("worker/backup/portable-backup.ts"),/CURRENT_MIGRATION = "0114_worklog_return_and_types"/);
  assert.match(read("worker/backup/schema-columns.ts"),/"store_order_ordering_links":/);
  assert.match(read("scripts/validate_d1_local.py"),/0113_store_order_ordering_links\.sql/);
  assert.match(read("scripts/validate_schema.py"),/store_order_ordering_links/);

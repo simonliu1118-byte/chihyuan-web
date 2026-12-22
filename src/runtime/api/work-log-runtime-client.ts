@@ -81,7 +81,7 @@ export function deleteWorkLogCreated(
 
 function transition(
   workLogId: number,
-  action: "submit" | "withdraw" | "cancel-review",
+  action: "submit" | "withdraw" | "return" | "cancel-review",
   input: WorkLogTransitionRequest,
 ): Promise<WorkLogDetail> {
   return apiRequest<WorkLogDetail>(
@@ -106,6 +106,13 @@ export function withdrawWorkLog(
   input: WorkLogTransitionRequest,
 ): Promise<WorkLogDetail> {
   return transition(workLogId, "withdraw", input);
+}
+
+export function returnWorkLog(
+  workLogId: number,
+  input: WorkLogTransitionRequest,
+): Promise<WorkLogDetail> {
+  return transition(workLogId, "return", input);
 }
 
 export function reviewWorkLog(

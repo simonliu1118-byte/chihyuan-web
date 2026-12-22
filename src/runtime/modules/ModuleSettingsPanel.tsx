@@ -27,7 +27,7 @@ import { deleteSetting, loadSettings, saveSetting } from "../api/settings-audit-
  * A module's own settings (BD-043 authority unchanged): structural lookups are Super Admin-only,
  * WorkLog configuration is Admin or Super Admin. Each module opens only its own sections.
  */
-export type SettingsSection = "department" | "customer_category" | "customer_status" | "item_category" | "item_erp_sync" | "item_name_tag" | "item_platform" | "item_margin" | "worklog-categories" | "worklog-platforms" | "scoring";
+export type SettingsSection = "department" | "customer_category" | "customer_status" | "item_category" | "item_erp_sync" | "item_name_tag" | "item_platform" | "item_margin" | "worklog-types" | "worklog-categories" | "worklog-platforms" | "scoring";
 type Section = SettingsSection;
 const allSections: { key: Section; label: string; structural?: boolean }[] = [
   { key: "customer_category", label: "客戶分類", structural: true }, { key: "customer_status", label: "客戶狀態", structural: true },
@@ -36,7 +36,7 @@ const allSections: { key: Section; label: string; structural?: boolean }[] = [
   { key: "item_name_tag", label: "品名標籤" },
   { key: "item_platform", label: "網路平台", structural: true },
   { key: "item_margin", label: "平台費用與優惠", structural: true },
-  { key: "worklog-categories", label: "日誌類別" }, { key: "worklog-platforms", label: "日誌平台" },
+  { key: "worklog-types", label: "日誌類型" }, { key: "worklog-categories", label: "工作類型" }, { key: "worklog-platforms", label: "日誌平台" },
   { key: "scoring", label: "計分設定" },
 ];
 interface Draft {
@@ -44,7 +44,7 @@ interface Draft {
   parentId: number | null; inputMode: "boolean" | "quantity"; unitLabel: string; light: string;
 }
 const EMPTY_SNAPSHOT = { departments: [], customerCategories: [], customerStatuses: [], regions: [], itemCategories: [], itemPlatforms: [], appTags: [],
-  workLogCategories: [], workLogPlatforms: [], workLogScoringRows: [], workLogScoringConfig: null } as unknown as SettingsSnapshot;
+  workLogCategories: [], workLogPlatforms: [], workLogTypes: [], workLogScoringRows: [], workLogScoringConfig: null } as unknown as SettingsSnapshot;
 const blank = (): Draft => ({ code: "", name: "", sortOrder: 0, isActive: true, parentId: null, inputMode: "boolean", unitLabel: "", light: "GREEN" });
 
 function message(error: unknown): string {
@@ -60,6 +60,7 @@ function rowsFor(snapshot: SettingsSnapshot, section: Section): readonly LookupS
     case "item_platform": return snapshot.itemPlatforms;
     case "worklog-categories": return snapshot.workLogCategories;
     case "worklog-platforms": return snapshot.workLogPlatforms;
+    case "worklog-types": return snapshot.workLogTypes;
     default: return [];
   }
 }
@@ -186,11 +187,11 @@ export function ModuleSettingsPanel({ role, only, onDirtyChange, footerHost, ini
       
     </FormSection>
   </form>
-      <section className="cy-op-panel"><div className="cy-op-panel-header"><h2>計分參考列</h2></div><table className="cy-op-table cy-rt"><thead><tr><th>類別／名稱</th><th>分數</th><th>說明</th><th className="is-center">狀態</th><th className="is-center" style={{width:rowActionsWidth(1)}}>操作</th></tr></thead><tbody>{snapshot.workLogScoringRows.map(row => <tr key={row.id}>
-       <td data-label="類別／名稱" data-priority="title">{snapshot.workLogCategories.find(c => c.id === row.workLogCategoryId)?.name ?? row.customName}</td><td data-label="分數">{row.scoreValue ?? "—"}</td><td data-label="說明">{row.description}</td><td data-label="狀態" className="is-center">{row.isActive ? "啟用" : "停用"}</td><td data-label="操作"><RowActions><IconButton variant="table" icon={Icons.edit} label="修改計分參考列" disabled={busy} onClick={() => setScore(row)}/></RowActions></td>
+      <section className="cy-op-panel"><div className="cy-op-panel-header"><h2>計分參考列</h2></div><table className="cy-op-table cy-rt"><thead><tr><th>工作類型／名稱</th><th>分數</th><th>說明</th><th className="is-center">狀態</th><th className="is-center" style={{width:rowActionsWidth(1)}}>操作</th></tr></thead><tbody>{snapshot.workLogScoringRows.map(row => <tr key={row.id}>
+       <td data-label="工作類型／名稱" data-priority="title">{snapshot.workLogCategories.find(c => c.id === row.workLogCategoryId)?.name ?? row.customName}</td><td data-label="分數">{row.scoreValue ?? "—"}</td><td data-label="說明">{row.description}</td><td data-label="狀態" className="is-center">{row.isActive ? "啟用" : "停用"}</td><td data-label="操作"><RowActions><IconButton variant="table" icon={Icons.edit} label="修改計分參考列" disabled={busy} onClick={() => setScore(row)}/></RowActions></td>
       </tr>)}</tbody></table></section>
       {score ? <form id={formId+"-score"} onKeyDown={enterAdvancesFields} className="cy-op-panel cy-op-form-card" onSubmit={event => { event.preventDefault(); void save("worklog-scoring-rows", "PUT", { ...score, scoreValue: score.scoreValue || null, expectedUpdatedAt: score.updatedAt }); }}>
-    <FormSection><h2>{score.id ? "編輯" : "新增"}參考列</h2><div className="cy-op-grid-two"><Field label="類別" size="m"><select className="cy-op-input" value={score.workLogCategoryId ?? ""} onChange={e => setScore({ ...score, workLogCategoryId: e.target.value ? Number(e.target.value) : null, customName: e.target.value ? null : "" })}><option value="">自訂名稱</option>{snapshot.workLogCategories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>{score.workLogCategoryId == null ? <Field label="名稱" size="m" required><input className="cy-op-input" value={score.customName ?? ""} onChange={e => setScore({ ...score, customName: e.target.value })} /></Field> : null}<Field label="分數" size="s"><input className="cy-op-input" inputMode="decimal" value={score.scoreValue ?? ""} onChange={e => setScore({ ...score, scoreValue: e.target.value })} /></Field><Field label="排序" size="s"><input className="cy-op-input" type="number" min="0" step="1" value={score.sortOrder ?? 0} onChange={e => setScore({ ...score, sortOrder: Number(e.target.value) })} /></Field><Field label="說明" size="l"><input className="cy-op-input" value={score.description ?? ""} onChange={e => setScore({ ...score, description: e.target.value })} /></Field><Field label="備註" size="l"><input className="cy-op-input" value={score.note ?? ""} onChange={e => setScore({ ...score, note: e.target.value })} /></Field><CheckField  label="啟用" size="s"  checked={score.isActive ?? true} onChange={e => setScore({ ...score, isActive: e.target.checked })} /></div>{actions(<><button type="button" className="cy-op-button" disabled={busy} onClick={() => setScore(null)}>取消</button><button type="submit" form={formId+"-score"} className="cy-op-button primary" disabled={busy}>儲存</button></>)}
+    <FormSection><h2>{score.id ? "編輯" : "新增"}參考列</h2><div className="cy-op-grid-two"><Field label="工作類型" size="m"><select className="cy-op-input" value={score.workLogCategoryId ?? ""} onChange={e => setScore({ ...score, workLogCategoryId: e.target.value ? Number(e.target.value) : null, customName: e.target.value ? null : "" })}><option value="">自訂名稱</option>{snapshot.workLogCategories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>{score.workLogCategoryId == null ? <Field label="名稱" size="m" required><input className="cy-op-input" value={score.customName ?? ""} onChange={e => setScore({ ...score, customName: e.target.value })} /></Field> : null}<Field label="分數" size="s"><input className="cy-op-input" inputMode="decimal" value={score.scoreValue ?? ""} onChange={e => setScore({ ...score, scoreValue: e.target.value })} /></Field><Field label="排序" size="s"><input className="cy-op-input" type="number" min="0" step="1" value={score.sortOrder ?? 0} onChange={e => setScore({ ...score, sortOrder: Number(e.target.value) })} /></Field><Field label="說明" size="l"><input className="cy-op-input" value={score.description ?? ""} onChange={e => setScore({ ...score, description: e.target.value })} /></Field><Field label="備註" size="l"><input className="cy-op-input" value={score.note ?? ""} onChange={e => setScore({ ...score, note: e.target.value })} /></Field><CheckField  label="啟用" size="s"  checked={score.isActive ?? true} onChange={e => setScore({ ...score, isActive: e.target.checked })} /></div>{actions(<><button type="button" className="cy-op-button" disabled={busy} onClick={() => setScore(null)}>取消</button><button type="submit" form={formId+"-score"} className="cy-op-button primary" disabled={busy}>儲存</button></>)}
     </FormSection>
   </form> : null}
     </> : <>

@@ -138,7 +138,8 @@ export class WorkLogPersistence {
     const results = await this.db.batch([
       this.db.prepare(`
         UPDATE work_logs
-           SET status_code=?1,updated_at=?2,updated_by=?3,revision=revision+1
+           SET status_code=?1,updated_at=?2,updated_by=?3,revision=revision+1,
+               returned_by=NULL,returned_at=NULL,return_reason=NULL
          WHERE id=?4 AND revision=?5 AND status_code=?6
       `).bind(toStatus,context.now,context.actorMemberId,state.id,state.revision,state.statusCode),
       this.audit.prepareRecord({
@@ -149,6 +150,29 @@ export class WorkLogPersistence {
       },{
         sql:"changes() = 1 AND EXISTS(SELECT 1 FROM work_logs WHERE id=? AND revision=? AND status_code=?)",
         values:[state.id,nextRevision,toStatus],
+      }),
+    ]);
+    return Number(results[0]?.meta?.changes ?? 0) === 1;
+  }
+
+  async returnForEdit(state: WorkLogRecordState, reason: string, context: WorkLogMutationContext): Promise<boolean> {
+    assertContext(context);
+    const nextRevision = state.revision + 1;
+    const results = await this.db.batch([
+      this.db.prepare(`
+        UPDATE work_logs
+           SET status_code='created',returned_by=?1,returned_at=?2,return_reason=?3,
+               updated_at=?2,updated_by=?1,revision=revision+1
+         WHERE id=?4 AND revision=?5 AND status_code='pending_review'
+      `).bind(context.actorMemberId,context.now,reason,state.id,state.revision),
+      this.audit.prepareRecord({
+        entityType:"work_log",entityKey:String(state.id),action:"work_log.review.returned",
+        actorEmployeeId:context.actorMemberId,occurredAt:context.now,requestId:context.requestId,
+        statusFrom:"pending_review",statusTo:"created",
+        metadata:{ reason },
+      },{
+        sql:"changes() = 1 AND EXISTS(SELECT 1 FROM work_logs WHERE id=? AND revision=? AND status_code='created')",
+        values:[state.id,nextRevision],
       }),
     ]);
     return Number(results[0]?.meta?.changes ?? 0) === 1;

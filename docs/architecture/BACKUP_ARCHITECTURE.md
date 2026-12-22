@@ -362,3 +362,5 @@ V0.33.54（0111）：`CURRENT_MIGRATION` 為 `0111_stocktake_manual_records`；�
 V0.33.52（0110）：`CURRENT_MIGRATION` 為 `0110_application_display_order`；新增納入備份的 `application_display_order`（側欄「工具」順序）。
 
 V0.33.47（0108）：`CURRENT_MIGRATION` 為 `0109_item_photos`；新增納入備份的 `item_photos`（只有中繼資料；JPEG 本體在私有 R2 `ITEM_FILES`，不在備份內）。
+
+V0.34.11（0114）：`CURRENT_MIGRATION` 為 `0114_worklog_return_and_types`；新增納入備份的 `work_log_types`（日誌類型），`work_logs` 多 `returned_by`／`returned_at`／`return_reason`。只新增資料表與可空欄位，不需資料升級；舊備份補空表、欄位為 NULL。

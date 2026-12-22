@@ -21,6 +21,8 @@ const variableActions=[
  "sales_work_order.erp.filled","sales_work_order.erp.corrected",
  "sales_work_order.waiting_stock","sales_work_order.picked","sales_work_order.shipped",
  "sales_work_order.voided","work_log.review.submitted","work_log.review.withdrawn",
+ // Written once by hand in production (switching an old log to unscored), not by the worker.
+ "work_log.scoring.changed",
  "defect.reopened","defect.resolved",
 ];
 test("all worker audit action literals and dynamic action choices have Chinese labels",()=>{
@@ -52,4 +54,9 @@ test("ERP query display is server-gated and every Audit row is a single-line sen
  assert.match(page,/<ExpandToggle /);
  assert.match(styles,/\.cy-change-log-sub \.cy-sheet-value\{padding:1px 8px;font-size:var\(--cy-fs-xs\)/);
  assert.doesNotMatch(source,/entityLabel\(event\.entityType\) \+ " #"/);
+});
+
+test("the scoring change on a work log reads in Chinese, action and field",()=>{
+ assert.match(source,/"work_log\.scoring\.changed":"計分設定變更"/);
+ assert.match(source,/scoringEnabled:"計分"/);
 });
