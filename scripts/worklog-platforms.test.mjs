@@ -152,5 +152,5 @@ test("0115 wiring and UI source: toggle pills, coloured pills in view and review
 
 test("V0.34.14: platform colour has a custom colour picker after the swatches", () => {
   const panel = readFileSync("src/runtime/modules/ModuleSettingsPanel.tsx", "utf8");
-  assert.match(panel, /<label className="cy-color-custom"><span>自訂<\/span><input type="color" aria-label="自訂顏色"/);
+  assert.match(panel, /<span className="cy-color-custom"><span aria-hidden="true">自訂<\/span><input type="color" aria-label="自訂顏色"/);
 });

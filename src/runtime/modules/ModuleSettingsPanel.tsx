@@ -206,7 +206,7 @@ export function ModuleSettingsPanel({ role, only, onDirtyChange, footerHost, ini
       {[{ value: null, label: "無" }, ...WORK_LOG_PLATFORM_COLORS, ...(draft.color && !WORK_LOG_PLATFORM_COLORS.some(c => c.value === draft.color) ? [{ value: draft.color, label: draft.color }] : [])].map(option =>
         <CheckField key={option.label} type="radio" name={formId + "-color"} label={option.label} pill={{ color: option.value }} checked={draft.color === option.value} onChange={() => setDraft({ ...draft, color: option.value })} />)}
       {/* 自訂顏色（使用者 2026-12-22）：色塊之外可用顏色選擇器自己挑；文字黑／白由 StatusChip 依對比自動決定。 */}
-      <label className="cy-color-custom"><span>自訂</span><input type="color" aria-label="自訂顏色" disabled={busy} value={draft.color ?? "#3d63d2"} onChange={e => setDraft({ ...draft, color: e.target.value.toLowerCase() })} /></label></div> : null}</div>{actions(<><button type="button" className="cy-op-button" disabled={busy} onClick={() => setDraft(null)}>取消</button><button type="submit" form={formId+"-lookup"} className="cy-op-button primary" disabled={busy}>儲存</button></>)}
+      <span className="cy-color-custom"><span aria-hidden="true">自訂</span><input type="color" aria-label="自訂顏色" disabled={busy} value={draft.color ?? "#3d63d2"} onChange={e => setDraft({ ...draft, color: e.target.value.toLowerCase() })} /></span></div> : null}</div>{actions(<><button type="button" className="cy-op-button" disabled={busy} onClick={() => setDraft(null)}>取消</button><button type="submit" form={formId+"-lookup"} className="cy-op-button primary" disabled={busy}>儲存</button></>)}
     </FormSection>
   </form> : null}
     </>}
