@@ -1,0 +1,11 @@
+.cy-swatches { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px; }
+.cy-swatch { position: relative; box-sizing: border-box; display: inline-grid; flex: none; place-items: center; width: 22px; height: 22px; min-height: 0; margin: 0; padding: 0;
+  border: 1px solid var(--cy-border); border-radius: 4px; background: var(--cy-surface); color: var(--cy-text-muted); cursor: pointer; }
+.cy-swatch.none { background: linear-gradient(to top right, transparent calc(50% - 1px), var(--cy-danger) calc(50% - 1px), var(--cy-danger) calc(50% + 1px), transparent calc(50% + 1px)) var(--cy-surface); }
+.cy-swatch[aria-checked="true"], .cy-swatch.selected { box-shadow: 0 0 0 2px var(--cy-surface), 0 0 0 4px var(--cy-accent); }
+.cy-swatch.custom:not(.selected) { background: conic-gradient(#f6b4b4, #fbe7a1, #bfe8b3, #aee3ee, #bcc6f6, #e6bdf0, #f6b4b4); color: #222; }
+.cy-swatch.custom .cy-icon { width: 14px; height: 14px; }
+.cy-swatch:focus-visible, .cy-swatch.custom:focus-within { outline: 2px solid var(--cy-accent); outline-offset: 3px; }
+.cy-swatch input[type="color"] { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; }
+.cy-swatch:disabled { cursor: default; opacity: .6; }
+@media (max-width: 820px) { .cy-swatches { gap: 8px; } .cy-swatches .cy-swatch { width: 26px; height: 26px; min-width: 0; min-height: 0; } }

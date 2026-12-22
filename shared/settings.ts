@@ -30,7 +30,7 @@ export interface RegionSetting extends Omit<LookupSetting, "updatedAt"> {
 export interface ReorderLookupSettingsRequest { ids: number[] }
 
 export interface CreateLookupSettingRequest {
-  /** Not asked for customer statuses: the server assigns one. */
+  /** 省略時由伺服器產生（使用者不填代碼）。 */
   code?: string;
   light?: string;
   name: string;
@@ -84,7 +84,8 @@ export interface WorkLogCategorySetting {
 }
 
 export interface CreateWorkLogCategorySettingRequest {
-  code: string;
+  /** 省略時由伺服器產生。 */
+  code?: string;
   name: string;
   inputMode: "boolean" | "quantity";
   unitLabel?: string | null;
@@ -117,7 +118,8 @@ export const WORK_LOG_PLATFORM_COLORS: readonly { value: string; label: string }
 ];
 
 export interface CreateWorkLogPlatformSettingRequest {
-  code: string;
+  /** 省略時由伺服器產生。 */
+  code?: string;
   name: string;
   sortOrder?: number;
   /** 只有日誌平台使用。 */

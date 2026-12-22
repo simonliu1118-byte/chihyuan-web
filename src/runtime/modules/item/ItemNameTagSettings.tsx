@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import { apiRequest } from "../../../api/client";
 import { IconButton } from "../../../ui/actions/IconButton";
 import { Icons } from "../../../ui/actions/icons";
@@ -53,20 +53,20 @@ export function ItemNameTagSettings() {
   return <>
     {message ? <p role="alert" className="cy-notice cy-notice-error">{message}</p> : null}
     <div className="cy-lookup-table-wrap">
-      <table className="cy-sheet-table cy-lookup-table cy-name-tag-table" aria-label="品名標籤">
+      <table className="cy-sheet-table cy-lookup-table cy-name-tag-table" aria-label="品名標籤" style={{ "--cy-settings-ops": "70px" } as CSSProperties}>
         <colgroup><col /><col style={{ width: "9em" }} /><col style={{ width: 76 }} /><col style={{ width: 56 }} /><col style={{ width: rowActionsWidth(2) }} /></colgroup>
         <thead><tr>
-          <th scope="col">標籤</th><th scope="col">分類</th><th scope="col">狀態</th><th scope="col" className="cy-name-tag-count">筆數</th><th scope="col" className="cy-sheet-ops">操作</th>
+          <th scope="col" className="cy-lookup-main">標籤</th><th scope="col" className="cy-lookup-sub">分類</th><th scope="col" className="cy-lookup-sub">狀態</th><th scope="col" className="cy-lookup-sub cy-name-tag-count">筆數</th><th scope="col" className="cy-sheet-ops">操作</th>
         </tr></thead>
         <tbody>
           {rows.map(row => {
             const open = row.status === "pending" || editing === row.tag;
             return <tr key={row.tag} className={open ? "editing" : ""}
               onKeyDown={event => { if (open && event.key === "Enter" && !(event.nativeEvent as globalThis.KeyboardEvent).isComposing) { event.preventDefault(); void save(row); } if (event.key === "Escape" && editing === row.tag) cancel(row); }}>
-              <td data-label="標籤"><span className="cy-sheet-value">{row.tag}</span></td>
-              <td data-label="分類">{open ? select(row) : <span className="cy-sheet-value">{ITEM_NAME_TAG_KIND_LABELS[row.kind]}</span>}</td>
-              <td data-label="狀態"><span className="cy-sheet-value"><StatusChip tone={row.status === "pending" ? "warning" : "success"}>{row.status === "pending" ? "待確認" : "已確認"}</StatusChip></span></td>
-              <td data-label="筆數" className="cy-name-tag-count"><span className="cy-sheet-value">{row.itemCount}</span></td>
+              <td data-label="標籤" className="cy-lookup-main"><span className="cy-sheet-value">{row.tag}</span></td>
+              <td data-label="分類" className="cy-lookup-sub">{open ? select(row) : <span className="cy-sheet-value">{ITEM_NAME_TAG_KIND_LABELS[row.kind]}</span>}</td>
+              <td data-label="狀態" className="cy-lookup-sub"><span className="cy-sheet-value"><StatusChip tone={row.status === "pending" ? "warning" : "success"}>{row.status === "pending" ? "待確認" : "已確認"}</StatusChip></span></td>
+              <td data-label="筆數" className="cy-lookup-sub cy-name-tag-count"><span className="cy-sheet-value">{row.itemCount}<span className="cy-name-tag-unit"> 筆</span></span></td>
               <td className="cy-sheet-ops"><RowActions>
                 {row.status === "pending"
                   ? <><IconButton variant="table" icon={Icons.check} label={`確認「${row.tag}」`} disabled={busy || !kindOf(row)} onClick={() => void save(row)} /><RowActionSlot /></>

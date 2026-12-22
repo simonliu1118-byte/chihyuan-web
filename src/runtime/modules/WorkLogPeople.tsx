@@ -16,6 +16,6 @@ export function WorkLogPeople(){
  }
  return <section className="cy-op-panel"><div className="cy-op-panel-header"><h2>計分人員</h2></div>
  {error&&<p role="alert">{error}</p>}
- <table className="cy-op-table cy-rt"><thead><tr><th>員工</th><th style={{width:100,textAlign:"center"}}>計分</th></tr></thead>
+ <table className="cy-op-table cy-worklog-people"><thead><tr><th>員工</th><th style={{width:100,textAlign:"center"}}>計分</th></tr></thead>
  <tbody>{people.map(m=><tr key={m.id}><td>{m.name}</td><td style={{textAlign:"center"}}><StatusToggle label={m.name+"計分"} checked={m.enabled} disabled={busy} onChange={enabled=>void change(m.id,enabled)}/></td></tr>)}</tbody></table></section>
 }

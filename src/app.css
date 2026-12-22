@@ -458,7 +458,9 @@ tr.cy-row-struck > td::after { content: ""; position: absolute; top: 50%; left: 
 .cy-status-chip.cy-status-chip-danger { background: var(--cy-danger-soft); color: var(--cy-danger); }
 .cy-status-chip.cy-status-chip-info { background: var(--cy-info-soft); color: var(--cy-info); }
 .cy-op-list-row .cy-status-chip { font-size: var(--cy-fs-xs); }
-.cy-status-chip.cy-status-chip-color { background: var(--cy-chip-color); color: var(--cy-chip-ink); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .25); }
+.cy-status-chip.cy-status-chip-color { --chip-bg: var(--cy-chip-bg); --chip-border: var(--cy-chip-border); --chip-ink: var(--cy-chip-ink); background: var(--chip-bg); color: var(--chip-ink); box-shadow: inset 0 0 0 1px var(--chip-border); }
+:root[data-cy-theme="dark"] .cy-status-chip.cy-status-chip-color { --chip-bg: var(--cy-chip-bg-dark); --chip-border: var(--cy-chip-border-dark); --chip-ink: var(--cy-chip-ink-dark); }
+@media (prefers-color-scheme: dark) { :root:not([data-cy-theme="light"]) .cy-status-chip.cy-status-chip-color { --chip-bg: var(--cy-chip-bg-dark); --chip-border: var(--cy-chip-border-dark); --chip-ink: var(--cy-chip-ink-dark); } }
 /* A status colour on a control that is not itself a status chip (e.g. a connection button). */
 .cy-status-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--cy-text-subtle); }
 .cy-status-dot[data-tone="success"] { background: var(--cy-success); }

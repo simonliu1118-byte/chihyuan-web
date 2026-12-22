@@ -578,6 +578,7 @@ ADMIN / SUPER_ADMIN may read `GET /api/admin/settings` and `GET /api/admin/audit
 | `/api/admin/settings/lookups/{kind}[/{id}]` | POST / PATCH | SUPER_ADMIN |
 | `/api/admin/settings/worklog-categories[/{id}]` | POST / PATCH | ADMIN / SUPER_ADMIN |
 | `/api/admin/settings/worklog-platforms[/{id}]` | POST / PATCH | ADMIN / SUPER_ADMIN |
+| `/api/admin/settings/{worklog-types\|worklog-categories\|worklog-platforms\|worklog-scoring-rows}/order` | PUT `{ids}` | ADMIN / SUPER_ADMIN |
 | `/api/admin/settings/worklog-scoring-rows` | PUT | ADMIN / SUPER_ADMIN |
 | `/api/admin/settings/worklog-scoring-config` | PUT | ADMIN / SUPER_ADMIN |
 | `/api/admin/settings/app-tags[/{id}]` | POST / PATCH | SUPER_ADMIN; metadata only |
@@ -783,3 +784,5 @@ Module `STORE_CUSTOMER_ORDERS` **and** `ORDERING` (403 `ACCESS_DENIED` without t
 ### WorkLog multiple platforms and platform colour (V0.34.13)
 
 Entries in create/update take `platformIds: number[]` (0–10, no duplicates); `platformId` is read only when `platformIds` is absent (older pages). A platform must exist and be active, except one already saved on the same WorkLog (422 `entries.N.platformIds`). Detail entries return `platformIds` (stored order, table `work_log_entry_platforms`) and the deprecated `platformId` (first one or null). Configuration platforms and the settings `workLogPlatforms` add `color` (`#rrggbb` or null). `POST /api/admin/settings/worklog-platforms` accepts `color`; `PATCH …/:id` accepts `color` (omitted = unchanged, null = none).
+
+Settings creates may omit `code` (lookups, work-log types/categories/platforms): the server generates it and it never changes. An omitted `sortOrder` means last on create and unchanged on update. The `…/order` routes above take every row id in display order (409 stale list, 422 malformed).
