@@ -79,6 +79,15 @@ export function ModuleSettingsPanel({ role, only, onDirtyChange, footerHost, ini
   const [syncDirty, setSyncDirty] = useState(false);
   const [lookupDraft, setLookupDraft] = useState<LookupDraft | null>(null);
   const [colorId, setColorId] = useState<number | null>(null);
+  const colorPopoverRef = useRef<HTMLDivElement>(null);
+  // 浮動選色：點外面或按 Esc 關閉（比照門市訂購選日期的浮動視窗）。
+  useEffect(() => {
+    if (colorId == null) return;
+    const outside = (event: PointerEvent) => { const el = colorPopoverRef.current; const target = event.target as Node; if (el && !el.contains(target) && !(target instanceof Element && target.closest(".cy-color-anchor"))) setColorId(null); };
+    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") { event.stopPropagation(); setColorId(null); } };
+    document.addEventListener("pointerdown", outside); document.addEventListener("keydown", escape, true);
+    return () => { document.removeEventListener("pointerdown", outside); document.removeEventListener("keydown", escape, true); };
+  }, [colorId]);
   const [colorError, setColorError] = useState("");
   const { confirm, confirmationDialog } = useConfirmation();
   const dirty = marginDirty || syncDirty || lookupDraft !== null || score !== null || (!!snapshot && (target !== (snapshot.workLogScoringConfig?.targetAverageDailyScore ?? "") || minimum !== (snapshot.workLogScoringConfig?.minimumAverageDailyScore ?? "")));
@@ -210,11 +219,12 @@ export function ModuleSettingsPanel({ role, only, onDirtyChange, footerHost, ini
       <LookupSettingsTable key={section} kind={section} label={sectionLabel} rows={rows} editable={editable} busy={busy}
         draft={lookupDraft} setDraft={setLookupDraft} onSave={saveLookup} onReorder={reorder} onToggle={toggleLookup}
         onDelete={structural && section !== "item_platform" ? row => void deleteLookup(row) : undefined}
-        onColor={row => { setColorError(""); setNotice(""); setColorId(row.id); }} />
-      {colorRow ? <Dialog open size="small" title={`顏色：${colorRow.name}`} dismissible={!busy} onClose={() => setColorId(null)}>
-        {colorError ? <p className="cy-op-notice danger" role="alert">{colorError}</p> : null}
-        <ColorSwatches label="顏色" value={colorRow.color ?? null} colors={WORK_LOG_PLATFORM_COLORS} disabled={busy} onChange={color => void saveColor(colorRow, color)} />
-      </Dialog> : null}
+        onColor={row => { setColorError(""); setNotice(""); setColorId(colorId === row.id ? null : row.id); }}
+        colorOpenId={colorRow ? colorRow.id : null}
+        colorPopover={colorRow ? <div className="cy-color-popover" role="dialog" aria-label={`顏色：${colorRow.name}`} ref={colorPopoverRef}>
+          {colorError ? <p className="cy-op-notice danger" role="alert">{colorError}</p> : null}
+          <ColorSwatches label="顏色" value={colorRow.color ?? null} colors={WORK_LOG_PLATFORM_COLORS} disabled={busy} onChange={color => void saveColor(colorRow, color)} />
+        </div> : null} />
       {confirmationDialog}
     </>}
   </>;

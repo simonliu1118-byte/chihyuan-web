@@ -124,7 +124,10 @@ test("UI source: no up/down row buttons; platform colour is its own button and s
  assert.doesNotMatch(table,/triangleUp|triangleDown|label=\{`[上下]移/);
  assert.match(lookup,/label=\{`修改顏色「\$\{row\.name\}」`\}/);
  assert.doesNotMatch(lookup,/<ColorSwatches/,"the inline name edit has no colour grid");
- assert.match(panel,/<Dialog open size="small" title=\{`顏色：\$\{colorRow\.name\}`\} dismissible=\{!busy\}/);
+ // 浮動選色（使用者 2026-12-22）：開在顏色按鈕下方，不用置中視窗。
+ assert.match(panel,/<div className="cy-color-popover" role="dialog" aria-label=\{`顏色：\$\{colorRow\.name\}`\}/);
+ assert.doesNotMatch(panel,/title=\{`顏色：/);
+ assert.match(lookup,/colorOpenId === row\.id \? colorPopover : null/);
  assert.match(swatches,/addEventListener\("change", commit\)/,"custom colour saves once, when picked");
 });
 

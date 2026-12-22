@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { LookupSetting } from "../../../shared/settings";
 import { STATUS_LIGHTS } from "../../../shared/taiwan-regions";
 import { IconButton } from "../../ui/actions/IconButton";
@@ -27,7 +28,7 @@ const INPUT_MODES = { boolean: "是否完成", quantity: "數量" } as const;
  * 日誌平台的顏色是另一顆按鈕（使用者 2026-12-22），由呼叫端開小視窗選色。
  * 刪除只給結構性清單裡沒人使用的列；固定狀態（正常、已歇業）不移動、不停用、不刪除。
  */
-export function LookupSettingsTable({ kind, label, rows, editable, busy, draft, setDraft, onSave, onReorder, onToggle, onDelete, onColor }: {
+export function LookupSettingsTable({ kind, label, rows, editable, busy, draft, setDraft, onSave, onReorder, onToggle, onDelete, onColor, colorOpenId, colorPopover }: {
   kind: string;
   label: string;
   rows: readonly LookupRow[];
@@ -41,6 +42,9 @@ export function LookupSettingsTable({ kind, label, rows, editable, busy, draft, 
   onDelete?: (row: LookupRow) => void;
   /** 只有日誌平台使用。 */
   onColor?: (row: LookupRow) => void;
+  /** 顏色浮動視窗：開在該列的顏色按鈕下方（比照門市訂購選日期），不用置中視窗。 */
+  colorOpenId?: number | null;
+  colorPopover?: ReactNode;
 }) {
   const status = kind === "customer_status", platform = kind === "worklog-platforms";
   const current = draft ?? blankLookup();
@@ -87,6 +91,7 @@ export function LookupSettingsTable({ kind, label, rows, editable, busy, draft, 
     onEdit={row => setDraft({ ...blankLookup(), id: row.id, name: row.name, isActive: row.isActive, light: row.light ?? "GREEN", parentId: row.parentId ?? null,
       inputMode: row.inputMode ?? "boolean", unitLabel: row.unitLabel ?? "", expectedUpdatedAt: row.updatedAt })}
     onReorder={onReorder} onToggle={onToggle} onDelete={onDelete} canDelete={row => !row.pin && (row.usageCount ?? 1) === 0}
-    rowAction={platform && onColor ? (row, disabled) => <IconButton variant="table" icon={<ColorDot color={row.color} />} tooltip="顏色"
-      label={`修改顏色「${row.name}」`} disabled={disabled} onClick={() => onColor(row)} /> : undefined} />;
+    rowAction={platform && onColor ? (row, disabled) => <span className="cy-color-anchor"><IconButton variant="table" icon={<ColorDot color={row.color} />} tooltip="顏色"
+      label={`修改顏色「${row.name}」`} disabled={disabled} expanded={colorOpenId === row.id} onClick={() => onColor(row)} />
+      {colorOpenId === row.id ? colorPopover : null}</span> : undefined} />;
 }
