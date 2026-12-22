@@ -113,7 +113,7 @@ export interface WorkLogPlatformSetting {
 /** 日誌平台可選的顯示顏色（通用色盤，不對應任何平台）；null＝中性色。 */
 export const WORK_LOG_PLATFORM_COLORS: readonly { value: string; label: string }[] = [
   { value: "#ee4d2d", label: "橘紅" }, { value: "#d6006f", label: "桃紅" }, { value: "#00a0e9", label: "天藍" },
-  { value: "#2e7d32", label: "綠" }, { value: "#1877f2", label: "藍" }, { value: "#8a3ab9", label: "紫" }, { value: "#222222", label: "黑" },
+  { value: "#2e7d32", label: "綠" }, { value: "#1877f2", label: "藍" }, { value: "#8a3ab9", label: "紫" }, { value: "#222222", label: "黑" }, { value: "#6b7280", label: "灰" },
 ];
 
 export interface CreateWorkLogPlatformSettingRequest {

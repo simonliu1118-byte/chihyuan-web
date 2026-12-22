@@ -6,6 +6,10 @@
 - 工作日誌設定的「日誌平台」新增「顏色」（固定色盤或無）。
 - Migration `0115_worklog_platform_multi_color`：新增 `work_log_entry_platforms`（複製原本的單一平台）與 `work_log_platforms.color`，不寫入任何營運值。`work_log_entries.platform_id` 保留，改存第一個平台。
 
+## CY Web V0.34.12 — 加到主畫面的圖示與名稱（2026-12-22）
+
+- 手機「加到主畫面」改用藍底白字「CY」圖示（iPhone 180px、Android 192／512px 與 maskable），名稱「志遠管理」。原本只有 SVG 分頁圖示，iPhone 會自動產生灰底「志」。已加到主畫面的捷徑需刪除後重新加入才會換圖示。
+
 ## CY Web V0.34.11 — 工作日誌主管可退回、日誌類型與工作類型可設定（2026-12-22）
 
 - 主管退回：待確認的日誌，主管（管理員、非本人、有工作日誌權限）可按「退回…」並填寫必填理由，日誌回到草稿；草稿上方顯示「主管退回：理由（退回人，時間）」，本人修改後重新送出即清除，歷程留在異動紀錄。新增 `POST /api/business/worklogs/:id/return`。
