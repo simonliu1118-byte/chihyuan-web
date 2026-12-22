@@ -1,6 +1,9 @@
 export type WorkLogStatusCode = "created" | "pending_review" | "reviewed";
 export type WorkLogCategoryInputMode = "boolean" | "quantity";
 
+/** 一個工作項目最多可選的平台數。 */
+export const MAX_ENTRY_PLATFORMS = 10;
+
 export interface WorkLogCategoryRef {
   id: number;
   code: string;
@@ -17,6 +20,8 @@ export interface WorkLogPlatformRef {
   name: string;
   sortOrder: number;
   isActive: boolean;
+  /** #rrggbb，未設定為 null（中性色）。 */
+  color: string | null;
 }
 
 export interface WorkLogTypeRef {
@@ -71,6 +76,9 @@ export interface WorkLogEntry {
   note?:string|null;
   entryTypeCode: string;
   content: string | null;
+  /** 選取的平台（依儲存順序）。 */
+  platformIds: readonly number[];
+  /** @deprecated 第一個平台（platformIds[0]），只供舊版畫面相容。 */
   platformId: number | null;
   reviewRemark: string | null;
   reviewScore: string | null;
@@ -122,6 +130,8 @@ export interface WorkLogEntryInput {
   note?:string|null;
   entryTypeCode: string;
   content?: string | null;
+  platformIds?: readonly number[];
+  /** @deprecated 只在沒有 platformIds 時使用（舊版畫面）。 */
   platformId?: number | null;
   sortOrder?: number;
   categories?: readonly WorkLogEntryCategoryInput[];

@@ -801,3 +801,5 @@ V0.33.16（0098）人事月結：`hr_month_closes(store_id,month)`（`closed_at`
 `0109_item_photos.sql`（V0.33.47）新增 `item_photos`：`item_id`（FK items，ON DELETE CASCADE）、`position`（1–3）、`file_id`（UNIQUE，R2 物件 id）、`width`、`height`、`bytes`、`thumb_bytes`、`created_at`、`created_by`、`created_by_name`；主鍵 `(item_id, position)`。只存中繼資料並納入可攜備份；JPEG 本體在私有 R2 `ITEM_FILES`（`items/<itemId>/<fileId>.jpg`、`…-thumb.jpg`），不在備份內。
 
 `0114_worklog_return_and_types.sql`（V0.34.11）：`work_logs` 新增 `returned_by`（FK `app_members`）、`returned_at`、`return_reason`（三者同時有值，且只允許在 `status_code='created'`；重新送出清除，歷程在異動紀錄）；新增 `work_log_types`（`id`、`code` UNIQUE、`name`、`sort_order`、`is_active`、`updated_at`、`updated_by`），為設定中的「日誌類型」，`work_logs.type_code` 存代碼（不設 FK，保留舊值）。不種任何營運值。兩者皆納入備份。
+
+`0115_worklog_platform_multi_color.sql`（V0.34.13）：新增 `work_log_entry_platforms`（`work_log_entry_id` FK `work_log_entries` ON DELETE CASCADE、`work_log_platform_id` FK `work_log_platforms` ON DELETE RESTRICT、`sort_order`；UNIQUE(entry, platform)），工作項目的平台以此表為準；`work_log_entries.platform_id` 保留，寫入第一個選取的平台（無平台為 NULL），只有在沒有任何關聯列時才讀它（migration 與部署之間舊版寫入的資料）。`work_log_platforms` 新增 `color`（`#rrggbb` 或 NULL）。不種任何營運值。納入備份。

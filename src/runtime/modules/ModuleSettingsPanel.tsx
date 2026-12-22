@@ -1,3 +1,5 @@
+import { StatusChip } from "../../ui/primitives/StatusChip";
+import { WORK_LOG_PLATFORM_COLORS } from "../../../shared/settings";
 import {WorkLogPeople} from "./WorkLogPeople";
 import {createPortal} from "react-dom";
 import {IconButton} from "../../ui/actions/IconButton";
@@ -41,11 +43,11 @@ const allSections: { key: Section; label: string; structural?: boolean }[] = [
 ];
 interface Draft {
   id?: number; code: string; name: string; sortOrder: number; isActive: boolean; expectedUpdatedAt?: string;
-  parentId: number | null; inputMode: "boolean" | "quantity"; unitLabel: string; light: string;
+  parentId: number | null; inputMode: "boolean" | "quantity"; unitLabel: string; light: string; color: string | null;
 }
 const EMPTY_SNAPSHOT = { departments: [], customerCategories: [], customerStatuses: [], regions: [], itemCategories: [], itemPlatforms: [], appTags: [],
   workLogCategories: [], workLogPlatforms: [], workLogTypes: [], workLogScoringRows: [], workLogScoringConfig: null } as unknown as SettingsSnapshot;
-const blank = (): Draft => ({ code: "", name: "", sortOrder: 0, isActive: true, parentId: null, inputMode: "boolean", unitLabel: "", light: "GREEN" });
+const blank = (): Draft => ({ code: "", name: "", sortOrder: 0, isActive: true, parentId: null, inputMode: "boolean", unitLabel: "", light: "GREEN", color: null });
 
 function message(error: unknown): string {
   if (error instanceof ApiClientError && error.fields) return Object.values(error.fields).join("；");
@@ -109,9 +111,9 @@ export function ModuleSettingsPanel({ role, only, onDirtyChange, footerHost, ini
   async function submit(event: FormEvent) {
     event.preventDefault(); if (!draft) return;
     const prefix = sections.find(row => row.key === section)?.structural ? `lookups/${section}` : section;
-    const { light: _light, ...rest } = draft;
+    const { light: _light, color, ...rest } = draft;
     await save(`${prefix}${draft.id ? `/${draft.id}` : ""}`, draft.id ? "PATCH" : "POST", {
-      ...rest, unitLabel: draft.unitLabel || null,
+      ...rest, unitLabel: draft.unitLabel || null, ...(section === "worklog-platforms" ? { color } : {}),
     });
   }
   function saveLookup() {
@@ -144,7 +146,8 @@ export function ModuleSettingsPanel({ role, only, onDirtyChange, footerHost, ini
   }
   function edit(row: LookupSetting) {
     const category = snapshot?.workLogCategories.find(item => item.id === row.id);
-    setDraft({ ...blank(), ...row, parentId: row.parentId ?? null, light: row.light ?? "GREEN", expectedUpdatedAt: row.updatedAt,
+    const color = section === "worklog-platforms" ? snapshot?.workLogPlatforms.find(item => item.id === row.id)?.color ?? null : null;
+    setDraft({ ...blank(), ...row, color, parentId: row.parentId ?? null, light: row.light ?? "GREEN", expectedUpdatedAt: row.updatedAt,
       ...(section === "worklog-categories" ? { inputMode: category?.inputMode ?? "boolean", unitLabel: category?.unitLabel ?? "" } : {}) });
     setNotice("");
   }
@@ -196,10 +199,12 @@ export function ModuleSettingsPanel({ role, only, onDirtyChange, footerHost, ini
   </form> : null}
     </> : <>
       <section className="cy-op-panel"><div className="cy-op-panel-header"><h2>{sections.find(row => row.key === section)?.label}</h2>{!editable ? <span>僅超級管理員可修改</span> : null}</div><table className="cy-op-table cy-rt"><thead><tr><th>代碼</th><th>名稱</th><th>排序</th><th className="is-center">狀態</th><th className="is-center" style={{width:rowActionsWidth(1)}}>操作</th></tr></thead><tbody>{rows.map(row => <tr key={row.id}>
-       <td data-label="代碼">{row.code}</td><td data-label="名稱" data-priority="title">{row.name}</td><td data-label="排序">{row.sortOrder}</td><td data-label="狀態" className="is-center">{row.isActive ? "啟用" : "停用"}</td><td data-label="操作"><RowActions>{editable ? <IconButton variant="table" icon={Icons.edit} label={"修改"+row.name} disabled={busy} onClick={() => edit(row)}/> : <RowActionSlot/>}</RowActions></td>
+       <td data-label="代碼">{row.code}</td><td data-label="名稱" data-priority="title">{section === "worklog-platforms" ? <StatusChip color={snapshot.workLogPlatforms.find(item => item.id === row.id)?.color}>{row.name}</StatusChip> : row.name}</td><td data-label="排序">{row.sortOrder}</td><td data-label="狀態" className="is-center">{row.isActive ? "啟用" : "停用"}</td><td data-label="操作"><RowActions>{editable ? <IconButton variant="table" icon={Icons.edit} label={"修改"+row.name} disabled={busy} onClick={() => edit(row)}/> : <RowActionSlot/>}</RowActions></td>
       </tr>)}</tbody></table>{!rows.length ? <p>尚無設定資料。</p> : null}</section>
       {draft ? <form id={formId+"-lookup"} onKeyDown={enterAdvancesFields} className="cy-op-panel cy-op-form-card" onSubmit={submit}>
-    <FormSection><h2>{draft.id ? "編輯" : "新增"}設定</h2><div className="cy-op-grid-two"><Field label="代碼" size="m" required><input className="cy-op-input" maxLength={80} disabled={draft.id != null || busy} value={draft.code} onChange={e => setDraft({ ...draft, code: e.target.value })} /></Field><Field label="名稱" size="m" required><input className="cy-op-input" maxLength={200} value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} /></Field><Field label="排序" size="s"><input className="cy-op-input" type="number" min="0" step="1" value={draft.sortOrder} onChange={e => setDraft({ ...draft, sortOrder: Number(e.target.value) })} /></Field>{section === "item_category" ? <Field label="上層分類" size="m"><select className="cy-op-input" value={draft.parentId ?? ""} onChange={e => setDraft({ ...draft, parentId: e.target.value ? Number(e.target.value) : null })}><option value="">無</option>{snapshot.itemCategories.filter(c => c.id !== draft.id).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field> : null}{section === "worklog-categories" ? <><Field label="輸入方式" size="m"><select className="cy-op-input" value={draft.inputMode} onChange={e => setDraft({ ...draft, inputMode: e.target.value as "boolean" | "quantity" })}><option value="boolean">是否完成</option><option value="quantity">數量</option></select></Field><Field label="數量單位" size="s"><input className="cy-op-input" value={draft.unitLabel} onChange={e => setDraft({ ...draft, unitLabel: e.target.value })} /></Field></> : null}{draft.id ? <CheckField  label="啟用" size="s"  checked={draft.isActive} onChange={e => setDraft({ ...draft, isActive: e.target.checked })} /> : null}</div>{actions(<><button type="button" className="cy-op-button" disabled={busy} onClick={() => setDraft(null)}>取消</button><button type="submit" form={formId+"-lookup"} className="cy-op-button primary" disabled={busy}>儲存</button></>)}
+    <FormSection><h2>{draft.id ? "編輯" : "新增"}設定</h2><div className="cy-op-grid-two"><Field label="代碼" size="m" required><input className="cy-op-input" maxLength={80} disabled={draft.id != null || busy} value={draft.code} onChange={e => setDraft({ ...draft, code: e.target.value })} /></Field><Field label="名稱" size="m" required><input className="cy-op-input" maxLength={200} value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} /></Field><Field label="排序" size="s"><input className="cy-op-input" type="number" min="0" step="1" value={draft.sortOrder} onChange={e => setDraft({ ...draft, sortOrder: Number(e.target.value) })} /></Field>{section === "item_category" ? <Field label="上層分類" size="m"><select className="cy-op-input" value={draft.parentId ?? ""} onChange={e => setDraft({ ...draft, parentId: e.target.value ? Number(e.target.value) : null })}><option value="">無</option>{snapshot.itemCategories.filter(c => c.id !== draft.id).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field> : null}{section === "worklog-categories" ? <><Field label="輸入方式" size="m"><select className="cy-op-input" value={draft.inputMode} onChange={e => setDraft({ ...draft, inputMode: e.target.value as "boolean" | "quantity" })}><option value="boolean">是否完成</option><option value="quantity">數量</option></select></Field><Field label="數量單位" size="s"><input className="cy-op-input" value={draft.unitLabel} onChange={e => setDraft({ ...draft, unitLabel: e.target.value })} /></Field></> : null}{draft.id ? <CheckField  label="啟用" size="s"  checked={draft.isActive} onChange={e => setDraft({ ...draft, isActive: e.target.checked })} /> : null}{section === "worklog-platforms" ? <div className="cy-chip-row" role="radiogroup" aria-label="顏色"><span>顏色</span>
+      {[{ value: null, label: "無" }, ...WORK_LOG_PLATFORM_COLORS, ...(draft.color && !WORK_LOG_PLATFORM_COLORS.some(c => c.value === draft.color) ? [{ value: draft.color, label: draft.color }] : [])].map(option =>
+        <CheckField key={option.label} type="radio" name={formId + "-color"} label={option.label} pill={{ color: option.value }} checked={draft.color === option.value} onChange={() => setDraft({ ...draft, color: option.value })} />)}</div> : null}</div>{actions(<><button type="button" className="cy-op-button" disabled={busy} onClick={() => setDraft(null)}>取消</button><button type="submit" form={formId+"-lookup"} className="cy-op-button primary" disabled={busy}>儲存</button></>)}
     </FormSection>
   </form> : null}
     </>}

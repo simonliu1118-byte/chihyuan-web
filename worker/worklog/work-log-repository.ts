@@ -102,6 +102,12 @@ function toSummary(row: LogRow): WorkLogSummary {
   };
 }
 
+/** platform_id only counts when there is no link row (written by the previous Worker between migration and deploy). */
+function entryPlatforms(linked: number[] | undefined, legacy: number | null): { platformIds: number[]; platformId: number | null } {
+  const platformIds = linked ?? (legacy == null ? [] : [legacy]);
+  return { platformIds, platformId: platformIds[0] ?? null };
+}
+
 export class WorkLogRepository {
   constructor(private readonly db: D1Database) {}
 
@@ -181,6 +187,13 @@ export class WorkLogRepository {
          WHERE e.work_log_id=?
          ORDER BY e.sort_order,e.id,c.sort_order,c.id
       `).bind(workLogId),
+      this.db.prepare(`
+        SELECT p.work_log_entry_id,p.work_log_platform_id
+          FROM work_log_entry_platforms p
+          JOIN work_log_entries e ON e.id=p.work_log_entry_id
+         WHERE e.work_log_id=?
+         ORDER BY p.work_log_entry_id,p.sort_order,p.work_log_platform_id
+      `).bind(workLogId),
     ]);
     const row = (results[0]?.results?.[0] ?? null) as LogRow | null;
     if (!row) return null;
@@ -197,6 +210,12 @@ export class WorkLogRepository {
       list.push(category);
       byEntry.set(category.work_log_entry_id, list);
     });
+    const platformsByEntry = new Map<number, number[]>();
+    ((results[3]?.results ?? []) as Array<{work_log_entry_id:number;work_log_platform_id:number}>).forEach((link) => {
+      const list = platformsByEntry.get(link.work_log_entry_id) ?? [];
+      list.push(link.work_log_platform_id);
+      platformsByEntry.set(link.work_log_entry_id, list);
+    });
     const owner = await this.db.prepare("SELECT employee_no, display_name FROM app_members WHERE id=?")
       .bind(row.employee_id).first<{employee_no:string|null;display_name:string|null}>();
     return {
@@ -209,7 +228,7 @@ export class WorkLogRepository {
         id: entry.id,
         entryTypeCode: entry.entry_type_code,
         note:entry.note,content: entry.content,
-        platformId: entry.platform_id,
+        ...entryPlatforms(platformsByEntry.get(entry.id), entry.platform_id),
         reviewRemark: entry.review_remark,
         reviewScore: entry.review_score == null ? null : formatScaled4(entry.review_score),
         sortOrder: entry.sort_order,
@@ -271,6 +290,16 @@ export class WorkLogRepository {
     }]));
   }
 
+  /** 這份日誌已存的平台（停用後仍可保留）。 */
+  async savedPlatformIds(workLogId: number): Promise<ReadonlySet<number>> {
+    const result = await this.db.prepare(`
+      SELECT p.work_log_platform_id AS id FROM work_log_entry_platforms p
+        JOIN work_log_entries e ON e.id=p.work_log_entry_id WHERE e.work_log_id=?1
+      UNION SELECT platform_id FROM work_log_entries WHERE work_log_id=?1 AND platform_id IS NOT NULL
+    `).bind(workLogId).all<{id:number}>();
+    return new Set((result.results ?? []).map((row) => row.id));
+  }
+
   async activeTypeCodes(): Promise<ReadonlySet<string>> {
     const result = await this.db.prepare("SELECT code FROM work_log_types WHERE is_active=1").all<{code:string}>();
     return new Set((result.results ?? []).map((row) => row.code));
@@ -285,19 +314,19 @@ export class WorkLogRepository {
     const active = includeInactive ? "" : " WHERE is_active=1";
     const results = await this.db.batch([
       this.db.prepare(`SELECT id,code,name,input_mode,unit_label,sort_order,is_active FROM work_log_categories${active} ORDER BY sort_order,id`),
-      this.db.prepare(`SELECT id,code,name,sort_order,is_active FROM work_log_platforms${active} ORDER BY sort_order,id`),
+      this.db.prepare(`SELECT id,code,name,sort_order,is_active,color FROM work_log_platforms${active} ORDER BY sort_order,id`),
       this.db.prepare(`SELECT id,work_log_category_id,custom_name,score_value,description,note,sort_order,is_active FROM work_log_scoring_rows${active} ORDER BY sort_order,id`),
       this.db.prepare("SELECT target_average_daily_score,minimum_average_daily_score,revision,updated_at FROM work_log_scoring_config WHERE id=1 LIMIT 1"),
       this.db.prepare(`SELECT id,code,name,sort_order,is_active FROM work_log_types${active} ORDER BY sort_order,id`),
     ]);
     const types = (results[4]?.results ?? []) as Array<{id:number;code:string;name:string;sort_order:number;is_active:number}>;
     const categories = (results[0]?.results ?? []) as Array<{id:number;code:string;name:string;input_mode:"boolean"|"quantity";unit_label:string|null;sort_order:number;is_active:number}>;
-    const platforms = (results[1]?.results ?? []) as Array<{id:number;code:string;name:string;sort_order:number;is_active:number}>;
+    const platforms = (results[1]?.results ?? []) as Array<{id:number;code:string;name:string;sort_order:number;is_active:number;color:string|null}>;
     const scoring = (results[2]?.results ?? []) as Array<{id:number;work_log_category_id:number|null;custom_name:string|null;score_value:number|null;description:string|null;note:string|null;sort_order:number;is_active:number}>;
     const config = (results[3]?.results?.[0] ?? null) as {target_average_daily_score:number|null;minimum_average_daily_score:number|null;revision:number;updated_at:string}|null;
     return {
       categories: categories.map((row) => ({id:row.id,code:row.code,name:row.name,inputMode:row.input_mode,unitLabel:row.unit_label,sortOrder:row.sort_order,isActive:row.is_active===1})),
-      platforms: platforms.map((row) => ({id:row.id,code:row.code,name:row.name,sortOrder:row.sort_order,isActive:row.is_active===1})),
+      platforms: platforms.map((row) => ({id:row.id,code:row.code,name:row.name,sortOrder:row.sort_order,isActive:row.is_active===1,color:row.color})),
       types: types.map((row) => ({id:row.id,code:row.code,name:row.name,sortOrder:row.sort_order,isActive:row.is_active===1})),
       scoringRows: scoring.map((row) => ({id:row.id,workLogCategoryId:row.work_log_category_id,customName:row.custom_name,scoreValue:row.score_value==null?null:formatScaled4(row.score_value),description:row.description,note:row.note,sortOrder:row.sort_order,isActive:row.is_active===1})),
       scoringConfig: config ? {targetAverageDailyScore:config.target_average_daily_score==null?null:formatScaled4(config.target_average_daily_score),minimumAverageDailyScore:config.minimum_average_daily_score==null?null:formatScaled4(config.minimum_average_daily_score),revision:config.revision,updatedAt:config.updated_at} : null,

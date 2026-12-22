@@ -1244,8 +1244,14 @@ export const BACKUP_COLUMNS: Record<string, string[]> = {
     "work_log_category_id",
     "work_log_entry_id"
   ],
+  "work_log_entry_platforms": [
+    "sort_order",
+    "work_log_entry_id",
+    "work_log_platform_id"
+  ],
   "work_log_platforms": [
     "code",
+    "color",
     "id",
     "is_active",
     "name",

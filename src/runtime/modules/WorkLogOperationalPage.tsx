@@ -37,6 +37,7 @@ import type {
   WorkLogStatusCode,
   WorkLogSummary,
 } from "../../../shared/work-log";
+import { MAX_ENTRY_PLATFORMS } from "../../../shared/work-log";
 import { ApiClientError } from "../../api/client";
 import {
   cancelWorkLogReview,
@@ -64,7 +65,7 @@ interface EntryDraft {
   key: string;
   entryTypeCode: string;
   content: string;
-  platformId: number | null;
+  platformIds: number[];
   categories: CategoryDraft[];
 }
 
@@ -104,7 +105,7 @@ function newEntry(): EntryDraft {
     key: key("entry"),
     entryTypeCode: "工作",note:"",
     content: "",
-    platformId: null,
+    platformIds: [],
     categories: [],
   };
 }
@@ -135,7 +136,7 @@ function draftFromDetail(detail: WorkLogDetail): WorkLogDraft {
       key: `entry-${entry.id}`,
       entryTypeCode: entry.entryTypeCode,note:entry.note??"",
       content: entry.content ?? "",
-      platformId: entry.platformId,
+      platformIds: [...entry.platformIds],
       categories: entry.categories.map((category) => ({
         key: `category-${category.id}`,
         workLogCategoryId: category.workLogCategoryId,
@@ -411,7 +412,7 @@ export function WorkLogOperationalPage() {
       entries: draft.entries.map((entry, entryIndex) => ({
         entryTypeCode: entry.entryTypeCode.trim(),note:entry.note.trim()||null,
         content: entry.content.trim() || null,
-        platformId: entry.platformId,
+        platformIds: entry.platformIds,
         sortOrder: entryIndex,
         categories: entry.categories.flatMap((category, categoryIndex) => category.workLogCategoryId == null ? [] : [{
           workLogCategoryId: category.workLogCategoryId,
@@ -550,9 +551,9 @@ export function WorkLogOperationalPage() {
     return categoryById.get(categoryId)?.name ?? `工作類型 #${categoryId}`;
   }
 
-  function platformLabel(platformId: number | null): string {
-    if (platformId == null) return "未指定平台";
-    return platformById.get(platformId)?.name ?? `Platform #${platformId}`;
+  function platformPills(platformIds: readonly number[]) {
+    return platformIds.length ? <span className="cy-chip-row">{platformIds.map(id =>
+      <StatusChip key={id} color={platformById.get(id)?.color}>{platformById.get(id)?.name ?? `平台 #${id}`}</StatusChip>)}</span> : null;
   }
 
   if (!listReady) return message?<FeedbackBanner message={message} tone={messageTone}/>:<Loading />;
@@ -570,7 +571,7 @@ export function WorkLogOperationalPage() {
     return values.length?String(Number(values.reduce((a,b)=>a+b,0).toFixed(4))):"";
   }
   const columns:RowColumn<EntryDraft>[]=[
-    {label:"工作類型",width:"17%",view:r=>r.categories.map(c=>categoryLabel(c.workLogCategoryId!)).join("、")|| (r.entryTypeCode==="工作"?"—":r.entryTypeCode),
+    {label:"工作類型",width:"15%",view:r=>r.categories.map(c=>categoryLabel(c.workLogCategoryId!)).join("、")|| (r.entryTypeCode==="工作"?"—":r.entryTypeCode),
      edit:(r,i)=><div className="wl-stack wl-categories">{(r.categories.length?r.categories:[null]).map((c,j)=>
       <select className="cy-op-input" key={c?.key??"empty"} aria-label="工作類型" value={c?.workLogCategoryId??""} onChange={e=>{
        if(!e.target.value)patchEntry(i,{categories:r.categories.filter((_,k)=>k!==j)});
@@ -579,11 +580,16 @@ export function WorkLogOperationalPage() {
       }}><option value="">{compact?"工作類型":"請選擇"}</option>{configuration?.categories.filter(a=>a.isActive||a.id===c?.workLogCategoryId).map(a=><option key={a.id} value={a.id} disabled={r.categories.some((v,k)=>k!==j&&v.workLogCategoryId===a.id)}>{a.name}</option>)}</select>)}
       {r.categories.length>0&&configuration?.categories.some(a=>a.isActive&&!r.categories.some(c=>c.workLogCategoryId===a.id))&&<button aria-label="加入工作類型" className="cy-op-button mini soft" type="button" onClick={()=>addCategory(i)}>＋</button>}</div>},
     {label:"工作內容",view:r=>r.content,edit:(r,i)=><textarea className="cy-op-input" rows={1} maxLength={4000} placeholder={compact?"工作內容":undefined} value={r.content} onChange={e=>patchEntry(i,{content:e.target.value})}/>},
-    {label:"平台",width:"14%",view:r=><>{r.platformId?platformLabel(r.platformId):""}</>,edit:(r,i)=><select className="cy-op-input" value={r.platformId??""} onChange={e=>patchEntry(i,{platformId:+e.target.value||null})}><option value="">{compact?"平台":""}</option>{configuration?.platforms.filter(a=>a.isActive||r.platformId===a.id).map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select>},
-    {label:"數量",width:"10%",view:r=>r.categories.map(c=>categoryById.get(c.workLogCategoryId!)?.inputMode==="boolean"?"✓":c.quantity).join("、")||"—",edit:(r,i)=><div className="wl-stack">{r.categories.map((c,j)=>categoryById.get(c.workLogCategoryId!)?.inputMode==="boolean"?<span key={c.key}>✓</span>:<input className="cy-op-input" key={c.key} aria-label="數量" placeholder={compact?"數量":undefined} inputMode="decimal" value={c.quantity} onChange={e=>patchCategory(i,j,{quantity:e.target.value})}/>)}</div>},
-    {label:"備註",width:"17%",view:r=><>{r.note}</>,edit:(r,i)=><input className="cy-op-input" maxLength={500} placeholder={compact?"備註":undefined} value={r.note} onChange={e=>patchEntry(i,{note:e.target.value})}/>},
+    {label:"平台",width:"18%",view:r=>platformPills(r.platformIds),edit:(r,i)=><div className="cy-chip-row" role="group" aria-label="平台">
+      {configuration?.platforms.filter(a=>a.isActive||r.platformIds.includes(a.id)||selected?.entries.some(e=>"entry-"+e.id===r.key&&e.platformIds.includes(a.id))).map(a=>{
+        const checked=r.platformIds.includes(a.id);
+        return <CheckField key={a.id} label={a.name} pill={{color:a.color}} checked={checked} disabled={!checked&&r.platformIds.length>=MAX_ENTRY_PLATFORMS}
+          onChange={()=>patchEntry(i,{platformIds:configuration.platforms.map(p=>p.id).filter(id=>id===a.id?!checked:r.platformIds.includes(id))})}/>;
+      })}</div>},
+    {label:"數量",width:"7%",view:r=>r.categories.map(c=>categoryById.get(c.workLogCategoryId!)?.inputMode==="boolean"?"✓":c.quantity).join("、")||"—",edit:(r,i)=><div className="wl-stack">{r.categories.map((c,j)=>categoryById.get(c.workLogCategoryId!)?.inputMode==="boolean"?<span key={c.key}>✓</span>:<input className="cy-op-input" key={c.key} aria-label="數量" placeholder={compact?"數量":undefined} inputMode="decimal" value={c.quantity} onChange={e=>patchCategory(i,j,{quantity:e.target.value})}/>)}</div>},
+    {label:"備註",width:"13%",view:r=><>{r.note}</>,edit:(r,i)=><input className="cy-op-input" maxLength={500} placeholder={compact?"備註":undefined} value={r.note} onChange={e=>patchEntry(i,{note:e.target.value})}/>},
   ];
-  if(scored)columns.push({label:selected?.statusCode==="reviewed"?"得分":"試算",width:"11%",view:r=>{
+  if(scored)columns.push({label:selected?.statusCode==="reviewed"?"得分":"試算",width:"8%",view:r=>{
     const entry=selected?.entries.find(e=>"entry-"+e.id===r.key);
     return selected?.statusCode==="reviewed"?<>{entry?.reviewScore??"—"} {entry?.reviewRemark}</>:estimate(r.categories)||"—";
   },edit:r=><output>{estimate(r.categories)||"—"}</output>});
@@ -663,7 +669,7 @@ export function WorkLogOperationalPage() {
           ]}]}/>
           <table className="cy-op-table cy-rt wl-review"><thead><tr><th>工作內容</th><th style={{width:"15%"}}>試算</th><th style={{width:"18%"}}>核定分數</th><th style={{width:"28%"}}>項目備註</th></tr></thead>
           <tbody>{reviewDraft.entries.map((entry,i)=><tr key={entry.entryId}>
-            <td data-label="工作內容">{entry.content}</td>
+            <td data-label="工作內容">{entry.content} {platformPills(reviewDraft.record.entries[i].platformIds)}</td>
             <td data-label="試算">{estimate(reviewDraft.record.entries[i].categories)||"—"}</td>
             <td data-label="核定分數"><input className="cy-op-input" aria-label={"第"+(i+1)+"項核定分數"} inputMode="decimal" placeholder={compact?"核定分數":undefined} disabled={busy} value={entry.score} onChange={e=>setReviewDraft({...reviewDraft,entries:reviewDraft.entries.map(r=>r===entry?{...r,score:e.target.value}:r)})}/></td>
             <td data-label="項目備註"><input className="cy-op-input" aria-label={"第"+(i+1)+"項備註"} placeholder={compact?"項目備註":undefined} disabled={busy} value={entry.remark} onChange={e=>setReviewDraft({...reviewDraft,entries:reviewDraft.entries.map(r=>r===entry?{...r,remark:e.target.value}:r)})}/></td>

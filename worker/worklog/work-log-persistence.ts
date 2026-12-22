@@ -44,10 +44,25 @@ function appendEntryStatements(
       ...workLogIdValues,
       entry.entryTypeCode,
       entry.content,
-      entry.platformId,
+      entry.platformIds[0] ?? null,
       entry.sortOrder,entry.note,
       ...(revisionGate ? [revisionGate.workLogId, revisionGate.expectedRevision] : []),
     ));
+    // Must follow the entry insert: like the categories, it takes the newest entry id.
+    entry.platformIds.forEach((platformId, index) => {
+      const platformGate = revisionGate
+        ? " WHERE EXISTS(SELECT 1 FROM work_logs WHERE id=? AND revision=? AND status_code='created')"
+        : "";
+      statements.push(db.prepare(`
+        INSERT INTO work_log_entry_platforms(
+          work_log_entry_id,work_log_platform_id,sort_order
+        ) SELECT (SELECT MAX(id) FROM work_log_entries),?1,?2${platformGate}
+      `).bind(
+        platformId,
+        index,
+        ...(revisionGate ? [revisionGate.workLogId, revisionGate.expectedRevision] : []),
+      ));
+    });
     entry.categories.forEach((category) => {
       const categoryGate = revisionGate
         ? " WHERE EXISTS(SELECT 1 FROM work_logs WHERE id=? AND revision=? AND status_code='created')"

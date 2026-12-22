@@ -48,11 +48,13 @@
 .cy-worklog-op .wl-categories:has(button){padding-right:24px}
 .cy-worklog-op .wl-categories>button{position:absolute;right:2px;top:6px;width:21px;padding:0}
 .cy-worklog-op .wl-stack span,.cy-worklog-op .cy-sheet-table output{padding:6px 8px}
-.cy-worklog-op .cy-sheet-table textarea.cy-op-input{min-height:34px;height:34px;resize:vertical}
+.cy-worklog-op .cy-sheet-table textarea.cy-op-input{min-height:52px;height:52px;resize:vertical}
 
 .cy-worklog-op .cy-md-list .wl-row.cy-status-row{display:flex;gap:6px;align-items:center;border-radius:0;border-bottom:1px solid var(--cy-border)}
 .cy-worklog-op .wl-row>:last-child{margin-left:auto}
 
+.cy-worklog-op .cy-sheet-table td[data-label="平台"] .cy-chip-row{display:flex;padding:4px 6px}
+.wl-review td[data-label="工作內容"] .cy-chip-row{display:inline-flex;margin-left:4px;vertical-align:middle}
 .cy-worklog-op .wl-tools{display:grid;gap:8px}
 .wl-create,.wl-search,.wl-period{display:flex;align-items:center;gap:8px;min-width:0}
 .wl-create{justify-content:space-between}
@@ -99,14 +101,15 @@
  .cy-worklog-op .wl-fields td:is([data-label="得分"],[data-label="試算"])>*{display:inline;width:auto;padding:0}
 
  /* 檢視 */
- .cy-worklog-op .wl-fields .cy-sheet-table:not(.editing) tbody tr{grid-template-columns:22px minmax(0,1fr) auto auto;grid-template-areas:"seq type plat qty" ". text text text" ". note note note" ". score score score";column-gap:8px;align-items:baseline;padding:6px 8px 6px 2px}
+ .cy-worklog-op .wl-fields .cy-sheet-table:not(.editing) tbody tr{grid-template-columns:22px auto minmax(0,1fr) auto;grid-template-areas:"seq type plat qty" ". text text text" ". note note note" ". score score score";column-gap:8px;align-items:baseline;padding:6px 8px 6px 2px}
  .cy-worklog-op .wl-fields .cy-sheet-table:not(.editing) .cy-sheet-value{padding:0}
  .cy-worklog-op .wl-fields .cy-sheet-table:not(.editing) td[data-label="工作類型"]{font-weight:700}
  .cy-worklog-op .wl-fields .cy-sheet-table:not(.editing) td:is([data-label="平台"],[data-label="數量"]){text-align:right}
+ .cy-worklog-op .wl-fields .cy-sheet-table:not(.editing) td[data-label="平台"] .cy-chip-row{justify-content:flex-end;padding:0}
  .cy-worklog-op .wl-fields .cy-sheet-table:not(.editing) tbody tr>td:has(>.cy-sheet-value:empty){display:none}
 
- /* 編輯：第一行 類型＋內容，第二行 平台、數量、備註、刪除 */
- .cy-worklog-op .wl-fields .cy-sheet-table.editing tbody tr{grid-template-columns:24px 138px 48px minmax(0,1fr) 34px;grid-template-areas:"seq type text text text" "sort plat qty note del" ". score score score score"}
+ /* 編輯：第一行 類型＋內容，第二行 平台膠囊、刪除，第三行 數量、備註 */
+ .cy-worklog-op .wl-fields .cy-sheet-table.editing tbody tr{grid-template-columns:24px 82px 56px minmax(0,1fr) 34px;grid-template-areas:"seq type type text text" "sort plat plat plat del" ". qty note note note" ". score score score score"}
  .cy-worklog-op .wl-fields .cy-sheet-table.editing td[data-label="排序"]{grid-area:sort}
  .cy-worklog-op .wl-fields .cy-sheet-table.editing tbody tr>td.cy-sheet-ops{grid-area:del;display:flex;align-items:center;justify-content:center}
  .cy-worklog-op .wl-fields .cy-sheet-table.editing tbody tr>td:is([data-label="工作類型"],[data-label="工作內容"],[data-label="平台"],[data-label="數量"],[data-label="備註"]){border-left:1px solid var(--cy-border)}
@@ -116,7 +119,7 @@
  .cy-worklog-op .wl-fields .cy-sheet-table.editing td[data-label="試算"]{padding:2px 8px;border-left:1px solid var(--cy-border);border-top:1px solid var(--cy-border)}
  .cy-worklog-op .wl-fields .cy-sheet-table.editing .wl-categories:has(button){padding-right:20px}
  .cy-worklog-op .wl-fields .cy-sheet-table.editing .wl-categories>button{top:6px;right:0;width:19px}
- .cy-worklog-op .wl-fields .cy-sheet-table.editing td:is([data-label="工作類型"],[data-label="平台"]) select.cy-op-input{padding-left:6px;padding-right:12px}
+ .cy-worklog-op .wl-fields .cy-sheet-table.editing td[data-label="工作類型"] select.cy-op-input{padding-left:6px;padding-right:12px}
 
  /* 確認與計分視窗：內容一行，下面 試算｜核定分數｜項目備註 */
  .wl-review.cy-rt tbody>tr{grid-template-columns:56px 92px minmax(0,1fr);column-gap:6px;align-items:center;margin:0;padding:6px 0;border:0;border-top:1px solid var(--cy-border);border-radius:0;background:none}
