@@ -1273,6 +1273,15 @@ export const BACKUP_COLUMNS: Record<string, string[]> = {
     "updated_by",
     "work_log_category_id"
   ],
+  "work_log_types": [
+    "code",
+    "id",
+    "is_active",
+    "name",
+    "sort_order",
+    "updated_at",
+    "updated_by"
+  ],
   "work_logs": [
     "average_daily_score",
     "created_at",
@@ -1284,6 +1293,9 @@ export const BACKUP_COLUMNS: Record<string, string[]> = {
     "id",
     "log_date",
     "note",
+    "return_reason",
+    "returned_at",
+    "returned_by",
     "review_remark",
     "reviewed_at",
     "reviewed_by",

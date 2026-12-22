@@ -141,7 +141,7 @@ function normalizeProfile(raw: unknown): NormalizedWorkLogProfile {
       const categories: NormalizedWorkLogEntryCategory[] = [];
       if (row.categories != null) {
         if (!Array.isArray(row.categories)) errors[`${path}.categories`] = "必須是陣列";
-        else if (row.categories.length > MAX_ENTRY_CATEGORIES) errors[`${path}.categories`] = `分類最多 ${MAX_ENTRY_CATEGORIES} 筆`;
+        else if (row.categories.length > MAX_ENTRY_CATEGORIES) errors[`${path}.categories`] = `工作類型最多 ${MAX_ENTRY_CATEGORIES} 筆`;
         else {
           const seen = new Set<number>();
           row.categories.forEach((categoryRaw, categoryIndex) => {
@@ -157,14 +157,14 @@ function normalizeProfile(raw: unknown): NormalizedWorkLogProfile {
               else categorySortOrder = category.sortOrder;
             }
             if (workLogCategoryId > 0) {
-              if (seen.has(workLogCategoryId)) errors[`${categoryPath}.workLogCategoryId`] = "同一工作項目不可重複相同分類";
+              if (seen.has(workLogCategoryId)) errors[`${categoryPath}.workLogCategoryId`] = "同一工作項目不可重複相同工作類型";
               seen.add(workLogCategoryId);
             }
             categories.push({ workLogCategoryId, quantityScaled4, sortOrder: categorySortOrder });
           });
         }
       }
-      if (!content && categories.length === 0) errors[`${path}.content`] = "內容與分類至少需要一項";
+      if (!content && categories.length === 0) errors[`${path}.content`] = "工作內容與工作類型至少需要一項";
       entries.push({ note, entryTypeCode, content, platformId, sortOrder, categories });
     });
   }

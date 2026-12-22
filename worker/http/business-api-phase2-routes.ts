@@ -537,12 +537,13 @@ async function handleWorkLogs(request: Request, env: IdentityRuntimeEnv, request
     if (request.method === "POST") return success(await service.create(await jsonBody(request), context), requestId, { status: 201 });
   }
 
-  let match = /^\/api\/business\/worklogs\/(\d+)\/(submit|withdraw|review|cancel-review)$/.exec(url.pathname);
+  let match = /^\/api\/business\/worklogs\/(\d+)\/(submit|withdraw|return|review|cancel-review)$/.exec(url.pathname);
   if (match && request.method === "POST") {
     const workLogId = routeId(match[1], "workLogId");
     const body = await jsonBody(request);
     if (match[2] === "submit") return success(await service.submitForReview(workLogId, body, context), requestId);
     if (match[2] === "withdraw") return success(await service.withdrawReview(workLogId, body, context), requestId);
+    if (match[2] === "return") return success(await service.returnForEdit(workLogId, body, context), requestId);
     if (match[2] === "review") return success(await service.review(workLogId, body, context), requestId);
     return success(await service.cancelReview(workLogId, body, context), requestId);
   }

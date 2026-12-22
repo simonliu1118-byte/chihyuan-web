@@ -97,7 +97,7 @@ def main() -> int:
         if token not in lookup_service:
             raise AssertionError(f"business lookup service missing: {token}")
 
-    for forbidden in ("app_tags", "work_log_scoring", "work_log_categories", "work_log_platforms"):
+    for forbidden in ("app_tags", "work_log_scoring", "work_log_categories", "work_log_platforms", "work_log_types"):
         if forbidden in lookup_service:
             raise AssertionError(f"business lookup service exposes unrelated settings source: {forbidden}")
 

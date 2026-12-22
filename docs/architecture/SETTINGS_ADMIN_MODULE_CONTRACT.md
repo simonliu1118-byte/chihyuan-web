@@ -25,7 +25,7 @@ Historical tag/module/member relationships are retained in physical schema only.
 
 `ADMIN` and `SUPER_ADMIN` may mutate operational WorkLog configuration:
 
-- WorkLog categories/items;
+- WorkLog log types (日誌類型) and categories/items (工作類型);
 - WorkLog platforms/channels;
 - WorkLog scoring/reference rows;
 - WorkLog target/minimum average-daily-score configuration.

@@ -1,6 +1,6 @@
 # CY Web WorkLog Module Contract
 
-> V0.34.0 • protected WorkLog API and shared employee sheets.
+> V0.34.11 • protected WorkLog API and shared employee sheets.
 >
 > Public source implements the generic configurable WorkLog capability. Chihyuan production category/platform/scoring values are runtime D1 configuration and are not source-code defaults.
 
@@ -32,6 +32,14 @@ reviewed
 pending_review
 ```
 
+Reviewer-controlled return (V0.34.11):
+
+```text
+pending_review
+  -> return with a required reason
+created
+```
+
 Workflow states are fixed application semantics; configurable WorkLog labels/categories/platforms are not workflow-state definitions.
 
 ## 2. Ownership and access
@@ -44,6 +52,7 @@ Initial ordinary permissions:
 - owner may submit `created -> pending_review`;
 - owner may withdraw `pending_review -> created`;
 - authorized reviewer may review `pending_review -> reviewed`;
+- authorized reviewer (never the owner) may return `pending_review -> created` with a reason;
 - authorized reviewer may cancel `reviewed -> pending_review`;
 - owner or explicitly authorized administrator may hard-delete while still `created`;
 - ordinary users see their own WorkLogs; cross-employee search/read requires a separate authorized capability.
@@ -78,11 +87,17 @@ A generic category has an Admin-configured `input_mode`:
 
 Business logic does not infer behavior from Chihyuan-specific display names.
 
+The UI calls a category 「工作類型」: each entry picks the type first and then fills 「工作內容」.
+
+### Log type (V0.34.11)
+
+`work_log_types` (code, name, sort order, active) is the Admin-configured 「日誌類型」 list; `work_logs.type_code` stores the code. While at least one type is active, a new or changed `type_code` must be an active code; an edit may keep the stored value (legacy value or a type since deactivated). With no active type the log uses the fixed 「日誌」. Values that are not in the list are displayed as stored.
+
 ## 5. Public-source configuration boundary
 
 Public source may contain generic configuration schemas, validation and UI mechanics. It must not seed Chihyuan's real production:
 
-- category names;
+- log type and category names;
 - platform names;
 - score values;
 - target/minimum averages;
@@ -102,7 +117,9 @@ Updating a created WorkLog replaces its current normalized entry/category projec
 
 `created -> pending_review` and `pending_review -> created` are explicit workflow actions and create Shared Audit events.
 
-Submitting locks ordinary owner content editing until the owner explicitly withdraws the review request.
+Submitting locks ordinary owner content editing until the owner explicitly withdraws the review request or a reviewer returns it.
+
+Return (V0.34.11): a reviewer under the same rule as confirmation (WorkLog access, administrator, not the owner) returns a `pending_review` record to `created` with a required reason (at most 1000 characters) and optimistic revision. `returned_by`, `returned_at` and `return_reason` are shown on the draft as 「主管退回：理由（退回人，時間）」. Submitting again clears all three; the history stays in the `work_log.review.returned` Audit event. The database allows a return reason only on a `created` record.
 
 ## 8. Review
 
@@ -176,7 +193,7 @@ Ordinary users are limited to their own statistics unless cross-employee reporti
 
 ## Optional scoring and mandatory review
 
-Migration 0112 snapshots app_members.worklog_scoring (off by default) into work_logs.scoring_enabled on insert. Existing records keep scoring. Unscored reviews store zero only for compatibility with the original review constraint. Public results return null scores and statistics exclude these logs. A single list shows the owner’s logs or, for administrators, all employees with a filter. Only another administrator with WorkLog access may confirm an employee’s pending record. Confirmation accepts an optional supervisor comment and locks edits. The owner can read the confirmation name, time and comment. Only the owner can withdraw a pending record. There is no return-for-edit operation. Cancelling a confirmation requires a reason and cannot be done by the owner. Work item notes are separate from reviewer remarks.
+Migration 0112 snapshots app_members.worklog_scoring (off by default) into work_logs.scoring_enabled on insert. Existing records keep scoring. Unscored reviews store zero only for compatibility with the original review constraint. Public results return null scores and statistics exclude these logs. A single list shows the owner’s logs or, for administrators, all employees with a filter. Only another administrator with WorkLog access may confirm an employee’s pending record. Confirmation accepts an optional supervisor comment and locks edits. The owner can read the confirmation name, time and comment. Only the owner can withdraw a pending record. The reviewer may instead return a pending record for editing (section 7). Cancelling a confirmation requires a reason and cannot be done by the owner. Work item notes are separate from reviewer remarks.
 
 Legacy readable-ID formatting is not a relational identity contract.
 

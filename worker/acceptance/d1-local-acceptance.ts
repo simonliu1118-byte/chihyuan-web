@@ -745,6 +745,11 @@ async function runAcceptance(db: D1Database, restoreDb: D1Database, bucket: R2Bu
   const changed=await workLogService.updateCreated(back.id,{...ordinaryInput,expectedRevision:back.revision},ownerContext);
   const resent=await workLogService.submitForReview(back.id,{expectedRevision:changed.revision},ownerContext);
   assertAcceptance(resent.statusCode==="pending_review","WORKLOG_RESUBMIT");
+  const returned=await workLogService.returnForEdit(resent.id,{expectedRevision:resent.revision,reason:"退回測試"},{actorMemberId:2,now:t9,allowReview:true});
+  assertAcceptance(returned.statusCode==="created"&&returned.returnReason==="退回測試"&&returned.returnedAt===t9,"WORKLOG_RETURN");
+  const again=await workLogService.submitForReview(returned.id,{expectedRevision:returned.revision},ownerContext);
+  assertAcceptance(again.statusCode==="pending_review"&&again.returnReason===null,"WORKLOG_RETURN_CLEARED");
+  resent.revision=again.revision;
   let blocked=false;
   try{await workLogService.review(resent.id,{expectedRevision:resent.revision,workDays:"1",entries:[]},{...ownerContext,allowReview:true})}
   catch(e){blocked=errorCode(e)==="WORK_LOG_REVIEW_NOT_ALLOWED"}
