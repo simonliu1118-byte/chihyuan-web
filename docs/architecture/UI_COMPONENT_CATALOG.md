@@ -72,7 +72,7 @@
 - `data/DataViewToolbar.tsx`：清單上方工具列（搜尋＋左側切換＋右側動作按鈕）。
 - `data/StatusFilter.tsx`：狀態篩選籤（含數量、色點）。`data/OpenOnlyToggle.tsx`：「顯示未結案」。
 - `data/DataPagination.tsx`、`data/useLoadMore.tsx`、`data/DataView.tsx`。
-- `primitives/StatusChip.tsx`：狀態膠囊（tone：info／warning／success／danger／neutral）。客戶狀態用 `customer/StatusName.tsx` 的 `StatusPill`／`StatusPicker`。
+- `primitives/StatusChip.tsx`：狀態膠囊（tone：info／warning／success／danger／neutral；V0.34.13 起可傳 `color` 以自訂底色顯示，例如工作日誌平台，文字依對比自動黑／白）。客戶狀態用 `customer/StatusName.tsx` 的 `StatusPill`／`StatusPicker`。
 - `pickers/EntityPicker.tsx`：選客戶／商品等主檔。
 
 ### 彈窗、抽屜、回饋
