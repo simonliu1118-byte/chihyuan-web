@@ -114,8 +114,8 @@ test("unscored logs are confirmed with 「確認」 and only scored logs with �
 });
 
 test("0114 migration, backup round trip and older backups",async()=>{
- assert.equal(migrations.at(-1),"0114_worklog_return_and_types.sql");
- assert.match(read("worker/backup/portable-backup.ts"),/CURRENT_MIGRATION = "0114_worklog_return_and_types"/);
+ assert.ok(migrations.includes("0114_worklog_return_and_types.sql"));
+ assert.match(read("worker/backup/portable-backup.ts"),/CURRENT_MIGRATION = "0115_worklog_platform_multi_color"/);
  assert.match(read("scripts/validate_d1_local.py"),/0114_worklog_return_and_types\.sql/);
  for(const doc of ["BACKUP_ARCHITECTURE","CANONICAL_DATA_MODEL","FINAL_DATA_DICTIONARY","API_CONTRACT"])assert.match(read("docs/architecture/"+doc+".md"),/work_log_types/);
  assert.match(read("CHANGELOG.md"),/## CY Web V0\.34\.11 /);

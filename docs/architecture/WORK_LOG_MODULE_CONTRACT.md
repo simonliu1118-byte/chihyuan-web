@@ -1,6 +1,6 @@
 # CY Web WorkLog Module Contract
 
-> V0.34.11 • protected WorkLog API and shared employee sheets.
+> V0.34.13 • protected WorkLog API and shared employee sheets.
 >
 > Public source implements the generic configurable WorkLog capability. Chihyuan production category/platform/scoring values are runtime D1 configuration and are not source-code defaults.
 
@@ -75,7 +75,7 @@ Each entry has:
 
 - stable entry type code;
 - optional content;
-- optional configured platform;
+- zero or more configured platforms (at most 10);
 - zero or more configured categories;
 - category quantities where applicable;
 - review remark / review score only after review activity.
@@ -88,6 +88,10 @@ A generic category has an Admin-configured `input_mode`:
 Business logic does not infer behavior from Chihyuan-specific display names.
 
 The UI calls a category 「工作類型」: each entry picks the type first and then fills 「工作內容」.
+
+### Platforms (V0.34.13)
+
+`work_log_entry_platforms` holds the platforms of an entry in selection order; `work_log_entries.platform_id` keeps the first one for compatibility and is read only when an entry has no link row. New selections must be active; a platform since deactivated may stay on a WorkLog that already has it. A platform has an optional display colour (`work_log_platforms.color`) used for its pill; the source only offers a generic palette and seeds no platform or colour assignment.
 
 ### Log type (V0.34.11)
 

@@ -9,7 +9,7 @@ export const BACKUP_TABLES = Object.keys(BACKUP_COLUMNS).sort();
  * The latest migration in migrations/ (file name without .sql). Bump it with every migration; a test
  * keeps it in step. A backup records it, and a restore maps its data by table and column name.
  */
-export const CURRENT_MIGRATION = "0114_worklog_return_and_types";
+export const CURRENT_MIGRATION = "0115_worklog_platform_multi_color";
 /**
  * Only for a migration that changes what existing data means (moves, renames, drops or recomputes
  * values). New tables, new columns with a default, new indexes and wider checks need nothing here:
@@ -268,6 +268,19 @@ const UPGRADES: { migration: string; apply: (data: Data) => void }[] = [
     if(index<0)return;
     logs.columns.splice(index,1);
     for(const row of logs.rows)row.splice(index,1);
+  } },
+  // 0115: each entry's single platform becomes its first platform link (same copy as the migration).
+  { migration: "0115_worklog_platform_multi_color", apply: data => {
+    const entries=data.tables.work_log_entries;
+    if(!entries||data.tables.work_log_entry_platforms)return;
+    const id=entries.columns.indexOf("id"),platform=entries.columns.indexOf("platform_id");
+    if(id<0||platform<0)return;
+    const columns=[...BACKUP_COLUMNS.work_log_entry_platforms];
+    const rows=entries.rows.filter(row=>row[platform]!=null).map(row=>{
+      const link:Record<string,Cell>={work_log_entry_id:row[id],work_log_platform_id:row[platform],sort_order:0};
+      return columns.map(column=>link[column]);
+    });
+    data.tables.work_log_entry_platforms={columns,rows};
   } },
 ];
 // Operational queue, heartbeat and revocable credential hashes are intentionally

@@ -1,3 +1,5 @@
+import { StatusChip } from "../primitives/StatusChip";
+import type { CSSProperties } from "react";
 import { cloneElement, isValidElement, type InputHTMLAttributes, type ReactElement, type ReactNode, type Ref } from "react";
 
 /**
@@ -25,7 +27,9 @@ export function Field({ label, required, oneOf, reportAs, size = "m", hint, chil
 }
 
 /** A checkbox laid out as a short field. */
-export function CheckField({ label, size = "s", type = "checkbox", ...input }: { label: ReactNode; size?: FieldSize; type?: "checkbox" | "radio"; /** React 19 passes ref as a prop (e.g. a select-all box that sets `indeterminate`). */ ref?: Ref<HTMLInputElement> } & Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "size">) {
+export function CheckField({ label, size = "s", type = "checkbox", pill, ...input }: { label: ReactNode; size?: FieldSize; type?: "checkbox" | "radio"; /** 膠囊外觀：原生勾選框保留（可鍵盤操作、讀屏），勾選時膠囊填滿顏色。 */ pill?: { color?: string | null }; /** React 19 passes ref as a prop (e.g. a select-all box that sets `indeterminate`). */ ref?: Ref<HTMLInputElement> } & Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "size">) {
+  if (pill) return <label className="cy-check-pill" style={pill.color ? { "--cy-pill-color": pill.color } as CSSProperties : undefined}>
+    <input type={type} {...input} /><StatusChip color={input.checked ? pill.color : null}>{label}</StatusChip></label>;
   return <label className={`cy-f-check cy-f-${size}`}><input type={type} {...input} />{label}</label>;
 }
 

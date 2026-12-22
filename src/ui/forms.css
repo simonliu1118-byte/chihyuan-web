@@ -104,3 +104,14 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--cy-accent); wi
 
 /* Dates, times, amounts and phone numbers never wrap (V0.31.0). Beats table-level overflow-wrap:anywhere. */
 .cy-nowrap, td.cy-nowrap, th.cy-nowrap, tbody > tr > td.cy-nowrap.cy-nowrap { white-space: nowrap !important; overflow-wrap: normal !important; word-break: keep-all; }
+
+/* CheckField pill：未選＝外框＋平台色點，已選＝填滿（沒有指定顏色時用強調色）。 */
+.cy-check-pill { position: relative; display: inline-flex; max-width: 100%; cursor: pointer; }
+.cy-check-pill > input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.cy-check-pill > .cy-status-chip { gap: 4px; max-width: 100%; border: 1px solid var(--cy-border); background: var(--cy-surface); white-space: normal; }
+.cy-check-pill > input:not(:checked) + .cy-status-chip::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--cy-pill-color, var(--cy-text-muted)); }
+.cy-check-pill > input:checked + .cy-status-chip { border-color: var(--cy-accent); background: var(--cy-info-soft); color: var(--cy-text); box-shadow: none; }
+.cy-check-pill > input:checked + .cy-status-chip.cy-status-chip-color { border-color: var(--cy-chip-color); background: var(--cy-chip-color); color: var(--cy-chip-ink); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .25); }
+.cy-check-pill > input:focus-visible + .cy-status-chip { outline: 2px solid var(--cy-accent); outline-offset: 1px; }
+.cy-check-pill > input:disabled + .cy-status-chip { opacity: .5; cursor: not-allowed; }
+.cy-chip-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }

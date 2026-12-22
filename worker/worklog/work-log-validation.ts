@@ -6,6 +6,7 @@ import type {
   WorkLogStatusCode,
   WorkLogTransitionRequest,
 } from "../../shared/work-log";
+import { MAX_ENTRY_PLATFORMS } from "../../shared/work-log";
 import { parseScaled4 } from "../../shared/fixed-point";
 import { FieldValidationError, ValidationBag } from "../validation/fields";
 
@@ -23,7 +24,7 @@ export interface NormalizedWorkLogEntry {
   entryTypeCode: string;
   note:string|null;
   content: string | null;
-  platformId: number | null;
+  platformIds: readonly number[];
   sortOrder: number;
   categories: readonly NormalizedWorkLogEntryCategory[];
 }
@@ -100,6 +101,21 @@ function parsePositiveScaled4(value: unknown, path: string, errors: Record<strin
   }
 }
 
+/** platformIds 為準；舊版畫面只送 platformId。 */
+function normalizePlatformIds(row: Record<string, unknown>, path: string, errors: Record<string, string>): number[] {
+  if (row.platformIds == null) {
+    const legacy = positiveId(row.platformId, `${path}.platformId`, errors, true);
+    return legacy == null ? [] : [legacy];
+  }
+  const key = `${path}.platformIds`;
+  if (!Array.isArray(row.platformIds)) errors[key] = "必須是陣列";
+  else if (row.platformIds.length > MAX_ENTRY_PLATFORMS) errors[key] = `平台最多 ${MAX_ENTRY_PLATFORMS} 個`;
+  else if (!row.platformIds.every((id) => typeof id === "number" && Number.isInteger(id) && id > 0)) errors[key] = "必須是正整數";
+  else if (new Set(row.platformIds).size !== row.platformIds.length) errors[key] = "平台不可重複";
+  else return [...row.platformIds as number[]];
+  return [];
+}
+
 function normalizeProfile(raw: unknown): NormalizedWorkLogProfile {
   const input = asObject(raw as CreateWorkLogRequest | UpdateWorkLogRequest);
   const bag = new ValidationBag(input);
@@ -131,7 +147,7 @@ function normalizeProfile(raw: unknown): NormalizedWorkLogProfile {
       const note = entryBag.optionalText("note",{maxLength:500});
       const content = entryBag.optionalText("content", { maxLength: 4000 });
       Object.entries(entryBag.fields()).forEach(([key, message]) => { errors[`${path}.${key}`] = message; });
-      const platformId = positiveId(row.platformId, `${path}.platformId`, errors, true);
+      const platformIds = normalizePlatformIds(row, path, errors);
       let sortOrder = index;
       if (row.sortOrder != null) {
         if (typeof row.sortOrder !== "number" || !Number.isInteger(row.sortOrder) || row.sortOrder < 0) errors[`${path}.sortOrder`] = "必須是 0 以上整數";
@@ -165,7 +181,7 @@ function normalizeProfile(raw: unknown): NormalizedWorkLogProfile {
         }
       }
       if (!content && categories.length === 0) errors[`${path}.content`] = "工作內容與工作類型至少需要一項";
-      entries.push({ note, entryTypeCode, content, platformId, sortOrder, categories });
+      entries.push({ note, entryTypeCode, content, platformIds, sortOrder, categories });
     });
   }
 

@@ -7,11 +7,12 @@ const origin=process.env.ORIGIN??"http://127.0.0.1:4218";
 const browser=await chromium.launch(process.env.PW_EXECUTABLE?{executablePath:process.env.PW_EXECUTABLE}:process.env.PW_CHANNEL?{channel:process.env.PW_CHANNEL}:{});
 const people=[{id:1,name:"林小安",storeId:1,storeName:"台北門市",enabled:false},{id:2,name:"陳小文",storeId:2,storeName:"高雄門市",enabled:true},{id:3,name:"周主管",enabled:false}];
 const categories=["門市作業","客服","商品上架"].map((name,i)=>({id:i+1,name,inputMode:i?"quantity":"boolean",isActive:true}));
+const platforms=[["蝦皮","#ee4d2d"],["Mo店+","#d6006f"],["酷澎","#00a0e9"],["官網","#2e7d32"],["FB","#1877f2"],["IG","#8a3ab9"],["Threads","#222222"],["其他",null]].map(([name,color],i)=>({id:i+1,code:"P"+(i+1),name,color,sortOrder:i,isActive:true,updatedAt:"2026-12-22T00:00:00Z"}));
 const types=["日常回報","活動支援"].map((name,i)=>({id:i+1,code:"T"+(i+1),name,sortOrder:i,isActive:true}));
 const returned={returnReason:"請補上回覆顧客的件數，再重新送出。",returnedByName:"周主管",returnedAt:"2026-12-21T09:12:00Z"};
 function log(id,statusCode="created",employeeId=1){
  const logDate="2026-12-"+(21-id);
- return {id,statusCode,employeeId,employeeName:people[employeeId-1].name,employee:{displayName:people[employeeId-1].name},revision:1,note:id===1?"本週門市整理":"",logDate,dateFrom:id===1?"2026-12-18":logDate,dateTo:logDate,workDays:"1",typeCode:"T1",typeName:"日常回報",scoring:employeeId===2,entries:["整理門市貨架，補齊熱銷商品","回覆顧客關於配送及取貨的問題","新增保健用品圖片與規格"].map((content,i)=>({content,id:i+1,entryTypeCode:"工作",platformId:i?1:null,note:i===2?"已核對品號":"",categories:[{id:i+1,workLogCategoryId:i+1,quantity:["1","8","3"][i]}]}))};
+ return {id,statusCode,employeeId,employeeName:people[employeeId-1].name,employee:{displayName:people[employeeId-1].name},revision:1,note:id===1?"本週門市整理":"",logDate,dateFrom:id===1?"2026-12-18":logDate,dateTo:logDate,workDays:"1",typeCode:"T1",typeName:"日常回報",scoring:employeeId===2,entries:["整理門市貨架，補齊熱銷商品","回覆顧客關於配送及取貨的問題","新增保健用品圖片與規格"].map((content,i)=>({content,id:i+1,entryTypeCode:"工作",platformIds:[[1,2],[1,2,3,4,5],[6]][i],platformId:[1,1,6][i],note:i===2?"已核對品號":"",categories:[{id:i+1,workLogCategoryId:i+1,quantity:["1","8","3"][i]}]}))};
 }
 try{
 for(const width of [1440,390]){
@@ -24,7 +25,7 @@ for(const width of [1440,390]){
  await p.route(origin+"/api/**",route=>{
   const url=new URL(route.request().url()),path=url.pathname.split("/").at(-1);
   if(url.pathname==="/api/admin/settings")return route.fulfill({json:{ok:true,requestId:"mock",data:{departments:[],customerCategories:[],customerStatuses:[],regions:[],itemCategories:[],itemPlatforms:[],appTags:[],
-   workLogCategories:categories.map(c=>({...c,code:"C"+c.id,sortOrder:c.id})),workLogPlatforms:[],workLogScoringRows:[],workLogScoringConfig:null,workLogTypes:types}}});
+   workLogCategories:categories.map(c=>({...c,code:"C"+c.id,sortOrder:c.id})),workLogPlatforms:platforms,workLogScoringRows:[],workLogScoringConfig:null,workLogTypes:types}}});
   if(path==="return"){
    const body=route.request().postDataJSON();
    if(body.reason!=="請補上回覆顧客的件數")throw Error("unexpected return");
@@ -40,7 +41,7 @@ for(const width of [1440,390]){
   }
   const employee=url.searchParams.get("employeeId");
   const items=(admin?team:rows).filter(r=>!employee||r.employeeId===Number(employee));
-  const data=path==="configuration"?{actorId:admin?3:1,canReview:admin,people:admin?people:[people[0]],categories:noCategories?[]:categories,types,platforms:[{id:1,name:"蝦皮",isActive:true}],scoringRows:[{id:1,workLogCategoryId:3,scoreValue:"5",isActive:true}]}:
+  const data=path==="configuration"?{actorId:admin?3:1,canReview:admin,people:admin?people:[people[0]],categories:noCategories?[]:categories,types,platforms,scoringRows:[{id:1,workLogCategoryId:3,scoreValue:"5",isActive:true}]}:
   path==="statistics"?{reviewedCount:1,totalWorkDays:"1",totalFinalScore:"85",weightedAverageDailyScore:"85",points:[{employeeName:"陳小文",workLogId:5,logDate:"2026-12-19",workDays:"1",finalScore:"85",averageDailyScore:"85"}]}:
   path==="worklogs"?{items,nextCursor:null,statusCounts:Object.fromEntries(["pending_review","reviewed","created"].map(code=>[code,items.filter(r=>r.statusCode===code).length]))}:
   [...team,...rows].find(r=>r.id===+path);
@@ -49,7 +50,7 @@ for(const width of [1440,390]){
  async function capture(name){
   await p.waitForTimeout(300);
   if(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error("overflow "+name);
-  await p.screenshot({path:output+"/"+name+"-"+width+".png",fullPage:width===1440||!["confirm","score","review","confirmed","return-dialog","settings-types","settings-categories"].includes(name)});
+  await p.screenshot({path:output+"/"+name+"-"+width+".png",fullPage:width===1440||!["confirm","score","review","confirmed","return-dialog","settings-types","settings-categories","settings-platforms","settings-platform-edit","edit-toggled"].includes(name)});
  }
  const click=async name=>p.getByText(name,{exact:true}).filter({visible:true}).first().click();
  await p.goto(origin+"/scripts/visual/worklog.html");
@@ -62,6 +63,11 @@ for(const width of [1440,390]){
  if(await kind.locator("option").count()!==3)throw Error("log types");
  if(!await p.getByRole("combobox",{name:"工作類型",exact:true}).count())throw Error("work type dropdown");
  await capture("edit");
+ {const row=p.locator(".wl-fields .cy-sheet-table tbody tr").first();
+  const box=row.getByRole("checkbox",{name:"酷澎"});
+  if(await box.isChecked())throw Error("unexpected checked");await box.focus();await p.keyboard.press("Space");
+  if(!await box.isChecked())throw Error("keyboard toggle");await box.evaluate(el=>el.blur());
+  await row.scrollIntoViewIfNeeded();await capture("edit-toggled")}
  // 主管退回後的草稿：本人看到退回理由。
  Object.assign(rows[0],returned);await p.reload();await p.waitForTimeout(850);if(width===390){await p.getByText(/2026.12.20/).first().click()}
  await p.getByText(/主管退回：/).waitFor();await capture("returned-draft");
@@ -120,6 +126,9 @@ for(const width of [1440,390]){
  await p.getByText("尚未設定工作類型").waitFor();await capture("no-work-types");
  await click("前往設定");await p.getByRole("dialog").getByText("尚無設定資料。").or(p.getByRole("dialog").getByText("門市作業")).first().waitFor();await capture("settings-categories");
  await p.getByRole("dialog").getByText("日誌類型",{exact:true}).first().click();await p.getByRole("dialog").getByText("活動支援").waitFor();await capture("settings-types");
+ await p.getByRole("dialog").getByText("日誌平台",{exact:true}).first().click();await p.getByRole("dialog").getByText("Threads").waitFor();await capture("settings-platforms");
+ await p.getByRole("dialog").getByRole("button",{name:"修改蝦皮"}).click();const swatch=p.getByRole("dialog").getByRole("radio",{name:"橘紅"});
+ if(!await swatch.isChecked())throw Error("swatch");await swatch.scrollIntoViewIfNeeded();await capture("settings-platform-edit");
  await p.close();
 }
 }finally{await browser.close()}

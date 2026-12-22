@@ -128,6 +128,7 @@
 | 手機版 | `OrderingPage`、`ErpItemQueryPage`、`AppShell` | 與桌機共用同一個元件和資料流，只用限定範圍的 CSS 改排版。<br>• 表格加 `data-label`／`data-col`，手機改卡片排列。<br>• 頁籤用 `cy-op-tabs`，手機可左右捲動。<br>不另做手機專用編輯器、查詢狀態或 API。<br>主題切換只由 `ThemePreference` 管理。 |
 | 年月輸入 | `DateInput precision="month"` | 對外的值是 `YYYY-MM`，不要另做年月選擇器。 |
 | 互斥選項 | `CheckField type="radio"` | 外觀與勾選框一致。 |
+| 複選膠囊、色盤 | `CheckField pill={{color}}`，外層 `.cy-chip-row` | 保留原生勾選框／單選（鍵盤、讀屏可用），已選時填滿指定顏色。唯讀顯示用 `StatusChip color`。 |
 | 首頁、公告、待辦、鈴鐺 | `HomePage`、`AnnouncementsPage`、`MyTodosPage`、`NotificationBell` | 首頁只做摘要與導覽，新增／編輯都到正式頁。撰寫用 `EntryTable`。鈴鐺清單有固定高度捲動，只連到正式頁。規格見 [HOME_HUB.md](HOME_HUB.md)。 |
 
 ## 6. 手機版（V0.14.0 起，全系統共用）

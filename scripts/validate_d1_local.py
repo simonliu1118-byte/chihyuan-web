@@ -53,6 +53,7 @@ EXPECTED_MIGRATIONS = {
     "0112_worklog_optional_scoring.sql",
     "0113_store_order_ordering_links.sql",
     "0114_worklog_return_and_types.sql",
+    "0115_worklog_platform_multi_color.sql",
 }
 
 

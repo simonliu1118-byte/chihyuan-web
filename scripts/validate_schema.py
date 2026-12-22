@@ -178,6 +178,7 @@ EXPECTED_TABLES = {
     "work_log_categories",
     "work_log_entries",
     "work_log_entry_categories",
+    "work_log_entry_platforms",
     "work_log_platforms",
     "work_log_scoring_config",
     "work_log_scoring_rows",

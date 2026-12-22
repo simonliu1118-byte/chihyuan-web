@@ -364,3 +364,5 @@ V0.33.52（0110）：`CURRENT_MIGRATION` 為 `0110_application_display_order`；
 V0.33.47（0108）：`CURRENT_MIGRATION` 為 `0109_item_photos`；新增納入備份的 `item_photos`（只有中繼資料；JPEG 本體在私有 R2 `ITEM_FILES`，不在備份內）。
 
 V0.34.11（0114）：`CURRENT_MIGRATION` 為 `0114_worklog_return_and_types`；新增納入備份的 `work_log_types`（日誌類型），`work_logs` 多 `returned_by`／`returned_at`／`return_reason`。只新增資料表與可空欄位，不需資料升級；舊備份補空表、欄位為 NULL。
+
+V0.34.13（0115）：`CURRENT_MIGRATION` 為 `0115_worklog_platform_multi_color`；新增納入備份的 `work_log_entry_platforms`，`work_log_platforms` 多可空欄位 `color`。0115 之前的備份還原時，依 `work_log_entries.platform_id` 產生平台關聯（與 migration 相同的複製）；`color` 為 NULL。

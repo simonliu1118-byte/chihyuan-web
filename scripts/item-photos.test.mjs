@@ -117,7 +117,7 @@ test("backup carries photo metadata only and restores it; bytes stay in R2",asyn
  await f.put([],[{upload:"u0"},{upload:"u1"}],{u0:[1080,720],u1:[400,300]});
  const bundle=await exportPortableBackup(f.db,{workspaceScope:"synthetic",appVersion:"0.33.46"});
  const manifest=JSON.parse(new TextDecoder().decode(bundle.manifestBytes));
- assert.equal(manifest.schemaMigration,"0114_worklog_return_and_types");
+ assert.equal(manifest.schemaMigration,"0115_worklog_platform_multi_color");
  const dump=JSON.stringify(manifest)+[...Object.values(bundle)].map(v=>v instanceof Uint8Array?"":JSON.stringify(v)).join("");
  assert.doesNotMatch(dump,/ffd8|JFIF/i);
  const restore=botCenterFixture("SUPER_ADMIN",false,{seedMember:false});t.after(()=>restore.sql.close());

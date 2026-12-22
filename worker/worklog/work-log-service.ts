@@ -125,7 +125,7 @@ export class WorkLogService {
       throw new WorkLogServiceError("WORK_LOG_EDIT_NOT_ALLOWED", 409, "Only created WorkLog may be ordinarily edited");
     }
     await this.validateType(input.typeCode, state.typeCode);
-    await this.validateProfileReferences(input);
+    await this.validateProfileReferences(input, await this.repository.savedPlatformIds(id));
     const changed = await this.persistence.updateCreated(id, input, context);
     if (!changed) this.throwRevisionConflict();
     return this.getDetail(id, { actorMemberId: context.actorMemberId, allowCrossEmployeeRead: true });
@@ -250,20 +250,20 @@ export class WorkLogService {
     if (codes.size > 0 && !codes.has(typeCode)) throw new FieldValidationError({ typeCode: "請選擇日誌類型" });
   }
 
-  private async validateProfileReferences(input: NormalizedWorkLogProfile): Promise<void> {
+  private async validateProfileReferences(input: NormalizedWorkLogProfile, savedPlatforms: ReadonlySet<number> = new Set()): Promise<void> {
     const categoryIds = input.entries.flatMap((entry) => entry.categories.map((category) => category.workLogCategoryId));
-    const platformIds = input.entries.flatMap((entry) => entry.platformId == null ? [] : [entry.platformId]);
+    const platformIds = input.entries.flatMap((entry) => entry.platformIds);
     const [categories, platforms] = await Promise.all([
       this.repository.resolveCategories(categoryIds),
       this.repository.resolvePlatforms(platformIds),
     ]);
     const errors: Record<string, string> = {};
     input.entries.forEach((entry, entryIndex) => {
-      if (entry.platformId != null) {
-        const platform = platforms.get(entry.platformId);
-        if (!platform) errors[`entries.${entryIndex}.platformId`] = "平台不存在";
-        else if (!platform.isActive) errors[`entries.${entryIndex}.platformId`] = "平台已停用";
-      }
+      entry.platformIds.forEach((platformId) => {
+        const platform = platforms.get(platformId);
+        if (!platform) errors[`entries.${entryIndex}.platformIds`] = "平台不存在";
+        else if (!platform.isActive && !savedPlatforms.has(platformId)) errors[`entries.${entryIndex}.platformIds`] = "平台已停用";
+      });
       entry.categories.forEach((categoryInput, categoryIndex) => {
         const category = categories.get(categoryInput.workLogCategoryId);
         const path = `entries.${entryIndex}.categories.${categoryIndex}`;

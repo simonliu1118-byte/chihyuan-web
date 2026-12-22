@@ -1,5 +1,11 @@
 # CY Web 版本紀錄
 
+## CY Web V0.34.13 — 工作日誌平台改複選，以平台顏色膠囊顯示（2026-12-22）
+
+- 工作項目的「平台」改為可複選（最多 10 個）：編輯時是膠囊勾選框，檢視明細與「確認與計分」視窗以各平台顏色的膠囊顯示。停用的平台保留在已存的日誌，不能新加。
+- 工作日誌設定的「日誌平台」新增「顏色」（固定色盤或無）。
+- Migration `0115_worklog_platform_multi_color`：新增 `work_log_entry_platforms`（複製原本的單一平台）與 `work_log_platforms.color`，不寫入任何營運值。`work_log_entries.platform_id` 保留，改存第一個平台。
+
 ## CY Web V0.34.12 — 加到主畫面的圖示與名稱（2026-12-22）
 
 - 手機「加到主畫面」改用藍底白字「CY」圖示（iPhone 180px、Android 192／512px 與 maskable），名稱「志遠管理」。原本只有 SVG 分頁圖示，iPhone 會自動產生灰底「志」。已加到主畫面的捷徑需刪除後重新加入才會換圖示。
