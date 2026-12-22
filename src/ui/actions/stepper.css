@@ -13,6 +13,7 @@
   .cy-stepper-arrow { width: 40px; min-height: 36px; }
 }
 /* 月份選擇器的月份按鈕放在膠囊中間 */
-.cy-stepper .cy-month-label, .cy-stepper .cy-month-day-label { align-self: center; }
+/* 膠囊中間的內容（月份按鈕、門市、「班表」等文字）一律垂直置中；箭頭仍撐滿高度以便點按。 */
+.cy-stepper > :not(.cy-stepper-arrow), .cy-stepper .cy-month-label, .cy-stepper .cy-month-day-label { align-self: center; }
 .cy-stepper .cy-month-label { min-height: 28px; border-radius: 999px; }
 .cy-stepper .cy-month-label:hover:not(:disabled) { background: var(--cy-border); }
