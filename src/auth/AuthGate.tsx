@@ -319,13 +319,13 @@ export function AuthGate({ children }: AuthGateProps) {
   }
 
   if (state.status === "authenticated") return <>{children(state.session, handleLogout, signingOut, freshLogin)}</>;
-  if (state.status === "checking") return <main className="cy-auth-screen" aria-busy="true"><section className="cy-auth-card cy-auth-status-card"><div className="cy-auth-heading"><div className="cy-auth-brand-mark" aria-hidden="true">CY</div><h1>志遠企業管理系統</h1></div><p>正在確認登入狀態…</p></section></main>;
-  if (state.status === "unavailable") return <main className="cy-auth-screen"><section className="cy-auth-card cy-auth-status-card"><div className="cy-auth-heading"><div className="cy-auth-brand-mark" aria-hidden="true">CY</div><h1>志遠企業管理系統</h1></div><p className="cy-auth-error" role="alert">{state.message}</p><button className="cy-auth-primary-button" type="button" onClick={() => void checkSession()}>重新連線</button></section></main>;
+  if (state.status === "checking") return <main className="cy-auth-screen" aria-busy="true"><section className="cy-auth-card cy-auth-status-card"><div className="cy-auth-heading"><img className="cy-auth-app-mark" src="/icon.svg" alt="" aria-hidden="true" /><h1>志遠企業管理系統</h1></div><p>正在確認登入狀態…</p></section></main>;
+  if (state.status === "unavailable") return <main className="cy-auth-screen"><section className="cy-auth-card cy-auth-status-card"><div className="cy-auth-heading"><img className="cy-auth-app-mark" src="/icon.svg" alt="" aria-hidden="true" /><h1>志遠企業管理系統</h1></div><p className="cy-auth-error" role="alert">{state.message}</p><button className="cy-auth-primary-button" type="button" onClick={() => void checkSession()}>重新連線</button></section></main>;
 
   return <main className="cy-auth-screen cy-auth-login-screen">
     <div className="cy-auth-theme-position"><ThemeToggle /></div>
     <section className="cy-auth-card" aria-labelledby="cy-auth-title">
-      <div className="cy-auth-heading"><div className="cy-auth-brand-mark" aria-hidden="true">CY</div><div><h1 id="cy-auth-title">{mode === "login" ? "志遠企業管理系統" : mode === "first_login" ? "完成 Email 驗證" : "帳號協助"}</h1></div></div>
+      <div className="cy-auth-heading"><img className="cy-auth-app-mark" src="/icon.svg" alt="" aria-hidden="true" /><div><h1 id="cy-auth-title">{mode === "login" ? "志遠企業管理系統" : mode === "first_login" ? "完成 Email 驗證" : "帳號協助"}</h1></div></div>
 
     {mode === "login" ? <form className="cy-auth-form" onSubmit={handleLogin} onKeyDown={advanceFocusOnEnter}>
     <FormSection>

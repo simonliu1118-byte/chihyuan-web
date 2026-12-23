@@ -21,11 +21,6 @@
 .cy-auth-heading { display: flex; align-items: center; justify-content: center; gap: 12px; margin-bottom: 20px; }
 .cy-auth-heading h1, .cy-auth-status-card h1 { margin: 0; font-size: 22px; font-weight: 700; }
 .cy-auth-heading p, .cy-auth-status-card p { margin: 4px 0 0; color: var(--cy-text-muted); }
-.cy-auth-brand-mark {
-  width: 40px; height: 40px; display: inline-grid; place-items: center;
-  border-radius: var(--cy-radius-lg); background: var(--cy-accent); color: var(--cy-on-accent);
-  font-size: 14px; font-weight: 700; letter-spacing: .03em;
-}
 .cy-auth-status-card .cy-auth-heading { margin-bottom: 12px; }
 .cy-auth-status-card p + .cy-auth-form, .cy-auth-status-card p + .cy-auth-primary-button, .cy-auth-status-card p + .cy-auth-link-button { margin-top: 16px; }
 .cy-auth-app-mark { width: 40px; height: 40px; flex: none; border-radius: var(--cy-radius-lg); }

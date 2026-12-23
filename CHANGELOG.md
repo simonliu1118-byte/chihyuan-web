@@ -1,5 +1,11 @@
 # CY Web 版本紀錄
 
+## CY Web V0.34.15 — 新圖示：主畫面、分頁與網頁標誌（2026-12-23）
+
+- 加到主畫面的圖示改為新設計：藍色漸層底，C 是太極陰陽魚、尾端長出小藥草，中間是攤開的書，書頁與書脊銀針連成 Y（iPhone 180px、Android 192／512px 與 maskable）。向量原稿為 `public/icon.svg`；Android 裁切用 `public/icon-maskable.svg`（圖案較小、四周留邊）。
+- 網頁左上角與登入頁的 CY 標誌改用同一款圖示；瀏覽器分頁圖示太小，用簡化版（`public/favicon.svg`，只留 C 與書本）。
+- 名稱「志遠管理」不變。已加到主畫面的捷徑需刪除後重新加入才會換圖示。
+
 ## CY Web V0.34.14 — 日誌設定改手把排序、表格內編輯、免填代碼，平台顏色可自訂（2026-12-22）
 
 - 工作日誌設定（日誌類型、工作類型、日誌平台、計分參考列）不再有數字「排序」欄：改為項次＋握把拖拉（手機觸控拖拉；聚焦握把按 ↑↓ 亦可），放下立即儲存。新增 `PUT /api/admin/settings/{worklog-types|worklog-categories|worklog-platforms|worklog-scoring-rows}/order`，異動紀錄為「調整排序」。

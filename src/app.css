@@ -201,11 +201,7 @@ h1, h2, h3, h4, h5 { line-height: 1.35; }
   background: var(--cy-surface);
 }
 .cy-shell-brand { display: flex; align-items: center; gap: 10px; padding: 6px 8px 12px; border-bottom: 1px solid var(--cy-border); }
-.cy-shell-brand-mark {
-  width: 34px; height: 34px; flex: 0 0 auto; display: grid; place-items: center;
-  border-radius: var(--cy-radius-md); background: var(--cy-accent); color: var(--cy-on-accent);
-  font-size: 13px; font-weight: 700; letter-spacing: .03em;
-}
+.cy-shell-brand-mark { width: 34px; height: 34px; flex: 0 0 auto; display: block; border-radius: var(--cy-radius-md); }
 .cy-shell-brand-name { font-size: var(--cy-fs-lg); font-weight: 700; line-height: 1.25; }
 .cy-shell-brand-subtitle { margin-top: 1px; font-size: var(--cy-fs-xs); color: var(--cy-text-muted); line-height: 1.35; }
 .cy-shell-nav-groups { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
