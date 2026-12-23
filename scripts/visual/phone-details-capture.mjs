@@ -34,7 +34,7 @@ const app=(id,zh,extra={})=>({application_id:id,display_name:id,display_name_zh:
 const snapshot={workspaceId:"W",applicationOrder:[],actor:{employeeId:"E1",workspaceRole:"SUPER_ADMIN",isIdentityAdmin:true},testingAccountDeletionAllowed:false,employees:[],directAccess:[],
  applications:[app("CYID","帳號中心",{core_access_locked:1,sso_return_url:null}),app("CYAccountingWeb","會計網站"),app("CYPriceDesk","報價台"),app("CYInvoice","",{enabled:0,sso_return_url:null})]};
 function data(p){
- if(p.endsWith("/admin/snapshot"))return snapshot;if(p.includes("application-order"))return {order:[]};if(p.includes("security"))return {policy:{otpResendCooldownSeconds:60,otpMaxAttempts:5,otpMaxSentPerEmailPurposeHour:5,emailDailyLimit:90}};if(p.includes("/module-access/admin"))return {modules:[],grants:[],groups:[],memberships:[]};
+ if(p.endsWith("/admin/snapshot"))return snapshot;if(p.includes("application-order"))return {order:[]};if(p.includes("security"))return {policy:{otpResendCooldownSeconds:60,otpMaxAttempts:5,otpMaxSentPerEmailPurposeHour:5,emailDailyLimit:90}};if(p.includes("/module-access/admin"))return {modules:[["CUSTOMERS","客戶"],["ITEMS","商品"],["ITEMS_COST_MARGIN","商品－成本及毛利分析"],["ORDERS","銷售工單"],["ORDERING","叫貨"],["WORKLOGS","工作日誌"],["ERP_ITEM_QUERY","ERP 商品查詢"],["ERP_CUSTOMER_QUERY","ERP 客戶查詢"],["ERP_RESTOCK_ASSIST","進貨輔助"]].map(([code,label])=>({code,label,route:null})),grants:[],groups:[{id:1,name:"門市",modules:["CUSTOMERS","ITEMS"],applications:["CYPriceDesk"],revision:1,memberCount:0},{id:2,name:"倉管",modules:["ITEMS","ORDERING","ERP_ITEM_QUERY"],applications:[],revision:1,memberCount:0}],memberships:[]};
  if(p.endsWith("/items"))return {items:[item],nextCursor:null};if(p.endsWith("/items/1"))return item;if(p.endsWith("/items/lookups"))return {itemCategories:[],erpCategories:[]};
  if(p.endsWith("/photos"))return {photos:[]};if(p.endsWith("/price-history"))return [{id:2,occurredAt:at,before:{門市價:"330",診所價:"250"},after:{門市價:"350",診所價:"260"}},{id:1,occurredAt:at,before:{備註:null},after:{備註:"示範備註"}}];
  if(p.endsWith("/orders/lookups"))return {actor:op,customers:[],items:[],operators:[op]};
@@ -54,19 +54,20 @@ try{
   if(view==="order"&&width===390){await page.getByText("SO20261129001").first().click();await delay(600)}
   if(view==="legal"){await page.getByRole("button",{name:/已處理/}).click().catch(()=>{});await delay(200)}
   if(view==="registry"){await page.getByText("系統與安全").first().click();await delay(400)}
+  if(view==="groups"){await page.getByText("權限群組").first().click();await delay(400)}
   if(view==="item"){await page.getByText("示範醫療用品").first().click();await delay(500);await page.locator("details:has(.cy-ct,.cy-op-table)").evaluateAll(xs=>xs.forEach(x=>{x.open=true}));await delay(200)}
   await page.screenshot({path:`${out}/${view}-${width}.png`,fullPage:true});
   const wide=await page.evaluate(()=>[document.documentElement.scrollWidth-innerWidth,...[...document.querySelectorAll(".cy-ct")].map(x=>x.scrollWidth-x.clientWidth)]);if(wide.some(x=>x>0))console.log("橫向溢出",view,width,wide);
   if(width===390){for(const b of (await page.locator(".cy-ct-toggle").all()).slice(0,3))await b.click().catch(()=>{});await delay(200);await page.screenshot({path:`${out}/${view}-open-390.png`,fullPage:true})}
   if(width===390&&view==="item"){await page.evaluate(()=>scrollTo(0,0));await page.getByRole("button",{name:"更多操作"}).first().click();await delay(300);await page.keyboard.press("ArrowDown");await page.getByRole("menuitem",{name:"修改紀錄"}).click({force:true});await delay(400);await page.screenshot({path:`${out}/item-history-390.png`})}
-  if(width===390&&view==="shifts"){ // 手把要能用觸控拖曳：把第 1 列拖到第 2 列
+  if(width===390&&["shifts","registry"].includes(view)){ // 手把要能用觸控拖曳：把第 1 列拖到第 2 列
    let put="";page.on("request",r=>{if(r.method()==="PUT")put=r.postData()});
-   const a=await page.getByRole("button",{name:/早班，拖拉排序/}).boundingBox(),b=await page.getByRole("button",{name:/晚班，拖拉排序/}).boundingBox();
+   const grips=page.getByRole("button",{name:/，拖拉排序/}),a=await grips.nth(0).boundingBox(),b=await grips.nth(1).boundingBox();
    const cdp=await page.context().newCDPSession(page),pt=x=>[{x:x.x+x.width/2,y:x.y+x.height/2}];
    await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:pt(a)});await delay(100);await cdp.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:pt(b)});await delay(100);await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});await delay(300);
-   console.log("拖曳排序送出",put||"（沒有）");}
+   console.log("拖曳排序送出",view,put||"（沒有）");}
   await page.close();};
  const only=process.env.ONLY?.split(",");
- for(const width of [390,1440])await Promise.all(["order","audit","backup","usage","shifts","legal","brackets","bank","item","registry"].filter(v=>!only||only.includes(v)).map(v=>shot(width,v)));
+ for(const width of [390,1440])await Promise.all(["order","audit","backup","usage","shifts","legal","brackets","bank","item","registry","groups"].filter(v=>!only||only.includes(v)).map(v=>shot(width,v)));
  await browser.close();
 }finally{vite.kill()}

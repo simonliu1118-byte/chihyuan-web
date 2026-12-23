@@ -39,10 +39,14 @@
 .cy-identity-access-table .cy-identity-actions-head,
 .cy-system-registry-table :is(.cy-identity-actions-head,.cy-system-registry-status) { text-align: center; }
 .cy-identity-group-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; color: var(--cy-text-muted); font-size: var(--cy-fs-sm); font-weight: 500; }
-@media (max-width: 820px) {
-  .cy-identity-group-table .cy-access-group, .cy-identity-group-table .cy-access-col, .cy-identity-group-table .cy-access-cell { display: table-cell; }
-  .cy-identity-access-table.cy-identity-group-table { width: max-content; }
-}
+/* 手機權限群組：一群組一段，權限名稱＋勾選兩組一列；跟著頁面捲動，不另開內層捲動。 */
+.cy-identity-access-scroll:has(> .cy-identity-group-phone) { max-height: none; overflow: visible; padding: 0 10px 10px; }
+.cy-identity-group-phone + .cy-identity-group-phone { margin-top: 14px; }
+.cy-identity-group-phone .cy-ct > thead th { height: 36px; padding: 0 0 0 8px; color: var(--cy-text); font-size: var(--cy-fs-sm); white-space: normal; }
+.cy-identity-group-phone .cy-ct > thead th > div { display: flex; align-items: center; gap: 8px; }
+.cy-identity-group-phone .cy-ct > thead span { flex: 1; min-width: 0; font-weight: 400; }
+.cy-identity-group-phone .cy-ct > tbody th { height: 28px; }
+.cy-identity-group-phone input[type="checkbox"] { width: 20px; height: 20px; margin: 0; vertical-align: middle; }
 .cy-identity-group-panel .cy-identity-access-scroll { min-height: 0; }
 .cy-notice.cy-identity-sync-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 12px 12px 0; }
 .cy-notice.cy-identity-sync-notice > .cy-op-button { margin-left: auto; }
@@ -283,9 +287,6 @@
 .cy-identity-matrix tbody:last-of-type .cy-matrix-r1 > .cy-matrix-cell { border-bottom: 0; }
 .cy-identity-matrix .cy-matrix-all { text-align: left; padding-left: 12px; }
 .cy-identity-matrix .cy-matrix-all-pill { position: sticky; left: 132px; }
-/* 已登記的系統: drag handle column and the dragged row */
+/* 已登記的系統: drag handle and 項次 columns */
 .cy-system-registry-table :is(th,td).cy-system-registry-grip { padding: 0 6px; text-align: center; }
 .cy-system-registry-table col.cy-system-registry-grip { width: 36px; }
-.cy-system-registry-table tr.dragging td { background: var(--cy-accent-soft); }
-/* Phone cards: no drag handle (touch uses 上移／下移 in 操作). */
-@media (max-width: 820px) { .cy-system-registry-table td.cy-system-registry-grip { display: none; } }

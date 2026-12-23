@@ -12,9 +12,11 @@ test("identity phone navigation and user list share original permission drawer o
  assert.match(identity,/<DataViewToolbar searchValue=\{query\}/);
  assert.match(identity,/<ListRow key=\{employee.employee_id\}/);
  assert.match(identity,/onClick=\{\(\)=>setDrawerId\(employee.employee_id\)\}/);
- assert.match(identity,/cy-op-table cy-rt cy-mobile-access-matrix cy-identity-access-table/);
+ // 手機一群組一段，與桌機矩陣共用同一個勾選與操作。
+ assert.match(identity,/cy-ct-wrap cy-identity-group-phone/);
+ assert.match(identity,/\{groupCheck\(group, left\)\}/);assert.match(identity,/\{groupCheck\(group, right\)\}/);assert.match(identity,/\{groupCheck\(group, column\)\}/);
  assert.match(identity,/onChange=\{\(event\) => toggle\(group, column, event.target.checked\)\}/);
- assert.match(mobile,/\.cy-rt\.cy-mobile-access-matrix \.cy-access-cell\{display:block/);
+ assert.doesNotMatch(mobile,/cy-mobile-access-matrix/);
 });
 test("audit, backup and home phone presentations keep existing data and actions",()=>{
  assert.match(audit,/<DataViewToolbar searchValue=\{filters.q\}/);

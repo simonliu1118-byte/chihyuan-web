@@ -27,6 +27,6 @@ const session={user:{employeeId:"1",employeeNo:"9001",displayName:"測試管理�
 const adminSession={user:{employeeId:"E1",employeeNo:"9001",displayName:"測試管理員",workspaceId:"W",workspaceRole:"SUPER_ADMIN",isIdentityAdmin:true,emailVerified:true,email:"boss@example.test",isWorkspaceSuperAdmin:true}} as unknown as ComponentProps<typeof SharedIdentityPage>["session"];
 const views={order:()=><SalesOrderOperationalPage/>,audit:()=><AuditOperationalPage role="SUPER_ADMIN"/>,backup:()=><BackupOperationalPage session={session}/>,
  usage:()=><CloudflareUsagePanel report={usage} error={null} loading={false} onRefresh={async()=>{}}/>,shifts:()=><HrLookupSettings kind="shift-types"/>,
- legal:()=><HrLegalWatchSettings/>,brackets:()=><HrLegalBracketSettings/>,bank:()=><HrBankDirectorySettings/>,item:()=><ItemOperationalPage canViewCost/>,registry:()=><SharedIdentityPage session={adminSession}/>};
+ legal:()=><HrLegalWatchSettings/>,brackets:()=><HrLegalBracketSettings/>,bank:()=><HrBankDirectorySettings/>,item:()=><ItemOperationalPage canViewCost/>,registry:()=><SharedIdentityPage session={adminSession}/>,groups:()=><SharedIdentityPage session={adminSession}/>};
 const view=(new URLSearchParams(location.search).get("view")??"order") as keyof typeof views;
 createRoot(document.getElementById("root")!).render(<FeedbackProvider><UnsavedChangesBoundary><main style={{maxWidth:1440,padding:12,margin:"0 auto"}}>{views[view]()}</main></UnsavedChangesBoundary></FeedbackProvider>);

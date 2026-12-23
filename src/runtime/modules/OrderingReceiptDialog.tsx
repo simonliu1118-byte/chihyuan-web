@@ -1,3 +1,5 @@
+import {CompactTable} from "../../ui/data/CompactTable";
+import {useCompactLayout} from "../../ui/foundation/useCompactLayout";
 import {Fragment,useEffect,useRef,useState,type FormEvent} from "react";
 import {Dialog} from "../../ui/overlays/Dialog";
 import {Field,CheckField} from "../../ui/forms/Field";
@@ -18,6 +20,7 @@ export function OrderingReceiptDialog({title,rows,remainingLabel="剩餘數量",
  /** Header values, plus (edit mode) the rows the receipt already holds, ticked with their quantities. */
  initial:{no:string;date:string;note:string;selected?:readonly string[]};busy?:boolean;onClose:()=>void;onSubmit:(value:ReceiptSubmission)=>Promise<void>|void;
 }){
+ const compact=useCompactLayout();
  const [no,setNo]=useState(initial.no),[date,setDate]=useState(initial.date),[note,setNote]=useState(initial.note),[error,setError]=useState("");
  const [selected,setSelected]=useState<Set<string>>(()=>new Set(initial.selected??[]));
  const [qty,setQty]=useState<ReceiptQuantities>(()=>Object.assign({},...rows.filter(r=>initial.selected?.includes(r.key)).map(r=>fillRow(r,true))));
@@ -39,6 +42,13 @@ export function OrderingReceiptDialog({title,rows,remainingLabel="剩餘數量",
   if("error" in built){setError(built.error);return}
   await onSubmit({no,date,note:note.trim(),lines:built.lines});
  }
+ const toggle=(row:ReceiptFormRow)=>setOpen(old=>{const next=new Set(old);if(next.has(row.key))next.delete(row.key);else next.add(row.key);return next});
+ /** 桌機表格與手機緊密表格共用。 */
+ const nameOf=(row:ReceiptFormRow)=>row.itemName||row.vendorItemName;
+ const checkAll=<CheckField ref={all} label={<span className="cy-ordering-visually-hidden">全選</span>} data-enter-skip="true" checked={rows.length>0&&count===rows.length} onChange={e=>setAll(e.target.checked)}/>;
+ const checkRow=(row:ReceiptFormRow,i:number)=><CheckField label={<span className="cy-ordering-visually-hidden">選取第 {i+1} 項 {nameOf(row)}</span>} data-enter-skip="true" checked={selected.has(row.key)} onChange={e=>setRow(row,e.target.checked)}/>;
+ const totalInput=(row:ReceiptFormRow,i:number)=><Field label={"本次到貨數量 第"+(i+1)+"列"} size="s" required={selected.has(row.key)}><input className="cy-op-input" type="number" min="0" max={rowRemaining(row)} step="any" disabled={!selected.has(row.key)} value={selected.has(row.key)?rowTotalText(row,qty):""} onChange={e=>setQty(old=>({...old,...splitRowTotal(row,e.target.value)}))}/></Field>;
+ const lineInput=(row:ReceiptFormRow,l:ReceiptFormRow["lines"][number])=><Field label={nameOf(row)+" "+l.label+" 單本次到貨"} size="s"><input className="cy-op-input" type="number" min="0" max={l.remaining} step="any" disabled={!selected.has(row.key)} data-enter-skip="true" value={selected.has(row.key)?qty[l.lineId]??"":""} onChange={e=>setQty(old=>({...old,[l.lineId]:e.target.value}))}/></Field>;
  return <Dialog open size="large" showCloseButton={false} dismissible={!busy} title={title} className="cy-ordering-receipt-dialog" onClose={onClose}
   footer={<div className="cy-dialog-action-row"><button type="button" className="cy-op-button" disabled={busy} onClick={onClose}>取消</button><button type="submit" form="cy-ordering-receipt-form" className="cy-op-button primary" disabled={busy} aria-busy={busy||undefined}>{submitLabel}</button></div>}>
   <form id="cy-ordering-receipt-form" onKeyDown={enterAdvancesFields} onSubmit={e=>void submit(e)}>
@@ -55,29 +65,34 @@ export function OrderingReceiptDialog({title,rows,remainingLabel="剩餘數量",
      </tr>
     </tbody>
    </EntryTable>
-   <div className="cy-op-table-wrap cy-receipt-items-wrap" role="region" aria-label="登記到貨品項" tabIndex={0}><table className="cy-op-table cy-rt cy-ordering-grid cy-ordering-receipt-table cy-receipt-items">
+   {compact?<div className="cy-receipt-items-wrap cy-ordering-receipt-table cy-receipt-phone"><CompactTable label="登記到貨品項" columns={[{key:"on",label:"選取",head:checkAll,width:38,align:"center"},{key:"name",label:"品名"},{key:"left",label:remainingLabel.replace("數量",""),width:58,align:"right"},{key:"now",label:"本次到貨",width:78}]}
+    rows={rows.map((row,i)=>({key:row.key,label:nameOf(row),cells:{on:checkRow(row,i),name:nameOf(row),left:rowRemaining(row)+(row.unit??""),now:totalInput(row,i)},
+     below:row.lines.length>1&&open.has(row.key)?<div className="cy-receipt-split">{row.lines.map(l=><div key={l.lineId}><span>{l.label} 單　剩 {l.remaining}</span>{lineInput(row,l)}</div>)}</div>:undefined,
+     actions:row.lines.length>1?<><span className="cy-ct-note">合併 {row.lines.length} 張叫貨單</span><button type="button" className="cy-op-button compact" aria-expanded={open.has(row.key)} onClick={()=>toggle(row)}>各單分配</button></>:undefined,
+     details:[{label:"品號",value:row.itemCode},{label:"叫貨",value:rowOrdered(row)+(row.unit??"")},{label:"廠商品號",value:row.vendorItemCode},{label:"已到",value:rowReceived(row)},{label:"廠商品名",wide:true,value:row.vendorItemName===row.itemName?null:row.vendorItemName}]}))}/></div>
+    :<div className="cy-op-table-wrap cy-receipt-items-wrap" role="region" aria-label="登記到貨品項" tabIndex={0}><table className="cy-op-table cy-rt cy-ordering-grid cy-ordering-receipt-table cy-receipt-items">
     <colgroup><col className="cy-ordering-receipt-col-select"/><col className="cy-ordering-receipt-col-code"/><col/><col className="cy-ordering-receipt-col-vendor-code"/><col/><col className="cy-ordering-receipt-col-quantity"/><col className="cy-ordering-receipt-col-quantity"/><col className="cy-ordering-receipt-col-quantity"/><col className="cy-ordering-receipt-col-input"/></colgroup>
     <thead><tr>
-     <th scope="col" className="is-center" aria-label="選取"><CheckField ref={all} label={<span className="cy-ordering-visually-hidden">全選</span>} data-enter-skip="true" checked={rows.length>0&&count===rows.length} onChange={e=>setAll(e.target.checked)}/></th>
+     <th scope="col" className="is-center" aria-label="選取">{checkAll}</th>
      <th scope="col">品號</th><th scope="col">品名</th><th scope="col">廠商品號</th><th scope="col">廠商品名</th><th scope="col">叫貨數量</th><th scope="col">已到數量</th><th scope="col">{remainingLabel}</th><th scope="col">本次到貨</th>
     </tr></thead>
     <tbody>{rows.map((row,i)=>{
-     const on=selected.has(row.key),many=row.lines.length>1,expanded=open.has(row.key),name=row.itemName||row.vendorItemName;
+     const many=row.lines.length>1,expanded=open.has(row.key),name=nameOf(row);
      return <Fragment key={row.key}><tr>
-      <td data-label="選取" className="is-center"><CheckField label={<span className="cy-ordering-visually-hidden">選取第 {i+1} 項 {name}</span>} data-enter-skip="true" checked={on} onChange={e=>setRow(row,e.target.checked)}/></td>
+      <td data-label="選取" className="is-center">{checkRow(row,i)}</td>
       <td data-label="品號" className="cy-mono cy-receipt-text" title={row.itemCode}><span className="cy-receipt-code">
-       {many?<ExpandToggle expanded={expanded} label={name+" 各叫貨單分配"} onToggle={()=>setOpen(old=>{const next=new Set(old);if(next.has(row.key))next.delete(row.key);else next.add(row.key);return next})}/>:merged?<span className="cy-receipt-toggle-gap" aria-hidden="true"/>:null}
+       {many?<ExpandToggle expanded={expanded} label={name+" 各叫貨單分配"} onToggle={()=>toggle(row)}/>:merged?<span className="cy-receipt-toggle-gap" aria-hidden="true"/>:null}
        <span className="cy-receipt-code-text">{row.itemCode}</span></span></td>
       <td data-label="品名" data-priority="title" className="cy-receipt-text" title={row.itemName}>{row.itemName}</td>
       <td data-label="廠商品號" className="cy-mono cy-receipt-text" title={row.vendorItemCode}>{row.vendorItemCode}</td>
       <td data-label="廠商品名" className="cy-receipt-text" title={row.vendorItemName}>{row.vendorItemName}</td>
       <td data-label="叫貨數量">{rowOrdered(row)}{row.unit}</td><td data-label="已到數量">{rowReceived(row)}</td><td data-label={remainingLabel}>{rowRemaining(row)}</td>
-      <td data-label="本次到貨" data-priority="wide"><Field label={"本次到貨數量 第"+(i+1)+"列"} size="s" required={on}><input className="cy-op-input" type="number" min="0" max={rowRemaining(row)} step="any" disabled={!on} value={on?rowTotalText(row,qty):""} onChange={e=>setQty(old=>({...old,...splitRowTotal(row,e.target.value)}))}/></Field></td>
+      <td data-label="本次到貨" data-priority="wide">{totalInput(row,i)}</td>
      </tr>
      {many&&expanded?row.lines.map(l=><tr key={l.lineId} className="cy-receipt-sub">
       <td aria-hidden="true"/><td colSpan={7} data-label="叫貨單"><span className="cy-receipt-sub-label">{l.label} 單　剩 {l.remaining}</span></td>
-      <td data-label="本次到貨"><Field label={name+" "+l.label+" 單本次到貨"} size="s"><input className="cy-op-input" type="number" min="0" max={l.remaining} step="any" disabled={!on} data-enter-skip="true" value={on?qty[l.lineId]??"":""} onChange={e=>setQty(old=>({...old,[l.lineId]:e.target.value}))}/></Field></td>
-     </tr>):null}</Fragment>})}</tbody></table></div>
+      <td data-label="本次到貨">{lineInput(row,l)}</td>
+     </tr>):null}</Fragment>})}</tbody></table></div>}
   </form>
  </Dialog>;
 }

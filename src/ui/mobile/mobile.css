@@ -133,11 +133,6 @@
  .cy-mobile-wrap-table tbody>tr>td{white-space:normal!important;overflow:visible!important;overflow-wrap:anywhere;text-overflow:clip}
 
 
- /* A permission-group matrix must not hide its checkbox cells on narrow screens. */
- .cy-rt.cy-mobile-access-matrix{width:100%!important;min-width:0!important}
- .cy-rt.cy-mobile-access-matrix .cy-access-person{position:static;left:auto;min-width:0;border-right:0}
- .cy-rt.cy-mobile-access-matrix .cy-access-cell{display:block;min-width:0}
- .cy-rt.cy-mobile-access-matrix tbody>tr>td[data-label]{display:block}
  .cy-identity-mobile-users{display:grid;gap:0}
  .cy-identity-mobile-users .cy-list-row+.cy-list-row{border-top:1px solid var(--cy-border)}
 

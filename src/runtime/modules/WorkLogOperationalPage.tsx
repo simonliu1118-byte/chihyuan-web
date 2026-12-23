@@ -1,3 +1,4 @@
+import {CompactTable} from "../../ui/data/CompactTable";
 import { MonthPicker } from "../../ui/forms/MonthPicker";
 import { SelectField } from "../../ui/primitives/SelectField";
 import {ReorderHandle} from "../../ui/actions/ReorderHandle";
@@ -714,8 +715,10 @@ export function WorkLogOperationalPage() {
         </details> : null}
       </section>
 
-      <table className="cy-op-table cy-rt"><thead><tr><th>日期</th><th>員工</th><th>工作日數</th><th>總分</th><th>平均日分</th></tr></thead>
-      <tbody>{statistics?.points.map(r=><tr key={r.workLogId}><td data-label="日期">{formatDate(r.logDate)}</td><td data-label="員工">{r.employeeName}</td><td data-label="工作日數">{r.workDays}</td><td data-label="總分">{r.finalScore}</td><td data-label="平均日分">{r.averageDailyScore}</td></tr>)}</tbody></table>
+      {compact?<CompactTable label="已確認日誌" columns={[{key:"date",label:"日期",width:94},{key:"name",label:"員工"},{key:"days",label:"日數",width:48,align:"right"},{key:"sum",label:"總分",width:54,align:"right"},{key:"avg",label:"平均日分",width:68,align:"right"}]}
+        rows={(statistics?.points??[]).map(r=>({key:r.workLogId,label:r.employeeName??"",cells:{date:formatDate(r.logDate),name:r.employeeName,days:r.workDays,sum:r.finalScore,avg:r.averageDailyScore}}))}/>
+    :<table className="cy-op-table cy-rt"><thead><tr><th>日期</th><th>員工</th><th>工作日數</th><th>總分</th><th>平均日分</th></tr></thead>
+      <tbody>{statistics?.points.map(r=><tr key={r.workLogId}><td data-label="日期">{formatDate(r.logDate)}</td><td data-label="員工">{r.employeeName}</td><td data-label="工作日數">{r.workDays}</td><td data-label="總分">{r.finalScore}</td><td data-label="平均日分">{r.averageDailyScore}</td></tr>)}</tbody></table>}
       </>:<>
       {configuration?.canReview&&!configuration.categories.some(c=>c.isActive)&&<div className="cy-op-notice wl-setup">尚未設定工作類型
         <button type="button" className="cy-op-button mini soft" onClick={()=>requestModuleSettings("worklogs","worklog-categories")}>前往設定</button></div>}

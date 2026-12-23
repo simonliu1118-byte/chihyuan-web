@@ -50,3 +50,8 @@
 .cy-ct .cy-ct-extra{padding:6px 8px;border-top:1px solid var(--cy-border-strong)}.cy-ct .cy-ct-extra pre{max-width:100%;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
 .cy-ct .cy-ct-ops{gap:4px}.cy-ct td .cy-backup-time{white-space:normal}.cy-ct .cy-backup-copy{padding-inline:6px;white-space:nowrap}
 .cy-sheet+.cy-ct-wrap,.cy-item-erp-more .cy-ct-wrap{margin-top:12px}
+.cy-ct .cy-hr-pending{display:block;color:var(--cy-warning)}
+:is(.cy-ct-wrap,.cy-op-button,.cy-op-table-wrap,.cy-entry-table,.cy-entry-fields)+.cy-ct-wrap{margin-top:8px}
+.cy-ct-wrap+.cy-op-button{margin-top:8px}
+.cy-ct .cy-ct-extra .cy-ct{border:1px solid var(--cy-border-strong);background:var(--cy-surface)}
+.cy-ct .cy-ct-extra .cy-op-empty{min-height:0;padding:4px 0;text-align:left}

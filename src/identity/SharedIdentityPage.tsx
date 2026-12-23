@@ -1,3 +1,4 @@
+import { useRowReorder } from "../ui/actions/useRowReorder";
 import {CompactTable} from "../ui/data/CompactTable";
 import {Field,CheckField,FormSection} from "../ui/forms/Field";
 import { SegmentedControl } from "../ui/primitives/SegmentedControl";
@@ -931,6 +932,7 @@ function GroupWorkspace({ snapshot, session, view, columns, reload, switcher }: 
   const { confirm, confirmationDialog } = useConfirmation();
   const { ask, promptDialog } = useFormPrompt();
 
+  const compact = useCompactLayout();
   const headerGroups = useMemo(() => (["系統使用權", "業務模組", "ERP 查詢"] as const)
     .map((group) => ({ group, span: columns.filter((column) => column.group === group).length })).filter((item) => item.span), [columns]);
   const nameOf = (employeeId: string) => snapshot.employees.find((employee) => employee.employee_id === employeeId)?.name;
@@ -1002,6 +1004,19 @@ function GroupWorkspace({ snapshot, session, view, columns, reload, switcher }: 
     catch (error) { reportError(messageOf(error)); }
   }
 
+  /** 桌機矩陣與手機分段勾選表共用。 */
+  const memberNames = (groupId: number) => memberIds(groupId).map(nameOf).filter((name): name is string => !!name);
+  const memberText = (names: string[]) => names.length ? `${names.length} 位：${names.slice(0, 3).join("、")}${names.length > 3 ? "…" : ""}` : "尚無成員";
+  const groupCheck = (group: ModuleAccessGroup, column: AccessColumn) => {
+                  const lock = column.disabledReason ?? (column.kind === "module" ? moduleLockReason(new Set<string>(group.modules), column.code as ModuleCode) : null);
+                  return <input type="checkbox" checked={included(group, column)} disabled={savingId !== null || !!lock}
+                    title={lock ?? undefined} aria-label={`${group.name}「${column.label}」`} onChange={(event) => toggle(group, column, event.target.checked)} />;
+                };
+  const groupActions = (group: ModuleAccessGroup) => <RowActions>
+                <IconButton variant="table" icon={Icons.edit} label="重新命名" disabled={savingId !== null} onClick={() => void rename(group)}/>
+                <IconButton variant="table" icon={Icons.remove} tone="danger" label="刪除" disabled={savingId !== null} onClick={() => void remove(group)}/>
+              </RowActions>;
+
   return <>
     {confirmationDialog}
     {promptDialog}
@@ -1017,7 +1032,15 @@ function GroupWorkspace({ snapshot, session, view, columns, reload, switcher }: 
         <button type="button" className="cy-op-button" disabled={savingId !== null} aria-busy={savingId === group.id || undefined} onClick={() => void resync(group)}>重新套用</button>
       </div>)}
       <div className="cy-identity-access-scroll">
-        <table className="cy-op-table cy-rt cy-mobile-access-matrix cy-identity-access-table cy-identity-group-table">
+        {compact ? view.groups.map((group) => <div key={group.id} className="cy-ct-wrap cy-identity-group-phone"><table className="cy-ct" aria-label={`${group.name} 權限`}>
+          <colgroup><col /><col style={{width:36}} /><col /><col style={{width:36}} /></colgroup>
+          <thead><tr><th colSpan={4}><div><strong>{group.name}</strong><span>{memberText(memberNames(group.id))}</span>{groupActions(group)}</div></th></tr></thead>
+          {headerGroups.map(({ group: title }) => { const items = columns.filter((column) => column.group === title);
+            return <tbody key={title}><tr><th colSpan={4}>{title}</th></tr>
+              {items.filter((_, index) => index % 2 === 0).map((left, index) => { const right = items[index * 2 + 1];
+                return <tr key={left.key}><td>{left.label}</td><td className="is-center">{groupCheck(group, left)}</td>
+                  {right ? <><td>{right.label}</td><td className="is-center">{groupCheck(group, right)}</td></> : <td colSpan={2} />}</tr>; })}</tbody>; })}
+        </table></div>) : <table className="cy-op-table cy-identity-access-table cy-identity-group-table">
           <thead>
             <tr>
               <th rowSpan={2} className="cy-access-person">群組</th>
@@ -1027,28 +1050,21 @@ function GroupWorkspace({ snapshot, session, view, columns, reload, switcher }: 
             <tr>{columns.map((column) => <th key={column.key} className="cy-access-col" title={column.hint ? `${column.label}（${column.hint}）` : column.label}>{column.label}</th>)}</tr>
           </thead>
           <tbody>{view.groups.map((group) => {
-            const names = memberIds(group.id).map(nameOf).filter((name): name is string => !!name);
+            const names = memberNames(group.id);
             return <tr key={group.id}>
               <th scope="row" data-priority="title" className="cy-access-person">
                 <div className="cy-access-person-text">
                   <strong>{group.name}</strong>
-                  <span title={names.join("、")}>{names.length ? `${names.length} 位：${names.slice(0, 3).join("、")}${names.length > 3 ? "…" : ""}` : "尚無成員"}</span>
+                  <span title={names.join("、")}>{memberText(names)}</span>
                 </div>
               </th>
               {columns.map((column) => <td key={column.key} data-label={column.label} className="cy-access-cell">
-                {(() => {
-                  const lock = column.disabledReason ?? (column.kind === "module" ? moduleLockReason(new Set<string>(group.modules), column.code as ModuleCode) : null);
-                  return <input type="checkbox" checked={included(group, column)} disabled={savingId !== null || !!lock}
-                    title={lock ?? undefined} aria-label={`${group.name}「${column.label}」`} onChange={(event) => toggle(group, column, event.target.checked)} />;
-                })()}
+                {groupCheck(group, column)}
               </td>)}
-              <td data-label="操作" data-priority="wide"><RowActions>
-                <IconButton variant="table" icon={Icons.edit} label="重新命名" disabled={savingId !== null} onClick={() => void rename(group)}/>
-                <IconButton variant="table" icon={Icons.remove} tone="danger" label="刪除" disabled={savingId !== null} onClick={() => void remove(group)}/>
-              </RowActions></td>
+              <td data-label="操作" data-priority="wide">{groupActions(group)}</td>
             </tr>;
           })}</tbody>
-        </table>
+        </table>}
         {view.groups.length === 0 ? <div className="cy-op-empty">尚未建立權限群組。按「＋ 新增群組」建立，例如「業務」「倉管」。</div> : null}
       </div>
     </section>
@@ -1066,7 +1082,6 @@ function ApplicationRegistryPanel({ snapshot, refresh }: { snapshot: IdentityAdm
   const formId = useId();
   // Saved sidebar order of the web Apps (CY Web's own list). Moves save at once; a failed save puts the old order back.
   const [savedOrder, setSavedOrder] = useState<string[]>([]);
-  const [dragId, setDragId] = useState<string | null>(null);
   useEffect(() => { void loadApplicationOrder().then(r => setSavedOrder(r.order)).catch(() => reportError("系統順序載入失敗，請重新整理此頁。")); }, []);
   const rows = orderRegisteredApplications(snapshot.applications.map(app => ({
     applicationId: app.application_id, name: app.display_name_zh || app.display_name, core: app.core_access_locked === 1, web: !!app.sso_return_url, app,
@@ -1130,10 +1145,9 @@ function ApplicationRegistryPanel({ snapshot, refresh }: { snapshot: IdentityAdm
 
   /** 桌機表格與手機緊密表格共用。 */
   type RegisteredApp = (typeof rows)[number]["app"]["app"];
-  const systemStatus = (app: RegisteredApp) => <StatusChip tone={app.enabled === 1 ? "success" : "neutral"}>{app.core_access_locked === 1 ? "核心・固定啟用" : app.enabled === 1 ? "啟用" : "停用"}</StatusChip>;
-  const systemActions = (app: RegisteredApp, draggable: boolean) => { const index = webIds.indexOf(app.application_id), editable = !(app.core_access_locked === 1 || app.enabled !== 1); return <RowActions>
-          {draggable ? <IconButton variant="table" icon={Icons.triangleUp} label={"上移 " + app.display_name} disabled={busy || index <= 0} onClick={() => void reorder(index, index - 1)}/> : <RowActionSlot/>}
-          {draggable ? <IconButton variant="table" icon={Icons.triangleDown} label={"下移 " + app.display_name} disabled={busy || index >= webIds.length - 1} onClick={() => void reorder(index, index + 1)}/> : <RowActionSlot/>}
+  const systemStatus = (app: RegisteredApp) => <StatusChip tone={app.enabled === 1 ? "success" : "neutral"}>{app.core_access_locked === 1 ? (compact ? "固定啟用" : "核心・固定啟用") : app.enabled === 1 ? "啟用" : "停用"}</StatusChip>;
+  const systemOrder = useRowReorder({ ids: webIds, disabled: busy, onMove: (from, to) => void reorder(from, to) });
+  const systemActions = (app: RegisteredApp) => { const editable = !(app.core_access_locked === 1 || app.enabled !== 1); return <RowActions>
           {!editable ? <RowActionSlot/> : <IconButton variant="table" icon={Icons.edit} label={"設定 "+app.display_name} disabled={busy}
           onClick={() => { setRegistration({ applicationId: app.application_id, displayName: app.display_name, ssoReturnUrl: app.sso_return_url ?? "", originalSsoReturnUrl: app.sso_return_url ?? "", displayNameZh: app.display_name_zh ?? "", originalDisplayNameZh: app.display_name_zh ?? "", existing: true }); setRegistrationError(null); }}/>}</RowActions>; };
   return <section className="cy-op-panel">
@@ -1141,23 +1155,18 @@ function ApplicationRegistryPanel({ snapshot, refresh }: { snapshot: IdentityAdm
     <div className="cy-op-panel-header"><div><h3>已登記的系統</h3></div>
       <button type="button" className="cy-op-button" disabled={busy} onClick={() => { setRegistration({ applicationId: "", displayName: "", ssoReturnUrl: "", originalSsoReturnUrl: "", displayNameZh: "", originalDisplayNameZh: "", existing: false }); setRegistrationError(null); }}>＋ 登記系統</button></div>
     <FeedbackBanner message={message} tone={messageTone} />
-    {compact?<CompactTable label="已登記的系統" columns={[{key:"name",label:"系統"},{key:"state",label:"狀態",width:108,align:"center"}]}
-      rows={rows.map(({ app: { app }, draggable }) => ({key:app.application_id,label:app.display_name,cells:{name:app.display_name,state:systemStatus(app)},
-        actions:<><span className="cy-ct-note">{app.display_name_zh||"未設定中文名稱"}</span>{systemActions(app, draggable)}</>,
-        details:[{label:"回跳網址",wide:true,value:app.sso_return_url}]}))}/>
-        :<div className="cy-op-table-wrap"><table className="cy-op-table cy-rt cy-system-registry-table"><colgroup><col className="cy-system-registry-grip"/><col span={4}/><col style={{width:rowActionsWidth(3)}}/></colgroup><thead><tr><th className="cy-system-registry-grip" aria-label="拖拉排序"></th><th>系統</th><th>中文名稱</th><th>登入回跳網址</th><th className="cy-status-head">狀態</th><th className="cy-identity-actions-head">操作</th></tr></thead>
-      <tbody>{rows.map(({ app: { app }, draggable }) => { const index = webIds.indexOf(app.application_id);
-        return <tr key={app.application_id} className={dragId === app.application_id ? "dragging" : undefined} data-system-fixed={draggable ? undefined : "true"}
-          onDragOver={event => { if (dragId && draggable) { event.preventDefault(); event.dataTransfer.dropEffect = "move"; } }}
-          onDrop={event => { event.preventDefault(); const from = dragId ? webIds.indexOf(dragId) : -1; setDragId(null); if (draggable && from >= 0) void reorder(from, index); }}>
-        <td className="cy-system-registry-grip">{draggable ? <ReorderHandle label={app.display_name + "，拖拉排序（上下方向鍵亦可）"} disabled={busy || webIds.length < 2} draggable={!busy && webIds.length > 1}
-          onDragStart={event => { setDragId(app.application_id); event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", app.application_id); }} onDragEnd={() => setDragId(null)}
-          onKeyDown={event => { if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return; event.preventDefault(); void reorder(index, index + (event.key === "ArrowUp" ? -1 : 1)); }}/> : null}</td>
+    {compact?<CompactTable label="已登記的系統" columns={[{key:"grip",label:"",width:32,align:"center"},{key:"no",label:"#",width:28,align:"center"},{key:"name",label:"系統"},{key:"state",label:"狀態",width:78,align:"center"},{key:"act",label:"操作",width:38,align:"center"}]}
+      rows={rows.map(({ app: { app }, draggable }, index) => ({key:app.application_id,label:app.display_name,attributes:draggable?systemOrder.target(app.application_id):undefined,
+        cells:{grip:draggable?systemOrder.handle(app.application_id,app.display_name):null,no:index+1,name:app.display_name,state:systemStatus(app),act:systemActions(app)},
+        details:[{label:"中文名稱",wide:true,value:app.display_name_zh},{label:"回跳網址",wide:true,value:app.sso_return_url}]}))}/>
+        :<div className="cy-op-table-wrap"><table className="cy-op-table cy-rt cy-system-registry-table"><colgroup><col className="cy-system-registry-grip"/><col style={{width:52}}/><col span={4}/><col style={{width:rowActionsWidth(1)}}/></colgroup><thead><tr><th className="cy-system-registry-grip" aria-label="拖拉排序"></th><th className="cy-system-registry-grip">項次</th><th>系統</th><th>中文名稱</th><th>登入回跳網址</th><th className="cy-status-head">狀態</th><th className="cy-identity-actions-head">操作</th></tr></thead>
+      <tbody>{rows.map(({ app: { app }, draggable }, index) => <tr key={app.application_id} data-system-fixed={draggable ? undefined : "true"} {...(draggable ? systemOrder.rowProps(app.application_id) : {})}>
+        <td className="cy-system-registry-grip">{draggable ? systemOrder.handle(app.application_id, app.display_name) : null}</td><td className="cy-system-registry-grip">{index + 1}</td>
         <td data-priority="title" title={"識別碼：" + app.application_id}>{app.display_name}</td>
         <td data-label="中文名稱">{app.display_name_zh ? app.display_name_zh : "—"}</td>
         <td data-label="登入回跳網址" data-priority="wide">{app.core_access_locked === 1 ? "—" : app.sso_return_url ? <span className="cy-system-return-url">{app.sso_return_url}</span> : "未登記"}</td>
         <td data-label="狀態" className="cy-system-registry-status">{systemStatus(app)}</td>
-        <td data-label="操作">{systemActions(app, draggable)}</td></tr>; })}</tbody></table></div>}
+        <td data-label="操作">{systemActions(app)}</td></tr>)}</tbody></table></div>}
     {registration ? <Dialog showCloseButton={false} open title={registration.existing ? "系統設定" : "登記並啟用系統"} size="medium" dismissible={!busy} onClose={() => void close()}
       description="為目前 Workspace 加入系統。超級管理員可直接使用；其他員工仍須另外開放使用權。已停用的系統重新登記後會啟用，原有使用權會保留。"
       footer={<div className="cy-dialog-action-row"><button type="button" className="cy-op-button" disabled={busy} onClick={() => void close()}>取消</button><button type="submit" form={formId} className="cy-op-button primary" disabled={busy} aria-busy={busy || undefined}>{registration.existing ? "儲存" : "登記並啟用"}</button></div>}>

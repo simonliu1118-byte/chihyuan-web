@@ -1,3 +1,5 @@
+import {CompactTable} from "../../ui/data/CompactTable";
+import {useCompactLayout} from "../../ui/foundation/useCompactLayout";
 import {useEffect,useId,useRef,useState,type FormEvent,type ReactElement} from 'react';
 import {apiRequest} from '../../api/client';
 import {EntryFields,type EntryFieldRow} from '../../ui/forms/EntryFields';
@@ -26,6 +28,7 @@ const fields:[keyof PayrollProfile,string,'flag'|'date'|'number'|'choice'|'text'
  ['taxResidence','稅務居住身分','choice'],['taxDependents','已申報配偶及扶養人數','number'],
 ];
 export function ProfileEditor({employeeId,month,onClose,onSaved}:{employeeId:number;month:string;onClose:()=>void;onSaved:()=>void}){
+ const compact=useCompactLayout();
  const formId=useId();
  const [history,setHistory]=useState<Profile[]>([]),[draft,setDraft]=useState<Record<string,string>>({}),[at,setAt]=useState(month+'-01'),[reason,setReason]=useState('');
  const [loading,setLoading]=useState(true),[error,setError]=useState(''),[busy,setBusy]=useState(false),[dirty,setDirty]=useState(false);const writing=useRef(false);
@@ -63,6 +66,7 @@ export function ProfileEditor({employeeId,month,onClose,onSaved}:{employeeId:num
    <EntryFields label="生效設定" columns={2} rows={[{label:'生效日',required:true,content:<DateInput className="cy-sheet-input" disabled={busy||loading} value={at} onChange={v=>{setAt(v);setDirty(true);}}/>},{label:'設定原因',required:true,content:<input className="cy-sheet-input" disabled={busy||loading} value={reason} onChange={e=>{setReason(e.target.value);setDirty(true);}}/>}]}/>
    <EntryFields label="計薪與投保資料" columns={3} rows={controls}/>
   </form>
-  <div className="cy-op-table-wrap"><table className="cy-op-table cy-rt"><thead><tr><th>生效日</th><th>原因</th></tr></thead><tbody>{history.map(r=><tr key={r.id}><td data-label="生效日">{r.effective_date}</td><td data-label="原因">{r.reason}</td></tr>)}</tbody></table></div>
+  {compact?<CompactTable label="生效紀錄" empty="尚無生效紀錄。" columns={[{key:"date",label:"生效日",width:94},{key:"why",label:"原因"}]} rows={history.map(r=>({key:r.id,label:r.effective_date,cells:{date:r.effective_date.replaceAll("-","/"),why:r.reason}}))}/>
+    :<div className="cy-op-table-wrap"><table className="cy-op-table cy-rt"><thead><tr><th>生效日</th><th>原因</th></tr></thead><tbody>{history.map(r=><tr key={r.id}><td data-label="生效日">{r.effective_date}</td><td data-label="原因">{r.reason}</td></tr>)}</tbody></table></div>}
  </Dialog>;
 }

@@ -1,3 +1,4 @@
+import {CompactTable} from "../../ui/data/CompactTable";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {ApiClientError} from "../../api/client";
 import {BOT_REVIEW_LABELS,botReviewLabel,isBotSkipped,botAttention,botActivityText,taipeiTodayRange,type BotAttentionItem,type BotCenterState,type BotCompletionView,type BotDraftView,type BotPatrolSummary,type BotReviewStatus} from "../../../shared/bot-center";
@@ -186,6 +187,21 @@ export function BotCenterPage(){
  const contentIds=state.drafts.filter(row=>!row.decision).map(row=>row.id);
  const openDraft=(draft:BotDraftView)=>draft.decision?setDeciding(draft.id):setReviewing({ids:contentIds,id:draft.id});
  const columns=draftStatus==="pending"?9:11;
+ /** 桌機表格與手機緊密表格共用。 */
+ type Credential=(typeof state.credentials)[number];
+ const credentialState=(item:Credential)=><StatusChip tone={item.configured?"success":"neutral"}>{item.configured?"已設定":item.revokedAt?"已撤銷":"未設定"}</StatusChip>;
+ const pushToggle=(item:Credential)=>{
+      const push=state.pushSettings.find(setting=>setting.botCode===item.botCode);
+      const offLabel=!state.pushReady?"服務未啟用":push?.configured?"已停用":"未設定";
+      return <StatusToggle checked={state.pushReady&&!!push?.enabled}
+        label={item.botLabel+" 推播："+(state.pushReady&&push?.enabled?"已啟用":offLabel)}
+        onText="已啟用" offText={offLabel} disabled={busy||!state.canManageCredentials||!state.pushReady||!push?.configured}
+        onChange={()=>void togglePush(item.botCode)}/>};
+ const credentialActions=(item:Credential)=><RowActions>
+        <IconButton variant="table" icon={Icons.settings} label={item.botLabel+" 推播設定"} disabled={busy||!state.pushReady} onClick={()=>setPushCode(item.botCode)}/>
+        <IconButton variant="table" icon={item.configured?Icons.retry:Icons.add} label={item.botLabel+(item.configured?" 輪換憑證":" 產生憑證")} disabled={busy} onClick={()=>void issue(item.botCode)}/>
+        {item.configured?<IconButton variant="table" icon={Icons.remove} tone="danger" label={item.botLabel+" 撤銷憑證"} disabled={busy} onClick={()=>void revoke(item.botCode)}/>:<RowActionSlot/>}
+       </RowActions>;
  return <div className="cy-bot-center">
   <FeedbackBanner message={message} tone={tone}/>{confirmationDialog}
   {publication!==null?<BotDeliveryDialog id={publication} onClose={()=>setPublication(null)}/>:null}
@@ -278,26 +294,20 @@ export function BotCenterPage(){
   </Dialog>:null}
      {settingsOpen?<Dialog open title="BOT 設定" size="medium" className="cy-bot-settings-dialog" dismissible={false} showCloseButton={false} onClose={()=>setSettingsOpen(false)}
     footer={<button type="button" className="cy-op-button" disabled={busy} onClick={()=>setSettingsOpen(false)}>關閉</button>}>
-    <div className="cy-bot-settings"><div className="cy-bot-settings-heading"><h3>連線憑證</h3></div><div className="cy-op-table-wrap"><table className="cy-op-table cy-rt cy-mobile-wrap-table cy-bot-credential-table">
+    <div className="cy-bot-settings"><div className="cy-bot-settings-heading"><h3>連線憑證</h3></div>{compact?<CompactTable label="連線憑證" columns={[{key:"bot",label:"BOT"},{key:"state",label:"連線狀態",width:70,align:"center"},{key:"push",label:"推播",width:100,align:"center"}]}
+     rows={state.credentials.map(item=>({key:item.botCode,label:item.botLabel,cells:{bot:<strong>{item.botLabel}</strong>,state:credentialState(item),push:pushToggle(item)},
+      actions:<><span className="cy-ct-step">產生 {item.createdAt?formatDateTime(item.createdAt):"—"}</span>{state.canManageCredentials?credentialActions(item):null}</>}))}/>
+    :<div className="cy-op-table-wrap"><table className="cy-op-table cy-rt cy-mobile-wrap-table cy-bot-credential-table">
      <colgroup><col/><col style={{width:78}}/><col style={{width:128}}/><col style={{width:96}}/>{state.canManageCredentials?<col style={{width:rowActionsWidth(3)}}/>:null}</colgroup>
      <thead><tr><th>BOT</th><th>連線狀態</th><th>產生時間</th><th className="is-center">推播</th>{state.canManageCredentials?<th className="is-center">操作</th>:null}</tr></thead>
      <tbody>{state.credentials.map(item=>{
-      const push=state.pushSettings.find(setting=>setting.botCode===item.botCode);
-      const offLabel=!state.pushReady?"服務未啟用":push?.configured?"已停用":"未設定";
       return <tr key={item.botCode}><td data-label="BOT" data-priority="title">{item.botLabel}</td>
-       <td data-label="連線狀態"><StatusChip tone={item.configured?"success":"neutral"}>{item.configured?"已設定":item.revokedAt?"已撤銷":"未設定"}</StatusChip></td>
+       <td data-label="連線狀態">{credentialState(item)}</td>
        <td data-label="產生時間" className="cy-nowrap">{item.createdAt?formatDateTime(item.createdAt):"—"}</td>
-       <td data-label="推播" className="is-center"><StatusToggle checked={state.pushReady&&!!push?.enabled}
-        label={item.botLabel+" 推播："+(state.pushReady&&push?.enabled?"已啟用":offLabel)}
-        onText="已啟用" offText={offLabel} disabled={busy||!state.canManageCredentials||!state.pushReady||!push?.configured}
-        onChange={()=>void togglePush(item.botCode)}/></td>
-       {state.canManageCredentials?<td data-label="操作" data-priority="wide"><RowActions>
-        <IconButton variant="table" icon={Icons.settings} label={item.botLabel+" 推播設定"} disabled={busy||!state.pushReady} onClick={()=>setPushCode(item.botCode)}/>
-        <IconButton variant="table" icon={item.configured?Icons.retry:Icons.add} label={item.botLabel+(item.configured?" 輪換憑證":" 產生憑證")} disabled={busy} onClick={()=>void issue(item.botCode)}/>
-        {item.configured?<IconButton variant="table" icon={Icons.remove} tone="danger" label={item.botLabel+" 撤銷憑證"} disabled={busy} onClick={()=>void revoke(item.botCode)}/>:<RowActionSlot/>}
-       </RowActions></td>:null}</tr>;
+       <td data-label="推播" className="is-center">{pushToggle(item)}</td>
+       {state.canManageCredentials?<td data-label="操作" data-priority="wide">{credentialActions(item)}</td>:null}</tr>;
      })}</tbody>
-    </table></div></div>
+    </table></div>}</div>
    </Dialog>:null}
 {pushCode?<BotPushSettingsDialog label={state.bots.find(bot=>bot.code===pushCode)?.label??pushCode} configured={state.pushSettings.find(item=>item.botCode===pushCode)?.configured??false} enabled={state.pushSettings.find(item=>item.botCode===pushCode)?.enabled??false}
    onClose={()=>setPushCode(null)} onSave={async value=>{await saveBotPush(pushCode,value);await refresh(draftStatus);setPushCode(null);setMessage('已儲存推播設定')}}/>:null}
