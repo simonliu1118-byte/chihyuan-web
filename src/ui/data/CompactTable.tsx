@@ -2,7 +2,7 @@ import {useState,type ReactNode} from "react";
 import {ExpandToggle} from "./ExpandToggle";
 import "./compact-table.css";
 
-export interface CompactColumn{key:string;label:string;/** px；不給就分配剩餘寬度。 */width?:number;align?:"center"|"right"}
+export interface CompactColumn{key:string;label:string;/** 欄頭要放控制項（例如全選）時使用；label 仍是欄位名稱。 */head?:ReactNode;/** px；不給就分配剩餘寬度。 */width?:number;align?:"center"|"right"}
 export interface CompactDetail{label:string;value:ReactNode;wide?:boolean}
 export interface CompactRow{
  key:string|number;
@@ -50,7 +50,7 @@ export function CompactTable({label,columns,rows,empty:emptyText="沒有資料�
  const cls=(c:CompactColumn)=>c.align?"is-"+c.align:undefined;
  return <div className="cy-ct-wrap"><table className="cy-ct" aria-label={label}>
   <colgroup>{columns.map(c=><col key={c.key} style={c.width?{width:c.width}:undefined}/>)}{toggles?<col style={{width:28}}/>:null}</colgroup>
-  <thead><tr>{columns.map(c=><th key={c.key} scope="col" className={cls(c)}>{c.label}</th>)}{toggles?<th aria-label="展開"/>:null}</tr></thead>
+  <thead><tr>{columns.map(c=><th key={c.key} scope="col" className={cls(c)}>{c.head??c.label}</th>)}{toggles?<th aria-label="展開"/>:null}</tr></thead>
   {rows.map((r,i)=>{const lines=r.lines?.length?r.lines:[{}],n=lines.length,expandable=canExpand(r,i),open=expandable&&(r.onToggle?!!r.expanded:opened.has(r.key));
    return <tbody key={r.key} {...r.attributes} data-tone={r.tone} className={r.struck?"is-struck":undefined}>
     {lines.map((line,k)=><tr key={k} className={r.onSelect?"is-selectable":undefined} onClick={r.onSelect?event=>{if(!(event.target as Element).closest("button,a,input,select,.cy-ct-toggle"))r.onSelect!()}:undefined}>{columns.map(c=>c.key in line?<td key={c.key} className={cls(c)}>{line[c.key]}</td>:k===0?<td key={c.key} rowSpan={n} className={cls(c)}>{r.cells[c.key]}</td>:null)}

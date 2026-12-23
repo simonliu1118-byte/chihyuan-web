@@ -138,3 +138,4 @@
  .cy-hr-salary-table .cy-hr-salary-expand{grid-area:x;align-self:center;padding:0}
  .cy-hr-salary-table .cy-hr-salary-actions .cy-row-actions{justify-content:flex-end}
 }
+.cy-hr-salary-place{margin:0 0 8px}

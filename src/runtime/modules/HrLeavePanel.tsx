@@ -1,3 +1,5 @@
+import {CompactTable} from "../../ui/data/CompactTable";
+import {useCompactLayout} from "../../ui/foundation/useCompactLayout";
 import {MonthPicker} from "../../ui/forms/MonthPicker";
 import {DataViewToolbar} from '../../ui/data/DataViewToolbar';
 import {StatusChip} from '../../ui/primitives/StatusChip';
@@ -35,6 +37,7 @@ const quota=(minutes:number,code:string,types:LeaveTypeOption[])=>{
  return hrs(minutes)+(limit!=null?" / "+(limit*8)+(period?" "+period:""):"");
 };
 export function HrLeavePanel({initialEmployeeId}:{initialEmployeeId?:number|null}={}){
+ const compact=useCompactLayout();
  const grantFormId=useId(),adjustFormId=useId(),protectionFormId=useId();
  const [year,setYear]=useState(Number(taipeiToday().slice(0,4))),[store,setStore]=useState(""),[stores,setStores]=useState<{id:number;name:string}[]>([]);
  const [summary,setSummary]=useState<Summary|null>(null),[person,setPerson]=useState<LeavePerson|null>(null),[detail,setDetail]=useState<Detail|null>(null);
@@ -85,6 +88,24 @@ export function HrLeavePanel({initialEmployeeId}:{initialEmployeeId?:number|null
  const shownPeople=(summary?.employees??[]).filter(e=>!search.trim()||(e.employeeNo+" "+e.name).includes(search.trim()));
  const shownRecords=(detail?.records??[]).filter(x=>(recordStatus==="all"||(recordStatus==="cancelled"?!!x.cancelled_at:!x.cancelled_at))&&(!recordQuery.trim()||(x.work_date+" "+x.reason+" "+detail?.types.find(t=>t.id===x.leave_type_id)?.name).includes(recordQuery.trim())));
  const isClosed=(d:string)=>detail?.closedMonths?.includes(d.slice(0,7))===true;
+ /** 桌機表格與手機緊密表格共用。 */
+ const typeName=(x:Entry)=>detail?.types.find(t=>t.id===x.leave_type_id)?.name;
+ const recordActions=(x:Entry)=>person?<RowActions>
+       {x.attachmentCount?<IconButton variant="table" icon={Icons.eye} label={`查看請假證明 ${x.attachmentCount} 張`} onClick={()=>setViewAttachmentIds(x.attachmentIds)}/>:<RowActionSlot/>}
+       {!x.cancelled_at&&['事','病','院'].includes(detail?.types.find(t=>t.id===x.leave_type_id)?.code??'')?<IconButton variant="table" icon={Icons.verify} label="全勤保護" disabled={mutationBusy} onClick={()=>{setMutationError('');setProtectionEntry(x);setProtection(x.payroll_protection??'');setProtectionReason('');}}/>:<RowActionSlot/>}
+       {!x.cancelled_at?<IconButton variant="table" icon={Icons.cancel} tone="danger" label="銷假" tooltip="銷假" disabled={mutationBusy||isClosed(x.work_date)} onClick={()=>setRequest({person,completed:{batchId:x.batch_id,date:x.work_date,code:detail?.types.find(t=>t.id===x.leave_type_id)?.code??'',minutes:x.minutes}})}/>:<RowActionSlot/>}
+      </RowActions>:null;
+ const recordState=(x:Entry)=><><StatusChip tone={x.cancelled_at?'neutral':'success'}>{x.cancelled_at?'已銷假':'有效'}</StatusChip>{isClosed(x.work_date)?<> <StatusChip tone="success">已月結</StatusChip></>:null}</>;
+ const creditActions=(x:Credit)=><RowActions>
+       {x.remainingMinutes>0?<IconButton variant="table" icon={Icons.calendar} label="再延一個月" disabled={mutationBusy} onClick={()=>void act(()=>apiRequest('/api/business/hr/comp-time/'+(x.kind==='overtime'?'overtime/'+x.id:'grant/'+(x.id-100000000))+'/extend',{method:'POST'}),'延期失敗')}/>:<RowActionSlot/>}
+       {x.kind==='overtime'&&x.expired&&x.remainingMinutes>0?<IconButton variant="table" icon={Icons.money} label="轉加班費" disabled={mutationBusy} onClick={()=>void act(()=>apiRequest('/api/business/hr/comp-time/overtime/'+x.id+'/settle',{method:'POST'}),'結清失敗')}/>:<RowActionSlot/>}
+      </RowActions>;
+ const creditState=(x:Credit)=><StatusChip tone={x.expired?'danger':x.expiringSoon?'warning':'neutral'}>{x.expired?'已到期':x.expiringSoon?'快到期':'可使用'}</StatusChip>;
+ const adjustButton=(x:Annual)=><button type="button" className="cy-op-button compact soft" title={basisText(x)} onClick={()=>{setMutationError('');setAdjust(x);setAdjustHours(x.overridden?hrs(x.entitledMinutes):"")}}>{x.overridden?"已調整":"依工時比例"}</button>;
+ const noticeButton=(x:Annual)=><button type="button" className="cy-op-button compact" onClick={()=>setPrintYear(x)}>列印通知</button>;
+ const otherUsed=(e:Sum)=>hrs(Object.entries(e.used).filter(([k])=>!MAIN.includes(k)).reduce((n,[,v])=>n+v,0));
+ const pick=(e:Sum)=>{if(mutationBusy)return;setPerson(people.find(x=>x.id===e.id)!);setDetail(null)};
+ const shownCredits=(detail?.comp.credits??[]).filter(x=>x.remainingMinutes>0||!x.expired);
  const owed=detail?.comp.advances.filter(a=>a.outstandingMinutes>0)??[];
  return <section className="cy-op-module cy-hr-leave">
   <DataViewToolbar searchValue={search} onSearchChange={setSearch} searchLabel="搜尋請假員工" searchPlaceholder="員工編號、姓名"
@@ -96,15 +117,18 @@ export function HrLeavePanel({initialEmployeeId}:{initialEmployeeId?:number|null
   {error?<p role="alert" className="cy-notice cy-notice-danger">{error}</p>:null}
   <div className="cy-md cy-hr-leave-md" data-pane={person?"detail":"list"}>
    <div className="cy-op-panel cy-md-list"><h3>{year} 年請假總表</h3>
-    <div className="cy-op-table-wrap"><table className="cy-op-table cy-rt hr-leave-summary"><thead><tr><th>員工</th>{MAIN.map(c=><th key={c}>{c}（時）</th>)}<th>其他</th><th>待補假單</th><th>特休剩餘</th><th>補休餘額</th></tr></thead><tbody>
-     {shownPeople.map(e=><tr key={e.id} className={"hr-leave-row"+(person?.id===e.id?" active":"")} onClick={()=>{if(mutationBusy)return;setPerson(people.find(x=>x.id===e.id)!);setDetail(null)}}>
+    {compact?<CompactTable label="請假總表" empty="" columns={[{key:"name",label:"員工"},{key:"pending",label:"待補",width:42,align:"center"},{key:"annual",label:"特休剩餘",width:72},{key:"comp",label:"補休餘額",width:72}]}
+     rows={shownPeople.map(e=>({key:e.id,label:e.name,onSelect:()=>pick(e),cells:{name:<strong>{e.name}</strong>,pending:e.pending?<strong className="hr-leave-pending">{e.pending}</strong>:"—",annual:amount(e.annualRemainingMinutes,e.employmentType!=="full"),comp:hrs(e.comp.balanceMinutes)+" 小時"},
+      details:[{label:"編號",value:e.employeeNo},...MAIN.map(c=>({label:c+"（時）",value:quota(e.used[c]??0,c,summary!.types)})),{label:"其他",value:otherUsed(e)},{label:"預支補休",value:e.comp.advanceMinutes?hrs(e.comp.advanceMinutes)+" 小時":null}]}))}/>
+    :<div className="cy-op-table-wrap"><table className="cy-op-table cy-rt hr-leave-summary"><thead><tr><th>員工</th>{MAIN.map(c=><th key={c}>{c}（時）</th>)}<th>其他</th><th>待補假單</th><th>特休剩餘</th><th>補休餘額</th></tr></thead><tbody>
+     {shownPeople.map(e=><tr key={e.id} className={"hr-leave-row"+(person?.id===e.id?" active":"")} onClick={()=>pick(e)}>
       <td data-label="員工" data-priority="title" role="rowheader">{e.employeeNo} {e.name}</td>
       {MAIN.map(c=><td key={c} data-label={c+"（時）"}>{quota(e.used[c]??0,c,summary!.types)}</td>)}
-      <td data-label="其他假別" title={summary!.types.filter(t=>!MAIN.includes(t.code)&&(e.used[t.code]??0)>0).map(t=>t.name+" "+hrs(e.used[t.code])+" 小時").join("、")}>{hrs(Object.entries(e.used).filter(([k])=>!MAIN.includes(k)).reduce((n,[,v])=>n+v,0))}</td>
+      <td data-label="其他假別" title={summary!.types.filter(t=>!MAIN.includes(t.code)&&(e.used[t.code]??0)>0).map(t=>t.name+" "+hrs(e.used[t.code])+" 小時").join("、")}>{otherUsed(e)}</td>
       <td data-label="待補假單">{e.pending?<strong className="hr-leave-pending">{e.pending}</strong>:"—"}</td>
       <td data-label="特休剩餘">{amount(e.annualRemainingMinutes,e.employmentType!=="full")}</td>
       <td data-label="補休餘額">{hrs(e.comp.balanceMinutes)} 小時{e.comp.advanceMinutes?<small className="hr-leave-advance">預支 {hrs(e.comp.advanceMinutes)}</small>:null}</td>
-     </tr>)}</tbody></table></div>
+     </tr>)}</tbody></table></div>}
     {loading?<p className="cy-op-empty">資料讀取中…</p>:summary&&!summary.employees.length?<p className="cy-op-empty">沒有員工。</p>:null}
    </div>
    {person?<div className="cy-op-panel cy-md-detail">
@@ -117,41 +141,45 @@ export function HrLeavePanel({initialEmployeeId}:{initialEmployeeId?:number|null
      <DataViewToolbar searchValue={recordQuery} onSearchChange={setRecordQuery} searchLabel="搜尋假單" searchPlaceholder="日期、假別、事由"
       filters={<select aria-label="假單狀態" className="cy-op-input" value={recordStatus} onChange={e=>setRecordStatus(e.target.value)}><option value="active">有效假單</option><option value="cancelled">已銷假</option><option value="all">全部假單</option></select>}
       activeFilterCount={Number(recordStatus!=='active')} resultSummary={`${shownRecords.length} 筆`}/>
-     <div className="cy-op-table-wrap"><table className="cy-op-table cy-rt" aria-label="假單"><colgroup><col span={6}/><col style={{width:rowActionsWidth(3)}}/></colgroup><thead><tr><th>日期</th><th>時段</th><th>假別</th><th>時數</th><th>事由／預支</th><th>狀態</th><th className="cy-status-head">操作</th></tr></thead><tbody>
+     {compact?<CompactTable label="假單" empty="" columns={[{key:"date",label:"日期",width:50},{key:"type",label:"假別"},{key:"time",label:"時段",width:94},{key:"hours",label:"時數",width:62,align:"right"}]}
+      rows={shownRecords.map(x=>({key:x.id,label:ymd(x.work_date)+" "+(typeName(x)??""),cells:{date:ymd(x.work_date).slice(5),type:typeName(x),time:x.whole_day?"整天":x.start_time&&x.end_time?x.start_time+"–"+x.end_time:"依分鐘",hours:hrs(x.minutes)+" 小時"},
+       actions:<>{recordState(x)}{recordActions(x)}</>,
+       details:[{label:"事由",wide:true,value:x.reason},{label:"全勤",wide:true,value:x.payroll_protection?"法定全勤保護":null},{label:"預支",wide:true,value:x.advance_holiday_name},{label:"銷假原因",wide:true,value:x.cancelled_at?x.cancel_reason:null}]}))}/>
+    :<div className="cy-op-table-wrap"><table className="cy-op-table cy-rt" aria-label="假單"><colgroup><col span={6}/><col style={{width:rowActionsWidth(3)}}/></colgroup><thead><tr><th>日期</th><th>時段</th><th>假別</th><th>時數</th><th>事由／預支</th><th>狀態</th><th className="cy-status-head">操作</th></tr></thead><tbody>
      {shownRecords.map(x=><tr key={x.id}>
       <td data-label="日期" data-priority="title" className="cy-nowrap">{ymd(x.work_date)}</td><td data-label="時段">{x.whole_day?'整天':x.start_time&&x.end_time?x.start_time+'–'+x.end_time:'依分鐘請假'}</td>
-      <td data-label="假別">{detail?.types.find(t=>t.id===x.leave_type_id)?.name}</td><td data-label="時數">{hrs(x.minutes)} 小時</td>
+      <td data-label="假別">{typeName(x)}</td><td data-label="時數">{hrs(x.minutes)} 小時</td>
       <td data-label="事由／預支">{x.reason||'—'}{x.payroll_protection?<small>法定全勤保護</small>:null}{x.advance_holiday_name?<div>預支 {x.advance_holiday_name}</div>:null}</td>
-      <td data-label="狀態"><StatusChip tone={x.cancelled_at?'neutral':'success'}>{x.cancelled_at?'已銷假':'有效'}</StatusChip>{isClosed(x.work_date)?<> <StatusChip tone="success">已月結</StatusChip></>:null}{x.cancelled_at?<small>{x.cancel_reason}</small>:null}</td>
-      <td data-label="操作" data-priority="wide"><RowActions>
-       {x.attachmentCount?<IconButton variant="table" icon={Icons.eye} label={`查看請假證明 ${x.attachmentCount} 張`} onClick={()=>setViewAttachmentIds(x.attachmentIds)}/>:<RowActionSlot/>}
-       {!x.cancelled_at&&['事','病','院'].includes(detail?.types.find(t=>t.id===x.leave_type_id)?.code??'')?<IconButton variant="table" icon={Icons.verify} label="全勤保護" disabled={mutationBusy} onClick={()=>{setMutationError('');setProtectionEntry(x);setProtection(x.payroll_protection??'');setProtectionReason('');}}/>:<RowActionSlot/>}
-       {!x.cancelled_at?<IconButton variant="table" icon={Icons.cancel} tone="danger" label="銷假" tooltip="銷假" disabled={mutationBusy||isClosed(x.work_date)} onClick={()=>setRequest({person,completed:{batchId:x.batch_id,date:x.work_date,code:detail?.types.find(t=>t.id===x.leave_type_id)?.code??'',minutes:x.minutes}})}/>:<RowActionSlot/>}
-      </RowActions></td>
-     </tr>)}</tbody></table></div>
+      <td data-label="狀態">{recordState(x)}{x.cancelled_at?<small>{x.cancel_reason}</small>:null}</td>
+      <td data-label="操作" data-priority="wide">{recordActions(x)}</td>
+     </tr>)}</tbody></table></div>}
      {detail&&!shownRecords.length?<p className="cy-op-empty">沒有符合條件的假單。</p>:null}
      <h4>特休年度</h4>
-     <div className="cy-op-table-wrap"><table className="cy-op-table cy-rt"><thead><tr><th>特休年度</th><th>應給</th><th>遞延進來</th><th>剩餘</th><th>到期未休</th><th>書面通知</th></tr></thead><tbody>
+     {compact?<CompactTable label="特休年度" columns={[{key:"year",label:"特休年度"},{key:"given",label:"應給",width:70,align:"right"},{key:"left",label:"剩餘",width:70,align:"right"},{key:"unused",label:"到期未休",width:70,align:"right"}]}
+      rows={(detail?.annual??[]).map(x=>({key:x.periodStart,label:ymd(x.periodStart),cells:{year:<>{ymd(x.periodStart)}～<br/>{ymd(x.periodEnd)}</>,given:amount(x.entitledMinutes,partTime),left:amount(x.remainingMinutes,partTime),unused:x.expiredUnpaidMinutes?amount(x.expiredUnpaidMinutes,partTime):"—"},
+       actions:<><span className="cy-ct-step">書面通知 {x.notifiedOn?ymd(x.notifiedOn):"未通知"}</span><span className="cy-ct-ops">{x.partTime?adjustButton(x):null}{noticeButton(x)}</span></>,details:[{label:"遞延進來",value:x.carriedInDays?amount(x.carriedInDays*480,partTime):null}]}))}/>
+    :<div className="cy-op-table-wrap"><table className="cy-op-table cy-rt"><thead><tr><th>特休年度</th><th>應給</th><th>遞延進來</th><th>剩餘</th><th>到期未休</th><th>書面通知</th></tr></thead><tbody>
       {detail?.annual.map(x=><tr key={x.periodStart}><td data-label="特休年度" data-priority="title">{ymd(x.periodStart)}～{ymd(x.periodEnd)}</td>
-       <td data-label="應給">{amount(x.entitledMinutes,partTime)}{x.partTime?<button type="button" className="cy-op-button compact soft" title={basisText(x)} onClick={()=>{setMutationError('');setAdjust(x);setAdjustHours(x.overridden?hrs(x.entitledMinutes):"")}}>{x.overridden?"已調整":"依工時比例"}</button>:null}</td>
+       <td data-label="應給">{amount(x.entitledMinutes,partTime)}{x.partTime?adjustButton(x):null}</td>
        <td data-label="遞延進來">{amount(x.carriedInDays*480,partTime)}</td><td data-label="剩餘">{amount(x.remainingMinutes,partTime)}</td><td data-label="到期未休">{x.expiredUnpaidMinutes?amount(x.expiredUnpaidMinutes,partTime):"—"}</td>
-       <td data-label="書面通知"><button type="button" className="cy-op-button compact" onClick={()=>setPrintYear(x)}>列印通知</button> <small>{x.notifiedOn?ymd(x.notifiedOn):"未通知"}</small></td></tr>)}</tbody></table></div>
+       <td data-label="書面通知">{noticeButton(x)} <small>{x.notifiedOn?ymd(x.notifiedOn):"未通知"}</small></td></tr>)}</tbody></table></div>}
      <div className="cy-hr-leave-comp-head">
       <h4>補休帳戶</h4>
       <button type="button" className="cy-op-button" onClick={()=>{setGrantKind("holiday");setHolidayDate(owed[0]?.holidayDate??"");setGrantHours(partTime?"4":"8");setMutationError('');setGrantOpen(true)}}>＋ 給予補休</button>
      </div>
      <p>餘額 <strong>{hrs(detail?.comp.balanceMinutes??0)} 小時</strong></p>
-     {owed.length?<div className="cy-op-table-wrap"><table className="cy-op-table cy-rt"><thead><tr><th>預支國定假日</th><th>日期</th><th>待抵銷時數</th></tr></thead><tbody>{owed.map(a=><tr key={a.holidayDate}><td data-label="預支來源" data-priority="title">{a.holidayName}</td><td data-label="日期" className="cy-nowrap">{ymd(a.holidayDate)}</td><td data-label="待抵銷">{hrs(a.outstandingMinutes)} 小時</td></tr>)}</tbody></table></div>:null}
-     <div className="cy-op-table-wrap"><table className="cy-op-table cy-rt" aria-label="補休帳戶"><colgroup><col span={6}/><col style={{width:rowActionsWidth(2)}}/></colgroup><thead><tr><th>來源</th><th>給予日期</th><th>到期日期</th><th>原始時數</th><th>剩餘時數</th><th>狀態</th><th className="cy-status-head">操作</th></tr></thead><tbody>
-     {detail?.comp.credits.filter(x=>x.remainingMinutes>0||!x.expired).map(x=><tr key={x.kind+x.id}>
+     {owed.length?compact?<CompactTable label="預支國定假日" columns={[{key:"name",label:"預支國定假日"},{key:"date",label:"日期",width:94},{key:"left",label:"待抵銷",width:70,align:"right"}]}
+      rows={owed.map(a=>({key:a.holidayDate,label:a.holidayName,cells:{name:a.holidayName,date:ymd(a.holidayDate),left:hrs(a.outstandingMinutes)+" 小時"}}))}/>
+    :<div className="cy-op-table-wrap"><table className="cy-op-table cy-rt"><thead><tr><th>預支國定假日</th><th>日期</th><th>待抵銷時數</th></tr></thead><tbody>{owed.map(a=><tr key={a.holidayDate}><td data-label="預支來源" data-priority="title">{a.holidayName}</td><td data-label="日期" className="cy-nowrap">{ymd(a.holidayDate)}</td><td data-label="待抵銷">{hrs(a.outstandingMinutes)} 小時</td></tr>)}</tbody></table></div>:null}
+     {compact?<CompactTable label="補休帳戶" empty="" columns={[{key:"from",label:"來源"},{key:"until",label:"到期日期",width:94},{key:"given",label:"原始",width:44,align:"right"},{key:"left",label:"剩餘",width:44,align:"right"}]}
+      rows={shownCredits.map(x=>({key:x.kind+x.id,label:source(x),cells:{from:source(x),until:ymd(x.expiresOn),given:hrs(x.minutes),left:hrs(x.remainingMinutes)},actions:<>{creditState(x)}{creditActions(x)}</>}))}/>
+    :<div className="cy-op-table-wrap"><table className="cy-op-table cy-rt" aria-label="補休帳戶"><colgroup><col span={6}/><col style={{width:rowActionsWidth(2)}}/></colgroup><thead><tr><th>來源</th><th>給予日期</th><th>到期日期</th><th>原始時數</th><th>剩餘時數</th><th>狀態</th><th className="cy-status-head">操作</th></tr></thead><tbody>
+     {shownCredits.map(x=><tr key={x.kind+x.id}>
       <td data-label="來源" data-priority="title">{source(x)}</td><td data-label="給予日期" className="cy-nowrap">{ymd(x.issuedOn)}</td><td data-label="到期日期" className="cy-nowrap">{ymd(x.expiresOn)}</td>
       <td data-label="原始時數">{hrs(x.minutes)}</td><td data-label="剩餘時數">{hrs(x.remainingMinutes)}</td>
-      <td data-label="狀態"><StatusChip tone={x.expired?'danger':x.expiringSoon?'warning':'neutral'}>{x.expired?'已到期':x.expiringSoon?'快到期':'可使用'}</StatusChip></td>
-      <td data-label="操作"><RowActions>
-       {x.remainingMinutes>0?<IconButton variant="table" icon={Icons.calendar} label="再延一個月" disabled={mutationBusy} onClick={()=>void act(()=>apiRequest('/api/business/hr/comp-time/'+(x.kind==='overtime'?'overtime/'+x.id:'grant/'+(x.id-100000000))+'/extend',{method:'POST'}),'延期失敗')}/>:<RowActionSlot/>}
-       {x.kind==='overtime'&&x.expired&&x.remainingMinutes>0?<IconButton variant="table" icon={Icons.money} label="轉加班費" disabled={mutationBusy} onClick={()=>void act(()=>apiRequest('/api/business/hr/comp-time/overtime/'+x.id+'/settle',{method:'POST'}),'結清失敗')}/>:<RowActionSlot/>}
-      </RowActions></td>
-     </tr>)}</tbody></table></div>
+      <td data-label="狀態">{creditState(x)}</td>
+      <td data-label="操作">{creditActions(x)}</td>
+     </tr>)}</tbody></table></div>}
      {detail&&!detail.comp.credits.some(x=>x.remainingMinutes>0||!x.expired)?<p className="cy-op-empty">目前沒有補休時數。</p>:null}
    </div>:null}
   </div>

@@ -374,8 +374,10 @@
 .cy-ordering-pending-table tbody tr:hover { background: var(--cy-accent-soft); }
 @media(max-width:820px){.cy-ordering-pending-table .cy-row-actions{justify-content:flex-end}.cy-rt.cy-rt-list.cy-ordering-pending-table td[data-rt=action]{padding-inline:6px}}
 @media (max-width: 820px) {
-  .cy-ordering-pending-head { flex-wrap: wrap; }
-  .cy-ordering-pending-head .cy-ordering-pending-toggle { flex-basis: 100%; }
+  .cy-ordering-pending-head .cy-op-button { flex: none; min-height: 34px; height: 34px; }
+  .cy-ordering-pending-order-head { padding: 6px 8px; }
+  .cy-ordering-pending-order-head strong { white-space: nowrap; }
+  .cy-ordering-pending-order-head .cy-op-button { min-height: 30px; height: 30px; padding: 0 10px; }
   .cy-ordering-pending-count { margin-right: auto; }
   .cy-ordering-pending-left-label { display: inline; }
   .cy-ordering-pending-table tbody tr:hover { background: none; }
@@ -600,3 +602,12 @@
 /* 未到貨已有: an instant-tooltip mark in 項次 tells where the same item is still pending (user 2026-12-07). */
 .cy-ordering-dup-mark{display:inline-flex;vertical-align:-2px;margin-right:3px;color:var(--cy-danger);cursor:help}
 .cy-ordering-dup-mark svg{width:13px;height:13px}
+
+/* 手機登記到貨：勾選與本次到貨都在列上；合併多張叫貨單時，各單分配接在該列下面。 */
+.cy-receipt-phone .cy-ct td:has(.cy-f){padding:3px}
+.cy-receipt-phone .cy-op-input{width:100%;height:32px;padding:2px 6px}
+.cy-receipt-phone input[type=checkbox]{width:20px;height:20px;margin:0}
+.cy-receipt-phone .cy-f-check{display:grid;place-items:center;padding:0}
+.cy-receipt-split{display:grid;gap:4px}
+.cy-receipt-split>div{display:grid;grid-template-columns:minmax(0,1fr) 78px;align-items:center;gap:8px}
+.cy-ordering-source-table td.cy-ordering-source-grip{padding:0}

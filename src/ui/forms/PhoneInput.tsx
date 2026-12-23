@@ -39,12 +39,12 @@ export function phoneEntryText(stored:string|null|undefined):string{
  * cells; while viewing, one cell shows "(02)2345-6789 #12345". Every phone with an extension uses
  * this, so the split is not re-done per page. The stored value stays digits or digits#extension.
  */
-export function phoneEntryColumns<T>({label,width,extensionWidth="5.5em",editing,busy,className,get,set,extension=true}:{
- label:string;width?:string;extensionWidth?:string;editing:boolean;busy:boolean;className:string;
+export function phoneEntryColumns<T>({label,width,phone,extensionWidth="5.5em",editing,busy,className,get,set,extension=true}:{
+ label:string;width?:string;phone?:RowColumn<T>["phone"];extensionWidth?:string;editing:boolean;busy:boolean;className:string;
  get:(row:T)=>string;set:(index:number,stored:string)=>void;extension?:boolean;
 }):RowColumn<T>[]{
  const join=(number:string,ext:string|null)=>number+(ext?"#"+ext:"");
- const number:RowColumn<T>={label,width,mono:true,view:row=>phoneEntryText(get(row)),
+ const number:RowColumn<T>={label,width,phone,mono:true,view:row=>phoneEntryText(get(row)),
   edit:(row,index)=>{const p=parsePhoneEntry(get(row));
    return extension
     ?<PhoneEntryInput className={className} value={p.number} disabled={busy} onChange={stored=>set(index,join(parsePhoneEntry(stored).number,p.extension))}/>

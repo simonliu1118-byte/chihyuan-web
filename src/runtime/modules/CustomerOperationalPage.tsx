@@ -1063,20 +1063,20 @@ function CustomerSheet({ draft, editing, busy, lookups, ownerLabel = "", patch, 
     <RecordRows<CustomerContactInput> title="聯絡人" editing={editing} busy={busy} rows={draft.contacts}
       rowKey={(row, index) => row.id ?? `n${index}`}
       onInsert={after => insertRow("contacts", after)} onRemove={index => removeRow("contacts", index)} columns={[
-        { label: "姓名", width: "6.5em", view: row => row.name,
+        { label: "姓名", width: "6.5em", phone: "flex", view: row => row.name,
           edit: (row, index) => <input className={input} value={row.name ?? ""} maxLength={120} disabled={busy}
             onChange={event => patchRow("contacts", index, { name: event.target.value })} /> },
-        { label: "部門", width: "7em", view: row => row.departmentName,
+        { label: "部門", width: "7em", phone: "detail", view: row => row.departmentName,
           edit: (row, index) => <input className={input} value={row.departmentName ?? ""} maxLength={120} disabled={busy}
             onChange={event => patchRow("contacts", index, { departmentName: event.target.value })} /> },
-        { label: "職稱", width: "7em", view: row => row.title,
+        { label: "職稱", width: "7em", phone: "detail", view: row => row.title,
           edit: (row, index) => <input className={input} value={row.title ?? ""} maxLength={120} disabled={busy}
             onChange={event => patchRow("contacts", index, { title: event.target.value })} /> },
-        ...phoneEntryColumns<CustomerContactInput>({ label: "電話", width: editing ? "9.5em" : "13em", extensionWidth: "4.5em", editing, busy,
+        ...phoneEntryColumns<CustomerContactInput>({ label: "電話", phone: 100, width: editing ? "9.5em" : "13em", extensionWidth: "4.5em", editing, busy,
           className: mono, get: row => row.phone ?? "", set: (index, phone) => patchRow("contacts", index, { phone: phone || null }) }),
-        ...phoneEntryColumns<CustomerContactInput>({ label: "手機", width: "8.5em", editing, busy, className: mono, extension: false,
+        ...phoneEntryColumns<CustomerContactInput>({ label: "手機", phone: 94, width: "8.5em", editing, busy, className: mono, extension: false,
           get: row => row.mobile ?? "", set: (index, mobile) => patchRow("contacts", index, { mobile: mobile || null }) }),
-        { label: "備註", view: row => row.note,
+        { label: "備註", phone: "detail", view: row => row.note,
           edit: (row, index) => <input className={input} value={row.note ?? ""} maxLength={240} disabled={busy}
             onChange={event => patchRow("contacts", index, { note: event.target.value })} /> },
       ]} />

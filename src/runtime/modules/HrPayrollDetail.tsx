@@ -1,3 +1,5 @@
+import {CompactTable} from "../../ui/data/CompactTable";
+import {useCompactLayout} from "../../ui/foundation/useCompactLayout";
 import {NHI_SUPPLEMENT_REVIEW} from '../../../shared/hr-payroll-supplement';
 import {RowActions,rowActionsWidth} from "../../ui/actions/RowActions";
 import {IconButton} from "../../ui/actions/IconButton";
@@ -122,11 +124,15 @@ export function HrPayrollDetail(props:PayrollDetailProps){
   else if(action.type==='profile')setProfileOpen(true);
   else if(action.type==='review'&&date&&action.reviewKind)void confirmReview(date,action.reviewKind,action.label);
  }
+ const compact=useCompactLayout();
  const disabled=busy;
  const daysControl=<span className="cy-pay-days"><input className="cy-op-input w-xs" type="number" inputMode="numeric" min="0" max="30" step="1" disabled={disabled||!editable} aria-label="計薪天數（30 天制）" placeholder="天數" value={days} onChange={e=>setDays(e.target.value)}/>
   <button type="button" className="cy-op-button compact" disabled={disabled||!editable||days.trim()===''} onClick={()=>void adjustDays()}>調整計薪天數</button></span>;
+ /** 桌機表格與手機緊密表格共用。 */
+ const reviewAction=(r:DayReview)=><RowActions><IconButton variant="table" icon={Icons.edit} label="修改確認" disabled={disabled||!editable} onClick={()=>void editReview(r)}/></RowActions>;
  const summary=full?monthSummary(full.result):null;
  const result=full?.result;
+ const lines=(result?.lines??[]).filter(l=>l.amount!==0||l.kind!=='deduction');
  return <aside className="cy-pay-detail" aria-label={row.name+' 薪資詳情'}>
   <header className="cy-pay-detail-head">
    <button type="button" className="cy-op-button compact cy-pay-back" onClick={props.onBack}>‹ 返回</button>
@@ -157,10 +163,14 @@ export function HrPayrollDetail(props:PayrollDetailProps){
      {summary.employer?<div><dt>公司負擔（不扣員工）</dt><dd>{money(summary.employer)}</dd></div>:null}
     </dl>
     <details className="cy-pay-more"><summary>逐日計算依據、法定表版本</summary>
-     <div className="cy-op-table-wrap"><table className="cy-op-table cy-rt"><thead><tr><th>日期</th><th>項目</th><th>分鐘</th><th>金額</th><th>計算依據</th></tr></thead>
-      <tbody>{result.lines.filter(l=>l.amount!==0||l.kind!=='deduction').map((l,i)=><tr key={i}><td data-label="日期" className="cy-nowrap">{l.date||'當月'}</td><td data-label="項目" data-priority="title">{l.kind==='employer'?'公司負擔／':''}{l.label}</td><td data-label="分鐘">{l.minutes??'—'}</td><td data-label="金額" className="cy-nowrap">{l.kind==='deduction'?'−':''}{money(l.amount)}</td><td data-label="計算依據">{l.detail}</td></tr>)}</tbody></table></div>
-     <div className="cy-op-table-wrap"><table className="cy-op-table cy-rt"><thead><tr><th>法定表</th><th>版本</th><th>官方來源</th></tr></thead>
-      <tbody>{result.ruleVersions.map(v=><tr key={v.id}><td data-label="法定表">{ruleLabels[v.kind]??v.kind}</td><td data-label="版本">{v.id}</td><td data-label="來源"><a href={v.source} target="_blank" rel="noreferrer">官方資料</a></td></tr>)}</tbody></table></div>
+     {compact?<CompactTable label="逐日計算依據" columns={[{key:"date",label:"日期",width:50},{key:"name",label:"項目"},{key:"min",label:"分鐘",width:44,align:"right"},{key:"sum",label:"金額",width:78,align:"right"}]}
+      rows={lines.map((l,i)=>({key:i,label:l.label,cells:{date:l.date?slashDate(l.date).slice(5):"當月",name:(l.kind==='employer'?'公司負擔／':'')+l.label,min:l.minutes??"—",sum:(l.kind==='deduction'?'−':'')+money(l.amount)},details:[{label:"計算依據",wide:true,value:l.detail}]}))}/>
+    :<div className="cy-op-table-wrap"><table className="cy-op-table cy-rt"><thead><tr><th>日期</th><th>項目</th><th>分鐘</th><th>金額</th><th>計算依據</th></tr></thead>
+      <tbody>{lines.map((l,i)=><tr key={i}><td data-label="日期" className="cy-nowrap">{l.date||'當月'}</td><td data-label="項目" data-priority="title">{l.kind==='employer'?'公司負擔／':''}{l.label}</td><td data-label="分鐘">{l.minutes??'—'}</td><td data-label="金額" className="cy-nowrap">{l.kind==='deduction'?'−':''}{money(l.amount)}</td><td data-label="計算依據">{l.detail}</td></tr>)}</tbody></table></div>}
+     {compact?<CompactTable label="法定表版本" columns={[{key:"name",label:"法定表"},{key:"ver",label:"版本",width:64},{key:"src",label:"官方來源",width:76}]}
+      rows={result.ruleVersions.map(v=>({key:v.id,label:ruleLabels[v.kind]??v.kind,cells:{name:ruleLabels[v.kind]??v.kind,ver:v.id,src:<a href={v.source} target="_blank" rel="noreferrer">官方資料</a>}}))}/>
+    :<div className="cy-op-table-wrap"><table className="cy-op-table cy-rt"><thead><tr><th>法定表</th><th>版本</th><th>官方來源</th></tr></thead>
+      <tbody>{result.ruleVersions.map(v=><tr key={v.id}><td data-label="法定表">{ruleLabels[v.kind]??v.kind}</td><td data-label="版本">{v.id}</td><td data-label="來源"><a href={v.source} target="_blank" rel="noreferrer">官方資料</a></td></tr>)}</tbody></table></div>}
      {result.nhiPolicyVersion?<p>補充保費版本 {result.nhiPolicyVersion.id}，生效 {result.nhiPolicyVersion.effectiveDate}；<a href={result.nhiPolicyVersion.source} target="_blank" rel="noreferrer">官方來源</a></p>:null}
     </details>
    </>}
@@ -171,14 +181,18 @@ export function HrPayrollDetail(props:PayrollDetailProps){
    </details>:null}
    <details className="cy-pay-more" onToggle={e=>setHistoryOpen((e.currentTarget as HTMLDetailsElement).open)}><summary>歷史快照{row.voidCount?'（'+row.voidCount+'）':''}</summary>
     {history===null?<Loading/>:!history.length?<p className="cy-op-empty">沒有撤回的歷史快照。</p>:
-     <div className="cy-op-table-wrap"><table className="cy-op-table cy-rt"><thead><tr><th>快照</th><th>應發</th><th>實領</th><th>撤回原因</th><th>時間</th></tr></thead>
+     compact?<CompactTable label="歷史快照" columns={[{key:"id",label:"快照",width:50},{key:"gross",label:"應發",width:74,align:"right"},{key:"net",label:"實領",width:74,align:"right"},{key:"why",label:"撤回原因"}]}
+      rows={history.map(h=>({key:h.id,label:"#"+h.id,cells:{id:"#"+h.id,gross:money(h.result.gross),net:h.result.issues.length?'待確認':money(h.result.net),why:h.reason??'—'},details:[{label:"時間",wide:true,value:h.updated_at}]}))}/>
+    :<div className="cy-op-table-wrap"><table className="cy-op-table cy-rt"><thead><tr><th>快照</th><th>應發</th><th>實領</th><th>撤回原因</th><th>時間</th></tr></thead>
       <tbody>{history.map(h=><tr key={h.id}><td data-label="快照">#{h.id}（已撤回）</td><td data-label="應發">{money(h.result.gross)}</td><td data-label="實領">{h.result.issues.length?'待確認':money(h.result.net)}</td><td data-label="撤回原因">{h.reason??'—'}</td><td data-label="時間" className="cy-nowrap">{h.updated_at}</td></tr>)}</tbody></table></div>}
    </details>
    <details className="cy-pay-more"><summary>特殊出勤確認紀錄{reviews.length?'（'+reviews.length+'）':''}</summary>
     {!reviews.length?<p className="cy-op-empty">本月沒有特殊出勤確認。</p>:
-     <div className="cy-op-table-wrap"><table className="cy-op-table cy-rt"><thead><tr><th>日期</th><th>確認內容</th><th>原因</th><th className="is-center" style={{width:rowActionsWidth(1)}}>操作</th></tr></thead>
+     compact?<CompactTable label="特殊出勤確認紀錄" columns={[{key:"date",label:"日期",width:50},{key:"what",label:"確認內容"},{key:"why",label:"原因"},{key:"act",label:"操作",width:38,align:"center"}]}
+      rows={reviews.map(r=>({key:r.work_date,label:slashDate(r.work_date),cells:{date:slashDate(r.work_date).slice(5),what:reviewLabels[r.kind]??r.kind,why:r.reason,act:reviewAction(r)}}))}/>
+    :<div className="cy-op-table-wrap"><table className="cy-op-table cy-rt"><thead><tr><th>日期</th><th>確認內容</th><th>原因</th><th className="is-center" style={{width:rowActionsWidth(1)}}>操作</th></tr></thead>
       <tbody>{reviews.map(r=><tr key={r.work_date}><td data-label="日期" className="cy-nowrap">{slashDate(r.work_date)}</td><td data-label="確認內容">{reviewLabels[r.kind]??r.kind}</td><td data-label="原因">{r.reason}</td>
-       <td data-label="操作"><RowActions><IconButton variant="table" icon={Icons.edit} label="修改確認" disabled={disabled||!editable} onClick={()=>void editReview(r)}/></RowActions></td></tr>)}</tbody></table></div>}
+       <td data-label="操作">{reviewAction(r)}</td></tr>)}</tbody></table></div>}
    </details>
    <details className="cy-pay-more"><summary>前期已發薪更正</summary><HrPayrollCorrections key={'corrections:'+row.employeeId+':'+month} employeeId={row.employeeId} month={month} refreshToken={revision}/></details>
    <details className="cy-pay-more"><summary>法定假別計薪基準</summary><HrPayrollLegalCases key={'legal:'+row.employeeId+':'+month} employeeId={row.employeeId} month={month}/></details>

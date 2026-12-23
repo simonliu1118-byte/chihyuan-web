@@ -219,10 +219,10 @@ export function ContractorWorkspace({ contractors, onChanged, onEditingChange, n
   }
 
   const contactColumns:RowColumn<ContactDraft>[]=[
-    {label:"姓名",view:c=>c.name,edit:(c,i)=><input className="cy-sheet-input" required value={c.name} onChange={e=>patchContact(i,{name:e.target.value})}/>},
-    {label:"職稱",view:c=>c.title,edit:(c,i)=><input className="cy-sheet-input" value={c.title} onChange={e=>patchContact(i,{title:e.target.value})}/>},
-    {label:"電話",view:c=>c.phone,edit:(c,i)=><input className="cy-sheet-input" value={c.phone} onChange={e=>patchContact(i,{phone:e.target.value})}/>},
-    {label:"手機",view:c=>c.mobile,edit:(c,i)=><input className="cy-sheet-input" value={c.mobile} onChange={e=>patchContact(i,{mobile:e.target.value})}/>}
+    {label:"姓名",phone:"flex",view:c=>c.name,edit:(c,i)=><input className="cy-sheet-input" required value={c.name} onChange={e=>patchContact(i,{name:e.target.value})}/>},
+    {label:"職稱",phone:54,view:c=>c.title,edit:(c,i)=><input className="cy-sheet-input" value={c.title} onChange={e=>patchContact(i,{title:e.target.value})}/>},
+    {label:"電話",phone:100,view:c=>c.phone,edit:(c,i)=><input className="cy-sheet-input" value={c.phone} onChange={e=>patchContact(i,{phone:e.target.value})}/>},
+    {label:"手機",phone:98,view:c=>c.mobile,edit:(c,i)=><input className="cy-sheet-input" value={c.mobile} onChange={e=>patchContact(i,{mobile:e.target.value})}/>}
   ];
   const phoneText = (value: string | null) => value ? <PhoneText value={value} kind="auto"/> : "";
   /** View and edit share these rows; widths follow the content (統編 8 digits, 結帳方式 2 字, 電話 13 字), and 地址 ends where 統編 ends. */
@@ -461,10 +461,10 @@ export function BomWorkspace({ boms, onChanged, onEditingChange, notify, reportE
     {label:"單位",width:"140px",view:r=>r.unit,edit:(r,i)=><UnitDropdownCell item={r.entry.item} unit={r.unit} onChange={unit=>patchComponent(i,{unit})}/>}
   ];
   const readComponentColumns:RowColumn<BomDetail["components"][number]>[]=[
-    {label:"品號",width:"150px",view:r=>r.itemNo,edit:()=> <span/>},
-    {label:"品名",view:r=>r.itemName,edit:()=> <span/>},
-    {label:"用量",width:"120px",view:r=>num(r.quantity),edit:()=> <span/>},
-    {label:"單位",width:"140px",view:r=>r.unit,edit:()=> <span/>}
+    {label:"品號",width:"150px",phone:66,view:r=>r.itemNo,edit:()=> <span/>},
+    {label:"品名",phone:"flex",view:r=>r.itemName,edit:()=> <span/>},
+    {label:"用量",width:"120px",phone:54,view:r=>num(r.quantity),edit:()=> <span/>},
+    {label:"單位",width:"140px",phone:50,view:r=>r.unit,edit:()=> <span/>}
   ];
   const perText = (quantity: string, unit: string) => `料件（每 ${quantity || "—"}${unit ? " " + unit : ""}）`;
   const sheetRows = (editing: boolean, value: { finished: string; finishedOption?: OutsourcingItemOption | null; quantity: string; unit: string }) => [

@@ -1,3 +1,4 @@
+import {CompactTable} from "../../ui/data/CompactTable";
 import {OpenOnlyToggle} from "../../ui/data/OpenOnlyToggle";
 import {salaryDiffs,salaryHeadline,salaryContent,lockText,type SalaryRecordFull} from './hr-salary-diff';
 import {HrSalaryDialog} from './HrSalaryDialog';
@@ -345,7 +346,20 @@ export function HrOperationalPage() {
   }
   const changeContent=(row:PersonnelChange)=>row.noEffect?<>{FIELD_LABELS[row.field]}：{shownValue(row.field,row.next)}（無變化）</>:row.previous===null||row.previous===row.next?<>{FIELD_LABELS[row.field]}：{shownValue(row.field,row.next)}</>
     :<>{FIELD_LABELS[row.field]}：{shownValue(row.field,row.previous)} → {shownValue(row.field,row.next)}</>;
-  function statusTable(rows:PersonnelChange[]){return <div className="cy-op-table-wrap"><table className="cy-op-table cy-hr-status-table cy-rt" aria-label="狀態異動"><colgroup><col className="date"/><col className="date"/><col className="content"/><col/></colgroup><thead><tr><th>生效日期</th><th>異動日期</th><th>異動內容</th><th>原因</th></tr></thead><tbody>{rows.map(row=><tr key={row.key}><td data-label="生效日期" data-priority="title" className="nowrap">{date(row.effective_date)}{row.effective_date>taipeiToday()?<small className="cy-hr-pending">待生效</small>:null}</td><td data-label="異動日期" className="nowrap" data-priority="wide">{date(row.recorded_date)}</td><td data-label="異動內容" data-priority="wide">{changeContent(row)}</td><td data-label="原因" data-priority="wide">{row.reason}</td></tr>)}</tbody></table></div>}
+  const statusCompact=(rows:PersonnelChange[])=><CompactTable label="狀態異動" columns={[{key:"date",label:"生效日期",width:94},{key:"what",label:"異動內容"}]}
+    rows={rows.map(row=>({key:row.key,label:date(row.effective_date),cells:{date:<>{date(row.effective_date)}{row.effective_date>taipeiToday()?<small className="cy-hr-pending">待生效</small>:null}</>,what:changeContent(row)},details:[{label:"異動日期",wide:true,value:date(row.recorded_date)},{label:"原因",wide:true,value:row.reason}]}))}/>;
+  function statusTable(rows:PersonnelChange[]){return compact?statusCompact(rows)
+    :<div className="cy-op-table-wrap"><table className="cy-op-table cy-hr-status-table cy-rt" aria-label="狀態異動"><colgroup><col className="date"/><col className="date"/><col className="content"/><col/></colgroup><thead><tr><th>生效日期</th><th>異動日期</th><th>異動內容</th><th>原因</th></tr></thead><tbody>{rows.map(row=><tr key={row.key}><td data-label="生效日期" data-priority="title" className="nowrap">{date(row.effective_date)}{row.effective_date>taipeiToday()?<small className="cy-hr-pending">待生效</small>:null}</td><td data-label="異動日期" className="nowrap" data-priority="wide">{date(row.recorded_date)}</td><td data-label="異動內容" data-priority="wide">{changeContent(row)}</td><td data-label="原因" data-priority="wide">{row.reason}</td></tr>)}</tbody></table></div>}
+
+  /** 桌機表格與手機緊密表格共用。 */
+  const salaryRowAction=(row:EmployeeDetail["salaryRecords"][number])=>detail?row.locked?<span className="cy-hr-salary-lock" role="img" title={lockText(row.lockedMonth)} aria-label={lockText(row.lockedMonth)}>{Icons.lock}</span>:<button type="button" className="cy-op-button mini soft" disabled={busy} onClick={()=>{setBrowse(null);setSalaryDialog({employeeId:detail.id,recordId:row.id});}}>修改</button>:null;
+  const exclusionAction=(row:EmployeeDetail["seniorityExclusions"][number])=><RowActions><IconButton variant="table" icon={Icons.remove} tone="danger" label="刪除年資不計期間" disabled={busy} onClick={()=>void removeExclusion(row)}/></RowActions>;
+  const browseCompact=(record:EmployeeDetail)=>browse==="leave"
+    ?<CompactTable label="特休" columns={[{key:"year",label:"年資",width:80},{key:"days",label:"應給",width:56,align:"right"},{key:"range",label:"年度起訖"}]} rows={[...leave].reverse().map(row=>({key:row.periodStart,label:row.serviceYearsLabel,cells:{year:row.serviceYearsLabel,days:row.days+" 日",range:date(row.periodStart)+"～"+date(row.periodEnd)}}))}/>
+    :browse==="salary"
+    ?<CompactTable label="薪資異動" columns={[{key:"date",label:"生效日",width:94},{key:"what",label:"異動內容"},{key:"act",label:"操作",width:52,align:"center"}]} rows={record.salaryRecords.map((row,index)=>({key:row.id,label:date(row.effective_date),cells:{date:date(row.effective_date),what:salaryDiffs(record.salaryRecords)[index],act:salaryRowAction(row)},details:[{label:"薪資內容",wide:true,value:salaryContent(row)},{label:"原因",wide:true,value:row.reason}]}))}/>
+    :browse==="status"?statusCompact(personnelChanges(record))
+    :<CompactTable label="年資不計期間" columns={[{key:"from",label:"起日",width:94},{key:"to",label:"迄日",width:94},{key:"why",label:"原因"},{key:"act",label:"操作",width:38,align:"center"}]} rows={record.seniorityExclusions.map(row=>({key:row.id,label:date(row.start_date),cells:{from:date(row.start_date),to:date(row.end_date),why:row.reason,act:exclusionAction(row)}}))}/>;
 
   function statusSummary(){
     const ticked=STATUS_KEYS.filter(key=>statusChecked[key]);
@@ -568,14 +582,15 @@ export function HrOperationalPage() {
 
     {detail && browse ? <Dialog open size="large" onClose={() => setBrowse(null)}
       title={`${browse === "leave" ? "特休" : browse === "salary" ? "薪資異動" : browse === "status" ? "狀態異動" : "年資不計期間"} — ${detail.employee_no} ${detail.name}`}>
-      <div className="cy-op-table-wrap"><table className="cy-op-table cy-rt" aria-label="人事歷史紀錄">
+      {compact?browseCompact(detail)
+    :<div className="cy-op-table-wrap"><table className="cy-op-table cy-rt" aria-label="人事歷史紀錄">
        {browse==='exclusion'?<colgroup><col/><col/><col/><col style={{width:rowActionsWidth(1)}}/></colgroup>:null}
        <thead><tr>{(browse==='leave'?['年資','應給日數','年度起訖']:browse==='salary'?['生效日','異動內容','薪資內容','原因','操作']:browse==='status'?['生效日期','異動日期','異動內容','原因']:['起日','迄日','原因','操作']).map(label=><th key={label} className={label==="操作"?"cy-status-head":undefined}>{label}</th>)}</tr></thead><tbody>
         {browse==='leave'?[...leave].reverse().map(row=><tr key={row.periodStart}><td data-label="年資" data-priority="title">{row.serviceYearsLabel}</td><td data-label="應給">{row.days} 日</td><td data-label="年度">{date(row.periodStart)}～{date(row.periodEnd)}</td></tr>):null}
-        {browse==='salary'?detail.salaryRecords.map((row,index)=><tr key={row.id}><td data-label="生效日" data-priority="title">{date(row.effective_date)}</td><td data-label="異動內容">{salaryDiffs(detail.salaryRecords)[index]}</td><td data-label="薪資內容" data-priority="wide">{salaryContent(row)}</td><td data-label="原因" data-priority="wide">{row.reason}</td><td data-label="操作" className="cy-status-head">{row.locked?<span className="cy-hr-salary-lock" role="img" title={lockText(row.lockedMonth)} aria-label={lockText(row.lockedMonth)}>{Icons.lock}</span>:<button type="button" className="cy-op-button mini soft" disabled={busy} onClick={()=>{setBrowse(null);setSalaryDialog({employeeId:detail.id,recordId:row.id});}}>修改</button>}</td></tr>):null}
+        {browse==='salary'?detail.salaryRecords.map((row,index)=><tr key={row.id}><td data-label="生效日" data-priority="title">{date(row.effective_date)}</td><td data-label="異動內容">{salaryDiffs(detail.salaryRecords)[index]}</td><td data-label="薪資內容" data-priority="wide">{salaryContent(row)}</td><td data-label="原因" data-priority="wide">{row.reason}</td><td data-label="操作" className="cy-status-head">{salaryRowAction(row)}</td></tr>):null}
         {browse==='status'?personnelChanges(detail).map(row=><tr key={row.key}><td data-label="生效日期" data-priority="title" className="nowrap">{date(row.effective_date)}{row.effective_date>taipeiToday()?<small className="cy-hr-pending">待生效</small>:null}</td><td data-label="異動日期" className="nowrap" data-priority="wide">{date(row.recorded_date)}</td><td data-label="異動內容" data-priority="wide">{changeContent(row)}</td><td data-label="原因" data-priority="wide">{row.reason}</td></tr>):null}
-        {browse==='exclusion'?detail.seniorityExclusions.map(row=><tr key={row.id}><td data-label="起日" data-priority="title">{date(row.start_date)}</td><td data-label="迄日">{date(row.end_date)}</td><td data-label="原因">{row.reason}</td><td data-label="操作"><RowActions><IconButton variant="table" icon={Icons.remove} tone="danger" label="刪除年資不計期間" disabled={busy} onClick={()=>void removeExclusion(row)}/></RowActions></td></tr>):null}
-       </tbody></table></div>
+        {browse==='exclusion'?detail.seniorityExclusions.map(row=><tr key={row.id}><td data-label="起日" data-priority="title">{date(row.start_date)}</td><td data-label="迄日">{date(row.end_date)}</td><td data-label="原因">{row.reason}</td><td data-label="操作">{exclusionAction(row)}</td></tr>):null}
+       </tbody></table></div>}
 
     </Dialog> : null}
 

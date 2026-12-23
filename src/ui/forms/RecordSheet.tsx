@@ -3,6 +3,8 @@ import { Field } from "./Field";
 import { IconButton } from "../actions/IconButton";
 import { RowActions, rowActionsWidth } from "../actions/RowActions";
 import { Icons } from "../actions/icons";
+import { CompactTable } from "../data/CompactTable";
+import { useCompactLayout } from "../foundation/useCompactLayout";
 import "./record-sheet.css";
 
 /**
@@ -62,6 +64,8 @@ export interface RowColumn<T> {
   span?: number;
   required?: boolean;
   mono?: boolean;
+  /** 手機檢視的緊密表格：數字＝固定寬度（px）、"detail"＝收在 ›。都沒指定時，前三欄在列上，其餘收在 ›。 */
+  phone?: number | "flex" | "detail";
   view: (row: T) => ReactNode;
   edit: (row: T, index: number) => ReactElement;
 }
@@ -87,7 +91,19 @@ export function RecordRows<T>({ title, addLabel, editing, columns, rows, rowKey,
   onRemove: (index: number) => void;
   className?: string;
 }) {
+  const compact = useCompactLayout();
   if (!editing && rows.length === 0 && hideWhenEmpty) return null;
+  if (compact && !editing) {
+    const chosen = columns.some(column => column.phone !== undefined);
+    const onRow = columns.filter((column, index) => chosen ? column.phone !== "detail" : index < 3), rest = columns.filter(column => !onRow.includes(column));
+    return <section className={"cy-sheet-rows " + className} aria-label={title}>
+      <div className="cy-sheet-rows-heading"><h3 className="cy-sheet-rows-title">{title}</h3></div>
+      <CompactTable label={title} empty="—" columns={[{ key: "no", label: "#", width: 26, align: "center" }, ...onRow.map(column => ({ key: column.label, label: column.label, width: typeof column.phone === "number" ? column.phone : undefined }))]}
+        rows={rows.map((row, index) => ({ key: rowKey(row, index) as string | number, label: `第 ${index + 1} 列${title}`,
+          cells: { no: index + 1, ...Object.fromEntries(onRow.map(column => [column.label, isEmpty(column.view(row)) ? "—" : column.view(row)])) },
+          details: rest.map(column => ({ label: column.label, wide: true, value: column.view(row) })) }))} />
+    </section>;
+  }
   const full = max != null && rows.length >= max;
   return <section className={"cy-sheet-rows " + className} aria-label={title}>
     <div className="cy-sheet-rows-heading">

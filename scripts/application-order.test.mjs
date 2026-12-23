@@ -81,13 +81,17 @@ test("the sidebar list follows the saved order and keeps it", async () => {
   assert.deepEqual(webApplicationNavigation(apps, [], {}).map(i => i.key), ["web-ZED", "web-ALP", "web-MID", "web-NEW"]);
 });
 
-test("UI wiring: handle, 上移/下移 and no handle on fixed rows", () => {
+test("UI wiring: drag handle only, and no handle on fixed rows", () => {
   const page = readFileSync("src/identity/SharedIdentityPage.tsx", "utf8");
   assert.match(page, /orderRegisteredApplications\(/);
-  assert.match(page, /draggable \? <ReorderHandle/);
-  assert.match(page, /"上移 " \+ app\.display_name/);
-  assert.match(page, /"下移 " \+ app\.display_name/);
-  assert.match(page, /onDrop=\{event =>[^]*?draggable && from >= 0/);
+  assert.match(page, /draggable \? systemOrder\.handle\(/);
+  assert.match(page, /grip:draggable\?systemOrder\.handle\(/);
+  assert.match(page, /draggable \? systemOrder\.rowProps\(/);
+  // 已有手把就不放上移／下移按鈕（使用者 2026-12-23）。
+  assert.doesNotMatch(page, /上移|下移/);
+  const hook = readFileSync("src/ui/actions/useRowReorder.tsx", "utf8");
+  assert.match(hook, /onPointerUp=/);
+  assert.match(hook, /ArrowUp/);
   assert.match(page, /saveApplicationOrder\(next\)/);
   assert.match(page, /系統順序未能儲存/);
   assert.match(readFileSync("worker/index.ts", "utf8"), /handleApplicationOrderRoute/);

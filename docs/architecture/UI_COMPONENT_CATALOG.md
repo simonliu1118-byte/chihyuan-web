@@ -150,7 +150,9 @@
 | 表格式表單 | `EntryTable`（不用改呼叫方式） | 自動變成「欄名｜內容」逐列；必填欄名帶＊ | 不變 |
 | 主檔單據 | `RecordSheet`、`RecordRows` | 「欄名｜內容」；子表每列一張小卡 | 不變 |
 | 寬表格 | 在 `<table>` 加 `cy-rt`，每個 `td` 加 `data-label`；可選 `data-priority="title"`（卡片標題）、`"wide"`（整列寬）、`"hide"`（只在桌機顯示） | 每列變一張兩欄卡片 | 不變 |
-| 手機緊密表格 | `CompactTable`（`src/ui/data/CompactTable.tsx`）：`columns` 欄名一次、`rows` 一筆一列；`lines` 多品項合併儲存格；`actions` 每筆固定操作列（操作不可放進展開內容）；`details`／`expansion` 按 › 展開；`below` 操作紀錄；`summary` 加減項與合計；`attributes` 每筆的 data-*（拖曳目標）；`onSelect`「選一筆」的清單點整列 | 多筆同欄位、要上下對照的手機清單用這個，不可再用一筆一張大卡片（V0.34.18）；點進去看的清單維持 `ListRow`，欄位超過一列放得下時把次要欄位移到 `actions` 列或 `details`；頁面以 `useCompactLayout()` 切換，操作與規則和桌機表格共用同一個函式；桌機是圖示的操作，手機也用圖示 | 桌機維持各頁完整表格 |
+| 手機緊密表格 | `CompactTable`（`src/ui/data/CompactTable.tsx`）：`columns` 欄名一次、`rows` 一筆一列；`lines` 多品項合併儲存格；`actions` 每筆固定操作列（操作不可放進展開內容）；`details`／`expansion` 按 › 展開；`below` 操作紀錄；`summary` 加減項與合計；`attributes` 每筆的 data-*（拖曳目標）；`head` 欄頭控制項（全選）；`onSelect`「選一筆」的清單點整列 | 多筆同欄位、要上下對照的手機清單用這個，不可再用一筆一張大卡片（V0.34.18）；點進去看的清單維持 `ListRow`，欄位超過一列放得下時把次要欄位移到 `actions` 列或 `details`；頁面以 `useCompactLayout()` 切換，操作與規則和桌機表格共用同一個函式；桌機是圖示的操作，手機也用圖示 | 桌機維持各頁完整表格 |
+| 手機版面選擇 | 禁止一筆一張大卡片，依內容四選一：(1) 多筆同欄位要對照 → `CompactTable`；(2) 整列點進去看的清單 → 兩行 `ListRow`；(3) 一筆多個輸入欄 → 格線輸入區塊（例：出勤登打、工作日誌計分）；(4) 只有一筆 → 「名稱／數值」兩欄表格 | 新頁面與改版都先選版面再做；操作固定在列上，不可藏在展開內容（V0.34.20） | 桌機維持各頁完整表格 |
+| 列排序 | `useRowReorder`（`src/ui/actions/useRowReorder.tsx`）：`handle(id,name)` 手把、`rowProps(id)` 桌機列、`target(id)` 手機列的 `attributes` | 可排序的表格一律「項次＋手把」，不用數字排序欄，也不放上移／下移按鈕；滑鼠、觸控、方向鍵都由它處理 | 頁面負責順序與儲存 |
 | 寬表格（清單式） | `cy-rt cy-rt-list`：`data-priority="title"` 第一行左、`data-rt="end"` 第一行右、`data-rt="meta"` 第二行左（手機專用的摘要格，桌機自動隱藏）、`data-rt="action"` 第二行右；其他欄 `data-priority="hide"` | 每列兩行的精簡清單（同一張卡片內以分隔線區隔），適合項目多的明細 | 不變 |
 
 範例：門市頁的四個分頁（`StorePage`）用 `ModuleSections`。

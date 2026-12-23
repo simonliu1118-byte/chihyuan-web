@@ -1,3 +1,5 @@
+import {CompactTable} from "../../ui/data/CompactTable";
+import {useCompactLayout} from "../../ui/foundation/useCompactLayout";
 import {EXPAND_COLUMN_WIDTH,RowActions,rowActionsWidth} from "../../ui/actions/RowActions";
 import {IconButton} from "../../ui/actions/IconButton";
 import {Icons} from "../../ui/actions/icons";
@@ -65,6 +67,7 @@ export function HrSalaryOverview({onRaise,refreshToken}:{onRaise:(id:number,name
    .finally(()=>{if(!ctrl.signal.aborted)setLoading(false)});
   return()=>ctrl.abort();
  },[refreshToken]);
+ const compact=useCompactLayout();
  const today=taipeiToday();
  const stores=useMemo(()=>[...new Map(records.filter(x=>x.storeId!==null).map(x=>[String(x.storeId),x.storeName??"未指定"])).entries()], [records]);
  const shown=useMemo(()=>records.filter(row=>
@@ -88,6 +91,32 @@ export function HrSalaryOverview({onRaise,refreshToken}:{onRaise:(id:number,name
  const toggle=(id:number)=>setExpanded(prev=>{
   const next=new Set(prev);if(next.has(id))next.delete(id);else next.add(id);return next;
  });
+ /** 桌機表格與手機緊密表格共用。 */
+ const rowActions=(row:SalaryEmployee)=><RowActions>
+           <IconButton variant="table" icon={Icons.money} label={todaySalary(row,today)?"調薪":"設定薪資"} onClick={()=>onRaise(row.id,row.name)}/>
+           <IconButton variant="table" icon={Icons.settings} label="計薪／投保" onClick={()=>{setNotice("");setProfileFor({id:row.id,name:row.name})}}/>
+          </RowActions>;
+ const extras=(record:SalaryRecord)=><>{record.attendance_amount?<span className="cy-hr-salary-chip">全勤 {money(record.attendance_amount)}</span>:null}{record.net_guaranteed&&record.payment_type==="monthly"?<StatusChip tone="success">實領</StatusChip>:null}{!compact||record.allowances.length?<Allowances items={record.allowances}/>:null}</>;
+ const expansion=(row:SalaryEmployee)=><div className="cy-hr-salary-expansion">
+           {compact?<p className="cy-hr-salary-place">{row.employeeNo}・{row.storeName??"未設定門市"}・{row.jobTitle??"—"}</p>:null}
+           <div>
+            <h4>薪資紀錄</h4>
+            {row.salaryRecords.length?compact?<CompactTable label="薪資紀錄" columns={[{key:"date",label:"生效日",width:94},{key:"kind",label:"計薪",width:44},{key:"base",label:"本薪",width:80,align:"right"},{key:"why",label:"原因"}]}
+             rows={row.salaryRecords.map(record=>({key:record.id,label:formatDate(record.effective_date),cells:{date:formatDate(record.effective_date),kind:record.payment_type==="hourly"?"時薪":"月薪",base:money(record.base_amount),why:record.reason},
+              actions:record.attendance_amount||record.allowances.length||(record.net_guaranteed&&record.payment_type==="monthly")?<span className="cy-ct-note">{extras(record)}</span>:undefined}))}/>
+            :<table className="cy-op-table cy-rt cy-hr-salary-history">
+             <thead><tr><th>生效日</th><th>計薪</th><th className="num">本薪</th><th>津貼</th><th>原因</th></tr></thead>
+             <tbody>{row.salaryRecords.map(record=><tr key={record.id}>
+              <td data-label="生效日">{formatDate(record.effective_date)}</td>
+              <td data-label="計薪">{record.payment_type==="hourly"?"時薪":"月薪"}</td>
+              <td data-label="本薪" className="num">{money(record.base_amount)}{record.payment_type==="hourly"?"/時":""}</td>
+              <td data-label="津貼" data-priority="wide">{extras(record)}</td>
+              <td data-label="原因">{record.reason}</td>
+             </tr>)}</tbody>
+            </table>:<p className="cy-op-empty">尚無歷次薪資紀錄。</p>}
+           </div>
+           <ProfileSummary employeeId={row.id} version={profileVersion} today={today}/>
+          </div>;
  return <section className="cy-op-module cy-hr-salary" aria-label="薪資設定">
   <DataViewToolbar searchValue={search} onSearchChange={setSearch} searchLabel="搜尋員工"
     searchPlaceholder="搜尋員工編號、姓名" filters={filters}
@@ -96,7 +125,11 @@ export function HrSalaryOverview({onRaise,refreshToken}:{onRaise:(id:number,name
 
   {error?<p className="cy-op-notice danger" role="alert">{error}</p>:null}{notice?<p className="cy-op-notice" role="status">{notice}</p>:null}
   {loading?<Loading/>:<div className="cy-op-table-wrap" role="region" aria-label="員工目前薪資" tabIndex={0}>
-    <table className="cy-op-table cy-rt cy-rt-list cy-hr-salary-table">
+    {compact?<CompactTable label="員工目前薪資" empty="" columns={[{key:"name",label:"員工"},{key:"kind",label:"計薪",width:58,align:"center"},{key:"sum",label:"月薪合計",width:88,align:"right"},{key:"act",label:"操作",width:62,align:"center"}]}
+      rows={shown.map(row=>{const current=todaySalary(row,today),hourly=current?.payment_type==="hourly";return {key:row.id,label:row.name+"薪資紀錄與計薪／投保設定",
+       cells:{name:<strong>{row.name}</strong>,kind:!current?<StatusChip tone="warning">未設定</StatusChip>:hourly?"時薪":"月薪",sum:!current?"—":hourly?money(current.base_amount)+"/時":money(total(current)),act:rowActions(row)},
+       expanded:expanded.has(row.id),onToggle:()=>toggle(row.id),expansion:<div className="cy-ct-extra">{expansion(row)}</div>};})}/>
+        :<table className="cy-op-table cy-rt cy-rt-list cy-hr-salary-table">
       <colgroup><col style={{width:EXPAND_COLUMN_WIDTH}}/><col/><col/><col/><col/><col/><col className="cy-hr-salary-mobile-meta"/><col style={{width:rowActionsWidth(2)}}/></colgroup>
       <thead><tr><th aria-label="展開"/><th>員工</th><th>門市・職稱</th><th>計薪</th><th className="num">月薪合計</th><th>生效日</th><th className="cy-hr-salary-mobile-meta">手機摘要</th><th className="cy-hr-salary-actions-head">操作</th></tr></thead>
       {shown.map(row=>{
@@ -111,33 +144,15 @@ export function HrSalaryOverview({onRaise,refreshToken}:{onRaise:(id:number,name
          <td data-label="生效日" data-priority="hide">{current?formatDate(current.effective_date):"—"}</td>
          <td data-rt="meta">{row.storeName??"未設定門市"}・{row.jobTitle??"—"}・{current?hourly?"時薪":"月薪":"未設定薪資"}</td>
          <td data-label="操作" data-rt="action" className="cy-hr-salary-actions">
-          <RowActions>
-           <IconButton variant="table" icon={Icons.money} label={current?"調薪":"設定薪資"} onClick={()=>onRaise(row.id,row.name)}/>
-           <IconButton variant="table" icon={Icons.settings} label="計薪／投保" onClick={()=>{setNotice("");setProfileFor({id:row.id,name:row.name})}}/>
-          </RowActions>
+          {rowActions(row)}
          </td>
         </tr>
         {open?<tr className="cy-table-expansion cy-hr-salary-history-row"><td colSpan={8} data-priority="wide">
-          <div className="cy-hr-salary-expansion">
-           <div>
-            <h4>薪資紀錄</h4>
-            {row.salaryRecords.length?<table className="cy-op-table cy-rt cy-hr-salary-history">
-             <thead><tr><th>生效日</th><th>計薪</th><th className="num">本薪</th><th>津貼</th><th>原因</th></tr></thead>
-             <tbody>{row.salaryRecords.map(record=><tr key={record.id}>
-              <td data-label="生效日">{formatDate(record.effective_date)}</td>
-              <td data-label="計薪">{record.payment_type==="hourly"?"時薪":"月薪"}</td>
-              <td data-label="本薪" className="num">{money(record.base_amount)}{record.payment_type==="hourly"?"/時":""}</td>
-              <td data-label="津貼" data-priority="wide">{record.attendance_amount?<span className="cy-hr-salary-chip">全勤 {money(record.attendance_amount)}</span>:null}{record.net_guaranteed&&record.payment_type==="monthly"?<StatusChip tone="success">實領</StatusChip>:null}<Allowances items={record.allowances}/></td>
-              <td data-label="原因">{record.reason}</td>
-             </tr>)}</tbody>
-            </table>:<p className="cy-op-empty">尚無歷次薪資紀錄。</p>}
-           </div>
-           <ProfileSummary employeeId={row.id} version={profileVersion} today={today}/>
-          </div>
+          {expansion(row)}
          </td></tr>:null}
        </tbody>;
       })}
-    </table>
+    </table>}
     {!shown.length?<p className="cy-op-empty">沒有符合條件的員工。</p>:null}
    </div>}
   {profileFor?<ProfileEditor employeeId={profileFor.id} month={today.slice(0,7)} onSaved={()=>{setProfileVersion(v=>v+1);setNotice(profileFor.name+" 的計薪／投保設定已新增生效版本；已有草稿的月份請在每月薪資重新計算")}} onClose={()=>setProfileFor(null)}/>:null}
