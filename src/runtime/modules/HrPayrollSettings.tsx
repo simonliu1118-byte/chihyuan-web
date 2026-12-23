@@ -1,3 +1,5 @@
+import {CompactTable} from "../../ui/data/CompactTable";
+import {useCompactLayout} from "../../ui/foundation/useCompactLayout";
 import {formatDate,formatDateTime} from '../../ui/foundation/format';
 import {HR_OFFICIAL_UPDATE_SCHEDULE_HINT,OFFICIAL_UPDATE_FAILED_NOTICE} from '../../../shared/hr-official-updates';
 import {useEffect,useRef,useState,type FormEvent} from 'react';
@@ -25,6 +27,7 @@ export function HrLegalBracketSettings(){
   const own=versions.filter(v=>v.kind===kind).sort((a,b)=>a.effective_date.localeCompare(b.effective_date));
   return {kind,state:states.find(x=>x.kind===kind),current:[...own].reverse().find(v=>v.effective_date<=today)??own[0],next:own.find(v=>v.effective_date>today&&own.some(c=>c.effective_date<=today))};
  });
+ const compact=useCompactLayout(),bracketState=(r:(typeof rows)[number])=>r.state?.waiting?(r.state.download?.status==='RUNNING'?'公司電腦下載中':'等待公司電腦下載'+(r.state.download?'（'+taipeiTime(r.state.download.createdAt)+' 排入）':'')):r.state?.error||'正常';
  async function load(){const ticket=request.begin();const rules=await apiRequest<{versions:Version[];states:State[]}>(ROOT+'/settings/payroll-rules');if(!ticket.current())return;setVersions(rules.versions);setStates(rules.states);setLoaded(true);}
  useEffect(()=>{let active=true;void load().catch(e=>{if(active)setError(message(e,'讀取失敗'));});return()=>{active=false;};},[]);
  // The sync runs on the server in the background: navigating away never cancels it, and coming back shows 更新中… while it runs.
@@ -34,14 +37,18 @@ export function HrLegalBracketSettings(){
   catch(e){setError(message(e,'設定更新失敗'))}finally{writing.current=false;setBusy(false)}}
  return <SettingsPane title="法定級距" lastUpdate={latestTime(states.map(x=>x.success_at))} schedule={HR_OFFICIAL_UPDATE_SCHEDULE_HINT} actionLabel="立即更新" busyLabel="更新中…" onAction={sync} running={run.running} actionDisabled={busy||!loaded||run.running} error={error} notice={notice}>
   {/* One row per item (user 2026-12-12: two tables listed every item twice on the phone). */}
-  <SettingsTable stacked label="法定級距" head={<><th>項目</th><th>生效日</th><th>適用迄日</th><th>最近更新</th><th>狀態</th><th>官方來源</th></>} empty={loaded&&!rows.length?'尚未檢查過官方表，請按「立即更新」。':undefined}>
+  {compact?<CompactTable label="法定級距" empty={loaded?"尚未檢查過官方表，請按「立即更新」。":""} columns={[{key:"kind",label:"項目",width:92},{key:"from",label:"生效日",width:94},{key:"state",label:"狀態"}]}
+   rows={rows.map(r=>({key:r.kind,label:labels[r.kind]??r.kind,cells:{kind:labels[r.kind]??r.kind,from:r.current?formatDate(r.current.effective_date):'尚無版本',state:<>{bracketState(r)}{r.next?<div>{formatDate(r.next.effective_date)} 起新版</div>:null}</>},
+    details:[{label:"適用迄日",wide:true,value:r.current?(r.current.valid_until==='9999-12-31'?'至下次變更':formatDate(r.current.valid_until)):null},{label:"最近更新",wide:true,value:r.state?.success_at?formatDateTime(r.state.success_at):'尚未成功'},
+     {label:"官方來源",wide:true,value:r.current?<a href={r.current.source_url} target="_blank" rel="noreferrer">查看官方表</a>:null}]}))}/>
+        :<SettingsTable stacked label="法定級距" head={<><th>項目</th><th>生效日</th><th>適用迄日</th><th>最近更新</th><th>狀態</th><th>官方來源</th></>} empty={loaded&&!rows.length?'尚未檢查過官方表，請按「立即更新」。':undefined}>
    {rows.map(r=><tr key={r.kind}><td data-label="項目" data-priority="title">{labels[r.kind]??r.kind}</td>
     <td data-label="生效日">{r.current?formatDate(r.current.effective_date):'尚無版本'}{r.next?'（'+formatDate(r.next.effective_date)+' 起新版）':''}</td>
     <td data-label="適用迄日">{r.current?(r.current.valid_until==='9999-12-31'?'至下次變更':formatDate(r.current.valid_until)):'—'}</td>
     <td data-label="最近更新">{r.state?.success_at?formatDateTime(r.state.success_at):'尚未成功'}</td>
-    <td data-label="狀態">{r.state?.waiting?(r.state.download?.status==='RUNNING'?'公司電腦下載中':'等待公司電腦下載'+(r.state.download?'（'+taipeiTime(r.state.download.createdAt)+' 排入）':'')):r.state?.error||'正常'}</td>
+    <td data-label="狀態">{bracketState(r)}</td>
     <td data-label="官方來源">{r.current?<a href={r.current.source_url} target="_blank" rel="noreferrer">查看官方表</a>:'—'}</td></tr>)}
-  </SettingsTable>
+  </SettingsTable>}
  </SettingsPane>;
 }
 

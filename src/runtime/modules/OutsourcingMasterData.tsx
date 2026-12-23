@@ -1,3 +1,4 @@
+import {CompactTable} from "../../ui/data/CompactTable";
 import {Field} from "../../ui/forms/Field";
 import {RecordSheet,RecordRows,type RowColumn} from "../../ui/forms/RecordSheet";
 import {PhoneInput,PhoneText} from "../../ui/forms/PhoneInput";
@@ -251,6 +252,9 @@ export function ContractorWorkspace({ contractors, onChanged, onEditingChange, n
       : <ResultRow key={row.id} name={name} status={trailing} selected={selectedId === row.id && !creating} onClick={() => void select(row.id)}/>;
   });
 
+  /** 桌機表格與手機緊密表格共用。 */
+  const priceActions=(row:NonNullable<typeof detail>["pricing"][number])=><><button type="button" className="cy-op-button compact" disabled={busy} onClick={() => void openPrice(row)}>調價</button>
+                  {row.olderCount > 0 ? <button type="button" className="cy-op-button compact" disabled={busy} onClick={() => void openHistory(row)}>歷史 {row.olderCount}</button> : null}</>;
   return <>
     {confirmationDialog}
     {price ? <Dialog showCloseButton={false} open title={price.existing ? `調價：${price.existing.itemNo} ${price.existing.itemName}` : "設定代工單價"} size="medium" dismissible={!busy} onClose={() => setPrice(null)}
@@ -270,12 +274,14 @@ export function ContractorWorkspace({ contractors, onChanged, onEditingChange, n
     </Dialog> : null}
     {history ? <Dialog showCloseButton={false} open title={`歷史單價：${history.price.itemNo} ${history.price.itemName}`} size="medium" onClose={() => setHistory(null)}
       footer={<div className="cy-dialog-action-row"><button type="button" className="cy-op-button" onClick={() => setHistory(null)}>關閉</button></div>}>
-      <div className="cy-op-table-wrap"><table className="cy-op-table cy-rt cy-out-table" aria-label="歷史單價">
+      {compact?<CompactTable label="歷史單價" columns={[{key:"date",label:"生效日",width:94},{key:"price",label:"單價",width:60,align:"right"},{key:"unit",label:"計價單位"},{key:"by",label:"設定人",width:54}]}
+        rows={history.rows.map(row=>({key:row.id,label:formatDate(row.effectiveDate)+" 單價",cells:{date:<>{formatDate(row.effectiveDate)}{row.isCurrent?<> <StatusChip tone="success">現行</StatusChip></>:null}</>,price:priceText(row.unitPrice),unit:row.pricingUnitLabel,by:row.createdBy??""},details:[{label:"備註",wide:true,value:row.note}]}))}/>
+        :<div className="cy-op-table-wrap"><table className="cy-op-table cy-rt cy-out-table" aria-label="歷史單價">
         <thead><tr><th>生效日</th><th className="is-number">單價</th><th>計價單位</th><th>備註</th><th>設定人</th></tr></thead>
         <tbody>{history.rows.map((row) => <tr key={row.id}>
           <td data-label="生效日" className="cy-nowrap">{formatDate(row.effectiveDate)}{row.isCurrent ? <> <StatusChip tone="success">現行</StatusChip></> : null}</td>
           <td data-label="單價" className="is-number">{priceText(row.unitPrice)}</td><td data-label="計價單位">{row.pricingUnitLabel}</td>
-          <td data-label="備註">{row.note ?? ""}</td><td data-label="設定人">{row.createdBy ?? ""}</td></tr>)}</tbody></table></div>
+          <td data-label="備註">{row.note ?? ""}</td><td data-label="設定人">{row.createdBy ?? ""}</td></tr>)}</tbody></table></div>}
     </Dialog> : null}
     <div className="cy-md" data-pane={pane.pane}>
       <section className="cy-op-panel cy-md-list" aria-label="協力廠商清單">
@@ -311,18 +317,20 @@ export function ContractorWorkspace({ contractors, onChanged, onEditingChange, n
             rowKey={(c,i)=>c.id??i} onInsert={()=>{}} onRemove={()=>{}}/>
           <div className="cy-op-subsection">
             <div className="cy-out-subsection-head"><h3>代工單價</h3><button type="button" className="cy-op-button compact" disabled={busy} onClick={() => void openPrice(null)}>＋ 設定單價</button></div>
-            <div className="cy-op-table-wrap"><table className="cy-op-table cy-rt cy-out-table" aria-label="代工單價">
+            {compact?<CompactTable label="代工單價" empty="尚未設定代工單價，按「＋ 設定單價」新增。" columns={[{key:"no",label:"品號",width:62},{key:"name",label:"成品"},{key:"price",label:"單價",width:64,align:"right"},{key:"unit",label:"計價單位",width:84}]}
+              rows={detail.pricing.map(row=>({key:row.id,label:row.itemName,cells:{no:row.itemNo,name:row.itemName,price:priceText(row.unitPrice),unit:row.pricingUnitLabel},
+                actions:<><span className="cy-ct-step">生效 {formatDate(row.effectiveDate)}</span>{row.upcomingCount?<StatusChip tone="info">待生效 {row.upcomingCount} 筆</StatusChip>:null}<span className="cy-ct-ops cy-out-row-buttons">{priceActions(row)}</span></>}))}/>
+        :<div className="cy-op-table-wrap"><table className="cy-op-table cy-rt cy-out-table" aria-label="代工單價">
               <thead><tr><th>品號</th><th>成品</th><th className="is-number">單價</th><th>計價單位</th><th>生效日</th><th className="is-center">操作</th></tr></thead>
               <tbody>{detail.pricing.map((row) => <tr key={row.id}>
                 <td className="cy-mono" data-label="品號">{row.itemNo}</td><td data-priority="title" data-label="成品">{row.itemName}</td>
                 <td className="is-number" data-label="單價">{priceText(row.unitPrice)}</td><td data-label="計價單位">{row.pricingUnitLabel}</td>
                 <td data-label="生效日">{formatDate(row.effectiveDate)}{row.upcomingCount ? <> <StatusChip tone="info">另有 {row.upcomingCount} 筆待生效</StatusChip></> : null}</td>
                 <td data-label="操作" className="is-center"><span className="cy-out-row-buttons">
-                  <button type="button" className="cy-op-button compact" disabled={busy} onClick={() => void openPrice(row)}>調價</button>
-                  {row.olderCount > 0 ? <button type="button" className="cy-op-button compact" disabled={busy} onClick={() => void openHistory(row)}>歷史 {row.olderCount}</button> : null}
+                  {priceActions(row)}
                 </span></td></tr>)}
                 {detail.pricing.length === 0 ? <tr><td colSpan={6}>尚未設定代工單價，按「＋ 設定單價」新增。</td></tr> : null}
-              </tbody></table></div>
+              </tbody></table></div>}
           </div>
         </div> : <MasterDetailEmpty title="尚未選擇協力廠商" />}
       </section>

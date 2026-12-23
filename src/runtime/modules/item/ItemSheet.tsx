@@ -1,3 +1,5 @@
+import {CompactTable} from "../../../ui/data/CompactTable";
+import {useCompactLayout} from "../../../ui/foundation/useCompactLayout";
 import { useState, type ReactNode } from "react";
 import {ITEM_FEE_CATEGORY_PLATFORMS,type ItemPlatformFeeSelection} from '../../../../shared/item-platform-fee-categories';
 import type {ItemDetail,ItemCostTaxMode,ItemUnitConversionInput,ItemWholesalePrice,ItemOnlinePrice,ItemWebPlatform} from "../../../../shared/item";
@@ -75,6 +77,7 @@ export function ItemSheet({item,draft,editing,busy,photoBox,photoEditor,canViewC
  refreshing?:boolean;onRefresh?:()=>void;
  onPatch:(partial:Partial<ItemSheetDraft>)=>void;
 }){
+ const compact=useCompactLayout();
  const source=editing?draft:item;
  if(!source||!item)return null;
  const base=source.baseUnit;
@@ -247,7 +250,10 @@ export function ItemSheet({item,draft,editing,busy,photoBox,photoEditor,canViewC
      {more.map(g=><section className="cy-item-erp-group" key={g.label}>
        <h3>{g.label}</h3><RecordSheet label={g.label} editing={false} rows={g.rows}/>
      </section>)}
-     {!!item.erpWarehouses?.length && <div className="cy-op-table-wrap"><table className="cy-op-table cy-rt">
+     {!!item.erpWarehouses?.length && (compact?<CompactTable label="ERP 庫別" columns={[{key:"wh",label:"庫別"},{key:"loc",label:"儲位",width:70},{key:"safe",label:"安全存量",width:64,align:"right"},{key:"reorder",label:"補貨點",width:60,align:"right"}]}
+       rows={item.erpWarehouses.map(row=>({key:row.warehouse_code,label:row.warehouse_name||row.warehouse_code,cells:{wh:[row.warehouse_code,row.warehouse_name].filter(Boolean).join(" "),loc:row.location||"—",safe:row.safety_stock||"—",reorder:row.reorder_point||"—"},
+        details:[{label:"庫性",value:row.warehouse_kind},{label:"經濟批量",value:row.economic_quantity}]}))}/>
+        :<div className="cy-op-table-wrap"><table className="cy-op-table cy-rt">
        <thead><tr><th>庫別</th><th>庫性</th><th>儲位</th><th>安全存量</th><th>補貨點</th><th>經濟批量</th></tr></thead>
        <tbody>{item.erpWarehouses.map(row=><tr key={row.warehouse_code}>
          <td data-label="庫別" data-priority="title">{[row.warehouse_code,row.warehouse_name].filter(Boolean).join(" ")}</td>
@@ -255,7 +261,7 @@ export function ItemSheet({item,draft,editing,busy,photoBox,photoEditor,canViewC
          <td data-label="安全存量" className="cy-nowrap">{row.safety_stock||"—"}</td><td data-label="補貨點" className="cy-nowrap">{row.reorder_point||"—"}</td>
          <td data-label="經濟批量" className="cy-nowrap">{row.economic_quantity||"—"}</td>
        </tr>)}</tbody>
-     </table></div>}
+     </table></div>)}
    </details>
  </div>;
 }

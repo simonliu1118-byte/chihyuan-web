@@ -1,3 +1,5 @@
+import {CompactTable} from "../../ui/data/CompactTable";
+import {useCompactLayout} from "../../ui/foundation/useCompactLayout";
 import {useEffect,useRef,useState} from "react";
 import {apiRequest} from "../../api/client";
 import {formatDate,formatDateTime} from "../../ui/foundation/format";
@@ -20,6 +22,7 @@ const ROOT="/api/business/hr/settings/legal-updates";
 export function HrLegalWatchSettings(){
  const [states,setStates]=useState<OfficialUpdateState[]>([]),[busy,setBusy]=useState(false),[loaded,setLoaded]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const writing=useRef(false);
+ const compact=useCompactLayout();
  const [schedules,setSchedules]=useState<LegalScheduleState[]>([]);
  async function load(){const [rows,planned]=await Promise.all([apiRequest<OfficialUpdateState[]>(ROOT),apiRequest<LegalScheduleState[]>(LEGAL_SCHEDULE_ROOT)]);setStates(rows);setSchedules(planned);setLoaded(true)}
  // 待核對但新規定已寫好（待施行）的法規：狀態改說施行日期。待核對＝等 AI 核對，結果是更新提案、待施行或不影響系統。
@@ -38,8 +41,11 @@ export function HrLegalWatchSettings(){
  return <SettingsPane title="人事法規" lastUpdate={latestTime(states.map(s=>s.success_at))} schedule={HR_OFFICIAL_UPDATE_SCHEDULE_HINT} actionLabel="立即更新" busyLabel="更新中…" onAction={update} running={run.running} actionDisabled={!loaded||busy||run.running} error={error} notice={notice}>
   <LegalProposalsSection onChanged={()=>void load().catch(()=>{})}/>
   <LegalSchedulesSection states={schedules} busy={busy} onSaved={setSchedules}/>
-  <SettingsTable stacked className="cy-hrs-law-table" label="人事法規更新狀態" columns={<><col/><col className="cy-hrs-rev-col"/><col className="cy-hrs-success-col"/><col className="cy-hrs-law-state-col"/></>} head={<><th>法規</th><th>官方修正日期</th><th>最近成功</th><th>狀態</th></>}>
+  {compact?<CompactTable label="人事法規更新狀態" columns={[{key:"law",label:"法規"},{key:"rev",label:"修正日期",width:94},{key:"state",label:"狀態",width:104}]}
+   rows={HR_LAW_SOURCES.map(source=>{const s=states.find(x=>x.key==="law:"+source.key);return {key:source.key,label:source.name,cells:{law:<a href={source.url} target="_blank" rel="noreferrer">{source.name}</a>,rev:s?.revision?formatDate(s.revision):"—",state:lawStatusText(s,s?reviewText(s.key):undefined)},
+    details:[{label:"最近成功",wide:true,value:s?.success_at?formatDateTime(s.success_at):"尚未成功"}]}})}/>
+        :<SettingsTable stacked className="cy-hrs-law-table" label="人事法規更新狀態" columns={<><col/><col className="cy-hrs-rev-col"/><col className="cy-hrs-success-col"/><col className="cy-hrs-law-state-col"/></>} head={<><th>法規</th><th>官方修正日期</th><th>最近成功</th><th>狀態</th></>}>
    {HR_LAW_SOURCES.map(source=>{const s=states.find(x=>x.key==="law:"+source.key),status=lawStatusText(s,s?reviewText(s.key):undefined);return <tr key={source.key}><td className="cy-hrs-law" data-label="法規" data-priority="title"><a href={source.url} target="_blank" rel="noreferrer">{source.name}</a></td><td data-label="官方修正日期" className="cy-nowrap">{s?.revision?formatDate(s.revision):"—"}</td><td className="cy-hrs-time" data-label="最近成功">{s?.success_at?formatDateTime(s.success_at):"尚未成功"}</td><td data-label="狀態" className={(s?.error&&!s.waiting)||status.length>12?undefined:"cy-hrs-nowrap"}>{status}</td></tr>})}
-  </SettingsTable>
+  </SettingsTable>}
  </SettingsPane>
 }

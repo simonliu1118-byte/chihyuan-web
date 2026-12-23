@@ -1,3 +1,4 @@
+import {CompactTable} from "../../ui/data/CompactTable";
 import { DateInput } from "../../ui/forms/DateInput";
 import {Field,CheckField,FormSection} from "../../ui/forms/Field";
 import { formatItem } from "../../ui/foundation/format";
@@ -674,10 +675,12 @@ export function SalesOrderOperationalPage() {
 
               <div className="cy-op-subsection">
                 <h3>明細</h3>
-                <div className="cy-op-table-wrap"><table className="cy-op-table cy-rt">
+                {compact?<CompactTable label="訂單明細" columns={[{key:"no",label:"品號",width:74},{key:"name",label:"商品"},{key:"qty",label:"數量",width:64,align:"right"},{key:"price",label:"單價",width:70,align:"right"}]}
+                  rows={selected.lines.map(line=>({key:line.id,label:line.itemNameSnapshot,cells:{no:line.itemNoSnapshot,name:line.itemNameSnapshot,qty:line.quantity+" "+line.unitSnapshot,price:line.unitPrice}}))}/>
+        :<div className="cy-op-table-wrap"><table className="cy-op-table cy-rt">
                   <thead><tr><th>品號</th><th>商品</th><th className="num">數量</th><th>單位</th><th className="num">單價</th></tr></thead>
                   <tbody>{selected.lines.map((line) => <tr key={line.id}><td data-label="品號" className="cy-mono">{line.itemNoSnapshot}</td><td data-label="商品" data-priority="title">{line.itemNameSnapshot}</td><td data-label="數量" className="num">{line.quantity}</td><td data-label="單位">{line.unitSnapshot}</td><td data-label="單價" className="num">{line.unitPrice}</td></tr>)}</tbody>
-                </table></div>
+                </table></div>}
               </div>
 
             </div>

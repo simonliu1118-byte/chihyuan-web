@@ -1,3 +1,5 @@
+import {CompactTable} from "../../ui/data/CompactTable";
+import {useCompactLayout} from "../../ui/foundation/useCompactLayout";
 import type {Dispatch,SetStateAction} from "react";
 import {EntryTable,EntryHeading} from "../../ui/forms/EntryTable";
 import {Field} from "../../ui/forms/Field";
@@ -184,6 +186,7 @@ export function StockInBody({draft,setDraft,boms,preview}:{draft:StockInDraft;se
 
 /* ===== 入庫單明細（唯讀） ===== */
 export function StockInView({stockIn,order}:{stockIn:FlowStockIn;order:FlowOrder}){
+  const compact=useCompactLayout();
   const statusLabel=(s:string|null)=>s==="paid"?"已付清":s==="confirmed"?"對帳已確認":s==="draft"?"對帳中":"待對帳";
   return <>
     <dl className="cy-out-facts">
@@ -193,7 +196,12 @@ export function StockInView({stockIn,order}:{stockIn:FlowStockIn;order:FlowOrder
       <div><dt>代工單</dt><dd className="cy-mono">{order.outsourcing_ref}</dd></div>
       {stockIn.note?<div><dt>備註</dt><dd>{stockIn.note}</dd></div>:null}
     </dl>
-    <div className="cy-op-table-wrap"><table className="cy-op-table cy-rt cy-out-table" aria-label="入庫明細">
+    {compact?<CompactTable label="入庫明細" columns={[{key:"name",label:"成品"},{key:"passed",label:"合格",width:60,align:"right"},{key:"price",label:"單價",width:84,align:"right"},{key:"state",label:"對帳",width:68,align:"center"}]}
+      rows={stockIn.items.map(it=>{const insp=order.inspections.flatMap(i=>i.items).find(x=>x.id===it.inspection_item_id);return {key:it.id,label:it.name,
+        cells:{name:it.item_no+" "+it.name,passed:qtyText(it.passed_qty)+" "+it.unit,price:it.unit_price==null?"待填":formatScaled4(it.unit_price)+(it.pricing_unit?"／"+it.pricing_unit:""),
+          state:<StatusChip tone={it.statement_status==="paid"?"success":it.statement_status?"info":"warning"}>{statusLabel(it.statement_status)}</StatusChip>},
+        details:it.deducted_qty>0||it.deduction_amount>0?[{label:"扣款接收",wide:true,value:qtyText(it.deducted_qty)+" "+it.unit+(insp?"（"+deductionText(insp)+"）":"")},{label:"扣款金額",wide:true,value:"−"+moneyText(it.deduction_amount)}]:[]};})}/>
+        :<div className="cy-op-table-wrap"><table className="cy-op-table cy-rt cy-out-table" aria-label="入庫明細">
       <thead><tr><th>成品</th><th className="is-number">合格</th><th className="is-number">扣款接收</th><th className="is-number">單價</th><th className="is-number">扣款金額</th><th>對帳</th></tr></thead>
       <tbody>{stockIn.items.map(it=>{
         const insp=order.inspections.flatMap(i=>i.items).find(x=>x.id===it.inspection_item_id);
@@ -202,6 +210,6 @@ export function StockInView({stockIn,order}:{stockIn:FlowStockIn;order:FlowOrder
           <td data-label="扣款接收" className="is-number">{it.deducted_qty>0?qtyText(it.deducted_qty)+" "+it.unit+(insp?"（"+deductionText(insp)+"）":""):"0"}</td>
           <td data-label="單價" className="is-number">{it.unit_price==null?"待填":formatScaled4(it.unit_price)+(it.pricing_unit?"／"+it.pricing_unit:"")}</td>
           <td data-label="扣款金額" className="is-number">{it.deduction_amount>0?"−"+moneyText(it.deduction_amount):"0"}</td>
-          <td data-label="對帳"><StatusChip tone={it.statement_status==="paid"?"success":it.statement_status?"info":"warning"}>{statusLabel(it.statement_status)}</StatusChip></td></tr>;})}</tbody></table></div>
+          <td data-label="對帳"><StatusChip tone={it.statement_status==="paid"?"success":it.statement_status?"info":"warning"}>{statusLabel(it.statement_status)}</StatusChip></td></tr>;})}</tbody></table></div>}
   </>;
 }

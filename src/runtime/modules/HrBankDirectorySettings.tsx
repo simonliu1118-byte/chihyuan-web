@@ -1,3 +1,5 @@
+import {RecordSheet} from "../../ui/forms/RecordSheet";
+import {useCompactLayout} from "../../ui/foundation/useCompactLayout";
 import {useEffect,useRef,useState} from "react";
 import {apiRequest} from "../../api/client";
 import {formatDateTime} from "../../ui/foundation/format";
@@ -12,6 +14,7 @@ interface Status{count:number;sourceUrl:string;state:{checked_at:string|null;suc
 export function HrBankDirectorySettings(){
  const [status,setStatus]=useState<Status|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const writing=useRef(false);
+ const compact=useCompactLayout();
  async function load(){setStatus(await apiRequest<Status>(ROOT))}
  // The download runs on the server in the background: navigating away never cancels it, and coming back shows 更新中… while it runs.
  const run=useOfficialUpdateRun({serverRunning:!!status?.running,latestCheck:status?.state?.checked_at??null,reload:load,onDone:()=>{
@@ -22,13 +25,15 @@ export function HrBankDirectorySettings(){
   try{const r=await apiRequest<OfficialRunStart>(ROOT,{method:"POST"});setNotice(r.message);run.begin(r);await load()}
   catch(e){setError(e instanceof Error?e.message:"更新失敗")}finally{writing.current=false;setBusy(false)}
  }
- const state=status?.state;
+ const state=status?.state,stateText=state?.error?state.error:status&&!status.count?"尚未下載，帳戶名稱需自行輸入":"正常";
  return <SettingsPane title="銀行清單" lastUpdate={state?.success_at??null} schedule={HR_OFFICIAL_UPDATE_SCHEDULE_HINT} actionLabel="立即更新" busyLabel="更新中…" onAction={update} running={run.running} actionDisabled={!status||busy||run.running} error={error} notice={notice}>
-  <SettingsTable stacked label="銀行清單狀態" columns={<><col/><col/><col/><col/></>} head={<><th>資料來源</th><th>筆數</th><th>最近成功</th><th>狀態</th></>}>
+  {compact?<RecordSheet label="銀行清單狀態" editing={false} rows={[{columns:"minmax(0,1fr)",cells:[{label:"資料來源",view:<a href={BANK_DIRECTORY_DATASET} target="_blank" rel="noreferrer">政府資料開放平臺：總分支機構位置</a>}]},
+   {columns:"minmax(0,1fr) minmax(0,2fr)",cells:[{label:"筆數",view:status?status.count.toLocaleString("zh-TW"):""},{label:"最近成功",view:state?.success_at?formatDateTime(state.success_at):"尚未下載"}]},{columns:"minmax(0,1fr)",cells:[{label:"狀態",view:stateText}]}]}/>
+        :<SettingsTable stacked label="銀行清單狀態" columns={<><col/><col/><col/><col/></>} head={<><th>資料來源</th><th>筆數</th><th>最近成功</th><th>狀態</th></>}>
    <tr><td data-label="資料來源" data-priority="title"><a href={BANK_DIRECTORY_DATASET} target="_blank" rel="noreferrer">政府資料開放平臺：總分支機構位置</a></td>
     <td data-label="筆數">{status?status.count.toLocaleString("zh-TW"):""}</td>
     <td data-label="最近成功">{state?.success_at?formatDateTime(state.success_at):"尚未下載"}</td>
-    <td data-label="狀態">{state?.error?state.error:status&&!status.count?"尚未下載，帳戶名稱需自行輸入":"正常"}</td></tr>
-  </SettingsTable>
+    <td data-label="狀態">{stateText}</td></tr>
+  </SettingsTable>}
  </SettingsPane>
 }

@@ -1,3 +1,4 @@
+import {CompactTable} from "../../ui/data/CompactTable";
 import { ItemMarginPanel } from "./item/ItemMarginPanel";
 import { IconButton } from "../../ui/actions/IconButton";
 import { Icons } from "../../ui/actions/icons";
@@ -537,7 +538,10 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
         {numberHistory.filter(row=>row.validTo).map(row=><li key={row.id}>{row.itemNo}（{formatDate(row.validTo)} 更改）</li>)}
        </ul>:<p>沒有歷史品號</p>}
        <h3>商品異動</h3>
-       {priceHistory.length?<table className="cy-op-table cy-rt"><thead><tr><th>時間</th><th>修改前</th><th>修改後</th></tr></thead>
+       {priceHistory.length?compact?<CompactTable label="商品異動" columns={[{key:"at",label:"時間",width:94},{key:"field",label:"欄位",width:74},{key:"before",label:"修改前"},{key:"after",label:"修改後"}]}
+        rows={priceHistory.map(row=>({key:row.id,label:formatDateTime(row.occurredAt),cells:{at:formatDateTime(row.occurredAt)},
+         lines:[...new Set([...Object.keys(row.before),...Object.keys(row.after)])].map(k=>({field:k,before:k in row.before?String(row.before[k]??"未設定"):"—",after:k in row.after?String(row.after[k]??"已刪除"):"—"}))}))}/>
+        :<table className="cy-op-table cy-rt"><thead><tr><th>時間</th><th>修改前</th><th>修改後</th></tr></thead>
         <tbody>{priceHistory.map(row=><tr key={row.id}>
          <td data-label="時間" className="cy-nowrap">{formatDateTime(row.occurredAt)}</td>
          <td data-label="修改前">{Object.entries(row.before).map(([k,v])=>k+"："+(v??"未設定")).join("、")||"—"}</td>
