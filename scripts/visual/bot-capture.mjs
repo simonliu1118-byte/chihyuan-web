@@ -33,8 +33,7 @@ try{
   await page.getByRole("button",{name:"回報紀錄"}).first().click();
   await delay(800);await shot("bot-reports");
   await page.getByRole("dialog").getByRole("button",{name:"關閉"}).click();await delay(300);
-  if(width>600)await page.getByRole("button",{name:"設定",exact:true}).first().click();
-  else{await page.getByRole("button",{name:/更多|⋯/}).first().click();await delay(300);await page.getByRole("menuitem",{name:"設定"}).click();}
+  await page.getByRole("button",{name:"設定",exact:true}).first().click();
   await delay(800);await shot("bot-settings");
   // 停用推播確認 (stacked over settings)
   await page.getByRole("dialog").getByRole("switch").first().click().catch(()=>{});await delay(600);

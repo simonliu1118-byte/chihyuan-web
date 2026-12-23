@@ -62,6 +62,12 @@ textarea.cy-sheet-input{height:auto;min-height:64px;resize:none}
  .cy-sheet-table td.cy-sheet-ops::before,.cy-sheet-table td.cy-sheet-seq::before{content:none}
  .cy-sheet-table tbody tr:last-child>td{border-bottom:1px solid var(--cy-border)}
  .cy-sheet-table tbody tr>td:last-child{border-bottom:0}
+ /* 修改中的重複列：刪除放在項次那一列的最右邊，不另佔一列。 */
+ .cy-sheet-rows-scroll>.cy-sheet-table.editing:not(.wl-fields *) tr{position:relative}
+ .cy-sheet-rows-scroll>.cy-sheet-table.editing:not(.wl-fields *) td.cy-sheet-seq{min-height:34px;padding:7px 8px}
+ .cy-sheet-rows-scroll>.cy-sheet-table.editing:not(.wl-fields *) td.cy-sheet-ops{position:absolute;top:0;right:0;width:auto;padding:0 4px;border:0}
+ .cy-sheet-rows-scroll>.cy-sheet-table.editing:not(.wl-fields *) td.cy-sheet-ops button.cy-icon-button.cy-icon-button-table{inline-size:34px;block-size:33px;min-inline-size:34px;min-block-size:33px;box-shadow:none}
+ .cy-sheet-rows-scroll>.cy-sheet-table.editing:not(.wl-fields *) td:nth-last-child(2){border-bottom:0}
 }
 
 /* Preset or own text (PresetTextInput): the select narrows when 其他 shows its text box. */
