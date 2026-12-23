@@ -78,7 +78,13 @@ test("one OrderingGrid owner renders phone ListRow editor sheet and desktop tabl
  assert.match(grid,/data-label=\{title\} data-col=\{field\}/);
  assert.match(grid,/data-label="項次" data-col="index"/);
  assert.match(ordering,/<table className="cy-op-table cy-rt cy-rt-list cy-ordering-pending-table"/);
- assert.match(ordering,/<table className="cy-ordering-grid cy-rt cy-ordering-receipts" data-readonly>/);
+ assert.match(ordering,/<table className="cy-ordering-grid cy-rt cy-rt-list cy-ordering-receipts" data-readonly>/);
+ // V0.34.17：手機到貨紀錄一筆兩行，完整進貨單號在第二行。
+ assert.match(ordering,/<td data-rt="meta"><span className="cy-ordering-receipt-meta"><span className="cy-mono">\{x\.erpPurchaseNo\}/);
+ // 一筆很多品項時清單只放摘要，完整品項在「顯示詳細」。
+ assert.match(ordering,/receiptItemBrief\(x\.lines/);
+ assert.match(ordering,/label="顯示詳細"[^\n]*setReceiptDetail\(x\.id\)/);
+ assert.match(ordering,/shownReceipt\.lines\.map/);
 });
 
 test("phone top bar: ≡ opens a left drawer that slides in and out (user 2026-12-05); BOT keeps a dedicated icon",()=>{

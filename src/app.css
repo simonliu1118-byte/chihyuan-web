@@ -568,6 +568,9 @@ a.cy-op-button, a.cy-button { text-decoration: none; }
     min-height: 40px; padding: 4px 8px; border: 0; background: transparent;
     color: var(--cy-accent); font-size: var(--cy-fs-md); font-weight: 600;
   }
+  .cy-md-back-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -4px 0 8px; }
+  .cy-md-back-row > .cy-md-back { margin: 0 0 0 -6px; }
+  .cy-md-back-row > .cy-overflow .cy-icon-button { border-color: transparent; background: transparent; box-shadow: none; }
   .cy-md-detail { padding: 12px; }
   .cy-md-list .cy-op-list-row, .cy-op-list-row { padding: 10px 12px; }
   .cy-md-detail .cy-edit-header { margin: 0 -12px 4px; padding: 12px 12px 10px; border-radius: 0; }

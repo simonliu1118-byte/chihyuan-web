@@ -15,12 +15,13 @@ export function useMasterDetailPane() {
   return { pane: detailOpen ? "detail" as const : "list" as const, open, close };
 }
 
-/** Phone-only back link at the top of the detail pane. */
-export function MasterDetailBack({ label, onBack, disabled }: { label: string; onBack: () => void; disabled?: boolean }) {
-  return <button type="button" className="cy-md-back" disabled={disabled} onClick={onBack}>
+/** Phone-only back link at the top of the detail pane. `trailing` (e.g. the ⋯ menu) sits at the far right of the same line. */
+export function MasterDetailBack({ label, onBack, disabled, trailing }: { label: string; onBack: () => void; disabled?: boolean; trailing?: ReactNode }) {
+  const back = <button type="button" className="cy-md-back" disabled={disabled} onClick={onBack}>
     <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2"
       strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg>{label}
   </button>;
+  return trailing ? <div className="cy-md-back-row">{back}{trailing}</div> : back;
 }
 
 /** Empty detail pane: what to do next, in plain words. */

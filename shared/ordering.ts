@@ -65,6 +65,10 @@ export interface OrderingLine {
 export function receiptItemSummary(items:readonly {itemName:string;quantity:number;unit:string}[]):string {
  return items.map(x=>x.itemName+" "+x.quantity+(x.unit?" "+x.unit:"")).join("、");
 }
+/** 清單用摘要：兩項以內全列，更多只列第一項加「等 N 項」，完整品項在「顯示詳細」（使用者 2026-12-23）。 */
+export function receiptItemBrief(items:readonly {itemName:string;quantity:number;unit:string}[]):string {
+ return items.length>2?items[0]!.itemName+" 等 "+items.length+" 項":receiptItemSummary(items);
+}
 export interface OrderingReceipt { id: number; erpPurchaseNo: string; receivedDate: string; note: string; createdAt: string; createdBy: string; lines: { lineId: number; quantity: number }[] }
 export interface OrderingRevision { revision: number; at: string; by: string; summary: string }
 export interface OrderingOrder {
