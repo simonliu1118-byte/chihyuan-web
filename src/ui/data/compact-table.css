@@ -42,3 +42,11 @@
 .cy-ct .cy-ct-ops{display:inline-flex;align-items:center;gap:0;margin-left:auto}
 .cy-ct tr.is-selectable{cursor:pointer}
 .cy-ct tr.is-selectable:active>td{background:var(--cy-accent-soft)}
+.cy-ct .cy-ct-summary>tr>td>div{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.cy-ct .cy-ct-summary strong{white-space:nowrap;font-weight:500}
+.cy-ct .cy-ct-summary .is-total>td{background:var(--cy-surface-sunken)}.cy-ct .cy-ct-summary .is-total :is(span,strong){font-weight:600}
+.cy-ct .cy-ct-actions .cy-stock-gauge{flex:1 1 90px;min-width:90px;max-width:170px}
+.cy-ct .cy-ct-actions .cy-op-button.compact{min-height:28px;height:28px;padding:0 10px}
+.cy-ct .cy-ct-extra{padding:6px 8px;border-top:1px solid var(--cy-border-strong)}.cy-ct .cy-ct-extra pre{max-width:100%;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+.cy-ct .cy-ct-ops{gap:4px}.cy-ct td .cy-backup-time{white-space:normal}.cy-ct .cy-backup-copy{padding-inline:6px;white-space:nowrap}
+.cy-sheet+.cy-ct-wrap,.cy-item-erp-more .cy-ct-wrap{margin-top:12px}

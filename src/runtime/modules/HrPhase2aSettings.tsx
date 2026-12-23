@@ -1,3 +1,5 @@
+import {CompactTable} from "../../ui/data/CompactTable";
+import {useCompactLayout} from "../../ui/foundation/useCompactLayout";
 import {ReorderHandle} from "../../ui/actions/ReorderHandle";
 import {formatDate,formatDateTime} from "../../ui/foundation/format";
 import {HR_OFFICIAL_UPDATE_SCHEDULE_HINT,OFFICIAL_UPDATE_FAILED_NOTICE,HOLIDAY_DATASET,type OfficialUpdateState} from "../../../shared/hr-official-updates";
@@ -77,24 +79,32 @@ export function HrLookupSettings({kind}:{kind:LookupKind}){
  }
  const label=kindLabels[kind];
  const heads=["","項次","名稱",...(kind==="shift-types"?["代號","上班","下班","休息","正常工時"]:[]),...(kind==="stores"?["起算週一"]:[]),"狀態","操作"];
+ /** 桌機表格與手機緊密表格共用。 */
+ const compact=useCompactLayout();
+ const handle=(row:Item,i:number)=><ReorderHandle label={row.name+"，拖拉排序（上下方向鍵亦可）"} disabled={busy||!!editing||rows.length<2} draggable={!busy&&!editing&&rows.length>1}
+     onDragStart={e=>{dragging.current=row.id;e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("text/plain",String(row.id))}} onDragEnd={()=>{dragging.current=null}}
+     onPointerDown={e=>{if(e.pointerType!=="mouse"&&!busy&&!editing)e.currentTarget.setPointerCapture(e.pointerId)}}
+     onPointerUp={e=>{if(e.pointerType==="mouse"||busy||editing)return;const target=document.elementFromPoint(e.clientX,e.clientY)?.closest("[data-hr-setting-id]");if(target)void move(row.id,Number(target.getAttribute("data-hr-setting-id")))}}
+     onKeyDown={e=>{if(e.key!=="ArrowUp"&&e.key!=="ArrowDown")return;e.preventDefault();const target=rows[i+(e.key==="ArrowUp"?-1:1)];if(target)void move(row.id,target.id)}}/>;
+ const editAction=(row:Item)=><RowActions><IconButton variant="table" icon={Icons.edit} label={"修改"+row.name} disabled={busy} onClick={()=>edit(row)}/></RowActions>;
+ const stateToggle=(row:Item)=><StatusToggle checked={row.is_active===1} label={row.name+"啟用狀態"} disabled={busy||!!editing} onChange={active=>edit(row,active)}/>;
  const cells=(row:Item)=>[<td key="n" data-priority="title"><strong>{row.name}</strong></td>,
   ...(kind==="shift-types"&&row.is_flexible===1?[<td key="c" data-label="代號">{row.code}</td>,<td key="f" data-label="上班／下班／休息" colSpan={3}>不固定</td>,<td key="m" data-label="正常工時" className="cy-hrs-num">{row.normal_minutes} 分</td>]:[]),
   ...(kind==="shift-types"&&row.is_flexible!==1?[<td key="c" data-label="代號">{row.code}</td>,<td key="s" data-label="上班" className="cy-hrs-time">{row.start_time}</td>,<td key="e" data-label="下班" className="cy-hrs-time">{row.end_time}</td>,<td key="b" data-label="休息" className="cy-hrs-time">{row.break_start&&row.break_end?row.break_start+"–"+row.break_end:"—"}</td>,<td key="m" data-label="正常工時" className="cy-hrs-num">{row.normal_minutes} 分</td>]:[]),
   ...(kind==="stores"?[<td key="a" className="cy-hrs-time">{row.cycle_anchor_date?.replaceAll("-","/")}</td>]:[]),
-  <td key="t" className="cy-hrs-state" data-label="狀態"><StatusToggle checked={row.is_active===1} label={row.name+"啟用狀態"} disabled={busy||!!editing} onChange={active=>edit(row,active)}/></td>];
+  <td key="t" className="cy-hrs-state" data-label="狀態">{stateToggle(row)}</td>];
  const flexible=value.isFlexible==="true";
  const elapsed=flexible?480:Math.max(0,minutes(value.endTime??"")-minutes(value.startTime??"")-(value.breakStart&&value.breakEnd?minutes(value.breakEnd)-minutes(value.breakStart):0));
  return <SettingsPane title={label} actionLabel={"＋ 新增"+label} onAction={()=>edit()} actionDisabled={!loaded||busy||!!editing} error={error}>
-  <SettingsTable label={label+"設定"} stacked={kind==="shift-types"} columns={<><col className="cy-hrs-grip"/><col className="cy-hrs-seq"/><col/>{kind==="shift-types"?<><col className="cy-hrs-code-col"/><col className="cy-hrs-time-col"/><col className="cy-hrs-time-col"/><col className="cy-hrs-break-col"/><col className="cy-hrs-minutes-col"/></>:null}{kind==="stores"?<col className="cy-hrs-anchor-col"/>:null}<col className="cy-hrs-status-col"/><col style={{width:rowActionsWidth(1)}}/></>} head={heads.map((h,i)=><th key={i} title={h==="起算週一"?"雙週起算週一":undefined} className={i===0?"cy-hrs-grip":i===1?"cy-hrs-seq":h==="操作"?"cy-hrs-actions":h==="狀態"?"cy-status-head":undefined} aria-label={i===0?"拖拉排序":undefined}>{h}</th>)} empty={loaded&&!rows.length?"尚無"+label+"設定。":undefined}>
+  {compact&&kind==="shift-types"?<CompactTable label={label+"設定"} empty={loaded?"尚無"+label+"設定。":""} columns={[{key:"grip",label:"",width:32,align:"center"},{key:"no",label:"#",width:26,align:"center"},{key:"name",label:"名稱"},{key:"code",label:"代號",width:42},{key:"time",label:"上班–下班",width:94}]}
+   rows={rows.map((row,i)=>({key:row.id,label:row.name,attributes:{"data-hr-setting-id":row.id},cells:{grip:handle(row,i),no:i+1,name:row.name,code:row.code,time:row.is_flexible===1?"不固定":row.start_time+"–"+row.end_time},
+    actions:<>{row.is_flexible!==1&&row.break_start&&row.break_end?<span className="cy-ct-step">休息 {row.break_start}–{row.break_end}</span>:null}<span className="cy-ct-step">{row.normal_minutes} 分</span><span className="cy-ct-ops">{stateToggle(row)}{editAction(row)}</span></>}))}/>
+        :<SettingsTable label={label+"設定"} stacked={kind==="shift-types"} columns={<><col className="cy-hrs-grip"/><col className="cy-hrs-seq"/><col/>{kind==="shift-types"?<><col className="cy-hrs-code-col"/><col className="cy-hrs-time-col"/><col className="cy-hrs-time-col"/><col className="cy-hrs-break-col"/><col className="cy-hrs-minutes-col"/></>:null}{kind==="stores"?<col className="cy-hrs-anchor-col"/>:null}<col className="cy-hrs-status-col"/><col style={{width:rowActionsWidth(1)}}/></>} head={heads.map((h,i)=><th key={i} title={h==="起算週一"?"雙週起算週一":undefined} className={i===0?"cy-hrs-grip":i===1?"cy-hrs-seq":h==="操作"?"cy-hrs-actions":h==="狀態"?"cy-status-head":undefined} aria-label={i===0?"拖拉排序":undefined}>{h}</th>)} empty={loaded&&!rows.length?"尚無"+label+"設定。":undefined}>
    {rows.map((row,i)=><tr key={row.id} data-hr-setting-id={row.id}
     onDragOver={e=>{if(!busy&&!editing&&dragging.current!==null){e.preventDefault();e.dataTransfer.dropEffect="move"}}}
     onDrop={e=>{e.preventDefault();const id=dragging.current;dragging.current=null;if(id!==null)void move(id,row.id)}}>
-    <td className="cy-hrs-grip"><ReorderHandle label={row.name+"，拖拉排序（上下方向鍵亦可）"} disabled={busy||!!editing||rows.length<2} draggable={!busy&&!editing&&rows.length>1}
-     onDragStart={e=>{dragging.current=row.id;e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("text/plain",String(row.id))}} onDragEnd={()=>{dragging.current=null}}
-     onPointerDown={e=>{if(e.pointerType!=="mouse"&&!busy&&!editing)e.currentTarget.setPointerCapture(e.pointerId)}}
-     onPointerUp={e=>{if(e.pointerType==="mouse"||busy||editing)return;const target=document.elementFromPoint(e.clientX,e.clientY)?.closest("[data-hr-setting-id]");if(target)void move(row.id,Number(target.getAttribute("data-hr-setting-id")))}}
-     onKeyDown={e=>{if(e.key!=="ArrowUp"&&e.key!=="ArrowDown")return;e.preventDefault();const target=rows[i+(e.key==="ArrowUp"?-1:1)];if(target)void move(row.id,target.id)}}/></td><td className="cy-hrs-seq" data-label="項次">{i+1}</td>{cells(row)}<td className="cy-hrs-actions" data-label="操作"><RowActions><IconButton variant="table" icon={Icons.edit} label={"修改"+row.name} disabled={busy} onClick={()=>edit(row)}/></RowActions></td></tr>)}
-  </SettingsTable>
+    <td className="cy-hrs-grip">{handle(row,i)}</td><td className="cy-hrs-seq" data-label="項次">{i+1}</td>{cells(row)}<td className="cy-hrs-actions" data-label="操作">{editAction(row)}</td></tr>)}
+  </SettingsTable>}
   {editing?<SettingsEditor title={(editing.id?"修改":"新增")+label} size={kind==="job-titles"?"small":"medium"} note={kind==="shift-types"&&!flexible?<p className="cy-hrs-form-note">正常工時：{elapsed} 分鐘</p>:undefined} busy={busy} error={editorError} onClose={close} onSubmit={e=>void save(e)}>
    <>
     <Field label="名稱" required size="m"><input className="cy-op-input" disabled={busy} value={value.name??""} onChange={e=>change("name",e.target.value)}/></Field>

@@ -1,3 +1,5 @@
+import {CompactTable} from "../../ui/data/CompactTable";
+import {useCompactLayout} from "../../ui/foundation/useCompactLayout";
 import {RowActions,RowActionSlot,rowActionsWidth} from "../../ui/actions/RowActions";
 import { formatDateTime } from "../../ui/foundation/format";
 import { Loading } from "../../ui/feedback/Loading";
@@ -55,12 +57,17 @@ export function BackupHistoryView({ history, busy, retry, rehearse }: { history:
 /** How many backups show before 顯示較早的備份 (user 2026-11-04: 50 at once is too many). */
 const BACKUP_ROWS_SHOWN = 10;
 
-interface LineColumn<T> { header: string; width?: string | number; numeric?: boolean; code?: boolean; render: (row: T) => ReactNode; full?: (row: T) => string }
+interface LineColumn<T> { header: string; width?: string | number; numeric?: boolean; code?: boolean; render: (row: T) => ReactNode; full?: (row: T) => string;
+  /** 手機直接顯示的欄寬（px，0＝分配剩餘寬度）；不給就按 › 看。 */ phone?: number; phoneLabel?: string }
 /**
  * One line per record, identifiers included (user 2026-11-04). Long codes take the room left over and
  * end in … when it runs out; the whole value stays selectable and shows on hover.
  */
 function LineTable<T>({ label, rows, getKey, columns }: { label: string; rows: readonly T[]; getKey: (row: T) => string; columns: LineColumn<T>[] }) {
+  const compact = useCompactLayout();
+  if (compact) return <CompactTable label={label} columns={columns.filter(c => c.phone !== undefined).map(c => ({ key: c.header, label: c.phoneLabel ?? c.header, width: c.phone || undefined }))}
+    rows={rows.map(row => ({ key: getKey(row), label: getKey(row), cells: Object.fromEntries(columns.filter(c => c.phone !== undefined).map(c => [c.header, c.render(row)])),
+      details: columns.filter(c => c.phone === undefined).map(c => ({ label: c.header, value: c.render(row), wide: !c.numeric })) }))}/>;
   return <div className="cy-backup-table-wrap"><table className="cy-sheet-table cy-rt cy-mobile-wrap-table cy-backup-table" aria-label={label}>
         <thead><tr>{columns.map(column => <th key={column.header} scope="col" className={column.numeric ? "num" : undefined}>{column.header}</th>)}</tr></thead>
     <tbody>{rows.map(row => <tr key={getKey(row)}>{columns.map((column,index) => <td key={column.header} data-label={column.header} data-priority={index===0?"title":column.header==="操作"?"wide":undefined}
@@ -77,15 +84,15 @@ function BackupRows({ history, action, kind, hasAction }: { history: BackupHisto
   const digest = (row: BackupHistoryEntry) => row.dataSha256 === "pending" ? "尚未產生" : row.dataSha256;
   return <>
     <LineTable label="備份紀錄" rows={rows} getKey={row => row.backupId}
-      columns={[{ header: "備份時間（台灣）", width: "10.5em", render: row => <span className="cy-backup-time">{time(row.createdAt)}</span> },
-        { header: "類型", width: "8.5em", render: kind }, { header: "狀態", width: "5em", render: row => label(row.status) },
-        { header: "版本", width: "5.5em", render: row => "V" + row.appVersion }, { header: "儲存副本", width: "16em", render: providerStatus },
+      columns={[{ header: "備份時間（台灣）", phone: 94, phoneLabel: "備份時間", width: "10.5em", render: row => <span className="cy-backup-time">{time(row.createdAt)}</span> },
+        { header: "類型", width: "8.5em", render: kind }, { header: "狀態", phone: 50, width: "5em", render: row => label(row.status) },
+        { header: "版本", width: "5.5em", render: row => "V" + row.appVersion }, { header: "儲存副本", phone: 0, width: "16em", render: providerStatus },
         { header: "筆數", width: "5.5em", numeric: true, render: row => row.recordCount.toLocaleString() },
         { header: "大小", width: "6em", numeric: true, render: row => size(row.byteLength) },
         { header: "備份編號", code: true, render: row => row.backupId, full: row => row.backupId },
         { header: "資料摘要", code: true, render: digest, full: digest },
         // 操作 only when some backup has something to do (重試 GCS, 驗證隔離還原) (user 2026-11-04).
-        ...(rows.some(hasAction) ? [{ header: "操作", width: rowActionsWidth(2), render: action }] : [])]} />
+        ...(rows.some(hasAction) ? [{ header: "操作", phone: 60, width: rowActionsWidth(2), render: action }] : [])]} />
     {history.sets.length > BACKUP_ROWS_SHOWN ? <button type="button" className="cy-op-button soft cy-backup-more" onClick={() => setAll(value => !value)}>
       {all ? "只顯示最新 " + BACKUP_ROWS_SHOWN + " 筆" : "顯示較早的備份（共 " + history.sets.length + " 筆）"}</button> : null}
   </>;
@@ -105,10 +112,10 @@ export function BackupRehearsalHistoryView({ items }: { items: readonly BackupRe
     : "此筆舊驗證紀錄未附錯誤代碼，請核對 Audit；不可直接重送。";
   if (!items.length) return <div className="cy-op-empty">尚無隔離還原驗證紀錄</div>;
   return <LineTable label="隔離還原驗證紀錄" rows={items} getKey={row => String(row.eventId)}
-    columns={[{ header: "驗證時間（台灣）", width: "10.5em", render: row => <span className="cy-backup-time">{time(row.occurredAt)}</span> },
-      { header: "結果", width: "6.5em", render: status },
-      { header: "副本", width: "4.5em", render: row => row.provider ? row.provider.toUpperCase() : "未確認" },
-      { header: "階段", width: "9.5em", render: row => row.phase ? rehearsalPhaseLabels[row.phase] ?? "階段待確認" : "歷史紀錄" },
+    columns={[{ header: "驗證時間（台灣）", phone: 94, phoneLabel: "驗證時間", width: "10.5em", render: row => <span className="cy-backup-time">{time(row.occurredAt)}</span> },
+      { header: "結果", phone: 66, width: "6.5em", render: status },
+      { header: "副本", phone: 52, width: "4.5em", render: row => row.provider ? row.provider.toUpperCase() : "未確認" },
+      { header: "階段", phone: 0, width: "9.5em", render: row => row.phase ? rehearsalPhaseLabels[row.phase] ?? "階段待確認" : "歷史紀錄" },
       { header: "說明", render: row => <>{explanation(row)}{row.errorCode ? "（" + row.errorCode + "）" : ""}</> },
       { header: "來源備份", code: true, render: row => row.backupId, full: row => row.backupId },
       { header: "請求編號", code: true, render: row => row.requestId ?? "未記錄", full: row => row.requestId ?? "" }]} />;

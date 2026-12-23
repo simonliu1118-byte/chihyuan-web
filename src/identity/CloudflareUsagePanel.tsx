@@ -1,3 +1,5 @@
+import {CompactTable} from "../ui/data/CompactTable";
+import {useCompactLayout} from "../ui/foundation/useCompactLayout";
 import { useState } from "react";
 import type { D1UsageReport, UsageLevel } from "../../shared/cloudflare-usage";
 import { usageLevel, usageRatio } from "../../shared/cloudflare-usage";
@@ -21,6 +23,7 @@ function Meter({label,used,limit}:{label:string;used:number;limit:number}){
  </div>;
 }
 export function CloudflareUsagePanel({report,error,loading,onRefresh}:CloudflareUsagePanelProps){
+ const compact=useCompactLayout();
  const [refreshing,setRefreshing]=useState(false);
  async function refresh(){
    if(refreshing)return;
@@ -45,18 +48,22 @@ export function CloudflareUsagePanel({report,error,loading,onRefresh}:Cloudflare
        <Meter label="今日寫入" used={report.today.rowsWritten} limit={report.limits.rowsWrittenPerDay}/>
      </div>
      <h4>各資料庫今日用量</h4>
-     <div className="cy-op-table-wrap"><table className="cy-op-table cy-rt">
+     {compact?<CompactTable label="各資料庫今日用量" columns={[{key:"db",label:"資料庫"},{key:"read",label:"讀取列數",width:76,align:"right"},{key:"write",label:"寫入列數",width:66,align:"right"},{key:"share",label:"讀取占比",width:64,align:"right"}]}
+       rows={used.map(db=>({key:db.id,label:db.name,cells:{db:db.name,read:number(db.rowsRead),write:number(db.rowsWritten),share:percent(db.rowsRead,report.today.rowsRead)}}))}/>
+        :<div className="cy-op-table-wrap"><table className="cy-op-table cy-rt">
        <thead><tr><th>資料庫</th><th>讀取列數</th><th>寫入列數</th><th>全帳號讀取占比</th></tr></thead>
        <tbody>{used.map(db=><tr key={db.id}><td data-label="資料庫" data-priority="title">{db.name}</td>
          <td data-label="讀取列數">{number(db.rowsRead)}</td><td data-label="寫入列數">{number(db.rowsWritten)}</td><td data-label="全帳號讀取占比">{percent(db.rowsRead,report.today.rowsRead)}</td></tr>)}</tbody>
-     </table></div>
+     </table></div>}
      {idle.length?<p className="cy-identity-intro" title={idle.map(db=>db.name).join("、")}>其他 {idle.length} 個資料庫今日無用量。</p>:null}
      <h4>最近 {report.days.length} 天（UTC）</h4>
-     <div className="cy-op-table-wrap"><table className="cy-op-table cy-rt">
+     {compact?<CompactTable label="最近用量" columns={[{key:"date",label:"日期（UTC）",width:94},{key:"read",label:"讀取列數",align:"right"},{key:"write",label:"寫入列數",align:"right"}]}
+       rows={[...report.days].sort((a,b)=>b.date.localeCompare(a.date)).map(day=>({key:day.date,label:day.date,cells:{date:day.date.replaceAll("-","/"),read:number(day.rowsRead),write:number(day.rowsWritten)}}))}/>
+        :<div className="cy-op-table-wrap"><table className="cy-op-table cy-rt">
        <thead><tr><th>日期（UTC）</th><th>讀取列數</th><th>寫入列數</th></tr></thead>
        <tbody>{[...report.days].sort((a,b)=>b.date.localeCompare(a.date)).map(day=><tr key={day.date}><td data-label="日期（UTC）" data-priority="title" className="cy-nowrap">{day.date.replaceAll("-","/")}</td>
          <td data-label="讀取列數">{number(day.rowsRead)}</td><td data-label="寫入列數">{number(day.rowsWritten)}</td></tr>)}</tbody>
-     </table></div>
+     </table></div>}
    </>:null}
  </section>;
 }

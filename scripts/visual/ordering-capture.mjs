@@ -102,6 +102,14 @@ try{
   await batch.screenshot({path:RECEIPT+"/batch-expanded.png"});
   await browser.close();vite.kill();process.exit(0);
  }
+ if(process.env.SOURCES_DIR){ // 管理叫貨來源（手機緊密表格）
+  const dir=process.env.SOURCES_DIR;mkdirSync(dir,{recursive:true});sources[1].conditions="滿 5,000 元免運，每週三截單";sources[2].kind="VENDOR";sources[2].paymentTerms="月結 30 天";sources.push({...S(4,"舊廠商"),isActive:false});
+  const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:Number(process.env.SCALE??1)});page.on("pageerror",e=>console.log("E",e.message.slice(0,200)));
+  await page.route("**/api/business/**",r=>r.fulfill({status:200,contentType:"application/json",body:JSON.stringify({ok:true,requestId:"v",data:respond(r.request().url())})}));
+  await page.goto(base);await delay(1200);await page.getByText("草稿",{exact:true}).first().click();await delay(300);await page.getByRole("button",{name:"管理來源"}).first().click();await delay(400);await page.locator(".cy-ct-toggle").nth(2).click().catch(()=>{});await page.screenshot({path:dir+"/sources.png"});
+  await page.getByRole("button",{name:/隱藏/}).last().click();await delay(400);await page.screenshot({path:dir+"/sources-hidden.png"});
+  await browser.close();vite.kill();process.exit(0);
+ }
  for(const width of AUDIT?[1440,390]:[1440]){
  const page=await browser.newPage({viewport:{width,height:width>600?900:844},deviceScaleFactor:1});
  page.on("pageerror",e=>console.log("E",e.message.slice(0,200)));

@@ -80,7 +80,10 @@ function respond(url,method){
  if(p==="/statements")return {items:[statement,{...statement,id:6,period_month:"2026-11",total_amount:1800000,status_code:"confirmed",paymentStatus:"partial",paid_amount:500000}]};
  if(/^\/statements\/\d+$/.test(p))return statement;
  if(p==="/statements/unbilled")return {items:[{stock_in_item_id:201,stock_in_id:21,stock_in_ref:"MI20261205001",stock_in_date:"2026-12-05",erp_no:null,outsourcing_ref:"M20261201001",order_id:1,item_id:1,item_no:"F001",item_name:item.name,quantity:Q(300),unit:"個",pricing_unit:"個",unit_price:83333,deduction_amount:2000,reason:"外觀瑕疵",deduction_mode:"per_unit"}]};
- if(p.startsWith("/stock/groups"))return {items:[]};
+ const st=(itemId,itemNo,itemName,quantity,baseline,percentage,tone)=>({contractorId:1,contractorName:"王小姐",billingMethod:"monthly",itemId,itemNo,itemName,unit:"個",quantity,baseline,percentage,tone});
+ if(p.startsWith("/stock/groups"))return {items:[{contractorId:1,contractorName:"王小姐",billingMethod:"monthly",groups:[{title:"拔罐杯組（大）",bomName:"F001",capacity:120,outputUnit:"個",shortage:true,items:[st(2,"M001","矽膠圈","240","5000",5,"red"),st(3,"M002","名稱比較長的矽膠吸盤加大款","3200","5000",64,"green")]}]}]};
+ if(p.startsWith("/stock/history"))return {items:[{id:2,occurred_at:"2026-12-05 10:20",contractor_name:"王小姐",item_no:"M001",item_name:"矽膠圈",movement_type:"consumption",quantity_delta:Q(-600),balance_after:Q(4400),reason:null,source_order_ref:"M20261201001",operator_name:"測試員工"},
+  {id:1,occurred_at:"2026-12-03 09:00",contractor_name:"王小姐",item_no:"M001",item_name:"矽膠圈",movement_type:"issue",quantity_delta:Q(2000),balance_after:Q(5000),reason:"補料",source_order_ref:"M20261201001",operator_name:"測試員工"}]};
  if(p.startsWith("/stock"))return {items:[],stockRevision:1};
  return {items:[]};
 }
@@ -89,13 +92,25 @@ try{
  for(let i=0;i<60;i++){try{await fetch(base);break}catch{await delay(500)}}
  const browser=await chromium.launch();
  const open=async(width,height=900)=>{
-  const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1});
+  const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:Number(process.env.SCALE??1)});
   page.on("pageerror",e=>console.log("E",String(e.stack).slice(0,500)));
   page.on("console",m=>{if(m.type()==="error")console.log("C",m.text().slice(0,300))});
   await page.route("**/api/business/**",r=>r.fulfill({status:200,contentType:"application/json",body:JSON.stringify({ok:true,requestId:"v",data:respond(r.request().url(),r.request().method())})}));
   await page.clock.setFixedTime(new Date("2026-12-08T10:00:00+08:00"));
   await page.goto(base);await delay(1200);return page;
  };
+ if(process.env.PHONE){ // 只拍手機的單據明細（緊密表格）
+  const P=await open(390,844),snap=n=>P.screenshot({path:out+"/p-"+n+".png",fullPage:true}),tabTo=async n=>{await tap(P.getByText(n,{exact:true}));await delay(500)};
+  P.setDefaultTimeout(4000);const tap=l=>l.first().evaluate(x=>x.click());const wideCheck=async n=>{const w=await P.evaluate(()=>[...document.querySelectorAll(".cy-ct-wrap")].map(x=>x.scrollWidth-x.clientWidth).filter(x=>x>0));if(w.length)console.log("橫向溢出",n,w)};
+  await P.locator(".cy-list-row").first().click();await delay(500);await tap(P.getByRole("button",{name:/展開 發料紀錄/}));
+  await tap(P.getByRole("button",{name:/展開 2026\/12\/05/}));await delay(200);await snap("order");await wideCheck("order");
+  await tap(P.getByRole("button",{name:/MI20261205001/}));await delay(500);await snap("stockin");await tap(P.getByRole("button",{name:"關閉"}));await delay(200);
+  await tabTo("對帳付款");await P.locator(".cy-list-row,.cy-op-list-row").first().click();await delay(500);await snap("statement");await wideCheck("statement");
+  await tap(P.getByRole("button",{name:/對帳單清單/}));await delay(300);await tap(P.getByRole("button",{name:/建立對帳單/}));await delay(600);await P.locator(".cy-ct input[type=checkbox]").first().click();await snap("statement-create");await tap(P.getByRole("button",{name:"取消",exact:true}));await delay(200);await P.getByRole("button",{name:/放棄/}).click({timeout:800}).catch(()=>{});
+  await tabTo("代工庫存");await snap("stock");await wideCheck("stock");await tap(P.getByRole("button",{name:"異動紀錄"}));await delay(500);await P.locator(".cy-ct-toggle").first().click();await delay(200);await snap("stock-history");await tap(P.getByRole("button",{name:"關閉"}));
+  await tabTo("協力廠商");await P.locator(".cy-list-row").first().click();await delay(500);await snap("contractor");await tap(P.getByRole("button",{name:/^歷史/}));await delay(500);await snap("price-history");
+  await browser.close();vite.kill();process.exit(0);
+ }
  const wide=await open(1440);
  await wide.screenshot({path:out+"/01-orders-empty-detail.png"});
  await wide.locator(".cy-result-row").first().click();await delay(700);

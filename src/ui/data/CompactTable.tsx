@@ -23,8 +23,12 @@ export interface CompactRow{
  below?:ReactNode;belowId?:string;
  /** 「選一筆」的清單：點整列等於點該筆，列內的按鈕維持各自的動作。 */
  onSelect?:()=>void;
+ /** 掛在該筆外層的 data-*，例如拖曳排序的目標。 */
+ attributes?:Readonly<Record<`data-${string}`,string|number>>;
  tone?:"danger"|"warning";struck?:boolean;
 }
+/** 明細下面的加減項與合計：左邊說明、右邊金額。 */
+export interface CompactSummary{key:string|number;label:ReactNode;value:ReactNode;total?:boolean}
 const empty=(v:ReactNode)=>v===null||v===undefined||v===""||v===false;
 /** 兩個短欄位併一列，長欄位（wide）獨佔一列。 */
 function detailRows(items:readonly CompactDetail[]){
@@ -37,7 +41,7 @@ function detailRows(items:readonly CompactDetail[]){
  * 手機的緊密表格（使用者 2026-12-23）：欄名只在最上面一次、一筆一列、完整格線。取代一筆一張大卡片。
  * 桌機維持各頁原本的完整表格；這裡只負責手機呈現，資料、權限與操作仍由頁面提供。
  */
-export function CompactTable({label,columns,rows,empty:emptyText="沒有資料。"}:{label:string;columns:readonly CompactColumn[];rows:readonly CompactRow[];empty?:string}){
+export function CompactTable({label,columns,rows,empty:emptyText="沒有資料。",summary}:{label:string;columns:readonly CompactColumn[];rows:readonly CompactRow[];empty?:string;summary?:readonly CompactSummary[]}){
  const [opened,setOpened]=useState<ReadonlySet<string|number>>(new Set());
  const details=rows.map(r=>r.expansion!==undefined||r.onToggle?[]:detailRows(r.details??[]));
  const canExpand=(r:CompactRow,i:number)=>r.expansion!==undefined||!!r.onToggle||details[i].length>0;
@@ -48,7 +52,7 @@ export function CompactTable({label,columns,rows,empty:emptyText="沒有資料�
   <colgroup>{columns.map(c=><col key={c.key} style={c.width?{width:c.width}:undefined}/>)}{toggles?<col style={{width:28}}/>:null}</colgroup>
   <thead><tr>{columns.map(c=><th key={c.key} scope="col" className={cls(c)}>{c.label}</th>)}{toggles?<th aria-label="展開"/>:null}</tr></thead>
   {rows.map((r,i)=>{const lines=r.lines?.length?r.lines:[{}],n=lines.length,expandable=canExpand(r,i),open=expandable&&(r.onToggle?!!r.expanded:opened.has(r.key));
-   return <tbody key={r.key} data-tone={r.tone} className={r.struck?"is-struck":undefined}>
+   return <tbody key={r.key} {...r.attributes} data-tone={r.tone} className={r.struck?"is-struck":undefined}>
     {lines.map((line,k)=><tr key={k} className={r.onSelect?"is-selectable":undefined} onClick={r.onSelect?event=>{if(!(event.target as Element).closest("button,a,input,select,.cy-ct-toggle"))r.onSelect!()}:undefined}>{columns.map(c=>c.key in line?<td key={c.key} className={cls(c)}>{line[c.key]}</td>:k===0?<td key={c.key} rowSpan={n} className={cls(c)}>{r.cells[c.key]}</td>:null)}
      {toggles&&k===0?<td rowSpan={n} className="cy-ct-toggle">{expandable?<ExpandToggle expanded={open} label={r.label} onToggle={r.onToggle??(()=>toggle(r.key))}/>:null}</td>:null}</tr>)}
     {r.actions?<tr className="cy-ct-actions"><td colSpan={span}><div>{r.actions}</div></td></tr>:null}
@@ -57,5 +61,6 @@ export function CompactTable({label,columns,rows,empty:emptyText="沒有資料�
     {r.below?<tr className="cy-ct-below" id={r.belowId}><td colSpan={span}>{r.below}</td></tr>:null}
    </tbody>})}
   {!rows.length?<tbody><tr><td colSpan={span} className="cy-ct-empty">{emptyText}</td></tr></tbody>:null}
+  {summary?.length?<tbody className="cy-ct-summary">{summary.map(x=><tr key={x.key} className={x.total?"is-total":undefined}><td colSpan={span}><div><span>{x.label}</span><strong>{x.value}</strong></div></td></tr>)}</tbody>:null}
  </table></div>;
 }

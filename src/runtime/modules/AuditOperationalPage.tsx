@@ -1,3 +1,4 @@
+import {CompactTable} from "../../ui/data/CompactTable";
 import {EXPAND_COLUMN_WIDTH} from "../../ui/actions/RowActions";
 import { DateInput } from "../../ui/forms/DateInput";
 import { Loading } from "../../ui/feedback/Loading";
@@ -112,6 +113,11 @@ export function ChangeLogList({role,customerId}:{
   // Scheduled jobs (backups, ERP agent) have no person behind them.
   const who=(item:AuditEvent)=>item.actor?formatPerson(item.actor):"系統";
   const moduleChoices=role==="SUPER_ADMIN"?moduleOptions:moduleOptions.filter(option=>option.value!==ERP_MODULES);
+  /** 桌機表格與手機緊密表格共用。 */
+  const technical=(item:AuditEvent)=><details className="cy-change-log-technical"><summary>技術細節</summary>
+                <pre className="cy-code-block">{JSON.stringify({id:item.id,entityType:item.entityType,
+                  entityKey:item.entityKey,action:item.action,requestId:item.requestId,
+                  before:item.before,after:item.after,metadata:item.metadata},null,2)}</pre></details>;
   return <div className="cy-change-log">
     {!customerId&&(compact?<DataViewToolbar searchValue={filters.q} onSearchChange={q=>setFilters(v=>({...v,q:q.slice(0,100)}))}
       searchLabel="異動紀錄關鍵字" searchPlaceholder="搜尋資料名稱或編號"
@@ -154,7 +160,15 @@ export function ChangeLogList({role,customerId}:{
     {error?<div role="alert" className="cy-op-notice danger">{error}</div>:null}
     <section className={customerId?"cy-change-log-list":"cy-op-panel cy-change-log-list"} aria-label="異動清單">
       {loading?<Loading/>:<>
-        {rows.length?<div className="cy-change-log-wrap"><table className="cy-sheet-table cy-rt cy-change-log-table" aria-label="異動紀錄">
+        {rows.length?compact?<CompactTable label="異動紀錄" columns={[{key:"at",label:"時間",width:94},{key:"who",label:"人員",width:52},{key:"action",label:"動作",width:70},{key:"target",label:"對象"}]}
+          rows={rows.map(item=>{
+            const changes=item.entityType==="erp_item_query"?[]:auditChanges(item,lookups),name=recordName(item),expandable=changes.length>0||role==="SUPER_ADMIN";
+            return {key:item.id,label:auditSentence(item,lookups),expanded:open.has(item.id),onToggle:expandable?()=>toggle(item.id):undefined,onSelect:expandable?()=>toggle(item.id):undefined,
+              cells:{at:formatDateTime(item.occurredAt),who:who(item),action:item.entityType==="erp_item_query"?"ERP 查詢":actionLabel(item.action,item.entityType),
+                target:item.entityType==="erp_item_query"?auditSentence(item,lookups):name===entityLabel(item.entityType)?"—":name},
+              expansion:expandable?<>{changes.length?<table><colgroup><col style={{width:84}}/><col/><col/></colgroup><thead><tr><th>欄位</th><th>改前</th><th>改後</th></tr></thead><tbody>{changes.map(row=><tr key={row.key}><td>{row.label}</td><td>{row.before}</td><td>{row.after}</td></tr>)}</tbody></table>:null}
+                {role==="SUPER_ADMIN"?<div className="cy-ct-extra">{technical(item)}</div>:null}</>:undefined};})}/>
+        :<div className="cy-change-log-wrap"><table className="cy-sheet-table cy-rt cy-change-log-table" aria-label="異動紀錄">
           <thead><tr><th scope="col" aria-label="展開" style={{width:EXPAND_COLUMN_WIDTH}}/><th scope="col" className="cy-sheet-seq">項次</th>
             <th scope="col">時間（台灣）</th><th scope="col">人員</th><th scope="col">動作</th><th scope="col">對象</th><th scope="col">變更內容</th></tr></thead>
           <tbody>{rows.map((item,index)=>{
@@ -177,10 +191,7 @@ export function ChangeLogList({role,customerId}:{
               {expanded&&changes.length?<tr className="cy-change-log-sub head"><td/><td/><td/><td/><td><span className="cy-sheet-value">欄位</span></td><td><span className="cy-sheet-value">改前</span></td><td><span className="cy-sheet-value">改後</span></td></tr>:null}
               {expanded?changes.map(row=><tr key={row.key} className="cy-change-log-sub"><td/><td/><td/><td/>
                 <td><span className="cy-sheet-value">{row.label}</span></td><td><span className="cy-sheet-value">{row.before}</span></td><td><span className="cy-sheet-value">{row.after}</span></td></tr>):null}
-              {expanded&&role==="SUPER_ADMIN"?<tr className="cy-change-log-sub"><td/><td/><td data-label="技術細節" data-priority="wide" colSpan={5}><details className="cy-change-log-technical"><summary>技術細節</summary>
-                <pre className="cy-code-block">{JSON.stringify({id:item.id,entityType:item.entityType,
-                  entityKey:item.entityKey,action:item.action,requestId:item.requestId,
-                  before:item.before,after:item.after,metadata:item.metadata},null,2)}</pre></details></td></tr>:null}
+              {expanded&&role==="SUPER_ADMIN"?<tr className="cy-change-log-sub"><td/><td/><td data-label="技術細節" data-priority="wide" colSpan={5}>{technical(item)}</td></tr>:null}
             </Fragment>;
           })}</tbody></table></div>:<p className="cy-op-empty">此範圍尚無異動紀錄。</p>}
         {nextCursor?<button type="button" className="cy-op-button soft cy-change-log-more" disabled={moreLoading}
