@@ -150,7 +150,7 @@
 | 表格式表單 | `EntryTable`（不用改呼叫方式） | 自動變成「欄名｜內容」逐列；必填欄名帶＊ | 不變 |
 | 主檔單據 | `RecordSheet`、`RecordRows` | 「欄名｜內容」；子表每列一張小卡 | 不變 |
 | 寬表格 | 在 `<table>` 加 `cy-rt`，每個 `td` 加 `data-label`；可選 `data-priority="title"`（卡片標題）、`"wide"`（整列寬）、`"hide"`（只在桌機顯示） | 每列變一張兩欄卡片 | 不變 |
-| 寬表格（緊湊列） | `cy-rt cy-rt-flow`：`data-rt="lead"` 項次／展開、`data-priority="title"` 名稱、`data-rt="end"` 第一行右（狀態、日期、金額）；其餘「欄名 值」順排、空值不佔位；`data-rt="plain"` 不印欄名、`data-rt-label` 手機短欄名、`data-rt="item"`／`data-priority="wide"` 佔主要寬度、`data-rt="action"` 靠右 | 欄位多的清單一筆一段，取代一筆一張大卡片；新清單優先用這個（V0.34.18） | 不變 |
+| 手機緊密表格 | `CompactTable`（`src/ui/data/CompactTable.tsx`）：`columns` 欄名一次、`rows` 一筆一列；`lines` 多品項合併儲存格；`actions` 每筆固定操作列（操作不可放進展開內容）；`details`／`expansion` 按 › 展開；`below` 操作紀錄 | 手機清單一律用這個，取代一筆一張大卡片（V0.34.18）；頁面以 `useCompactLayout()` 切換，操作與規則和桌機表格共用同一個函式；桌機是圖示的操作，手機也用圖示 | 桌機維持各頁完整表格 |
 | 寬表格（清單式） | `cy-rt cy-rt-list`：`data-priority="title"` 第一行左、`data-rt="end"` 第一行右、`data-rt="meta"` 第二行左（手機專用的摘要格，桌機自動隱藏）、`data-rt="action"` 第二行右；其他欄 `data-priority="hide"` | 每列兩行的精簡清單（同一張卡片內以分隔線區隔），適合項目多的明細 | 不變 |
 
 範例：門市頁的四個分頁（`StorePage`）用 `ModuleSections`。

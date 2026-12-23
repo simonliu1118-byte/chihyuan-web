@@ -1,4 +1,4 @@
-// 手機緊湊列（cy-rt-flow）截圖：門市訂購、黑名單、維修、出機、ERP 查詢結果。node scripts/visual/phone-lists-capture.mjs <輸出目錄>
+// 手機緊湊列（CompactTable）截圖：門市訂購、黑名單、維修、出機、ERP 查詢結果。node scripts/visual/phone-lists-capture.mjs <輸出目錄>
 import {createRequire} from "node:module";
 import {spawn} from "node:child_process";
 import {mkdirSync} from "node:fs";
@@ -11,7 +11,8 @@ const line=(id,itemCode,itemName,quantity,unitPrice)=>({id,itemCode,itemName,qua
 const order=(id,name,status,extra={})=>({id,sequence:id,customerCode:"",closedAt:null,notificationAttempts:0,lastUnreachedDate:null,orderDate:"2026-10-28",customerName:name,honorific:"",phone:"",mobile:"0912345678",lineName:"",deposit:0,note:"",status,dates:none,hasEverOrdered:false,version:1,total:420,lines:[line(id*10,"T001","示範品項",2,210)],...extra});
 const orders=[order(1,"王小明","REGISTERED"),
  order(2,"李小華","ORDERED",{phone:"071234567",lineName:"LINE小華",note:"請下午再聯絡",deposit:200,total:1650,dates:{...none,ORDERED:"2026-10-29"},hasEverOrdered:true,lines:[line(21,"T001","示範品項",2,210),line(22,"T002","名稱比較長的第二個示範品項十入裝",1,980),line(23,"T003","第三個品項",1,250)]}),
- order(3,"陳小美","NOTIFIED",{dates:{...none,ORDERED:"2026-10-29",ARRIVED:"2026-10-30",NOTIFIED:"2026-10-30"},hasEverOrdered:true})];
+ order(3,"陳小美","NOTIFIED",{dates:{...none,ORDERED:"2026-10-29",ARRIVED:"2026-10-30",NOTIFIED:"2026-10-30"},hasEverOrdered:true}),
+ order(4,"林大同","NOTIFIED",{total:0,dates:{...none,ORDERED:"2026-10-29",NOTIFIED:"2026-10-30"},hasEverOrdered:true,lines:[line(41,"T004","未定價品項",1,null)]})];
 const black=(id,name,active=true)=>({id,sequence:id,active,joinedDate:"2026-10-30",name,honorific:"",phone:"",mobile:"0912345678",lineName:"LINE"+id,action:"REFUSE",actionDetail:"",reason:"示範理由，拒絕交易",version:1});
 const steps={INSPECTED:null,SENT:null,REPAIRED:null,NOTIFIED:null,RETURNED:null};
 const repair=(id,name,status,extra={})=>({id,sequence:id,photoCount:id,receivedDate:"2026-11-2"+id,customerCode:"C000"+id,customerName:name,honorific:"",mobile:"0912345678",phone:"",lineName:"",productKind:"OTHER",productText:"示範電療機",serialNo:"SN-00"+id,fault:"開機後沒有輸出，指示燈閃爍",purchaseDate:null,accessories:"",note:"",status,inspectResult:"",inspectProblem:"",cancelled:false,cancelReason:"",cancelledAt:null,sentAt:null,notifiedAt:null,closedAt:null,sendCarrier:"",sendTracking:"",returnMethod:"",returnCarrier:"",returnTracking:"",dates:steps,version:1,createdAt:"2026-11-20T00:00:00Z",updatedAt:"2026-11-20T00:00:00Z",...extra});
@@ -35,8 +36,11 @@ try{
   if(view==="blacklist"){await page.getByRole("button",{name:"黑名單",exact:true}).first().click();await delay(500)}
   await page.screenshot({path:`${out}/${view}-${width}.png`,fullPage:true});
   const wide=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);if(wide>0)console.log("橫向溢出",view,width,wide);
-  if(width===390&&view==="orders"){await page.getByRole("button",{name:/^登記/}).first().click();await delay(300);await page.screenshot({path:`${out}/orders-popover-390.png`,fullPage:true});
+  if(width===390&&view==="orders"){await page.locator(".cy-store-register").first().click();await delay(300);await page.screenshot({path:`${out}/orders-popover-390.png`,fullPage:true});
    await page.getByRole("button",{name:"展開操作紀錄"}).nth(1).click().catch(()=>{});await delay(300);await page.screenshot({path:`${out}/orders-history-390.png`,fullPage:true})}
+  if(width===390&&view==="orders"){await page.getByRole("button",{name:"展開 訂購 2"}).click();await delay(200);await page.screenshot({path:`${out}/orders-open-390.png`,fullPage:true})}
+  if(width===390&&view==="orders"){await page.getByRole("button",{name:/^補登單價/}).first().click();await delay(300);await page.screenshot({path:`${out}/orders-price-390.png`,fullPage:true})}
+  if(width===390&&view==="repairs"){await page.getByRole("button",{name:"展開 維修 2"}).click();await page.locator(".cy-store-register").nth(1).click();await delay(300);await page.screenshot({path:`${out}/repairs-open-390.png`,fullPage:true})}
   if(width===390&&view==="receivable"){await page.getByRole("button",{name:/結帳單/}).first().click();await delay(300);await page.screenshot({path:`${out}/receivable-open-390.png`,fullPage:true})}
   if(width===390&&view==="equipment"){await page.getByRole("button",{name:/機身資料/}).first().click();await delay(300);await page.screenshot({path:`${out}/equipment-open-390.png`,fullPage:true})}
   await page.close();

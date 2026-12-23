@@ -4,6 +4,7 @@ import {Field,FormSection} from "../../ui/forms/Field";
 import {OrderingReceiptDialog,type ReceiptSubmission} from "./OrderingReceiptDialog";
 import {batchFormRows,type ReceiptFormRow} from "../../../shared/ordering-receipt-form";
 import {useContext,useEffect,useMemo,useRef,useState,type FormEvent} from "react";
+import {CompactTable} from "../../ui/data/CompactTable";
 import {useCompactLayout} from "../../ui/foundation/useCompactLayout";
 import {apiRequest,ApiClientError} from "../../api/client";
 import {MasterDetailBack,MasterDetailEmpty,useMasterDetailPane} from "../../ui/layout/MasterDetail";
@@ -629,6 +630,12 @@ export function OrderingPage({canRestock=false,canQueryItem=false,canCnPurchase=
  const cnAvailable=!!current&&canCnPurchase&&current.sourceKind==="CN_CUSTOM"&&current.storedStatus==="SENT"&&!revisingNow;
  const showCn=cnAvailable&&orderView_==="purchase";
  const applyCnOrder=(x:CnOrder)=>{const data=remember(x as DisplayOrder);setSelected(prev=>prev?.id===data.id?data:prev);void refreshLists().catch(e=>setError(errorOf(e)))};
+ const receiptBrief=(x:DisplayOrder["receipts"][number],current:DisplayOrder)=>receiptItemBrief(x.lines.map(l=>{const item=current.lines.find(i=>i.id===l.lineId);return {itemName:item?.itemName||item?.vendorItemName||item?.itemCode||"品項",quantity:l.quantity,unit:item?.unit??""}}));
+ const receiptActions=(x:DisplayOrder["receipts"][number],current:DisplayOrder)=><RowActions>
+          <IconButton icon={Icons.eye} label="顯示詳細" variant="table" onClick={()=>setReceiptDetail(x.id)}/>
+          <IconButton icon={Icons.edit} label="修改到貨" variant="table" disabled={busy||current.storedStatus!=="SENT"} onClick={()=>editReceipt(x,current)}/>
+          <IconButton icon={Icons.remove} label="刪除到貨" variant="table" tone="danger" disabled={busy||current.storedStatus!=="SENT"} onClick={()=>void deleteReceipt(x,current)}/>
+         </RowActions>;
  const shownReceipt=current?.receipts.find(x=>x.id===receiptDetail);
  // 手機的 ⋯ 放在「返回」列最右邊，不另佔一行（使用者 2026-12-23）。
  const phoneMenu=compact&&current&&!viewPending&&(!vendorAll||current.sourceId===activeVendorId)?<OverflowMenu items={[
@@ -690,23 +697,20 @@ export function OrderingPage({canRestock=false,canQueryItem=false,canCnPurchase=
        canReceive={openLines.length>0} onReceive={startReceipt} photoOf={photoViewOf}/>:null}
       {current.receipts.length?<section className="cy-ordering-lines" aria-label="到貨紀錄"><h3>到貨紀錄<small>{current.receipts.length} 筆</small></h3>
        {/* Same bordered grid as 叫貨明細 below (user 2026-11-09); one receipt per line. */}
-       <div className="cy-ordering-grid-scroll"><table className="cy-ordering-grid cy-rt cy-rt-list cy-ordering-receipts" data-readonly>
+       {compact?<CompactTable label="到貨紀錄" columns={[{key:"date",label:"到貨日期",width:94,align:"center"},{key:"no",label:"進貨單號",width:110},{key:"items",label:"本次到貨品項"}]}
+        rows={current.receipts.map(x=>({key:x.id,label:"到貨 "+x.erpPurchaseNo,cells:{date:displayDate(x.receivedDate),no:x.erpPurchaseNo,items:receiptBrief(x,current)},
+         actions:<><span className="cy-ct-step">{x.createdBy||"—"} {displayTime(x.createdAt).slice(5)}</span>{x.note?<span className="cy-ct-step">有備註</span>:null}{receiptActions(x,current)}</>}))}/>:
+       <div className="cy-ordering-grid-scroll"><table className="cy-ordering-grid cy-ordering-receipts" data-readonly>
         <colgroup><col className="cy-ordering-receipt-col-date"/><col className="cy-ordering-receipt-col-no"/><col/><col className="cy-ordering-receipt-col-by"/><col className="cy-ordering-receipt-col-note"/><col style={{width:rowActionsWidth(3)}}/></colgroup>
         <thead><tr><th>到貨日期</th><th>ERP 進貨單號</th><th>本次到貨品項</th><th>登記人／時間</th><th>備註</th><th className="is-center">操作</th></tr></thead><tbody>
         {current.receipts.map(x=><tr key={x.id}>
-         <td data-label="到貨日期" data-rt="end" className="cy-nowrap"><span className="cy-ordering-cell-text">{displayDate(x.receivedDate)}</span></td>
-         <td data-label="ERP 進貨單號" data-priority="hide"><span className="cy-ordering-cell-text cy-mono">{x.erpPurchaseNo}</span></td>
-         <td data-label="本次到貨品項" data-priority="title"><span className="cy-ordering-cell-text cy-ordering-wrap">{receiptItemBrief(x.lines.map(l=>{const item=current.lines.find(i=>i.id===l.lineId);return {itemName:item?.itemName||item?.vendorItemName||item?.itemCode||"品項",quantity:l.quantity,unit:item?.unit??""}}))}</span></td>
-         <td data-label="登記人／時間" data-priority="hide"><span className="cy-ordering-cell-text">{x.createdBy||"—"}<small className="cy-ordering-receipt-time">{displayTime(x.createdAt)}</small></span></td>
-         <td data-label="備註" data-priority="hide"><span className="cy-ordering-cell-text cy-ordering-receipt-note" title={x.note||undefined}>{x.note||"—"}</span></td>
-         {/* 手機：一筆兩行，第二行是完整進貨單號、登記人與時間；有備註才多一行（使用者 2026-12-23）。 */}
-         <td data-rt="meta"><span className="cy-ordering-receipt-meta"><span className="cy-mono">{x.erpPurchaseNo}</span><span>{x.createdBy||"—"} {displayTime(x.createdAt).slice(5)}</span>{x.note?<span className="cy-ordering-receipt-meta-note">備註：{x.note}</span>:null}</span></td>
-         <td data-label="操作" data-rt="action"><RowActions>
-          <IconButton icon={Icons.eye} label="顯示詳細" variant="table" onClick={()=>setReceiptDetail(x.id)}/>
-          <IconButton icon={Icons.edit} label="修改到貨" variant="table" disabled={busy||current.storedStatus!=="SENT"} onClick={()=>editReceipt(x,current)}/>
-          <IconButton icon={Icons.remove} label="刪除到貨" variant="table" tone="danger" disabled={busy||current.storedStatus!=="SENT"} onClick={()=>void deleteReceipt(x,current)}/>
-         </RowActions></td>
-        </tr>)}</tbody></table></div></section>:null}
+         <td data-label="到貨日期" className="cy-nowrap"><span className="cy-ordering-cell-text">{displayDate(x.receivedDate)}</span></td>
+         <td data-label="ERP 進貨單號"><span className="cy-ordering-cell-text cy-mono">{x.erpPurchaseNo}</span></td>
+         <td data-label="本次到貨品項"><span className="cy-ordering-cell-text cy-ordering-wrap">{receiptBrief(x,current)}</span></td>
+         <td data-label="登記人／時間"><span className="cy-ordering-cell-text">{x.createdBy||"—"}<small className="cy-ordering-receipt-time">{displayTime(x.createdAt)}</small></span></td>
+         <td data-label="備註"><span className="cy-ordering-cell-text cy-ordering-receipt-note" title={x.note||undefined}>{x.note||"—"}</span></td>
+         <td data-label="操作">{receiptActions(x,current)}</td>
+        </tr>)}</tbody></table></div>}</section>:null}
       {editable?<form onKeyDown={enterAdvancesFields} onSubmit={e=>{e.preventDefault();if(headerDirty.date)void saveHeader("date");if(headerDirty.note)void saveHeader("note")}}>
        <FormSection>
         <Field label="預計送出日期" size="s"><DateInput density="regular" className="cy-op-input" max="9999-12-31" disabled={!editable} value={current.plannedSendDate??""} onChange={e=>{headerEditRevisions.current.date++;headerDirtyRef.current={...headerDirtyRef.current,date:true};setHeaderDirty(v=>({...v,date:true}));setSelected(v=>v?{...v,plannedSendDate:e||null}:v)}} onBlur={()=>void saveHeader("date")}/></Field>

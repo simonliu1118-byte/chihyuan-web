@@ -46,7 +46,7 @@ export function ErpSalesOrders({ orders, total, truncated, defaultOpen = false }
               ["備註", order.note], ["銷退原因", order.reason]].filter(([, value]) => value).map(([name, value]) =>
               <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
           </dl>
-          <ErpQueryRows label={order.orderNo + " 明細"} columns={LINE_COLUMNS} summaryColumns={[1, 2, 4, 7]}
+          <ErpQueryRows label={order.orderNo + " 明細"} columns={LINE_COLUMNS} phoneColumns={[1, 2, 4, 7]}
             rows={order.lines.map(l => [String(l.seq), l.itemCode, l.itemName, l.specification, l.quantity, l.unit, erpMoney(l.unitPrice),
               erpMoney(l.amount), l.giftType, l.giftQuantity, l.warehouse, l.batch, l.note, l.sourceOrder])} />
         </div>

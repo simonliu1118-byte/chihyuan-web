@@ -10,9 +10,9 @@ try{
  for(let i=0;i<60;i++){try{await fetch(base);break}catch{await delay(500)}}
  const browser=await chromium.launch();
  for(const [name,width,query] of [["totals-1440",1440,""],["daily-1440",1440,"?daily"],["mobile-390",390,""]]){
-  const page=await browser.newPage({viewport:{width,height:700},deviceScaleFactor:1});
+  const page=await browser.newPage({viewport:{width,height:700},deviceScaleFactor:Number(process.env.SCALE??1)});
   page.on("pageerror",e=>console.log("E",e.message.slice(0,200)));
-  await page.goto(base+query);await page.locator(".cy-restock-table").waitFor();await delay(400);
+  await page.goto(base+query);await page.locator(".cy-restock-table,.cy-ct").first().waitFor();await delay(400);
   await page.screenshot({path:out+"/"+name+".png",fullPage:true});await page.close();
  }
  await browser.close();

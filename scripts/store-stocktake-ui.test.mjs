@@ -43,7 +43,7 @@ test("ignore setup dialog is compact, has inline add and uses ordering table sty
  assert.match(stocktake,/className="cy-stocktake-ignore-dialog"/);
  assert.match(stocktake,/className="cy-stocktake-ignore-input"/);
  assert.match(stocktake,/>新增<\/button>/);
- assert.match(stocktake,/cy-op-table cy-rt cy-rt-flow cy-stocktake-ignored-table/);
+ assert.match(stocktake,/cy-op-table cy-stocktake-ignored-table/);
  assert.match(stocktake,/setIgnoreForm\(""\);await loadSheets\(\)/);
  assert.doesNotMatch(stocktake,/新增忽略<\/button>/);
  assert.doesNotMatch(css,/cy-stocktake-ignore-dialog > \.cy-dialog-surface\{width/);

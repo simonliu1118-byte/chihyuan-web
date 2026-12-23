@@ -11,6 +11,7 @@ const stubs={
  '../../ui/overlays/useConfirmation':'export const useConfirmation=()=>({confirm:options=>globalThis.storeConfirm(options),confirmationDialog:null});',
  '../../ui/feedback/FeedbackProvider':`export const FeedbackBanner=()=>null;export const useFeedbackMessage=()=>[null,globalThis.storeSetMessage,globalThis.storeError,'neutral'];`,
 };
+stubs.react+='\nexport const useSyncExternalStore=(subscribe,client,server)=>server();';
 for(const [p,names] of [['../../ui/forms/Field',['Field','CheckField','FormSection']],['../../ui/data/DataViewToolbar',['DataViewToolbar']],['../../ui/data/StatusFilter',['StatusFilter']],['../../ui/primitives/StatusChip',['StatusChip']],['../../ui/overlays/Dialog',['Dialog']],['./StoreOrderingLinkDialog',['StoreOrderingLinkDialog']]])stubs[p]=names.map(n=>`export function ${n}(){return null}`).join('\n');
 stubs['../../../ui/forms/Field']=stubs['../../ui/forms/Field'];
 let CustomerOrders;

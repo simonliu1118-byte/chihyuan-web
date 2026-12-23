@@ -5,7 +5,7 @@ const r=readFileSync("src/runtime/modules/ErpReceivableQuery.tsx","utf8");
 const q=readFileSync("src/runtime/modules/ErpQueryRows.tsx","utf8");
 const c=readFileSync("src/runtime/modules/erp-item-query.css","utf8");
 test("receivable uses shared table and chevron with expandable detail row",()=>{
- assert.match(r,/cy-op-table cy-rt cy-rt-flow cy-erp-receivable-table/);
+ assert.match(r,/cy-op-table cy-erp-receivable-table/);
  assert.match(r,/<ExpandToggle expanded=\{opened\}/);
  assert.match(r,/data-label="結帳單明細" data-priority="wide" colSpan=\{5\}/);
  assert.match(r,/tableMode="shared"/);
@@ -13,7 +13,8 @@ test("receivable uses shared table and chevron with expandable detail row",()=>{
 });
 test("shared ERP rows retain pagination, vouchers and original adaptive default",()=>{
  assert.match(q,/tableMode="adaptive"/);
- assert.match(q,/\{compact \? <div className="cy-erp-row-cards"/);
+ assert.match(q,/\{compact \? <CompactTable label=\{label\}/);
+ assert.match(r,/\{compact \? <CompactTable label="未收款客戶清單"/);
  assert.match(q,/const size=25/);
  assert.match(r,/parseErpOrderNo\(v\.voucherNo\)/);
  assert.match(r,/setOpenOrder\(orderNo\)/);

@@ -78,9 +78,10 @@ test("one OrderingGrid owner renders phone ListRow editor sheet and desktop tabl
  assert.match(grid,/data-label=\{title\} data-col=\{field\}/);
  assert.match(grid,/data-label="項次" data-col="index"/);
  assert.match(ordering,/<table className="cy-op-table cy-rt cy-rt-list cy-ordering-pending-table"/);
- assert.match(ordering,/<table className="cy-ordering-grid cy-rt cy-rt-list cy-ordering-receipts" data-readonly>/);
- // V0.34.17：手機到貨紀錄一筆兩行，完整進貨單號在第二行。
- assert.match(ordering,/<td data-rt="meta"><span className="cy-ordering-receipt-meta"><span className="cy-mono">\{x\.erpPurchaseNo\}/);
+ assert.match(ordering,/compact\?<CompactTable label="到貨紀錄"[\s\S]*<table className="cy-ordering-grid cy-ordering-receipts" data-readonly>/);
+ // V0.34.18：手機到貨紀錄是緊密表格，完整進貨單號自成一欄，操作固定在列上。
+ assert.match(ordering,/no:x\.erpPurchaseNo,items:receiptBrief\(x,current\)\}/);
+ assert.equal(ordering.split("receiptActions(x,current)").length-1,2);
  // 一筆很多品項時清單只放摘要，完整品項在「顯示詳細」。
  assert.match(ordering,/receiptItemBrief\(x\.lines/);
  assert.match(ordering,/label="顯示詳細"[^\n]*setReceiptDetail\(x\.id\)/);

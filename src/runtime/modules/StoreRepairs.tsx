@@ -1,9 +1,11 @@
 import {OpenOnlyToggle} from "../../ui/data/OpenOnlyToggle";
-import {useCallback,useEffect,useRef,useState,type FormEvent} from "react";
+import {Fragment,useCallback,useEffect,useRef,useState,type FormEvent} from "react";
 import {apiRequest} from "../../api/client";
 import {Loading} from "../../ui/feedback/Loading";
 import {FeedbackBanner,useFeedbackMessage} from "../../ui/feedback/FeedbackProvider";
 import {DataViewToolbar} from "../../ui/data/DataViewToolbar";
+import {CompactTable} from "../../ui/data/CompactTable";
+import {useCompactLayout} from "../../ui/foundation/useCompactLayout";
 import {StatusFilter} from "../../ui/data/StatusFilter";
 import {StatusChip} from "../../ui/primitives/StatusChip";
 import {StoreRepairPhotos} from "./StoreRepairPhotos";
@@ -44,6 +46,7 @@ const LIST_HEADINGS=["項次","處理狀態","送修日期","客戶編號/姓名
 const CENTERED_HEADINGS=new Set(["項次","處理狀態",...STORE_REPAIR_STEPS.map(s=>STORE_REPAIR_STEP_LABELS[s]),"照片","操作"]);
 const inspection=(r:StoreRepair)=>r.inspectResult==="GOOD"?"無異常":r.inspectResult==="BAD"?r.inspectProblem||"異常":"";
 export function StoreRepairs(){
+ const compact=useCompactLayout();
  const [rows,setRows]=useState<StoreRepair[]>([]),[loaded,setLoaded]=useState(false),[loading,setLoading]=useState(false),[busy,setBusy]=useState(false);
  const [search,setSearch]=useState(""),[filter,setFilter]=useState(""),[openOnly,setOpenOnly]=useState(false);
  const [form,setForm]=useState<Draft|null>(null),[work,setWork]=useState<Work|null>(null),[action,setAction]=useState<Action|null>(null),[history,setHistory]=useState<number|null>(null);
@@ -93,6 +96,25 @@ export function StoreRepairs(){
  }
  const matching=rows.filter(r=>!openOnly||r.status!=="RETURNED"),visible=matching.filter(r=>!filter||status(r).code===filter);
  const counts:Record<string,number>={};matching.forEach(r=>{const code=status(r).code;counts[code]=(counts[code]??0)+1});
+ /** 桌機表格與手機緊密表格共用同一份內容；規則只寫一次。 */
+ function milestone(r:StoreRepair,step:StoreRepairStep){const applicable=repairStepApplicable(r,step),reached=STORE_REPAIR_STEPS.indexOf(r.status as StoreRepairStep)>=STORE_REPAIR_STEPS.indexOf(step),isNext=step===nextRepairStep(r)&&r.status!=="RETURNED",dateValue=r.dates[step];
+  const content=applicable&&(reached||isNext)?<StoreMilestoneButton day={dateValue} baseYear={r.receivedDate} pending={isNext} disabled={busy} label={STORE_REPAIR_STEP_LABELS[step]+"日期 "+(dateValue??"無日期")+(step==="INSPECTED"&&r.inspectResult?"，"+inspection(r):"")} title={step==="INSPECTED"&&r.inspectResult?inspection(r):undefined} onClick={()=>showWork(r,step,isNext?"advance":"date")}/>:null;
+  /* Same in-cell date popover as 顧客訂購 (user 2026-11-04), never a full dialog. */
+  const popover=work&&work.repair.id===r.id&&work.step===step?<div className="cy-store-date-popover" role="dialog" aria-label={step==="INSPECTED"?"檢測":STORE_REPAIR_STEP_LABELS[step]+"日期"}><form onKeyDown={enterAdvancesThenSubmits} onSubmit={e=>{e.preventDefault();void saveWork()}}>
+   <StoreMilestoneDateFields disabled={busy||workReadOnly} label={STORE_REPAIR_STEP_LABELS[work.step]} value={work.value} withoutDate={work.withoutDate} min={work.repair.receivedDate} max={today()} onChange={patch=>setWork(w=>w?{...w,...patch}:w)}/>
+   {work.step==="INSPECTED"?<><SegmentedControl label="檢測結果" disabled={busy||workReadOnly||work.mode==="date"&&work.repair.cancelled} options={[{value:"GOOD",label:"無異常"},{value:"BAD",label:"異常"}]} value={work.inspectResult} onChange={inspectResult=>setWork(w=>w?{...w,inspectResult}:w)}/>{work.inspectResult==="BAD"?<Field label="補充說明" size="l"><input className="cy-op-input" disabled={busy||workReadOnly} maxLength={200} value={work.inspectProblem} onChange={e=>setWork(w=>w?{...w,inspectProblem:e.target.value}:w)}/></Field>:null}</>:null}
+   {work.step==="SENT"?<StoreShippingFields disabled={busy||workReadOnly} carrier={work.carrier} tracking={work.tracking} onChange={patch=>setWork(w=>w?{...w,...patch}:w)}/>:null}
+   {work.step==="RETURNED"?<><SegmentedControl label="歸還方式" disabled={busy||workReadOnly} options={[{value:"PICKUP",label:"自取"},{value:"SHIPPING",label:"寄送"}]} value={work.returnMethod} onChange={returnMethod=>setWork(w=>w?{...w,returnMethod}:w)}/>{work.returnMethod==="SHIPPING"?<StoreShippingFields disabled={busy||workReadOnly} carrier={work.carrier} tracking={work.tracking} onChange={patch=>setWork(w=>w?{...w,...patch}:w)}/>:null}</>:null}
+       <div className="cy-store-date-actions">{workReadOnly?<button type="button" className="cy-op-button compact" onClick={()=>setWork(null)}>關閉</button>:<><button type="button" className="cy-op-button compact" disabled={busy} onClick={()=>setWork(null)}>取消</button><button type="submit" className="cy-op-button compact primary" disabled={busy}>{step==="RETURNED"&&work.mode==="advance"?"儲存並結案":"儲存"}</button></>}</div>
+      </form></div>:null;
+  /* 檢測 date green for 無異常, red for 異常 (user 2026-11-04); the cell opens date and result together. */
+  return {label:STORE_REPAIR_STEP_LABELS[step],applicable,next:isNext,active:r.status===step,content,popover,tone:step==="INSPECTED"&&r.inspectResult?(r.inspectResult==="BAD"?" cy-repair-inspect-bad":" cy-repair-inspect-good"):""};
+ }
+ const photoButton=(r:StoreRepair)=><button type="button" className="cy-repair-photo-entry" aria-label={"維修單照片 "+r.sequence} onClick={()=>setPhotosFor(r.id)}><span className="cy-repair-camera-icon">{Icons.camera}</span>{photoCounts[r.id]??r.photoCount??0}</button>;
+ const repairActions=(r:StoreRepair)=>{const closed=r.status==="RETURNED",undoClose=canUndoRepairClosure(r);return <>{storeWorkflowActions({edit:{label:"修改維修",disabled:busy||closed,onClick:()=>setForm(draft(r))},cancel:{label:"取消維修",disabled:busy||closed||r.cancelled,onClick:()=>setAction({repair:r,kind:"cancel",reasonKind:"",reason:"",requestKey:crypto.randomUUID()})},back:{label:closed?"撤回結案":r.cancelled&&r.status!=="NOTIFIED"?"撤回取消":"退回上一步",disabled:busy||(closed?!undoClose:r.cancelled&&r.status==="NOTIFIED"||r.status==="RECEIVED"&&!r.cancelled),onClick:()=>setAction({repair:r,kind:closed?"undoClose":r.cancelled&&r.status!=="NOTIFIED"?"undoCancel":"rollback",reasonKind:"",reason:"",requestKey:crypto.randomUUID()})},history:{label:"維修操作紀錄",controls:"repair-history-"+r.id,expanded:history===r.id,onClick:()=>setHistory(h=>h===r.id?null:r.id)},beforeHistory:<IconButton variant="table" icon={Icons.print} label="列印" disabled={busy} expanded={printMenu===r.id} onClick={()=>setPrintMenu(m=>m===r.id?null:r.id)}/>})}
+     {printMenu===r.id?<div className="cy-store-date-popover cy-repair-print-menu" role="menu" aria-label="列印">
+      <button type="button" role="menuitem" className="cy-op-button compact" onClick={()=>{setPrintMenu(null);void print(r,"slip")}}>維修單</button>
+      <button type="button" role="menuitem" className="cy-op-button compact" onClick={()=>{setPrintMenu(null);void print(r,"card")}}>資訊卡</button></div>:null}</>};
  if(!loaded)return <Loading/>;
  return <div className="cy-store-orders cy-store-repairs"><FeedbackBanner message={message} tone={feedbackTone}/>
   <DataViewToolbar searchValue={search} onSearchChange={setSearch} searchLabel="搜尋售後維修" searchPlaceholder="搜尋客戶編號、姓名、電話、LINE、型號、機號、故障、寄送編號"
@@ -101,41 +123,34 @@ export function StoreRepairs(){
     <button type="button" className="cy-op-button primary" onClick={()=>setForm(draft())}>＋ 新增維修</button></>}/>
   <div className="cy-store-filters"><StatusFilter label="維修處理狀態" counts={counts} value={filter} onChange={setFilter} options={[...STORE_REPAIR_STATUSES.map(code=>({code,label:STORE_REPAIR_STATUS_LABELS[code],tone:tone[code]})),{code:"CANCELLED",label:"取消維修",tone:"neutral"},{code:"OVERDUE",label:"逾期",tone:"danger"}]}/></div>
   {loading?<Loading inline/>:null}
-  <div className="cy-ordering-grid-scroll"><table className="cy-ordering-grid cy-rt cy-rt-flow cy-store-workflow-table cy-repair-list">
+  {compact?<CompactTable label="售後維修" empty="沒有符合條件的維修單。"
+   columns={[{key:"no",label:"#",width:26,align:"center"},{key:"name",label:"客戶",width:88},{key:"product",label:"產品"},{key:"state",label:"狀態",width:72,align:"center"}]}
+   rows={visible.map(r=>{const state=status(r),steps=STORE_REPAIR_STEPS.map(step=>({step,...milestone(r,step)}));return {key:r.id,label:"維修 "+r.sequence,tone:repairOverdue(r)?"danger" as const:undefined,
+    cells:{no:r.sequence,name:displayCustomerName(r.customerName,r.honorific),product:r.productText||STORE_REPAIR_PRODUCTS[r.productKind],state:<><StatusChip tone={state.tone} className={state.code==="OVERDUE"?"cy-store-overdue-pill":undefined}>{state.label}</StatusChip>{steps.filter(m=>m.active&&m.content).map(m=><span key={m.step} className={"cy-ct-step"+m.tone}>{m.content}</span>)}</>},
+    actions:<>{steps.filter(m=>m.content&&m.next).map(m=><span key={m.step} className={"cy-ct-step"+m.tone}>{m.label}{m.content}</span>)}{steps.map(m=><Fragment key={m.step}>{m.popover}</Fragment>)}<span className="cy-ct-ops cy-repair-ops">{photoButton(r)}{repairActions(r)}</span></>,
+    details:[{label:"送修日期",value:r.receivedDate.replaceAll("-","/")},{label:"客戶編號",value:r.customerCode},{label:"類別",value:STORE_REPAIR_PRODUCTS[r.productKind]},{label:"機號",value:r.serialNo},
+     {label:"電話",wide:true,value:r.mobile||r.phone?<span className="cy-ct-list">{r.mobile?<PhoneText value={r.mobile} kind="auto"/>:null}{r.phone?<PhoneText value={r.phone} kind="auto"/>:null}</span>:null},{label:"LINE",value:r.lineName},{label:"故障狀況",wide:true,value:r.fault},
+     ...steps.filter(m=>m.content&&!m.next&&!m.active).map(m=>({label:m.label,value:<span className={"cy-ct-step"+m.tone}>{m.content}</span>}))],
+    belowId:"repair-history-"+r.id,below:history===r.id?<StoreOperationHistory key={revision} path={"/repairs/"+r.id+"/history"} layout="chain" onError={reportError}/>:undefined}})}/>:
+  <div className="cy-ordering-grid-scroll"><table className="cy-ordering-grid cy-store-workflow-table cy-repair-list">
    {/* Designed widths (user 2026-11-04): fixed for short values, 故障狀況 takes the rest; 檢測狀況 follows 檢測; 照片 and the two print buttons (維修單, 維修資訊卡) sit before 操作. */}
    <colgroup>
     {[44,76,86,162,110,60,146,99].map((width,index)=><col key={LIST_HEADINGS[index]} style={{width}}/>)}<col/>
     {STORE_REPAIR_STEPS.map(s=><col key={s} style={{width:49}}/>)}<col style={{width:54}}/><col style={{width:rowActionsWidth(5)}}/>
    </colgroup>
    <thead><tr>{LIST_HEADINGS.map((h,i)=><th key={h} className={[i===2||i===9||i===LIST_HEADINGS.length-2?"cy-grid-divider-before":"",CENTERED_HEADINGS.has(h)?"cy-repair-center":""].join(" ").trim()||undefined}>{h}</th>)}</tr></thead>
-   {visible.map(r=>{const state=status(r),next=nextRepairStep(r),closed=r.status==="RETURNED",undoClose=canUndoRepairClosure(r),overdue=!!repairOverdue(r);return <tbody key={r.id}><tr data-overdue={overdue||undefined}>
-    <td data-label="項次" data-rt="lead" className="cy-store-sequence">{r.sequence}</td>
-    <td data-label="處理狀態" data-rt="end" className="cy-store-status-cell"><StatusChip tone={state.tone} className={state.code==="OVERDUE"?"cy-store-overdue-pill":undefined}>{state.label}</StatusChip></td>
-    <td data-label="送修日期" data-rt="plain" className="cy-grid-divider-before cy-nowrap">{r.receivedDate.replaceAll("-","/")}</td>
+   {visible.map(r=>{const state=status(r),overdue=!!repairOverdue(r);return <tbody key={r.id}><tr data-overdue={overdue||undefined}>
+    <td data-label="項次" className="cy-store-sequence">{r.sequence}</td>
+    <td data-label="處理狀態" data-priority="title" className="cy-store-status-cell"><StatusChip tone={state.tone} className={state.code==="OVERDUE"?"cy-store-overdue-pill":undefined}>{state.label}</StatusChip></td>
+    <td data-label="送修日期" className="cy-grid-divider-before cy-nowrap">{r.receivedDate.replaceAll("-","/")}</td>
     <td data-label="客戶編號/姓名" data-priority="title">{r.customerCode?<span className="cy-repair-customer-code">{r.customerCode}</span>:null}{displayCustomerName(r.customerName,r.honorific)}</td>
-    <td data-label="連絡電話／LINE" data-rt="plain" className="cy-store-contact-cell">{r.mobile?<PhoneText value={r.mobile} kind="auto"/>:null}{r.phone?<PhoneText value={r.phone} kind="auto"/>:null}{r.lineName?<span>{r.lineName}</span>:null}</td>
-    <td data-label="類別" data-rt="plain">{STORE_REPAIR_PRODUCTS[r.productKind]}</td><td data-label="產品" data-rt="plain">{r.productText}</td><td data-label="產品機號">{r.serialNo}</td><td data-label="故障狀況" data-priority="wide" className="cy-repair-fault" title={r.fault}>{r.fault}</td>
-    {STORE_REPAIR_STEPS.map((step,i)=>{const applicable=repairStepApplicable(r,step),reached=STORE_REPAIR_STEPS.indexOf(r.status as StoreRepairStep)>=i,isNext=step===next&&!closed;
-     const dateValue=r.dates[step];const cell=<td key={step} data-label={STORE_REPAIR_STEP_LABELS[step]} className={"cy-store-milestone "+(i===0?"cy-grid-divider-before ":"")+(!applicable?"cy-store-not-applicable":"")+(step==="INSPECTED"&&r.inspectResult?(r.inspectResult==="BAD"?" cy-repair-inspect-bad":" cy-repair-inspect-good"):"")} aria-label={!applicable?STORE_REPAIR_STEP_LABELS[step]+"不適用":undefined}>
-      {applicable&&(reached||isNext)?<StoreMilestoneButton day={dateValue} baseYear={r.receivedDate} pending={isNext} disabled={busy} label={STORE_REPAIR_STEP_LABELS[step]+"日期 "+(dateValue??"無日期")+(step==="INSPECTED"&&r.inspectResult?"，"+inspection(r):"")} title={step==="INSPECTED"&&r.inspectResult?inspection(r):undefined} onClick={()=>showWork(r,step,isNext?"advance":"date")}/>:null}
-      {/* Same in-cell date popover as 顧客訂購 (user 2026-11-04), never a full dialog. */}
-      {work&&work.repair.id===r.id&&work.step===step?<div className="cy-store-date-popover" role="dialog" aria-label={step==="INSPECTED"?"檢測":STORE_REPAIR_STEP_LABELS[step]+"日期"}><form onKeyDown={enterAdvancesThenSubmits} onSubmit={e=>{e.preventDefault();void saveWork()}}>
-   <StoreMilestoneDateFields disabled={busy||workReadOnly} label={STORE_REPAIR_STEP_LABELS[work.step]} value={work.value} withoutDate={work.withoutDate} min={work.repair.receivedDate} max={today()} onChange={patch=>setWork(w=>w?{...w,...patch}:w)}/>
-   {work.step==="INSPECTED"?<><SegmentedControl label="檢測結果" disabled={busy||workReadOnly||work.mode==="date"&&work.repair.cancelled} options={[{value:"GOOD",label:"無異常"},{value:"BAD",label:"異常"}]} value={work.inspectResult} onChange={inspectResult=>setWork(w=>w?{...w,inspectResult}:w)}/>{work.inspectResult==="BAD"?<Field label="補充說明" size="l"><input className="cy-op-input" disabled={busy||workReadOnly} maxLength={200} value={work.inspectProblem} onChange={e=>setWork(w=>w?{...w,inspectProblem:e.target.value}:w)}/></Field>:null}</>:null}
-   {work.step==="SENT"?<StoreShippingFields disabled={busy||workReadOnly} carrier={work.carrier} tracking={work.tracking} onChange={patch=>setWork(w=>w?{...w,...patch}:w)}/>:null}
-   {work.step==="RETURNED"?<><SegmentedControl label="歸還方式" disabled={busy||workReadOnly} options={[{value:"PICKUP",label:"自取"},{value:"SHIPPING",label:"寄送"}]} value={work.returnMethod} onChange={returnMethod=>setWork(w=>w?{...w,returnMethod}:w)}/>{work.returnMethod==="SHIPPING"?<StoreShippingFields disabled={busy||workReadOnly} carrier={work.carrier} tracking={work.tracking} onChange={patch=>setWork(w=>w?{...w,...patch}:w)}/>:null}</>:null}
-       <div className="cy-store-date-actions">{workReadOnly?<button type="button" className="cy-op-button compact" onClick={()=>setWork(null)}>關閉</button>:<><button type="button" className="cy-op-button compact" disabled={busy} onClick={()=>setWork(null)}>取消</button><button type="submit" className="cy-op-button compact primary" disabled={busy}>{step==="RETURNED"&&work.mode==="advance"?"儲存並結案":"儲存"}</button></>}</div>
-      </form></div>:null}
-      {/* 檢測 date green for 無異常, red for 異常 (user 2026-11-04); the cell opens date and result together. */}
-     </td>;
-     return cell})}
-    <td data-label="照片" className="cy-grid-divider-before"><button type="button" className="cy-repair-photo-entry" aria-label={"維修單照片 "+r.sequence} onClick={()=>setPhotosFor(r.id)}><span className="cy-repair-camera-icon">{Icons.camera}</span>{photoCounts[r.id]??r.photoCount??0}</button></td>
-    <td data-label="操作" data-rt="action" className="cy-repair-ops">{storeWorkflowActions({edit:{label:"修改維修",disabled:busy||closed,onClick:()=>setForm(draft(r))},cancel:{label:"取消維修",disabled:busy||closed||r.cancelled,onClick:()=>setAction({repair:r,kind:"cancel",reasonKind:"",reason:"",requestKey:crypto.randomUUID()})},back:{label:closed?"撤回結案":r.cancelled&&r.status!=="NOTIFIED"?"撤回取消":"退回上一步",disabled:busy||(closed?!undoClose:r.cancelled&&r.status==="NOTIFIED"||r.status==="RECEIVED"&&!r.cancelled),onClick:()=>setAction({repair:r,kind:closed?"undoClose":r.cancelled&&r.status!=="NOTIFIED"?"undoCancel":"rollback",reasonKind:"",reason:"",requestKey:crypto.randomUUID()})},history:{label:"維修操作紀錄",controls:"repair-history-"+r.id,expanded:history===r.id,onClick:()=>setHistory(h=>h===r.id?null:r.id)},beforeHistory:<IconButton variant="table" icon={Icons.print} label="列印" disabled={busy} expanded={printMenu===r.id} onClick={()=>setPrintMenu(m=>m===r.id?null:r.id)}/>})}
-     {printMenu===r.id?<div className="cy-store-date-popover cy-repair-print-menu" role="menu" aria-label="列印">
-      <button type="button" role="menuitem" className="cy-op-button compact" onClick={()=>{setPrintMenu(null);void print(r,"slip")}}>維修單</button>
-      <button type="button" role="menuitem" className="cy-op-button compact" onClick={()=>{setPrintMenu(null);void print(r,"card")}}>資訊卡</button></div>:null}</td>
+    <td data-label="連絡電話／LINE" className="cy-store-contact-cell">{r.mobile?<PhoneText value={r.mobile} kind="auto"/>:null}{r.phone?<PhoneText value={r.phone} kind="auto"/>:null}{r.lineName?<span>{r.lineName}</span>:null}</td>
+    <td data-label="類別">{STORE_REPAIR_PRODUCTS[r.productKind]}</td><td data-label="產品">{r.productText}</td><td data-label="產品機號">{r.serialNo}</td><td data-label="故障狀況" className="cy-repair-fault" title={r.fault}>{r.fault}</td>
+    {STORE_REPAIR_STEPS.map((step,i)=>{const m=milestone(r,step);return <td key={step} data-label={m.label} className={"cy-store-milestone "+(i===0?"cy-grid-divider-before ":"")+(!m.applicable?"cy-store-not-applicable":"")+m.tone} aria-label={!m.applicable?m.label+"不適用":undefined}>{m.content}{m.popover}</td>})}
+    <td data-label="照片" className="cy-grid-divider-before">{photoButton(r)}</td>
+    <td data-label="操作" data-priority="wide" className="cy-repair-ops">{repairActions(r)}</td>
    </tr>{history===r.id?<tr id={"repair-history-"+r.id}><td colSpan={LIST_HEADINGS.length}><StoreOperationHistory key={revision} path={"/repairs/"+r.id+"/history"} layout="chain" onError={reportError}/></td></tr>:null}</tbody>})}
-   </table>{!visible.length?<p className="cy-op-empty">沒有符合條件的維修單。</p>:null}</div>
+   </table>{!visible.length?<p className="cy-op-empty">沒有符合條件的維修單。</p>:null}</div>}
   {photosFor!==null?<StoreRepairPhotos repairId={photosFor} onClose={()=>setPhotosFor(null)} onCountChanged={count=>setPhotoCounts(old=>({...old,[photosFor]:count}))}/>:null}
   {form?<Dialog open dismissible={false} title={form.original?"修改維修單":"新增維修單"} onClose={()=>!busy&&setForm(null)} size="large" footer={<div className="cy-dialog-action-row"><button type="button" className="cy-op-button" disabled={busy} onClick={()=>setForm(null)}>取消</button>{form.original?null:<button type="submit" form="cy-repair-form" className="cy-op-button" disabled={busy} onClick={()=>{printAfter.current=true}}>{Icons.print} 儲存並列印</button>}<button type="submit" form="cy-repair-form" className="cy-op-button primary" disabled={busy} onClick={()=>{printAfter.current=false}}>儲存</button></div>}><form id="cy-repair-form" onKeyDown={enterAdvancesFields} onSubmit={e=>void saveForm(e)}>
    {/* One entry table (user 2026-11-04): customer and contact on row 1, product, purchase date and accessories on row 2, fault and 備註 below. */}
