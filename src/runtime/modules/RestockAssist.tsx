@@ -3,6 +3,7 @@ import { FormEvent, useEffect, useId, useMemo, useState } from "react";
 import {IconButton} from "../../ui/actions/IconButton";
 import {Icons} from "../../ui/actions/icons";
 import {RowActions,rowActionsWidth} from "../../ui/actions/RowActions";
+import {CompactTable} from "../../ui/data/CompactTable";
 import {useCompactLayout} from "../../ui/foundation/useCompactLayout";
 import {DataViewToolbar} from "../../ui/data/DataViewToolbar";
 import {DateInput} from "../../ui/forms/DateInput";
@@ -100,6 +101,15 @@ function RestockTable({ from, to, items, canQueryItem, canOrdering, daily, onDai
       .sort(sorters[sort]);
   }, [rows, filter, sort, shortOnly]);
   const shortCount = rows.filter(r => r.short).length;
+  // 桌機表格與手機緊密表格共用。
+  const codeCell = (row: Row, repeat: boolean) => repeat ? <span className="cy-restock-code-repeat">{row.itemCode}</span>
+                  : canQueryItem && parseErpCode(row.itemCode)
+                  ? <button type="button" className="cy-restock-code" onClick={() => setOpened(row.itemCode)}>{row.itemCode}</button>
+                  : <strong>{row.itemCode}</strong>;
+  const stockCell = (row: Row) => { const stockUnit = foreignStockUnit(row); return row.stockValue === null ? <span className="cy-restock-none">—</span>
+                : <>{row.short ? <span className="cy-restock-short">{quantity(row.stockValue)}</span> : quantity(row.stockValue)}
+                  {stockUnit ? <span className="cy-restock-stock-unit"> {stockUnit}</span> : null}</>; };
+  const addAction = (row: Row) => <RowActions><IconButton icon={Icons.add} label="加入叫貨單" variant="table" onClick={()=>setAddRow(row)}/></RowActions>;
   return <>
     {compact?<DataViewToolbar searchValue={filter} onSearchChange={setFilter} searchLabel="篩選品號或品名"
       searchPlaceholder="篩選品號或品名"
@@ -117,8 +127,10 @@ function RestockTable({ from, to, items, canQueryItem, canOrdering, daily, onDai
       </div>
       <span className="cy-restock-count">共 {rows.length} 個品號{shown.length !== rows.length ? `（顯示 ${shown.length} 個）` : ""}</span>
     </div>}
+    {compact ? <CompactTable label="進貨輔助結果" empty="沒有符合篩選條件的品號。" columns={[{key:"item",label:"品號／品名"},{key:"sold",label:"銷貨",width:40,align:"right"},{key:"returned",label:"銷退",width:38,align:"right"},{key:"net",label:"淨銷",width:40,align:"right"},{key:"stock",label:"庫存",width:50,align:"right"},...(canOrdering?[{key:"ops",label:"操作",width:36,align:"center" as const}]:[])]}
+      rows={shown.map((row, index) => ({key:rowKey(row),label:row.itemCode,tone:row.short?"warning" as const:undefined,cells:{item:<>{codeCell(row, index > 0 && shown[index - 1].itemCode === row.itemCode)}<div>{row.itemName+(row.unit?`（${row.unit}）`:"")}</div></>,sold:blankZero(Number(row.sold)),returned:<span className="cy-restock-returned">{blankZero(Number(row.returned))}</span>,net:<strong>{blankZero(row.net)}</strong>,stock:stockCell(row),ops:addAction(row)}}))}/> :
     <div className="cy-restock-scroller" role="region" aria-label="進貨輔助結果" tabIndex={0}>
-      <table className={"cy-restock-table"+(compact?" cy-rt":"")} data-daily={daily || undefined}>
+      <table className="cy-restock-table" data-daily={daily || undefined}>
         <thead>
           <tr>
             <th rowSpan={daily?2:1} className="cy-restock-item">品號／品名</th>
@@ -135,14 +147,10 @@ function RestockTable({ from, to, items, canQueryItem, canOrdering, daily, onDai
           const byDay = new Map(row.days.map(d => [d.date, d]));
           // The 2nd and later rows of one 品號 (another 單位) repeat its code in muted text.
           const repeat = index > 0 && shown[index - 1].itemCode === row.itemCode;
-          const stockUnit = foreignStockUnit(row);
           return <tr key={rowKey(row)} className={[row.short ? "is-short" : "", repeat ? "is-repeat" : ""].filter(Boolean).join(" ") || undefined}>
             <th scope="row" data-priority="title" className="cy-restock-item" title={`${row.itemCode} ${row.itemName}${row.unit ? `（${row.unit}）` : ""}`}>
               <span className="cy-restock-item-line">
-                {repeat ? <span className="cy-restock-code-repeat">{row.itemCode}</span>
-                  : canQueryItem && parseErpCode(row.itemCode)
-                  ? <button type="button" className="cy-restock-code" onClick={() => setOpened(row.itemCode)}>{row.itemCode}</button>
-                  : <strong>{row.itemCode}</strong>}
+                {codeCell(row, repeat)}
                 <span>{row.itemName}{row.unit ? <span className="cy-restock-unit-inline">（{row.unit}）</span> : null}</span>
               </span>
             </th>
@@ -158,15 +166,13 @@ function RestockTable({ from, to, items, canQueryItem, canOrdering, daily, onDai
             <td data-label="銷退" className="cy-restock-total cy-restock-returned" title={giftNote(row.returnedGift)}>{blankZero(Number(row.returned))}</td>
             <td data-label="淨銷" className="cy-restock-total is-break cy-restock-strong">{blankZero(row.net)}</td>
             <td data-label="庫存" className="cy-restock-total is-break cy-restock-strong" title={row.stockValue === null ? row.stockNote || "未查到庫存" : row.short ? "庫存不足：庫存不到期間淨銷，或已無庫存" : undefined}>
-              {row.stockValue === null ? <span className="cy-restock-none">—</span>
-                : <>{row.short ? <span className="cy-restock-short">{quantity(row.stockValue)}</span> : quantity(row.stockValue)}
-                  {stockUnit ? <span className="cy-restock-stock-unit"> {stockUnit}</span> : null}</>}</td>
-            {canOrdering?<td data-label="操作" data-priority="wide" className="cy-restock-action"><RowActions><IconButton icon={Icons.add} label="加入叫貨單" variant="table" onClick={()=>setAddRow(row)}/></RowActions></td>:null}
+              {stockCell(row)}</td>
+            {canOrdering?<td data-label="操作" data-priority="wide" className="cy-restock-action">{addAction(row)}</td>:null}
           </tr>;
         })}</tbody>
       </table>
-    </div>
-    {shown.length === 0 && <p className="cy-erp-search-hint">沒有符合篩選條件的品號。</p>}
+    </div>}
+    {!compact && shown.length === 0 && <p className="cy-erp-search-hint">沒有符合篩選條件的品號。</p>}
     {opened && <ErpItemDialog key={opened} itemCode={opened} onClose={() => setOpened(null)} />}
     {addRow&&<AddToOrdering row={addRow} onClose={()=>setAddRow(null)} onAdded={text=>{onAdded(text);setAddRow(null)}}/>}
   </>;

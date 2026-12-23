@@ -24,4 +24,4 @@ const result:any={id:"visual",queryType:"RESTOCK",status:"DONE",dateFrom:"2026-1
 const job:any={result,busy:false,submitting:false,setError(){},start(){}};
 const daily=new URLSearchParams(location.search).has("daily");
 try{localStorage.setItem("cy-restock-daily",String(daily))}catch{}
-createRoot(document.getElementById("root")!).render(<StrictMode><FeedbackProvider><main className="cy-restock-panel" style={{width:daily?1100:780,padding:16,margin:"0 auto",background:"var(--cy-surface)"}}><RestockAssist job={job} canQueryItem canOrdering/></main></FeedbackProvider></StrictMode>);
+createRoot(document.getElementById("root")!).render(<StrictMode><FeedbackProvider><main className="cy-restock-panel" style={{width:daily?1100:780,maxWidth:"100%",boxSizing:"border-box",padding:16,margin:"0 auto",background:"var(--cy-surface)"}}><RestockAssist job={job} canQueryItem canOrdering/></main></FeedbackProvider></StrictMode>);

@@ -18,6 +18,7 @@ import {ErpJobStatus} from "./ErpJobStatus";
 import {STOCKTAKE_LABELS,stocktakeAggregateLines,stocktakeWriteRows,
  type StocktakeDetail,type StocktakeLine,type StocktakeLocationCount,type StocktakeSheet,type StocktakeStatus} from "../../../shared/stocktake";
 import {useCompactLayout} from "../../ui/foundation/useCompactLayout";
+import {CompactTable} from "../../ui/data/CompactTable";
 import {MasterDetailBack,MasterDetailEmpty,useMasterDetailPane} from "../../ui/layout/MasterDetail";
 import "./erp-item-query.css";
 import {StocktakeGroupedDetail} from "./StocktakeGroupedDetail";
@@ -286,6 +287,10 @@ export function StoreStocktake({role}:{role:string}){
    await Promise.all([loadDetail(currentSheet.sheetNo),loadManual(currentSheet.sheetNo)]);
   }catch(e){reportError(errorOf(e))}finally{setBusy(false)}
  }
+ const ignoredActions=(sh:typeof ignored[number])=><RowActions><IconButton variant="table" icon={Icons.remove} tone="danger" label={"移除 "+sh.sheetNo} disabled={busy}
+        onClick={()=>void removeIgnored(sh)}/></RowActions>;
+ const manualActions=(row:typeof manualRows[number])=><RowActions><IconButton variant="table" icon={row.verifiedAt?Icons.back:Icons.check} label={row.verifiedAt?"撤銷完成":"標記完成"} disabled={busy}
+       onClick={()=>void verifyManual(row,!row.verifiedAt)}/></RowActions>;
  return <section className="cy-store-stocktake">
   {job.result&&(job.result.status==="QUEUED"||job.result.status==="RUNNING")?<div className="cy-op-panel"><ErpJobStatus result={job.result}/></div>:null}
   <div className="cy-md cy-stocktake-md" data-pane={pane.pane}>
@@ -380,16 +385,16 @@ export function StoreStocktake({role}:{role:string}){
    <section className="cy-stocktake-ignored-list" aria-label="已忽略底稿">
     <h3>已忽略底稿（{ignored.length}）</h3>
     {ignored.length?<div className="cy-op-table-wrap">
-     <table className="cy-op-table cy-rt cy-stocktake-ignored-table">
+     {compact?<CompactTable label="忽略底稿" columns={[{key:"no",label:"底稿編號"},{key:"at",label:"加入時間",width:130},{key:"ops",label:"操作",width:44,align:"center"}]}
+      rows={ignored.map(sh=>({key:sh.sheetNo,label:sh.sheetNo,cells:{no:sh.sheetNo,at:date(sh.createdAt),ops:ignoredActions(sh)}}))}/>:<table className="cy-op-table cy-stocktake-ignored-table">
       <colgroup><col/><col style={{width:"12em"}}/><col style={{width:rowActionsWidth(1)}}/></colgroup>
       <thead><tr><th scope="col">底稿編號</th><th scope="col">加入時間</th><th scope="col">操作</th></tr></thead>
       <tbody>{ignored.map(sh=><tr key={sh.sheetNo}>
        <td data-label="底稿編號" data-priority="title"><strong>{sh.sheetNo}</strong></td>
        <td data-label="加入時間" className="cy-nowrap">{date(sh.createdAt)}</td>
-       <td data-label="操作"><RowActions><IconButton variant="table" icon={Icons.remove} tone="danger" label={"移除 "+sh.sheetNo} disabled={busy}
-        onClick={()=>void removeIgnored(sh)}/></RowActions></td>
+       <td data-label="操作">{ignoredActions(sh)}</td>
       </tr>)}</tbody>
-     </table>
+     </table>}
     </div>:<p className="cy-op-empty">目前沒有忽略底稿。</p>}
    </section>
   </Dialog>:null}
@@ -411,17 +416,18 @@ export function StoreStocktake({role}:{role:string}){
   {manualOpen?<Dialog size="large" open title="ERP 儲位待手動修改" onClose={()=>setManualOpen(false)}>
    <p>此清單只用來核對人工 ERP 作業，本頁不會呼叫 QUERY 修改儲位。須在 ERP 完成作業後再標記完成。</p>
    {manualRows.length?<div className="cy-op-table-wrap">
-    <table className="cy-op-table cy-rt cy-stocktake-manual-table">
+    {compact?<CompactTable label="ERP 儲位待手動修改" columns={[{key:"item",label:"品號／批號"},{key:"erp",label:"ERP 儲位",width:84},{key:"web",label:"WEB 儲位",width:84}]}
+     rows={manualRows.map(row=>({key:row.locationCountId,label:row.itemCode,cells:{item:row.itemCode+"／"+(row.batch||"無"),erp:row.erpLocationCode||"未指定",web:row.locationCode||"未指定"},
+      actions:<><span className="cy-ct-step">{row.warehouseName}</span><StatusChip tone={row.verifiedAt?"success":"warning"}>{row.verifiedAt?"已人工完成":"待手動修改"}</StatusChip>{manualActions(row)}</>}))}/>:<table className="cy-op-table cy-stocktake-manual-table">
      <colgroup><col/><col style={{width:"17%"}}/><col style={{width:"17%"}}/><col style={{width:"17%"}}/><col style={{width:"9em"}}/><col style={{width:rowActionsWidth(1)}}/></colgroup>
      <thead><tr><th>品號／批號</th><th>庫別</th><th>ERP 儲位</th><th>WEB 儲位</th><th className="cy-stocktake-table-center">狀態</th><th className="cy-stocktake-table-center">操作</th></tr></thead>
      <tbody>{manualRows.map(row=><tr key={row.locationCountId}>
       <td data-label="品號／批號" data-priority="title">{row.itemCode}／{row.batch||"無"}</td><td data-label="庫別">{row.warehouseName}</td>
       <td data-label="ERP 儲位">{row.erpLocationCode||"未指定"}</td><td data-label="WEB 儲位">{row.locationCode||"未指定"}</td>
       <td data-label="狀態" className="cy-stocktake-table-center"><StatusChip tone={row.verifiedAt?"success":"warning"}>{row.verifiedAt?"已人工完成":"待手動修改"}</StatusChip></td>
-      <td data-label="操作"><RowActions><IconButton variant="table" icon={row.verifiedAt?Icons.back:Icons.check} label={row.verifiedAt?"撤銷完成":"標記完成"} disabled={busy}
-       onClick={()=>void verifyManual(row,!row.verifiedAt)}/></RowActions></td>
+      <td data-label="操作">{manualActions(row)}</td>
      </tr>)}</tbody>
-    </table>
+    </table>}
    </div>:<p className="cy-op-empty">目前沒有需要人工修改的 ERP 儲位。</p>}
   </Dialog>:null}
   {history?<Dialog size="medium" open title={history.line.itemCode+"／"+(history.cell.locationCode||"未指定儲位")+"／"+history.line.batch+" 修改紀錄"} dismissible={false} showCloseButton={false} onClose={()=>setHistory(null)}

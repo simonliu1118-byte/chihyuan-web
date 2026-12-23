@@ -42,7 +42,7 @@ const shown = (name: string, value: string) => MONEY_FIELDS.has(name) ? erpMoney
 export const rowsOf = (rows: readonly ErpField[][], columns: readonly string[]) =>
   rows.map(row => { const values = new Map(row.map(f => [f.name, f.value])); return columns.map(name => shown(name, values.get(name) || "")); });
 function HistoryTable({ history }: { history: ErpQueryHistory }) {
-  return <ErpQueryRows label="歷史異動" columns={history.columns} rows={history.rows} summaryColumns={[0, 4, 5]} />;
+  return <ErpQueryRows label="歷史異動" columns={history.columns} rows={history.rows} phoneColumns={[0, 4, 5]} />;
 }
 const WAREHOUSE_COLUMNS = ["庫別", "庫別名稱", "儲位", "安全存量", "經濟批量", "上次盤點日", "最近入庫日", "最近出庫日"];
 const BATCH_COLUMNS = ["批號", "庫存數量", "入庫日", "有效日期"];
@@ -55,7 +55,7 @@ export function ErpItemResult({ result: mine }: { result: ErpQueryResult }) {
     <h3>品號資料</h3><ItemFields fields={mine.fields} />
     <h3>庫別資料</h3>
     {mine.warehouses.length === 0 ? <p>無庫別資料。</p>
-      : <ErpQueryRows key={mine.id + "-warehouses"} label="庫別資料" columns={WAREHOUSE_COLUMNS} rows={rowsOf(mine.warehouses, WAREHOUSE_COLUMNS)} />}
+      : <ErpQueryRows key={mine.id + "-warehouses"} label="庫別資料" columns={WAREHOUSE_COLUMNS} phoneColumns={[0, 1, 2]} rows={rowsOf(mine.warehouses, WAREHOUSE_COLUMNS)} />}
     {mine.batchManaged !== null && <>
       <h3>批號庫存</h3>
       {!mine.batchManaged ? <p>非批號管理。</p>

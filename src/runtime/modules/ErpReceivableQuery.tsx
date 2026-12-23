@@ -6,6 +6,8 @@ import { parseErpCode, parseErpNameKeyword, parseErpOrderNo } from "../../../sha
 import { ERP_CUSTOMER_SEARCH_FIELDS, type ErpReceivableScope } from "../../../shared/erp-item-query";
 import { erpMoney, erpNumber, groupBills } from "../../../shared/erp-sales-links";
 import { ErpOrderDialog } from "./ErpOrderDialog";
+import { CompactTable } from "../../ui/data/CompactTable";
+import { useCompactLayout } from "../../ui/foundation/useCompactLayout";
 import { ErpQueryRows } from "./ErpQueryRows";
 import { ExpandToggle } from "../../ui/data/ExpandToggle";
 import { ErpJobStatus, showsData } from "./ErpJobStatus";
@@ -22,6 +24,7 @@ const BILL_WIDTHS = ["175px","110px","180px","135px","130px","115px","130px","au
  * to collect) or everyone. CY Web groups the 結帳單 by customer and adds the subtotals.
  */
 export function ErpReceivableQuery({ job, canSearchCustomers }: { job: ErpJob; canSearchCustomers: boolean }) {
+  const compact = useCompactLayout();
   const [scope, setScope] = useState<ErpReceivableScope>("CUSTOMER");
   const [text, setText] = useState("");
   // The 憑證 opened in its own dialog; the 未收款 result above stays as it is.
@@ -60,6 +63,19 @@ export function ErpReceivableQuery({ job, canSearchCustomers }: { job: ErpJob; c
       return {id:mine.id,codes};
     });
   };
+  const billRows = (group: ReturnType<typeof groupBills>[number]) => <ErpQueryRows key={mine!.id+":"+group.customerCode} label={group.customerCode+" 結帳單"} columns={BILL_COLUMNS}
+                    phoneColumns={[0,6,7]} phoneDetails={row=>group.bills[row].vouchers.map(v=>({label:"憑證",wide:true,value:v.voucherNo+"　"+formatDate(v.date)+"　"+erpMoney(v.amount)}))} tableMode="shared" columnWidths={BILL_WIDTHS} numericColumns={[4,5,6]}
+                    rows={group.bills.map(b=>[b.billNo,formatDate(b.date),[b.salespersonCode,b.salespersonName].filter(Boolean).join(" "),
+                      b.invoiceNo,erpMoney(b.receivable),erpMoney(b.receivableTax),erpMoney(b.unpaid),
+                      b.vouchers.map(v=>v.voucherNo+"（"+formatDate(v.date)+" "+erpMoney(v.amount)+"）").join("\n")])}
+                    cell={(row,column)=>column!==7?undefined:<span className="cy-erp-vouchers">
+                      {group.bills[row].vouchers.map(v=>{
+                        const orderNo=parseErpOrderNo(v.voucherNo);
+                        return <span key={v.voucherNo}>
+                          {orderNo?<button type="button" className="cy-erp-item-link" disabled={busy} onClick={()=>setOpenOrder(orderNo)}>{v.voucherNo}</button>:v.voucherNo}
+                          {compact?null:<span className="cy-erp-voucher-meta">（{formatDate(v.date)} {erpMoney(v.amount)}）</span>}
+                        </span>;
+                      })}</span>}/>;
   return <>
     <div className="cy-op-panel cy-erp-query-box">
       <form role="search" className="cy-erp-form" onSubmit={event => void submit(event)} noValidate>
@@ -80,15 +96,18 @@ export function ErpReceivableQuery({ job, canSearchCustomers }: { job: ErpJob; c
       <ErpJobStatus result={mine} />
       {showsData(mine) && mine.queryType === "CUSTOMER_NAME" && <>
         <h3>符合的客戶（{mine.total} 筆）</h3>
-        <ErpQueryRows key={mine.id} label="客戶搜尋結果" columns={ERP_CUSTOMER_SEARCH_FIELDS} disabled={busy}
+        <ErpQueryRows key={mine.id} label="客戶搜尋結果" columns={ERP_CUSTOMER_SEARCH_FIELDS} phoneColumns={[0, 1, 3]} disabled={busy}
           rows={mine.items.map(row => { const v = new Map(row.map(f => [f.name, f.value])); return ERP_CUSTOMER_SEARCH_FIELDS.map(n => v.get(n) || ""); })}
           onItemSelect={code => void queryCustomer(code)} />
       </>}
       {showsData(mine) && mine.queryType === "RECEIVABLE" && <>
         <h3>未收合計 {erpMoney(totalUnpaid)}（{groups.length} 位客戶、{mine.bills.length} 張結帳單）</h3>
         {mine.truncated && <p className="cy-notice cy-notice-warning">共 {mine.total} 張，只顯示 {mine.bills.length} 張。</p>}
+        {compact ? <CompactTable label="未收款客戶清單" columns={[{key:"code",label:"編號",width:66},{key:"name",label:"客戶名稱"},{key:"count",label:"張數",width:38,align:"center"},{key:"unpaid",label:"未收款",width:84,align:"right"}]}
+          rows={groups.map(group=>({key:group.customerCode,label:group.customerCode+" "+group.customerName+" 結帳單",cells:{code:group.customerCode,name:group.customerName,count:group.bills.length,unpaid:erpMoney(group.unpaid)},
+            expanded:!!isOpen(group.customerCode),onToggle:()=>toggle(group.customerCode),expansion:billRows(group)}))}/> :
         <div className="cy-op-table-wrap cy-erp-receivable-wrap">
-          <table className="cy-op-table cy-rt cy-erp-receivable-table" aria-label="未收款客戶清單">
+          <table className="cy-op-table cy-erp-receivable-table" aria-label="未收款客戶清單">
             <colgroup><col style={{width:EXPAND_COLUMN_WIDTH}}/><col style={{width:160}}/><col/><col style={{width:100}}/><col style={{width:160}}/></colgroup>
             <thead><tr><th scope="col" aria-label="展開"/>
               <th scope="col">客戶編號</th><th scope="col">客戶名稱</th><th scope="col" className="cy-erp-receivable-count">結帳單</th><th scope="col" className="num">未收款小計</th></tr></thead>
@@ -105,24 +124,12 @@ export function ErpReceivableQuery({ job, canSearchCustomers }: { job: ErpJob; c
                   <td data-label="未收款小計" className="num cy-erp-receivable-money">{erpMoney(group.unpaid)}</td>
                 </tr>
                 {opened?<tr className="cy-erp-receivable-detail"><td data-label="結帳單明細" data-priority="wide" colSpan={5}>
-                  <ErpQueryRows key={mine.id+":"+group.customerCode} label={group.customerCode+" 結帳單"} columns={BILL_COLUMNS}
-                    summaryColumns={[0,1,6]} tableMode="shared" columnWidths={BILL_WIDTHS} numericColumns={[4,5,6]}
-                    rows={group.bills.map(b=>[b.billNo,formatDate(b.date),[b.salespersonCode,b.salespersonName].filter(Boolean).join(" "),
-                      b.invoiceNo,erpMoney(b.receivable),erpMoney(b.receivableTax),erpMoney(b.unpaid),
-                      b.vouchers.map(v=>v.voucherNo+"（"+formatDate(v.date)+" "+erpMoney(v.amount)+"）").join("\n")])}
-                    cell={(row,column)=>column!==7?undefined:<span className="cy-erp-vouchers">
-                      {group.bills[row].vouchers.map(v=>{
-                        const orderNo=parseErpOrderNo(v.voucherNo);
-                        return <span key={v.voucherNo}>
-                          {orderNo?<button type="button" className="cy-erp-item-link" disabled={busy} onClick={()=>setOpenOrder(orderNo)}>{v.voucherNo}</button>:v.voucherNo}
-                          <span className="cy-erp-voucher-meta">（{formatDate(v.date)} {erpMoney(v.amount)}）</span>
-                        </span>;
-                      })}</span>}/>
+                  {billRows(group)}
                 </td></tr>:null}
               </Fragment>
             })}</tbody>
           </table>
-        </div>
+        </div>}
         <p className="cy-erp-search-hint">金額為 ERP 原幣；未收合計由各結帳單未收帳款相加（{erpMoney(mine.bills.reduce((a, b) => a + erpNumber(b.unpaid), 0))}）。</p>
       </>}
     </div>}

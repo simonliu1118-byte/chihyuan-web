@@ -26,10 +26,10 @@ test("ERP keeps its category jobs mounted while changing only mobile navigation"
  assert.match(erp,/ErpPageVisibleContext\.Provider/);
  assert.match(erp,/running\.has\(c\.key\)\?1/);
  assert.match(erp,/<div className="cy-op-tabs" role="tablist"/);
- assert.match(receivable,/cy-op-table cy-rt cy-erp-receivable-table/);
+ assert.match(receivable,/cy-op-table cy-erp-receivable-table/);
  assert.match(restock,/const compact=useCompactLayout\(\)/);
  assert.match(restock,/<DataViewToolbar searchValue=\{filter\}/);
- assert.match(restock,/compact\?" cy-rt"/);
+ assert.match(restock,/\{compact \? <CompactTable label="進貨輔助結果"/);
  assert.match(restock,/onClick=\{\(\)=>setAddRow\(row\)\}/);
 });
 test("BOT phone actions and review/credentials stay on original handlers",()=>{

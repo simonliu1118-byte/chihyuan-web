@@ -97,7 +97,7 @@ export function ErpCustomerQuery({ job }: { job: ErpJob }) {
       {showsData(mine) && mine.queryType === "CUSTOMER_NAME" && <>
         <h3>符合的客戶（{mine.total} 筆）</h3>
         {mine.truncated && <p className="cy-notice cy-notice-warning">結果已達 {mine.items.length} 筆，可能有更多資料，請輸入更完整的名稱。</p>}
-        <ErpQueryRows key={mine.id} label="客戶搜尋結果" columns={ERP_CUSTOMER_SEARCH_FIELDS} rows={rowsOf(mine.items)}
+        <ErpQueryRows key={mine.id} label="客戶搜尋結果" columns={ERP_CUSTOMER_SEARCH_FIELDS} phoneColumns={[0, 1, 3]} rows={rowsOf(mine.items)}
           disabled={busy} onItemSelect={code => void queryCustomer(code, follow.sales, follow.from, follow.to)} />
       </>}
       {showsData(mine) && mine.queryType === "CUSTOMER_NO" && <>
