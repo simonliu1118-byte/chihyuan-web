@@ -87,7 +87,10 @@ button.cy-bot-work-row:hover:not(:disabled){background:var(--cy-accent-soft)}
 @media(max-width:640px){
  .cy-bot-work-cards{grid-template-columns:minmax(0,1fr)}
  .cy-bot-work-card{min-height:0}
- .cy-bot-overview-toolbar{align-items:flex-start}
+ .cy-bot-overview-toolbar{gap:8px}
+ .cy-bot-status-strip{flex:1 1 auto}
+ .cy-bot-actions{flex-wrap:nowrap;margin-left:auto}
+ .cy-bot-actions .cy-op-button{white-space:nowrap}
  .cy-bot-timeline-group{grid-template-columns:3.5em minmax(0,1fr);gap:6px}
  .cy-bot-form-table th[scope="row"]{width:7em;white-space:normal}
 }

@@ -34,7 +34,9 @@ test("ERP keeps its category jobs mounted while changing only mobile navigation"
 });
 test("BOT phone actions and review/credentials stay on original handlers",()=>{
  assert.match(bot,/const compact=useCompactLayout\(\)/);
- assert.match(bot,/<OverflowMenu items=/);
+ // V0.34.16（使用者 2026-12-23）：重新整理／回報紀錄／設定在手機也直接顯示，不收進 ⋯。
+ assert.doesNotMatch(bot,/OverflowMenu/);
+ for(const label of ["重新整理","回報紀錄","設定"])assert.equal(bot.match(new RegExp('className="cy-op-button compact"[^\\n]*>'+label+"</button>","g"))?.length,1,label);
  assert.match(bot,/cy-op-table cy-rt cy-mobile-wrap-table cy-bot-review-table/);
  assert.match(bot,/cy-op-table cy-rt cy-mobile-wrap-table cy-bot-credential-table/);
  assert.match(bot,/data-label="事項" data-priority="title"/);
