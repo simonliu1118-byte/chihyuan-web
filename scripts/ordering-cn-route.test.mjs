@@ -163,7 +163,8 @@ test("CN line photo: one per line, replaced, removed with its line, and gone at 
  const {sql,call,raw}=fixture("SUPER_ADMIN",bucket);try{
   const sources=(await call("/sources")).body.data,source=sources.find(x=>x.kind==="CN_CUSTOM");
   let o=(await call("/orders","POST",{sourceId:source.id})).body.data;
-  for(const [name,qty] of [["甲品","2"],["乙品","1"]])o=(await call("/orders/"+o.id+"/lines","POST",{expectedVersion:o.version,operation:"save",line:{itemName:name,quantityText:qty}})).body.data;
+  // Explicit sortOrder for the same reason as sentCnOrder: a tie would swap the two lines at random.
+  for(const [i,[name,qty]] of [["甲品","2"],["乙品","1"]].entries())o=(await call("/orders/"+o.id+"/lines","POST",{expectedVersion:o.version,operation:"save",line:{itemName:name,quantityText:qty,sortOrder:(i+1)*10}})).body.data;
   const [a,b]=o.lines,put=lineId=>raw("/orders/"+o.id+"/lines/"+lineId+"/photo",{method:"PUT",headers:{"content-type":"image/jpeg"},body:jpeg});
   assert.equal((await put(a.id)).status,200);assert.equal((await put(b.id)).status,200);
   assert.equal(bucket.store.size,2);
