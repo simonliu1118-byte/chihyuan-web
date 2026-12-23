@@ -90,6 +90,28 @@
  .cy-rt.cy-rt-list tbody>tr>td[data-rt=meta]{display:block;grid-area:m;align-self:center;color:var(--cy-text-muted);font-size:var(--cy-fs-xs,12px)}
  .cy-rt.cy-rt-list tbody>tr>td[data-rt=action]{grid-area:a;text-align:right!important}
 
+ /* ResponsiveTable flow variant (cy-rt cy-rt-flow, user 2026-12-23): 欄位多的清單用。一筆一段緊湊列，
+    第一行 data-rt=lead（項次／展開）＋ title ＋ data-rt=end（狀態、日期、金額），下面「欄名 值」順排，空值不佔位，
+    data-rt=action 靠右。data-rt=plain 不印欄名；data-rt=item 佔主要寬度；data-priority=wide 佔滿剩餘寬度；data-rt-label 是手機用的短欄名。 */
+ .cy-rt.cy-rt-flow{border:1px solid var(--cy-border);border-radius:var(--cy-radius-md,10px);background:var(--cy-surface)}
+ .cy-rt.cy-rt-flow>tbody>tr:not(.cy-table-expansion){position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:2px 12px;margin:0;padding:8px 10px;border:0;border-radius:0;background:none;overflow:visible}
+ .cy-rt.cy-rt-flow>tbody+tbody,.cy-rt.cy-rt-flow>tbody>tr+tr:not(.cy-table-expansion){border-top:1px solid var(--cy-border)}
+ .cy-rt.cy-rt-flow>tbody>tr:not(.cy-table-expansion)::before{content:"";order:-1;flex:0 0 100%;height:0}
+ .cy-rt.cy-rt-flow>tbody>tr>td{position:relative;width:auto;max-width:100%;padding:0!important;border:0!important;background:none!important;box-shadow:none!important;font-size:var(--cy-fs-sm);line-height:1.5}
+ .cy-rt.cy-rt-flow>tbody>tr>td[data-label]::before{display:inline;margin:0 4px 0 0;font-size:var(--cy-fs-sm);font-weight:400}
+ .cy-rt.cy-rt-flow>tbody>tr>td[data-rt-label]::before{content:attr(data-rt-label)}
+ .cy-rt.cy-rt-flow>tbody>tr>td:is([data-rt=lead],[data-rt=end],[data-rt=plain],[data-rt=item],[data-rt=action],[data-priority=title])::before{display:none}
+ .cy-rt.cy-rt-flow>tbody>tr>td[data-rt=lead]{order:-4;color:var(--cy-text-muted)}
+ .cy-rt.cy-rt-flow>tbody>tr>:is(td,th)[data-priority=title]{order:-3;flex:1 1 0;min-width:0;padding:0!important;border:0!important;background:none!important;box-shadow:none!important;font-size:var(--cy-fs-md);font-weight:600;overflow-wrap:anywhere}
+ .cy-rt.cy-rt-flow>tbody>tr>td[data-rt=end]{order:-2;margin-left:auto;white-space:nowrap}
+ .cy-rt.cy-rt-flow>tbody>tr>td[data-rt=item]{flex:1 1 55%;min-width:0;overflow-wrap:anywhere}
+ .cy-rt.cy-rt-flow>tbody>tr>td[data-priority=wide]{flex:1 1 55%;min-width:0;overflow-wrap:anywhere}
+ .cy-rt.cy-rt-flow>tbody>tr>td[data-rt=action]{order:5;margin-left:auto}
+ .cy-rt.cy-rt-flow>tbody>tr>td[colspan]{order:9;flex:1 1 100%;min-width:0}
+ .cy-rt.cy-rt-flow>tbody>tr.cy-row-struck>td::after{content:none}
+ .cy-rt.cy-rt-flow>tbody>tr.cy-row-struck>td:not([data-rt=action]){text-decoration:line-through;color:var(--cy-text-muted)}
+ .cy-rt.cy-rt-flow>tbody>tr>td:has([role=dialog],[role=menu]){flex:1 1 100%}
+
  .cy-mobile-choice-panel{display:grid;gap:10px;padding:8px 10px;min-width:0}
  .cy-mobile-choice-heading{display:grid;gap:4px}
  .cy-mobile-choice-heading h2{margin:0;font-size:var(--cy-fs-lg);line-height:1.3}

@@ -118,7 +118,7 @@ function RestockTable({ from, to, items, canQueryItem, canOrdering, daily, onDai
       <span className="cy-restock-count">共 {rows.length} 個品號{shown.length !== rows.length ? `（顯示 ${shown.length} 個）` : ""}</span>
     </div>}
     <div className="cy-restock-scroller" role="region" aria-label="進貨輔助結果" tabIndex={0}>
-      <table className={"cy-restock-table"+(compact?" cy-rt":"")} data-daily={daily || undefined}>
+      <table className={"cy-restock-table"+(compact?" cy-rt cy-rt-flow":"")} data-daily={daily || undefined}>
         <thead>
           <tr>
             <th rowSpan={daily?2:1} className="cy-restock-item">品號／品名</th>
@@ -161,7 +161,7 @@ function RestockTable({ from, to, items, canQueryItem, canOrdering, daily, onDai
               {row.stockValue === null ? <span className="cy-restock-none">—</span>
                 : <>{row.short ? <span className="cy-restock-short">{quantity(row.stockValue)}</span> : quantity(row.stockValue)}
                   {stockUnit ? <span className="cy-restock-stock-unit"> {stockUnit}</span> : null}</>}</td>
-            {canOrdering?<td data-label="操作" data-priority="wide" className="cy-restock-action"><RowActions><IconButton icon={Icons.add} label="加入叫貨單" variant="table" onClick={()=>setAddRow(row)}/></RowActions></td>:null}
+            {canOrdering?<td data-label="操作" data-rt="end" className="cy-restock-action"><RowActions><IconButton icon={Icons.add} label="加入叫貨單" variant="table" onClick={()=>setAddRow(row)}/></RowActions></td>:null}
           </tr>;
         })}</tbody>
       </table>

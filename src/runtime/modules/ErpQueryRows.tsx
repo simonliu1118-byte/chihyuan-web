@@ -6,6 +6,9 @@ import { formatDate, formatDateTime } from "../../ui/foundation/format";
 const displayCell = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) ? formatDate(v)
   : /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(v) ? formatDateTime(v) : v;
 
+/** 手機第一眼就認得的欄位：不印欄名。 */
+const LEAD_FIELDS:ReadonlySet<string>=new Set(["品號","品名","客戶代號","客戶簡稱","廠商代號","廠商簡稱","庫別","庫別名稱"]);
+
 /** One result source, with one mounted table/card presentation and shared pagination. */
 export function ErpQueryRows({ label, columns, rows, onItemSelect, disabled = false, summaryColumns, cell, tableMode="adaptive", columnWidths, numericColumns=[] }:{
   label:string; columns:readonly string[]; rows:readonly (readonly string[])[];
@@ -19,10 +22,10 @@ export function ErpQueryRows({ label, columns, rows, onItemSelect, disabled = fa
   const start=page*size,visible=rows.slice(start,start+size);
   const value=(row:readonly string[],index:number,rowIndex:number)=>cell?.(rowIndex,index) ?? (index===0&&onItemSelect
     ? <button type="button" className="cy-erp-item-link" disabled={disabled} onClick={()=>onItemSelect(row[0])}>{row[0]}</button> : displayCell(row[index])||"—");
-  const fields=(row:readonly string[],rowIndex:number)=><dl>{columns.map((name,index)=><div key={name} data-field={name}><dt>{name}</dt><dd>{value(row,index,rowIndex)}</dd></div>)}</dl>;
+  const fields=(row:readonly string[],rowIndex:number)=><dl>{columns.map((name,index)=>row[index]===""?null:<div key={name} data-field={name} data-lead={LEAD_FIELDS.has(name)||undefined}>{LEAD_FIELDS.has(name)?null:<dt>{name}</dt>}<dd>{value(row,index,rowIndex)}</dd></div>)}</dl>;
   return <div className="cy-erp-result-list" role="region" aria-label={label}>
-    {compact&&!shared ? <div className="cy-erp-row-cards">{visible.map((row,index)=><article className="cy-erp-row-card" key={start+index}>
-      {summaryColumns ? <details><summary>{summaryColumns.map(index=>displayCell(row[index])||"—").join(" · ")}</summary>{fields(row,start+index)}</details> : fields(row,start+index)}
+    {compact ? <div className="cy-erp-row-cards">{visible.map((row,index)=><article className="cy-erp-row-card" key={start+index}>
+      {summaryColumns&&!shared ? <details><summary>{summaryColumns.map(index=>displayCell(row[index])||"—").join(" · ")}</summary>{fields(row,start+index)}</details> : fields(row,start+index)}
     </article>)}</div> : <div className="cy-erp-table-scroller"><table className={shared?"cy-op-table":"cy-erp-warehouse"}>
       {shared&&columnWidths?<colgroup>{columns.map((name,i)=><col key={name} style={columnWidths[i]&&columnWidths[i]!=="auto"?{width:columnWidths[i]}:undefined}/>)}</colgroup>:null}
       <thead><tr>{columns.map((name,i)=><th scope="col" key={name} className={shared&&numericColumns.includes(i)?"num":undefined}>{name}</th>)}</tr></thead>

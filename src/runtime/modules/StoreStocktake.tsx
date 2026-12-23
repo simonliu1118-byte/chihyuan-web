@@ -380,13 +380,13 @@ export function StoreStocktake({role}:{role:string}){
    <section className="cy-stocktake-ignored-list" aria-label="已忽略底稿">
     <h3>已忽略底稿（{ignored.length}）</h3>
     {ignored.length?<div className="cy-op-table-wrap">
-     <table className="cy-op-table cy-rt cy-stocktake-ignored-table">
+     <table className="cy-op-table cy-rt cy-rt-flow cy-stocktake-ignored-table">
       <colgroup><col/><col style={{width:"12em"}}/><col style={{width:rowActionsWidth(1)}}/></colgroup>
       <thead><tr><th scope="col">底稿編號</th><th scope="col">加入時間</th><th scope="col">操作</th></tr></thead>
       <tbody>{ignored.map(sh=><tr key={sh.sheetNo}>
        <td data-label="底稿編號" data-priority="title"><strong>{sh.sheetNo}</strong></td>
-       <td data-label="加入時間" className="cy-nowrap">{date(sh.createdAt)}</td>
-       <td data-label="操作"><RowActions><IconButton variant="table" icon={Icons.remove} tone="danger" label={"移除 "+sh.sheetNo} disabled={busy}
+       <td data-label="加入時間" data-rt="end" className="cy-nowrap">{date(sh.createdAt)}</td>
+       <td data-label="操作" data-rt="end"><RowActions><IconButton variant="table" icon={Icons.remove} tone="danger" label={"移除 "+sh.sheetNo} disabled={busy}
         onClick={()=>void removeIgnored(sh)}/></RowActions></td>
       </tr>)}</tbody>
      </table>
@@ -411,14 +411,14 @@ export function StoreStocktake({role}:{role:string}){
   {manualOpen?<Dialog size="large" open title="ERP 儲位待手動修改" onClose={()=>setManualOpen(false)}>
    <p>此清單只用來核對人工 ERP 作業，本頁不會呼叫 QUERY 修改儲位。須在 ERP 完成作業後再標記完成。</p>
    {manualRows.length?<div className="cy-op-table-wrap">
-    <table className="cy-op-table cy-rt cy-stocktake-manual-table">
+    <table className="cy-op-table cy-rt cy-rt-flow cy-stocktake-manual-table">
      <colgroup><col/><col style={{width:"17%"}}/><col style={{width:"17%"}}/><col style={{width:"17%"}}/><col style={{width:"9em"}}/><col style={{width:rowActionsWidth(1)}}/></colgroup>
      <thead><tr><th>品號／批號</th><th>庫別</th><th>ERP 儲位</th><th>WEB 儲位</th><th className="cy-stocktake-table-center">狀態</th><th className="cy-stocktake-table-center">操作</th></tr></thead>
      <tbody>{manualRows.map(row=><tr key={row.locationCountId}>
       <td data-label="品號／批號" data-priority="title">{row.itemCode}／{row.batch||"無"}</td><td data-label="庫別">{row.warehouseName}</td>
       <td data-label="ERP 儲位">{row.erpLocationCode||"未指定"}</td><td data-label="WEB 儲位">{row.locationCode||"未指定"}</td>
-      <td data-label="狀態" className="cy-stocktake-table-center"><StatusChip tone={row.verifiedAt?"success":"warning"}>{row.verifiedAt?"已人工完成":"待手動修改"}</StatusChip></td>
-      <td data-label="操作"><RowActions><IconButton variant="table" icon={row.verifiedAt?Icons.back:Icons.check} label={row.verifiedAt?"撤銷完成":"標記完成"} disabled={busy}
+      <td data-label="狀態" data-rt="end" className="cy-stocktake-table-center"><StatusChip tone={row.verifiedAt?"success":"warning"}>{row.verifiedAt?"已人工完成":"待手動修改"}</StatusChip></td>
+      <td data-label="操作" data-rt="action"><RowActions><IconButton variant="table" icon={row.verifiedAt?Icons.back:Icons.check} label={row.verifiedAt?"撤銷完成":"標記完成"} disabled={busy}
        onClick={()=>void verifyManual(row,!row.verifiedAt)}/></RowActions></td>
      </tr>)}</tbody>
     </table>

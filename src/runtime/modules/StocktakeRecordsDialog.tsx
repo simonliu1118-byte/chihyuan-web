@@ -39,7 +39,7 @@ function RecordDetail({record:r}:{record:StocktakeRecord}){
   ];
   return <RecordSheet label="手動盤點紀錄" editing={false} rows={rows}/>;
  }
- return <div className="cy-op-table-wrap"><table className="cy-op-table cy-rt cy-stocktake-items-table">
+ return <div className="cy-op-table-wrap"><table className="cy-op-table cy-stocktake-items-table">
   <colgroup><col style={{width:64}}/><col style={{width:"28%"}}/><col/></colgroup>
   <thead><tr><th scope="col">項次</th><th scope="col">品號</th><th scope="col">品名</th></tr></thead>
   <tbody>{r.items.length?r.items.map((i,n)=><tr key={i.itemCode}>
@@ -101,16 +101,16 @@ export function StocktakeRecordsDialog({onClose}:{onClose:()=>void}){
   footer={<div className="cy-dialog-action-row"><button type="button" className="cy-op-button" onClick={onClose}>關閉</button></div>}>
   {error?<p role="alert">{error}</p>:null}
   {!data&&!error?<Loading/>:null}
-  {data?<div className="cy-op-table-wrap"><table className="cy-op-table cy-rt cy-stocktake-records-table">
+  {data?<div className="cy-op-table-wrap"><table className="cy-op-table cy-rt cy-rt-flow cy-stocktake-records-table">
    <colgroup>{[94,110,72,72].map((width,i)=><col key={i} style={{width}}/>)}<col/><col style={{width:rowActionsWidth(3)}}/></colgroup>
    <thead><tr><th>盤點日期</th><th>單號</th><th>初盤人員</th><th>複盤人員</th><th>盤點內容</th><th className="cy-stocktake-table-center">操作</th></tr></thead>
    <tbody>{data.records.length?data.records.map(r=><tr key={keyOf(r)} className="cy-stocktake-record">
-    <td data-label="盤點日期" className="cy-nowrap">{r.sheetDate?formatDate(r.sheetDate):"—"}</td>
-    <td data-label="單號">{r.sheetNo||"—"}{r.manual?<> <StatusChip tone="neutral">手動</StatusChip></>:null}</td>
-    <td data-label="初盤人員">{(r.manual?r.manual.firstPerson:people(r,"firstCountAt"))||"—"}</td>
-    <td data-label="複盤人員">{(r.manual?r.manual.recountPerson:people(r,"recountAt"))||"—"}</td>
-    <td data-label="盤點內容" data-priority="wide" className="cy-stocktake-record-items"><span className="cy-stocktake-record-line">{recordContentSummary(r)}</span></td>
-    <td data-label="操作"><RowActions>
+    <td data-label="盤點日期" data-priority="title" className="cy-nowrap">{r.sheetDate?formatDate(r.sheetDate):"—"}</td>
+    <td data-label="單號" data-rt="end">{r.sheetNo||"—"}{r.manual?<> <StatusChip tone="neutral">手動</StatusChip></>:null}</td>
+    <td data-label="初盤人員" data-rt-label="初盤">{(r.manual?r.manual.firstPerson:people(r,"firstCountAt"))||"—"}</td>
+    <td data-label="複盤人員" data-rt-label="複盤">{(r.manual?r.manual.recountPerson:people(r,"recountAt"))||"—"}</td>
+    <td data-label="盤點內容" data-rt="item" className="cy-stocktake-record-items"><span className="cy-stocktake-record-line">{recordContentSummary(r)}</span></td>
+    <td data-label="操作" data-rt="action"><RowActions>
      <IconButton variant="table" icon={Icons.eye} label="顯示詳細" tooltip="顯示詳細" onClick={()=>setDetail(keyOf(r))}/>
      {r.manual?.canManage?<IconButton variant="table" icon={Icons.edit} label="修改手動盤點紀錄" disabled={busy} onClick={()=>{setFormError(null);setForm(formOf(r))}}/>:<RowActionSlot/>}
      {r.manual?.canManage?<IconButton variant="table" icon={Icons.remove} tone="danger" label="刪除手動盤點紀錄" disabled={busy} onClick={()=>void remove(r)}/>:<RowActionSlot/>}
