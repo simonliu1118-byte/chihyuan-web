@@ -30,8 +30,7 @@ try{
   await page.clock.setFixedTime(new Date(NOW));
   const shot=n=>page.screenshot({path:out+"/"+n+"-"+width+".jpg",type:"jpeg",quality:85});
   await page.goto(base);await delay(1200);
-  if(width>600)await page.getByRole("button",{name:"回報紀錄"}).first().click();
-  else{await page.getByRole("button",{name:/更多|⋯/}).first().click();await delay(300);await page.getByRole("menuitem",{name:"回報紀錄"}).click();}
+  await page.getByRole("button",{name:"回報紀錄"}).first().click();
   await delay(800);await shot("bot-reports");
   await page.getByRole("dialog").getByRole("button",{name:"關閉"}).click();await delay(300);
   if(width>600)await page.getByRole("button",{name:"設定",exact:true}).first().click();

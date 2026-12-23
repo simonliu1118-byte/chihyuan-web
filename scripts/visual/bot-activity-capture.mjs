@@ -35,8 +35,7 @@ try{
   await shot("bot-header");
   await page.locator(".cy-bot-attention").nth(1).click();await delay(500);await shot("bot-blocked-dialog");
   await page.getByRole("dialog").getByRole("button",{name:"關閉"}).click();await delay(300);
-  if(width>600)await page.getByRole("button",{name:"回報紀錄"}).first().click();
-  else{await page.getByRole("button",{name:/更多|⋯/}).first().click();await delay(300);await page.getByRole("menuitem",{name:"回報紀錄"}).click();}
+  await page.getByRole("button",{name:"回報紀錄"}).first().click();
   await delay(800);await shot("bot-reports");
   await page.getByRole("button",{name:"查看內容"}).first().click();await delay(600);await shot("bot-report-content");
   await page.close();

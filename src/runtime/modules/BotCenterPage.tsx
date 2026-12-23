@@ -8,7 +8,6 @@ import {RowActions,RowActionSlot,rowActionsWidth} from "../../ui/actions/RowActi
 import {StatusToggle} from "../../ui/forms/StatusToggle";
 import {ExpandToggle} from "../../ui/data/ExpandToggle";
 import {useCompactLayout} from "../../ui/foundation/useCompactLayout";
-import {OverflowMenu} from "../../ui/mobile/OverflowMenu";
 import {StatusFilter} from "../../ui/data/StatusFilter";
 import {FeedbackBanner,useFeedbackMessage} from "../../ui/feedback/FeedbackProvider";
 import {Loading} from "../../ui/feedback/Loading";
@@ -212,15 +211,11 @@ export function BotCenterPage(){
       <StatusChip tone={item.kind==="blocked"?"danger":"warning"}>{item.text}</StatusChip></button>)}
      <span className="cy-bot-status-ok">{attention.items.length===0?"全部 BOT 正常":attention.normal>0?`其餘 ${attention.normal} 個 BOT 正常`:""}</span>
     </div>
-    {compact?<OverflowMenu items={[
-      {label:"重新整理",disabled:busy,onClick:()=>void run(()=>refresh(draftStatus))},
-      {label:"回報紀錄",disabled:busy,onClick:()=>void showReports()},
-      {label:"設定",onClick:()=>setSettingsOpen(true)}
-     ]}/>:    <div className="cy-bot-actions">
+    <div className="cy-bot-actions">
      <button type="button" className="cy-op-button compact" disabled={busy} onClick={()=>void run(()=>refresh(draftStatus))}>重新整理</button>
      <button type="button" className="cy-op-button compact" disabled={busy} onClick={()=>void showReports()}>回報紀錄</button>
      <button type="button" className="cy-op-button compact" onClick={()=>setSettingsOpen(true)}>設定</button>
-    </div>}
+    </div>
    </div>
   </section>
   <BotWorkCards summary={state.workSummary} nowMs={nowMs} busy={busy} onAllPosts={()=>setAllPostsOpen(true)} onPost={setPublication} onAllPatrol={()=>setPatrolOpen(true)} onSession={setSession} onReviewTable={()=>void gotoReview()}/>
