@@ -628,22 +628,24 @@ export function OrderingPage({canRestock=false,canQueryItem=false,canCnPurchase=
  const cnAvailable=!!current&&canCnPurchase&&current.sourceKind==="CN_CUSTOM"&&current.storedStatus==="SENT"&&!revisingNow;
  const showCn=cnAvailable&&orderView_==="purchase";
  const applyCnOrder=(x:CnOrder)=>{const data=remember(x as DisplayOrder);setSelected(prev=>prev?.id===data.id?data:prev);void refreshLists().catch(e=>setError(errorOf(e)))};
+ // 手機的 ⋯ 放在「返回」列最右邊，不另佔一行（使用者 2026-12-23）。
+ const phoneMenu=compact&&current&&!viewPending&&(!vendorAll||current.sourceId===activeVendorId)?<OverflowMenu items={[
+  {label:"分享 Excel",onClick:()=>void exportOrder(current),disabled:busy||sharingExcel},
+  {label:"備註",onClick:()=>document.getElementById("cy-ordering-note")?.focus(),disabled:!editable},
+  ...(editable?[{label:"儲存草稿",onClick:()=>void saveDraftNow(),disabled:busy},
+   {label:"刪除草稿",onClick:()=>void deleteDraft(),disabled:busy,danger:true}]:[]),
+  ...(current.storedStatus!=="DRAFT"?[{label:"回到草稿",onClick:()=>void openDraft(current.sourceId)}]:[]),
+  ...(revisable?[{label:"修改",onClick:()=>startRevision()}]:[]),
+  ...(current.storedStatus==="SENT"?[{label:"作廢",onClick:()=>void voidOrder(),danger:true}]:[]),
+  ...(editRevisions(current.revisions).length?[{label:"修改紀錄",onClick:()=>setShowHistory(true)}]:[])
+ ]}/>:null;
  const orderView=current?<>
       {!compact&&current.storedStatus!=="DRAFT"?<button type="button" className="cy-ordering-back-board" onClick={()=>void showPending()}>‹ 回到未到貨總清單</button>:null}
       <div className="cy-record-header">
        <div className="cy-ordering-title"><h2>{current.sourceName}</h2><StatusChip tone={STATUS_TONE[current.status]}>{ORDERING_STATUS_LABELS[current.status]}</StatusChip>
         {editable?<OrderingSaveStatus states={currentSaveStates}/>
          :current.sentAt?<span className="cy-ordering-title-meta">送出 {displayTime(current.sentAt)}・版本 {current.revision}{revisingNow?(vendorOnly?"・修改中（部分到貨，只能改廠商品號、廠商品名）":"・修改中"):""}</span>:null}</div>
-       {compact?<OverflowMenu items={[
-        {label:"分享 Excel",onClick:()=>void exportOrder(current),disabled:busy||sharingExcel},
-        {label:"備註",onClick:()=>document.getElementById("cy-ordering-note")?.focus(),disabled:!editable},
-        ...(editable?[{label:"儲存草稿",onClick:()=>void saveDraftNow(),disabled:busy},
-         {label:"刪除草稿",onClick:()=>void deleteDraft(),disabled:busy,danger:true}]:[]),
-        ...(current.storedStatus!=="DRAFT"?[{label:"回到草稿",onClick:()=>void openDraft(current.sourceId)}]:[]),
-        ...(revisable?[{label:"修改",onClick:()=>startRevision()}]:[]),
-        ...(current.storedStatus==="SENT"?[{label:"作廢",onClick:()=>void voidOrder(),danger:true}]:[]),
-        ...(editRevisions(current.revisions).length?[{label:"修改紀錄",onClick:()=>setShowHistory(true)}]:[])
-       ]}/>:<div className="cy-record-actions">
+       {compact?null:<div className="cy-record-actions">
         {revisingNow?<><button type="button" className="cy-op-button" onClick={()=>void cancelRevision()} disabled={busy}>取消</button>
          <button type="button" className="cy-op-button primary" onClick={()=>void saveRevision()} disabled={busy}>儲存</button></>:<>
         {current.storedStatus==="DRAFT"?<button type="button" className="cy-op-button" onClick={()=>void saveDraftNow()} disabled={busy}>儲存草稿</button>:null}
@@ -781,7 +783,7 @@ export function OrderingPage({canRestock=false,canQueryItem=false,canCnPurchase=
     </div></>}
    </section>
    <section className="cy-op-panel cy-md-detail">
-    {!compact||!viewPending?<MasterDetailBack label={compact?(current?.storedStatus==="DRAFT"?"返回草稿":"返回叫貨清單"):"返回草稿／紀錄"} onBack={()=>void backToMobileList()} disabled={busy}/>:null}
+    {!compact||!viewPending?<MasterDetailBack label={compact?(current?.storedStatus==="DRAFT"?"返回草稿":"返回叫貨清單"):"返回草稿／紀錄"} onBack={()=>void backToMobileList()} disabled={busy} trailing={phoneMenu}/>:null}
     {!compact?<div className="cy-ordering-tabbar">
       <div className="cy-op-tabs" role="tablist" aria-label="叫貨來源">
        {/* 未到貨 is the first tab, set apart from the sources by a divider (user 2026-11-03). */}

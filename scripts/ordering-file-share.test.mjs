@@ -53,7 +53,10 @@ test("one Share Excel button silently saves pending edits, then attempts native 
  assert.doesNotMatch(page,/if\(outcome==="retry"\)/);
  assert.doesNotMatch(page,/請再按一次/);
  assert.match(page,/label:"分享 Excel",onClick:\(\)=>void exportOrder\(current\),disabled:busy\|\|sharingExcel/);
- assert.match(page,/\{compact\?<OverflowMenu items=/);
+ // V0.34.17：手機 ⋯ 在「返回」列最右邊，不在標題下另佔一行。
+ assert.match(page,/const phoneMenu=compact&&current&&!viewPending&&[^\n]*<OverflowMenu items=/);
+ assert.match(page,/<MasterDetailBack [^\n]*trailing=\{phoneMenu\}/);
+ assert.match(page,/\{compact\?null:<div className="cy-record-actions">/);
  assert.match(page,/>匯出 Excel<\/button>/);
  assert.match(page,/if\(!await prepareSwitch\(\)\)return;order=cached\.current\.get\(order\.id\)\?\?order;[\s\S]*?const blob=new Blob/);
  assert.match(page,/a\.href=url;a\.download=exportFileName\(order\.sourceName,fallback\);a\.click\(\);URL\.revokeObjectURL\(url\)/);

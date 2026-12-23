@@ -86,7 +86,7 @@ try{
   await wide.getByRole("checkbox",{name:"全選"}).click();await delay(300);
   await wide.screenshot({path:RECEIPT+"/single-all.png"});
   await wide.close();
-  const phone=await open(390);
+  const phone=await open(390);await phone.screenshot({path:RECEIPT+"/phone-order.png"});await phone.getByRole("button",{name:"更多操作"}).click();await delay(300);await phone.screenshot({path:RECEIPT+"/phone-order-menu.png"});await phone.keyboard.press("Escape");await delay(200);
   await phone.getByRole("button",{name:"登記到貨"}).last().click();await delay(500);
   await phone.screenshot({path:RECEIPT+"/phone-single.png"});
   await phone.close();
