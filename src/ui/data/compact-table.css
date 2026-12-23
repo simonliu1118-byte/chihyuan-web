@@ -40,3 +40,5 @@
 .cy-ct .cy-ct-step{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
 .cy-ct .cy-ct-note{flex:1 1 0;min-width:0}
 .cy-ct .cy-ct-ops{display:inline-flex;align-items:center;gap:0;margin-left:auto}
+.cy-ct tr.is-selectable{cursor:pointer}
+.cy-ct tr.is-selectable:active>td{background:var(--cy-accent-soft)}

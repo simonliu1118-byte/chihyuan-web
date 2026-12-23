@@ -27,7 +27,7 @@ let manual=[{source:"MANUAL",id:1,sheetNo:"手寫-01",sheetDate:"2026-12-05",arc
 const browser=await chromium.launch(process.env.PW_CHANNEL?{channel:process.env.PW_CHANNEL}:{executablePath:process.env.CHROME??"/usr/bin/google-chrome"});
 try{
  async function open(width,height=900){
-  const page=await browser.newPage({viewport:{width,height}});
+  const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:Number(process.env.SCALE??1)});
   page.on("pageerror",e=>console.error("pageerror",e.message));
   await page.route(origin+"/api/**",async route=>{
    const req=route.request(),url=new URL(req.url()),path=url.pathname,method=req.method();
@@ -38,7 +38,8 @@ try{
      manual:{content:b.content,firstPerson:b.firstPerson||null,recountPerson:b.recountPerson||null,note:b.note||null,createdName:"合成人員甲",createdAt:"2026-12-16T00:00:00Z",updatedAt:"2026-12-16T00:00:00Z",canManage:true}},...manual];
     return route.fulfill(reply(manual[0]));
    }
-   if(path==="/api/business/store/stocktake")return route.fulfill(reply(url.searchParams.get("ignored")?[]:sheets));
+   if(path==="/api/business/store/stocktake")return route.fulfill(reply(url.searchParams.get("ignored")?[{sheetNo:"900010",createdAt:"2026-12-10T01:00:00Z"},{sheetNo:"900011",createdAt:"2026-12-11T01:00:00Z"}]:sheets));
+   if(path.includes("/manual-locations"))return route.fulfill(reply([1,2,3].map(n=>({locationCountId:n,sheetNo:"900007",itemCode:"A0020"+n,batch:n===2?"L20261201":"",warehouseName:"一樓倉",erpLocationCode:n===3?null:"A-01-0"+n,locationCode:"B-02-0"+n,verifiedAt:n===3?"2026-12-12T01:00:00Z":null,version:1}))));
    if(path.startsWith("/api/business/store/stocktake/9"))return route.fulfill(reply(detail));
    if(path.includes("/erp"))return route.fulfill(reply([]));
    return route.fulfill(reply({}));
@@ -72,4 +73,11 @@ try{
  await p.getByRole("button",{name:"盤點紀錄"}).click();await p.waitForTimeout(500);
  await p.screenshot({path:output+"/09-mobile-records-390.png"});
  await p.close();
+ p=await open(390,800);
+ await p.getByRole("button",{name:"設定忽略底稿"}).click();await p.waitForTimeout(400);
+ await p.screenshot({path:output+"/10-mobile-ignored-390.png"});await p.close();
+ p=await open(390,800);
+ await p.locator(".cy-stocktake-list-row").first().click();await p.waitForTimeout(400);
+ await p.getByRole("button",{name:"ERP 儲位待手動修改"}).click();await p.waitForTimeout(400);
+ await p.screenshot({path:output+"/11-mobile-manual-390.png"});await p.close();
 }finally{await browser.close()}

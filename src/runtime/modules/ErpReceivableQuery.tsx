@@ -64,7 +64,7 @@ export function ErpReceivableQuery({ job, canSearchCustomers }: { job: ErpJob; c
     });
   };
   const billRows = (group: ReturnType<typeof groupBills>[number]) => <ErpQueryRows key={mine!.id+":"+group.customerCode} label={group.customerCode+" 結帳單"} columns={BILL_COLUMNS}
-                    phoneColumns={[0,6,7]} tableMode="shared" columnWidths={BILL_WIDTHS} numericColumns={[4,5,6]}
+                    phoneColumns={[0,6,7]} phoneDetails={row=>group.bills[row].vouchers.map(v=>({label:"憑證",wide:true,value:v.voucherNo+"　"+formatDate(v.date)+"　"+erpMoney(v.amount)}))} tableMode="shared" columnWidths={BILL_WIDTHS} numericColumns={[4,5,6]}
                     rows={group.bills.map(b=>[b.billNo,formatDate(b.date),[b.salespersonCode,b.salespersonName].filter(Boolean).join(" "),
                       b.invoiceNo,erpMoney(b.receivable),erpMoney(b.receivableTax),erpMoney(b.unpaid),
                       b.vouchers.map(v=>v.voucherNo+"（"+formatDate(v.date)+" "+erpMoney(v.amount)+"）").join("\n")])}
@@ -73,7 +73,7 @@ export function ErpReceivableQuery({ job, canSearchCustomers }: { job: ErpJob; c
                         const orderNo=parseErpOrderNo(v.voucherNo);
                         return <span key={v.voucherNo}>
                           {orderNo?<button type="button" className="cy-erp-item-link" disabled={busy} onClick={()=>setOpenOrder(orderNo)}>{v.voucherNo}</button>:v.voucherNo}
-                          <span className="cy-erp-voucher-meta">（{formatDate(v.date)} {erpMoney(v.amount)}）</span>
+                          {compact?null:<span className="cy-erp-voucher-meta">（{formatDate(v.date)} {erpMoney(v.amount)}）</span>}
                         </span>;
                       })}</span>}/>;
   return <>

@@ -440,4 +440,9 @@
  .cy-ct .cy-ct-reprice{position:relative;display:flex;align-items:center;gap:6px;min-height:30px}
  .cy-ct .cy-ct-reprice .cy-store-price-empty{position:static;inset:auto;width:40px;height:26px;min-height:26px;border:1px solid var(--cy-accent);border-radius:var(--cy-radius-sm);background:var(--cy-surface)}
  .cy-ct .cy-ct-reprice .cy-store-date-popover{left:0;max-width:none}
+ /* 搜尋獨立一行，其餘按鈕併成一行（使用者 2026-12-23） */
+ .cy-store-orders .cy-data-toolbar{display:flex;flex-flow:row wrap;gap:8px}
+ .cy-store-orders :is(.cy-data-toolbar-primary,.cy-data-toolbar-secondary,.cy-data-actions){display:contents}
+ .cy-store-orders .cy-data-search{order:-1;flex:1 0 100%}
+ .cy-store-orders .cy-data-toolbar .cy-op-button{flex:1 1 0;width:auto;min-width:max-content;padding-inline:8px;white-space:nowrap}
 }

@@ -25,6 +25,8 @@ export function recordContentSummary(r:StocktakeRecord):string{
  return "共 "+r.items.length+" 項："+r.items.map(i=>i.itemCode+i.itemName).join("、");
 }
 const people=(r:StocktakeRecord,field:"firstCountAt"|"recountAt")=>r.participants.filter(p=>p[field]).map(p=>p.name).join("、");
+const firstPeople=(r:StocktakeRecord)=>r.manual?r.manual.firstPerson:people(r,"firstCountAt");
+const recountPeople=(r:StocktakeRecord)=>r.manual?r.manual.recountPerson:people(r,"recountAt");
 type Form={id:number|null;recordDate:string;sheetNo:string;content:string;firstPerson:string;recountPerson:string;note:string};
 const emptyForm=():Form=>({id:null,recordDate:"",sheetNo:"",content:"",firstPerson:"",recountPerson:"",note:""});
 const formOf=(r:StocktakeRecord):Form=>({id:r.id,recordDate:r.sheetDate??"",sheetNo:r.sheetNo??"",content:r.manual?.content??"",
@@ -113,16 +115,17 @@ export function StocktakeRecordsDialog({onClose}:{onClose:()=>void}){
   footer={<div className="cy-dialog-action-row"><button type="button" className="cy-op-button" onClick={onClose}>關閉</button></div>}>
   {error?<p role="alert">{error}</p>:null}
   {!data&&!error?<Loading/>:null}
-  {data&&compact?<CompactTable label="盤點紀錄" empty="尚無盤點紀錄。" columns={[{key:"date",label:"盤點日期",width:94},{key:"no",label:"單號",width:70},{key:"content",label:"盤點內容"},{key:"ops",label:"操作",width:86,align:"center"}]}
-   rows={data.records.map(r=>({key:keyOf(r),label:r.sheetNo??"",cells:{date:r.sheetDate?formatDate(r.sheetDate):"—",no:<>{r.sheetNo||(r.manual?"":"—")}{r.manual?<> <StatusChip tone="neutral">手動</StatusChip></>:null}</>,content:<span className="cy-ct-clamp">{recordContentSummary(r)}</span>,ops:recordActions(r)}}))}/>:null}
+  {data&&compact?<CompactTable label="盤點紀錄" empty="尚無盤點紀錄。" columns={[{key:"date",label:"盤點日期",width:94},{key:"no",label:"單號"},{key:"first",label:"初盤人員",width:66},{key:"second",label:"複盤人員",width:66}]}
+   rows={data.records.map(r=>({key:keyOf(r),label:r.sheetNo??"",cells:{date:r.sheetDate?formatDate(r.sheetDate):"—",no:<>{r.sheetNo||(r.manual?"":"—")}{r.manual?<> <StatusChip tone="neutral">手動</StatusChip></>:null}</>,first:firstPeople(r)||"—",second:recountPeople(r)||"—"},
+    actions:<><span className="cy-ct-note"><span className="cy-ct-clamp">{recordContentSummary(r)}</span></span>{recordActions(r)}</>}))}/>:null}
   {data&&!compact?<div className="cy-op-table-wrap"><table className="cy-op-table cy-stocktake-records-table">
    <colgroup>{[94,110,72,72].map((width,i)=><col key={i} style={{width}}/>)}<col/><col style={{width:rowActionsWidth(3)}}/></colgroup>
    <thead><tr><th>盤點日期</th><th>單號</th><th>初盤人員</th><th>複盤人員</th><th>盤點內容</th><th className="cy-stocktake-table-center">操作</th></tr></thead>
    <tbody>{data.records.length?data.records.map(r=><tr key={keyOf(r)} className="cy-stocktake-record">
     <td data-label="盤點日期" className="cy-nowrap">{r.sheetDate?formatDate(r.sheetDate):"—"}</td>
     <td data-label="單號">{r.sheetNo||"—"}{r.manual?<> <StatusChip tone="neutral">手動</StatusChip></>:null}</td>
-    <td data-label="初盤人員">{(r.manual?r.manual.firstPerson:people(r,"firstCountAt"))||"—"}</td>
-    <td data-label="複盤人員">{(r.manual?r.manual.recountPerson:people(r,"recountAt"))||"—"}</td>
+    <td data-label="初盤人員">{firstPeople(r)||"—"}</td>
+    <td data-label="複盤人員">{recountPeople(r)||"—"}</td>
     <td data-label="盤點內容" data-priority="wide" className="cy-stocktake-record-items"><span className="cy-stocktake-record-line">{recordContentSummary(r)}</span></td>
     <td data-label="操作">{recordActions(r)}</td>
    </tr>):<tr><td colSpan={6}>尚無盤點紀錄。</td></tr>}</tbody>

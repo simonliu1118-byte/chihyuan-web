@@ -21,6 +21,8 @@ export interface CompactRow{
  expanded?:boolean;onToggle?:()=>void;
  /** 操作紀錄等，開啟時接在該筆下面。 */
  below?:ReactNode;belowId?:string;
+ /** 「選一筆」的清單：點整列等於點該筆，列內的按鈕維持各自的動作。 */
+ onSelect?:()=>void;
  tone?:"danger"|"warning";struck?:boolean;
 }
 const empty=(v:ReactNode)=>v===null||v===undefined||v===""||v===false;
@@ -47,7 +49,7 @@ export function CompactTable({label,columns,rows,empty:emptyText="沒有資料�
   <thead><tr>{columns.map(c=><th key={c.key} scope="col" className={cls(c)}>{c.label}</th>)}{toggles?<th aria-label="展開"/>:null}</tr></thead>
   {rows.map((r,i)=>{const lines=r.lines?.length?r.lines:[{}],n=lines.length,expandable=canExpand(r,i),open=expandable&&(r.onToggle?!!r.expanded:opened.has(r.key));
    return <tbody key={r.key} data-tone={r.tone} className={r.struck?"is-struck":undefined}>
-    {lines.map((line,k)=><tr key={k}>{columns.map(c=>c.key in line?<td key={c.key} className={cls(c)}>{line[c.key]}</td>:k===0?<td key={c.key} rowSpan={n} className={cls(c)}>{r.cells[c.key]}</td>:null)}
+    {lines.map((line,k)=><tr key={k} className={r.onSelect?"is-selectable":undefined} onClick={r.onSelect?event=>{if(!(event.target as Element).closest("button,a,input,select,.cy-ct-toggle"))r.onSelect!()}:undefined}>{columns.map(c=>c.key in line?<td key={c.key} className={cls(c)}>{line[c.key]}</td>:k===0?<td key={c.key} rowSpan={n} className={cls(c)}>{r.cells[c.key]}</td>:null)}
      {toggles&&k===0?<td rowSpan={n} className="cy-ct-toggle">{expandable?<ExpandToggle expanded={open} label={r.label} onToggle={r.onToggle??(()=>toggle(r.key))}/>:null}</td>:null}</tr>)}
     {r.actions?<tr className="cy-ct-actions"><td colSpan={span}><div>{r.actions}</div></td></tr>:null}
     {open?<tr className="cy-ct-detail"><td colSpan={span}>{r.expansion??<table><colgroup><col style={{width:62}}/><col/><col style={{width:62}}/><col/></colgroup><tbody>

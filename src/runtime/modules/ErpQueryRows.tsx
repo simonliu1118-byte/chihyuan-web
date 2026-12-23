@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { useCompactLayout } from "../../ui/foundation/useCompactLayout";
-import { CompactTable, type CompactColumn } from "../../ui/data/CompactTable";
+import { CompactTable, type CompactColumn, type CompactDetail } from "../../ui/data/CompactTable";
 import { formatDate, formatDateTime } from "../../ui/foundation/format";
 
 /** Strictly interpret date-only and ISO timestamps as display fields, never mutate query values. */
@@ -13,9 +13,10 @@ const PHONE:Record<string,Omit<CompactColumn,"key"|"label">&{label?:string}>={
   標準售價:{width:58,align:"right",label:"售價"},金額:{width:66,align:"right"},入庫日:{width:94},有效日期:{width:94},日期:{width:94},未收帳款:{width:80,align:"right",label:"未收"},庫別:{width:50},儲位:{width:70},
 };
 /** One result source, with one mounted presentation (phone: CompactTable) and shared pagination. */
-export function ErpQueryRows({ label, columns, rows, onItemSelect, disabled = false, phoneColumns, cell, tableMode="adaptive", columnWidths, numericColumns=[] }:{
+export function ErpQueryRows({ label, columns, rows, onItemSelect, disabled = false, phoneColumns, phoneDetails, cell, tableMode="adaptive", columnWidths, numericColumns=[] }:{
   label:string; columns:readonly string[]; rows:readonly (readonly string[])[];
   onItemSelect?:(itemNo:string)=>void; disabled?:boolean; /** 手機直接顯示的欄位，其餘按 › 看；不給就全部顯示。 */ phoneColumns?:readonly number[];
+  /** 手機展開時接在其餘欄位後面的補充，例如憑證的日期與金額。 */ phoneDetails?:(rowIndex:number)=>readonly CompactDetail[];
   tableMode?:"adaptive"|"shared"; columnWidths?:readonly string[]; numericColumns?:readonly number[];
   /** A cell drawn by the caller (e.g. clickable 憑證); undefined keeps the text. */
   cell?:(rowIndex:number, columnIndex:number)=>ReactNode|undefined;
@@ -28,8 +29,8 @@ export function ErpQueryRows({ label, columns, rows, onItemSelect, disabled = fa
   const onPhone=phoneColumns??columns.map((_,i)=>i);
   return <div className="cy-erp-result-list" role="region" aria-label={label}>
     {compact ? <CompactTable label={label} columns={onPhone.map(i=>{const name=columns[i];return {key:name,label:name,...PHONE[name]}})}
-      rows={visible.map((row,index)=>({key:start+index,label:displayCell(row[onPhone[0]]),cells:Object.fromEntries(onPhone.map(i=>[columns[i],value(row,i,start+index)])),
-        details:columns.flatMap((name,i)=>onPhone.includes(i)||!row[i]?[]:[{label:name,value:value(row,i,start+index),wide:row[i].length>10}])}))}/> : <div className="cy-erp-table-scroller"><table className={shared?"cy-op-table":"cy-erp-warehouse"}>
+      rows={visible.map((row,index)=>({key:start+index,label:displayCell(row[onPhone[0]]),onSelect:onItemSelect&&!disabled?()=>onItemSelect(row[0]):undefined,cells:Object.fromEntries(onPhone.map(i=>[columns[i],value(row,i,start+index)])),
+        details:[...columns.flatMap((name,i)=>onPhone.includes(i)||!row[i]?[]:[{label:name,value:value(row,i,start+index),wide:row[i].length>10}]),...(phoneDetails?.(start+index)??[])]}))}/> : <div className="cy-erp-table-scroller"><table className={shared?"cy-op-table":"cy-erp-warehouse"}>
       {shared&&columnWidths?<colgroup>{columns.map((name,i)=><col key={name} style={columnWidths[i]&&columnWidths[i]!=="auto"?{width:columnWidths[i]}:undefined}/>)}</colgroup>:null}
       <thead><tr>{columns.map((name,i)=><th scope="col" key={name} className={shared&&numericColumns.includes(i)?"num":undefined}>{name}</th>)}</tr></thead>
       <tbody>{visible.map((row,rowIndex)=><tr key={start+rowIndex}>{columns.map((name,index)=><td key={name} className={shared&&numericColumns.includes(index)?"num":undefined}>{value(row,index,start+rowIndex)}</td>)}</tr>)}</tbody>

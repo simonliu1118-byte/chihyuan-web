@@ -28,6 +28,7 @@ test("phone actions are always on the row, shared with the desktop cell, never o
   assert.equal(source.split(name).length-1,2,name+" 桌機與手機各用一次");
  assert.match(order,/actions:<>\{steps\.filter\(m=>!m\.na&&m\.content&&\(m\.next\|\|m\.active\)\)/);
  assert.match(repairs,/actions:<>\{steps\.filter\(m=>m\.content&&m\.next\)/);
+ assert.match(compactTable,/closest\("button,a,input,select,\.cy-ct-toggle"\)\)r\.onSelect!\(\)/);
  assert.match(compactTable,/\{r\.actions\?<tr className="cy-ct-actions">/);
  assert.doesNotMatch(order+repairs+equipment,/<OverflowMenu/);
 });
