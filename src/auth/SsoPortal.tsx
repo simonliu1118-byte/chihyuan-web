@@ -14,7 +14,7 @@ type Params = NonNullable<ReturnType<typeof parseSsoLocation>>;
 /** Same layout as the CY Web login card: mark and title on one line, then the content. */
 function Card({ title, icon, children }: { title: string; icon?: string; children: React.ReactNode }) {
   return <main className="cy-auth-screen"><section className="cy-auth-card">
-    <div className="cy-auth-heading">{icon ? <img className="cy-auth-app-mark" src={icon} alt="" aria-hidden="true" /> : <div className="cy-auth-brand-mark" aria-hidden="true">CY</div>}
+    <div className="cy-auth-heading">{icon ? <img className="cy-auth-app-mark" src={icon} alt="" aria-hidden="true" /> : <img className="cy-auth-app-mark" src="/icon.svg" alt="" aria-hidden="true" />}
       <div><h1>{title}</h1></div></div>
     <div className="cy-auth-body">{children}</div>
   </section></main>;

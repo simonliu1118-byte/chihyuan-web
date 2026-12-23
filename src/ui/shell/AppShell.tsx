@@ -99,7 +99,7 @@ export function AppShell({
   function goHome() { setMenuOpen(false); onHome?.(); }
   const groups = navigation.filter(group => group.items.length > 0);
   const externalMark = <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M14 3h7v7M10 14 21 3M21 13v7H3V3h8" /></svg>;
-  const brand = <button type="button" className="cy-shell-brand-home" title="返回首頁" onClick={goHome}><span className="cy-shell-brand-mark" aria-hidden="true">CY</span>
+  const brand = <button type="button" className="cy-shell-brand-home" title="返回首頁" onClick={goHome}><img className="cy-shell-brand-mark" src="/icon.svg" alt="" aria-hidden="true" />
     <span><span className="cy-shell-brand-name">{appName}</span>{subtitle ? <span className="cy-shell-brand-subtitle">{subtitle}</span> : null}</span>
   </button>;
   const navGroups = <nav className="cy-shell-nav-groups" aria-label="模組導覽">
