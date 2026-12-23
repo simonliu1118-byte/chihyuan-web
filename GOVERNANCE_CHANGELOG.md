@@ -1,5 +1,10 @@
 # CY Web Governance Changelog
 
+## 1.1.37 — 2026/12/24
+
+- `PROJECT_RULES.md` §4：手機禁止一筆一張大卡片（使用者指示），改列四種可用版面；操作固定在列上；排序一律項次＋拖曳手把。移除原本「Mobile 可使用卡片」的敘述。
+- 視覺指南、元件目錄、工作單說明同步更正；新增 `scripts/phone-no-cards.test.mjs` 自動擋下新的卡片表格。
+
 ## 1.1.36 — 2026/12/21
 
 - 同步 CYID 契約鏡像 `docs/contracts/cyid/`（CYID 0.5.0：共用帳號選單 `<cy-account-menu>`，consumer 契約 1.5.0 §22，向下相容）。

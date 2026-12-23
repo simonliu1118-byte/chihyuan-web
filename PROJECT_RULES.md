@@ -45,7 +45,15 @@
 - RWD 是共同 layout 基礎；Mobile 不得只把 Desktop 等比例縮小或單純換行，必須依使用情境做 Adaptive UI。
 - 不同裝置可採不同 presentation，但資料語意、權限、validation、API contract 與操作結果必須一致。
 - Desktop 以高資訊密度、快速查詢、多欄位同時可見與鍵盤效率為優先。
-- Mobile 以查詢、確認、快速輸入、簡單修改與觸控操作為優先；可使用 Drawer、卡片、單欄表單、較大 touch target、Bottom Sheet／全螢幕流程等。
+- Mobile 以查詢、確認、快速輸入、簡單修改與觸控操作為優先；可使用 Drawer、單欄表單、較大 touch target、Bottom Sheet／全螢幕流程等。
+- **Mobile 禁止「一筆資料一張大卡片」**（使用者 2026-12-23、2026-12-24 指示）。多筆資料必須依內容選用下列其中一種版面：
+  1. 多筆、欄位相同、需要上下對照：緊密表格（欄名只在最上面一次、一筆一列、完整格線、欄位對齊）。
+  2. 整列點進去看明細的清單：兩行清單。
+  3. 一筆有多個輸入欄：有格線的輸入區塊。
+  4. 只有一筆資料：「名稱／數值」兩欄表格。
+- Mobile 的操作固定放在列上直接點，不得只在展開後才出現；Desktop 用圖示的操作，Mobile 用同一組圖示；不得讓單一圖示或按鈕獨佔一整列。
+- 可排序的清單一律用「項次＋拖曳手把」，不得使用數字排序欄或上移／下移按鈕。
+- 上述版面的共用元件與用法見 `docs/architecture/UI_COMPONENT_CATALOG.md`「手機版面選擇」；例外須先取得使用者同意並寫入本節。
 - Tablet 依實際畫面介於 Desktop 與 Mobile 間調整；Breakpoint 是實作工具而非固定產品規則。
 
 ## 5. Web Design System

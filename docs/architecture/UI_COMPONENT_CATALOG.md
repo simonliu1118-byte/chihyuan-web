@@ -129,7 +129,7 @@
 | 紀錄串視窗 | `StocktakeRecordsDialog` | `Dialog`＋`cy-op-table`＋`ExpandToggle`。<br>展開區共用 `StoreHistoryChain`（與門市訂購相同），由舊至新串接。<br>只有明確「關閉」按鈕。 |
 | 總覽＋卡片＋時間軸頁 | `BotCenterPage` | `cy-op-panel`。<br>狀態用 `StatusChip`，篩選用 `StatusFilter`。<br>溢出的內容用 `ExpandToggle` 展開。<br>退回理由用 `useFormPrompt`，確認用 `useConfirmation`。<br>統計由 Worker 計算，只做輕量輪詢。<br>規格見 [BOT_CENTER.md](BOT_CENTER.md)。 |
 | 小型設定視窗 | `BotPushSettingsDialog`、新增 BOT | `Dialog` 包一個 `EntryTable`（左表頭、右輸入，`Field presentation="cell"`）。<br>明確取消／儲存。<br>密鑰類欄位不回填原值。<br>需要專屬寬度時只加在該視窗的 class 上。 |
-| 手機版 | `OrderingPage`、`ErpItemQueryPage`、`AppShell` | 與桌機共用同一個元件和資料流，只用限定範圍的 CSS 改排版。<br>• 表格加 `data-label`／`data-col`，手機改卡片排列。<br>• 頁籤用 `cy-op-tabs`，手機可左右捲動。<br>不另做手機專用編輯器、查詢狀態或 API。<br>主題切換只由 `ThemePreference` 管理。 |
+| 手機版 | `OrderingPage`、`ErpItemQueryPage`、`AppShell` | 與桌機共用同一個元件和資料流，只用限定範圍的 CSS 改排版。<br>• 多筆資料依「手機版面選擇」四選一，禁止一筆一張大卡片。<br>• 頁籤用 `cy-op-tabs`，手機可左右捲動。<br>不另做手機專用編輯器、查詢狀態或 API。<br>主題切換只由 `ThemePreference` 管理。 |
 | 年月輸入 | `DateInput precision="month"` | 對外的值是 `YYYY-MM`，不要另做年月選擇器。 |
 | 互斥選項 | `CheckField type="radio"` | 外觀與勾選框一致。 |
 | 複選膠囊、色盤 | `CheckField pill={{color}}`，外層 `.cy-chip-row` | 保留原生勾選框／單選（鍵盤、讀屏可用），已選時填滿指定顏色。唯讀顯示用 `StatusChip color`。 |
@@ -148,10 +148,10 @@
 | 次要動作 | `OverflowMenu`（⋯） | 同桌機；點外面或 Esc 關閉 | 同 |
 | 對話框 | `Dialog`（不用改呼叫方式） | 自動變成從下方滑出的面板；表單底部 `cy-op-form-footer` 固定在面板底部 | 不變 |
 | 表格式表單 | `EntryTable`（不用改呼叫方式） | 自動變成「欄名｜內容」逐列；必填欄名帶＊ | 不變 |
-| 主檔單據 | `RecordSheet`、`RecordRows` | 「欄名｜內容」；子表每列一張小卡 | 不變 |
-| 寬表格 | 在 `<table>` 加 `cy-rt`，每個 `td` 加 `data-label`；可選 `data-priority="title"`（卡片標題）、`"wide"`（整列寬）、`"hide"`（只在桌機顯示） | 每列變一張兩欄卡片 | 不變 |
+| 主檔單據 | `RecordSheet`、`RecordRows` | 「欄名｜內容」；子表檢視時為緊密表格（`RowColumn.phone` 設定列上欄位），修改時每列一個輸入區塊，刪除在項次那一列 | 不變 |
+| 寬表格（舊，禁止新用） | **手機不可再用**，改用下方 `CompactTable`；現有 `cy-rt` 只留在桌機分支，`scripts/phone-no-cards.test.mjs` 會擋下新用法。原用法：在 `<table>` 加 `cy-rt`，每個 `td` 加 `data-label`；可選 `data-priority="title"`（卡片標題）、`"wide"`（整列寬）、`"hide"`（只在桌機顯示） | 每列變一張兩欄卡片 | 不變 |
 | 手機緊密表格 | `CompactTable`（`src/ui/data/CompactTable.tsx`）：`columns` 欄名一次、`rows` 一筆一列；`lines` 多品項合併儲存格；`actions` 每筆固定操作列（操作不可放進展開內容）；`details`／`expansion` 按 › 展開；`below` 操作紀錄；`summary` 加減項與合計；`attributes` 每筆的 data-*（拖曳目標）；`head` 欄頭控制項（全選）；`onSelect`「選一筆」的清單點整列 | 多筆同欄位、要上下對照的手機清單用這個，不可再用一筆一張大卡片（V0.34.18）；點進去看的清單維持 `ListRow`，欄位超過一列放得下時把次要欄位移到 `actions` 列或 `details`；頁面以 `useCompactLayout()` 切換，操作與規則和桌機表格共用同一個函式；桌機是圖示的操作，手機也用圖示 | 桌機維持各頁完整表格 |
-| 手機版面選擇 | 禁止一筆一張大卡片，依內容四選一：(1) 多筆同欄位要對照 → `CompactTable`；(2) 整列點進去看的清單 → 兩行 `ListRow`；(3) 一筆多個輸入欄 → 格線輸入區塊（例：出勤登打、工作日誌計分）；(4) 只有一筆 → 「名稱／數值」兩欄表格 | 新頁面與改版都先選版面再做；操作固定在列上，不可藏在展開內容（V0.34.20） | 桌機維持各頁完整表格 |
+| 手機版面選擇 | 依 `PROJECT_RULES.md` §4：禁止一筆一張大卡片，依內容四選一：(1) 多筆同欄位要對照 → `CompactTable`；(2) 整列點進去看的清單 → 兩行 `ListRow`；(3) 一筆多個輸入欄 → 格線輸入區塊（例：出勤登打、工作日誌計分）；(4) 只有一筆 → 「名稱／數值」兩欄表格 | 新頁面與改版都先選版面再做；操作固定在列上，不可藏在展開內容（V0.34.20） | 桌機維持各頁完整表格 |
 | 列排序 | `useRowReorder`（`src/ui/actions/useRowReorder.tsx`）：`handle(id,name)` 手把、`rowProps(id)` 桌機列、`target(id)` 手機列的 `attributes` | 可排序的表格一律「項次＋手把」，不用數字排序欄，也不放上移／下移按鈕；滑鼠、觸控、方向鍵都由它處理 | 頁面負責順序與儲存 |
 | 寬表格（清單式） | `cy-rt cy-rt-list`：`data-priority="title"` 第一行左、`data-rt="end"` 第一行右、`data-rt="meta"` 第二行左（手機專用的摘要格，桌機自動隱藏）、`data-rt="action"` 第二行右；其他欄 `data-priority="hide"` | 每列兩行的精簡清單（同一張卡片內以分隔線區隔），適合項目多的明細 | 不變 |
 
@@ -163,7 +163,7 @@
 - 主要動作由 ActionBar 固定在畫面底部，次要由 OverflowMenu 提供（V0.17.2 起分頁在頂部，`aboveTabs` 變體已移除）。共用選擇清單、精簡品項樣式維護在 `src/ui/mobile/mobile.css`，不得另建模組-specific 的手機覆蓋層。
 
 ### WO-0.14.1 第二批（門市）
-- StoreCustomerOrders／StoreRepairs／StoreEquipment／StoreStocktake 的寬表格在手機以共用 `cy-rt`＋`data-label`＋`data-priority` 呈現，桌機不變。原模組 workflow/cy-store-cards 卡片 CSS 刪除，避免同一 mobile 排版有第二套 owner。
+- StoreCustomerOrders／StoreRepairs／StoreEquipment／StoreStocktake 的寬表格在手機用 `CompactTable`（V0.34.18），桌機不變。原模組 workflow/cy-store-cards 卡片 CSS 刪除，避免同一 mobile 排版有第二套 owner。
 - 月度待辦和三年維護矩陣為互動式年月網格，本批保留內容與原儲存操作，不重建資料 owner；工單明確要求僅處理其外框與按鈕。
 
 ### WO-0.14.1 第三批（客戶／商品）
@@ -173,16 +173,16 @@
 ### WO-0.14.1 第四批（早期業務模組）
 - 瑕疵、銷售工單、代工單與工作日誌的手機主清單統一 ListRow、DataViewToolbar。委外代工四子頁以 ModuleSections 搭配既有切換／未儲存保護。
 - 主要的狀態流轉用共用 ActionBar，刪除、作廢、撤回或反向交易集中 OverflowMenu；不能更動按鈕對應的原 handler。
-- 銷售／代工寬表 cy-rt 和 data-label，窄版輸入改共用 mobile.css 的 two-col／stack，移除舊 560/720px 類似版型。
+- 銷售／代工寬表在手機用 `CompactTable`（V0.34.19），窄版輸入改共用 mobile.css 的 two-col／stack，移除舊 560/720px 類似版型。
 
 ### WO-0.14.1 第五批（HR／ERP／BOT）
 - HR 人員清單與分頁採 ModuleSections、ListRow、DataViewToolbar；手機主要編輯與儲存用 ActionBar，危險動作用 OverflowMenu。HR 多欄編輯列使用同一 shared mobile.css。
-- ERP 查詢各類的 CategoryJob 始終保留 mounted state，只有最外層手機導覽換 ModuleSections；未收款和進貨輔助結果透過 cy-rt，進貨輔助篩選用 DataViewToolbar，不重寫排程佇列。進貨輔助表格每列為品號＋單位：「單位」獨立成欄（手機卡片併入品名後括號），同品號後續列以淡色重複品號；庫存單位與列單位不同時庫存後綴單位。
-- BOT 審稿與憑證表在手機用 cy-rt data-label，動作 handler 不變；桌機仍原表格和按鈕。避免把 BOT 審核的 approve/reject 改成非原生權限流程。
+- ERP 查詢各類的 CategoryJob 始終保留 mounted state，只有最外層手機導覽換 ModuleSections；未收款和進貨輔助結果在手機用 `CompactTable`（V0.34.18），進貨輔助篩選用 DataViewToolbar，不重寫排程佇列。進貨輔助表格每列為品號＋單位：「單位」獨立成欄（手機卡片併入品名後括號），同品號後續列以淡色重複品號；庫存單位與列單位不同時庫存後綴單位。
+- BOT 審稿在手機用兩行清單、憑證表用 `CompactTable`（V0.34.20），動作 handler 不變；桌機仍原表格和按鈕。避免把 BOT 審核的 approve/reject 改成非原生權限流程。
 
 ### WO-0.14.1 第六批（系統管理／首頁）
-- 帳號與權限：手機 ModuleSections 分頁、使用者 DataViewToolbar/ListRow，原權限抽屜控制依業務 owner 不變；群組矩陣 cy-rt 並以 shared CSS 還原每個 checkbox 的操作能力，維持桌機的權限 table。使用者權限總表為單列加橫向捲動（V0.31.3）；權限格與其他欄一樣畫列間實線，超級管理員那列的上框線不消失（V0.33.15）。
-- 異動紀錄以 DataViewToolbar 和 cy-rt，備份共用 LineTable cy-rt，保留記錄展開和安全確認。首頁待辦／通知預覽 ListRow，其他模組原有 DataView renderCard、Dialog/Field/EntryTable 已符合共用策略，不新增替身。
+- 帳號與權限：手機 ModuleSections 分頁、使用者 DataViewToolbar/ListRow，原權限抽屜控制依業務 owner 不變；群組矩陣在手機改為一群組一段、權限名稱與勾選兩組一列（V0.34.20），維持桌機的權限 table。使用者權限總表為單列加橫向捲動（V0.31.3）；權限格與其他欄一樣畫列間實線，超級管理員那列的上框線不消失（V0.33.15）。
+- 異動紀錄以 DataViewToolbar，手機與備份 LineTable 用 `CompactTable`（V0.34.19），保留記錄展開和安全確認。首頁待辦／通知預覽 ListRow，其他模組原有 DataView renderCard、Dialog/Field/EntryTable 已符合共用策略，不新增替身。
 
 ### WO-0.18.0 委外代工庫存／產出進度
 - `src/ui/data/StockGauge.tsx`：`StockGauge` 是廠商庫存電池條（綠／黃／紅、整數百分比、負庫存顯示「—」）；baseline 與顏色由 `shared/outsourcing-flow.ts` 算，元件不儲存庫存 authority。
@@ -205,13 +205,13 @@
 ### WO-0.17.0 人事資料單／薪資總覽
 - `HrEmployeeSheet` 以 `RecordSheet` 在同一畫面切換檢視／編輯並配合三張 `RecordRows`，手機沿用其 820px 共用轉置。
 - 動態資料的短視窗統一 `EntryFields`（由 `EntryTable` 與 `Field presentation=cell` 組成）；調薪的四欄一列使用 `EntryTable`，津貼採 `RecordRows`。
-- 薪資總覽桌機數字靠右、手機 `cy-rt cy-rt-list`，不複製寫入 owner。既有 `HrService.salary` POST 不修改，另加單一薪資唯讀 bulk GET。
+- 薪資總覽桌機數字靠右、手機 `CompactTable`（V0.34.20），不複製寫入 owner。既有 `HrService.salary` POST 不修改，另加單一薪資唯讀 bulk GET。
 
 ### V0.20.3 人事表格式整理（已部署）
 
 EntryFields新增可選columns（1至6）：分組表頭列／輸入列，最後不足格依colSpan填齊；仍由EntryTable及Field presentation=cell處理標籤、必填與手機轉置。不傳columns的既有列式呼叫不變。人事視窗統一傳columns，不複製表單外框。
 
-人事設定用EntryTable原位切換資料／輸入列；清單及歷史用cy-rt，展開列共用cy-table-expansion，密集矩陣共用cy-mobile-matrix。相關窄版樣式集中mobile.css的820px區段，移除人事模組640／700／701及自訂820分支。桌機／手機共用資料、handler、草稿與儲存。
+人事設定用EntryTable原位切換資料／輸入列；清單及歷史在手機用 `CompactTable`，展開列共用cy-table-expansion，密集矩陣共用cy-mobile-matrix。相關窄版樣式集中mobile.css的820px區段，移除人事模組640／700／701及自訂820分支。桌機／手機共用資料、handler、草稿與儲存。
 
 ## 7. 介面檢查清單（V0.29.1 起，每個畫面交付前逐項過）
 
