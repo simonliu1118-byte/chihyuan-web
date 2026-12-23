@@ -37,7 +37,7 @@ import {orderSheet} from "../../../shared/ordering-export";
 import "./erp-item-query.css";
 import {buildXlsx} from "../../../shared/xlsx-writer";
 import {downloadExcelFile,shareExcelFile,XLSX_MIME} from "./ordering-file-share";
-import {CLOSED_AS_LABELS,parseQuantity,receiptItemSummary,type OrderingClosedAs,type OrderingReceipt} from "../../../shared/ordering";
+import {CLOSED_AS_LABELS,parseQuantity,receiptItemBrief,type OrderingClosedAs,type OrderingReceipt} from "../../../shared/ordering";
 /** Older 指定結案 records stored the raw code ("洞巾 OTHER") or the earlier word 結掉; show them like new ones ("洞巾 指定結案：其他"). */
 /** 新增到貨 already shows in 到貨紀錄 with who/when; 修改紀錄 keeps edits, deletions and 指定結案 only. */
 const editRevisions=<T extends {summary:string}>(rows:readonly T[])=>rows.filter(x=>!x.summary.startsWith("到貨 "));
@@ -163,6 +163,7 @@ export function OrderingPage({canRestock=false,canQueryItem=false,canCnPurchase=
  const [collapsedPending,setCollapsedPending]=useState<ReadonlySet<number>>(()=>new Set());
  const [focusOrder,setFocusOrder]=useState<number|null>(null),[batch,setBatch]=useState<PendingSource|null>(null),[batchBusy,setBatchBusy]=useState(false);
  const [closing,setClosing]=useState<{id:number;kind:"SHORTAGE"|"CANCELLED"|"OTHER";reason:string}|null>(null);
+ const [receiptDetail,setReceiptDetail]=useState<number|null>(null);
  const [viewPending,setViewPending]=useState(true),[pendingLoading,setPendingLoading]=useState(true),[showHistory,setShowHistory]=useState(false),[drafts,setDrafts]=useState<OrderingListRow[]>([]);
  const [vendorQuery,setVendorQuery]=useState("");
  const [vendorStatus,setVendorStatus]=useState<Map<number,VendorStatus>>(new Map());
@@ -628,6 +629,7 @@ export function OrderingPage({canRestock=false,canQueryItem=false,canCnPurchase=
  const cnAvailable=!!current&&canCnPurchase&&current.sourceKind==="CN_CUSTOM"&&current.storedStatus==="SENT"&&!revisingNow;
  const showCn=cnAvailable&&orderView_==="purchase";
  const applyCnOrder=(x:CnOrder)=>{const data=remember(x as DisplayOrder);setSelected(prev=>prev?.id===data.id?data:prev);void refreshLists().catch(e=>setError(errorOf(e)))};
+ const shownReceipt=current?.receipts.find(x=>x.id===receiptDetail);
  // 手機的 ⋯ 放在「返回」列最右邊，不另佔一行（使用者 2026-12-23）。
  const phoneMenu=compact&&current&&!viewPending&&(!vendorAll||current.sourceId===activeVendorId)?<OverflowMenu items={[
   {label:"分享 Excel",onClick:()=>void exportOrder(current),disabled:busy||sharingExcel},
@@ -688,16 +690,19 @@ export function OrderingPage({canRestock=false,canQueryItem=false,canCnPurchase=
        canReceive={openLines.length>0} onReceive={startReceipt} photoOf={photoViewOf}/>:null}
       {current.receipts.length?<section className="cy-ordering-lines" aria-label="到貨紀錄"><h3>到貨紀錄<small>{current.receipts.length} 筆</small></h3>
        {/* Same bordered grid as 叫貨明細 below (user 2026-11-09); one receipt per line. */}
-       <div className="cy-ordering-grid-scroll"><table className="cy-ordering-grid cy-rt cy-ordering-receipts" data-readonly>
-        <colgroup><col className="cy-ordering-receipt-col-date"/><col className="cy-ordering-receipt-col-no"/><col/><col className="cy-ordering-receipt-col-by"/><col className="cy-ordering-receipt-col-note"/><col style={{width:rowActionsWidth(2)}}/></colgroup>
+       <div className="cy-ordering-grid-scroll"><table className="cy-ordering-grid cy-rt cy-rt-list cy-ordering-receipts" data-readonly>
+        <colgroup><col className="cy-ordering-receipt-col-date"/><col className="cy-ordering-receipt-col-no"/><col/><col className="cy-ordering-receipt-col-by"/><col className="cy-ordering-receipt-col-note"/><col style={{width:rowActionsWidth(3)}}/></colgroup>
         <thead><tr><th>到貨日期</th><th>ERP 進貨單號</th><th>本次到貨品項</th><th>登記人／時間</th><th>備註</th><th className="is-center">操作</th></tr></thead><tbody>
         {current.receipts.map(x=><tr key={x.id}>
-         <td data-label="到貨日期" className="cy-nowrap"><span className="cy-ordering-cell-text">{displayDate(x.receivedDate)}</span></td>
-         <td data-label="ERP 進貨單號"><span className="cy-ordering-cell-text cy-mono">{x.erpPurchaseNo}</span></td>
-         <td data-label="本次到貨品項" data-priority="title"><span className="cy-ordering-cell-text cy-ordering-wrap">{receiptItemSummary(x.lines.map(l=>{const item=current.lines.find(i=>i.id===l.lineId);return {itemName:item?.itemName||item?.vendorItemName||item?.itemCode||"品項",quantity:l.quantity,unit:item?.unit??""}}))}</span></td>
-         <td data-label="登記人／時間" data-priority="wide"><span className="cy-ordering-cell-text">{x.createdBy||"—"}<small className="cy-ordering-receipt-time">{displayTime(x.createdAt)}</small></span></td>
-         <td data-label="備註" data-priority="wide"><span className="cy-ordering-cell-text cy-ordering-receipt-note" title={x.note||undefined}>{x.note||"—"}</span></td>
-         <td data-label="操作" data-priority="wide"><RowActions>
+         <td data-label="到貨日期" data-rt="end" className="cy-nowrap"><span className="cy-ordering-cell-text">{displayDate(x.receivedDate)}</span></td>
+         <td data-label="ERP 進貨單號" data-priority="hide"><span className="cy-ordering-cell-text cy-mono">{x.erpPurchaseNo}</span></td>
+         <td data-label="本次到貨品項" data-priority="title"><span className="cy-ordering-cell-text cy-ordering-wrap">{receiptItemBrief(x.lines.map(l=>{const item=current.lines.find(i=>i.id===l.lineId);return {itemName:item?.itemName||item?.vendorItemName||item?.itemCode||"品項",quantity:l.quantity,unit:item?.unit??""}}))}</span></td>
+         <td data-label="登記人／時間" data-priority="hide"><span className="cy-ordering-cell-text">{x.createdBy||"—"}<small className="cy-ordering-receipt-time">{displayTime(x.createdAt)}</small></span></td>
+         <td data-label="備註" data-priority="hide"><span className="cy-ordering-cell-text cy-ordering-receipt-note" title={x.note||undefined}>{x.note||"—"}</span></td>
+         {/* 手機：一筆兩行，第二行是完整進貨單號、登記人與時間；有備註才多一行（使用者 2026-12-23）。 */}
+         <td data-rt="meta"><span className="cy-ordering-receipt-meta"><span className="cy-mono">{x.erpPurchaseNo}</span><span>{x.createdBy||"—"} {displayTime(x.createdAt).slice(5)}</span>{x.note?<span className="cy-ordering-receipt-meta-note">備註：{x.note}</span>:null}</span></td>
+         <td data-label="操作" data-rt="action"><RowActions>
+          <IconButton icon={Icons.eye} label="顯示詳細" variant="table" onClick={()=>setReceiptDetail(x.id)}/>
           <IconButton icon={Icons.edit} label="修改到貨" variant="table" disabled={busy||current.storedStatus!=="SENT"} onClick={()=>editReceipt(x,current)}/>
           <IconButton icon={Icons.remove} label="刪除到貨" variant="table" tone="danger" disabled={busy||current.storedStatus!=="SENT"} onClick={()=>void deleteReceipt(x,current)}/>
          </RowActions></td>
@@ -901,6 +906,15 @@ export function OrderingPage({canRestock=false,canQueryItem=false,canCnPurchase=
    initial={{no:receipt.no,date:receipt.date,note:receipt.note,selected:receipt.receiptId?selected.receipts.find(r=>r.id===receipt.receiptId)?.lines.filter(l=>l.quantity>0).map(l=>"L"+l.lineId):[]}}/>:null}
   {batch?<OrderingReceiptDialog title={"登記到貨 — "+batch.sourceName} rows={batchFormRows(batch.orders.map(o=>({orderId:o.orderId,version:o.version,sentAt:o.sentAt,lines:o.lines})))} submitLabel="儲存到貨" busy={batchBusy}
    initial={{no:"",date:nowDate(),note:""}} onClose={()=>!batchBusy&&setBatch(null)} onSubmit={value=>saveBatch(batch,value)}/>:null}
+  {shownReceipt&&current?<Dialog open size="medium" title={"到貨品項（"+shownReceipt.erpPurchaseNo+"）"} onClose={()=>setReceiptDetail(null)}>
+   <div className="cy-op-table-wrap"><table className="cy-op-table cy-receipt-detail-table">
+    <colgroup><col className="cy-receipt-detail-seq"/><col className="cy-receipt-detail-code"/><col/><col className="cy-receipt-detail-qty"/></colgroup>
+    <thead><tr><th scope="col">項次</th><th scope="col">品號</th><th scope="col">品名</th><th scope="col" className="num">數量</th></tr></thead>
+    <tbody>{shownReceipt.lines.map((l,n)=>{const item=current.lines.find(i=>i.id===l.lineId);return <tr key={l.lineId}>
+     <td>{n+1}</td><td className="cy-mono">{item?.itemCode||"—"}</td><td>{item?.itemName||item?.vendorItemName||"品項"}</td><td className="num">{l.quantity} {item?.unit??""}</td></tr>})}</tbody>
+   </table></div>
+   {shownReceipt.note?<p className="cy-receipt-detail-note">備註：{shownReceipt.note}</p>:null}
+  </Dialog>:null}
   {closing?<Dialog size="small" showCloseButton={false} open title="指定結案剩餘量" onClose={()=>setClosing(null)} footer={<div className="cy-dialog-action-row"><button type="button" className="cy-op-button" onClick={()=>setClosing(null)}>取消</button><button type="submit" form="cy-ordering-close-form" className="cy-op-button primary">確認</button></div>}><form id="cy-ordering-close-form" onKeyDown={enterAdvancesFields} onSubmit={e=>void closeRemaining(e)}>
     <FormSection><Field label="原因" size="m"><select className="cy-op-input" value={closing.kind} onChange={e=>setClosing(v=>v?{...v,kind:e.target.value as typeof v.kind}:v)}><option value="SHORTAGE">缺貨</option><option value="CANCELLED">取消</option><option value="OTHER">其他</option></select></Field>
    <Field label="備註" size="l" required={closing.kind==="OTHER"}><input className="cy-op-input" value={closing.reason} onChange={e=>setClosing(v=>v?{...v,reason:e.target.value}:v)}/></Field>

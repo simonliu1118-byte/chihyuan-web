@@ -84,6 +84,12 @@ test("Excel columns match each source and zip contains valid worksheet XML",()=>
  assert.ok(buf.includes(Buffer.from("廠商品名甲")));assert.ok(buf.includes(Buffer.from("叫貨單")));
  assert.equal(buf.readUInt32LE(buf.length-22),0x06054b50);
 });
+test("receipt list summary names every item up to two, then only the first and the count",()=>{
+ const item=(itemName,quantity,unit="盒")=>({itemName,quantity,unit});
+ assert.equal(logic.receiptItemBrief([item("甲",4),item("乙",1,"")]),"甲 4 盒、乙 1");
+ assert.equal(logic.receiptItemBrief([item("甲",4),item("乙",1),item("丙",2)]),"甲 等 3 項");
+ assert.equal(logic.receiptItemBrief([]),"");
+});
 test("ordering migration recreates module CHECK and all tables",()=>{
  const sql=new DatabaseSync(":memory:");
  for(const file of readdirSync(new URL("../migrations/",import.meta.url)).filter(x=>x.endsWith(".sql")).sort())
