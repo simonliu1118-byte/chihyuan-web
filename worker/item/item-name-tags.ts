@@ -22,6 +22,13 @@ export async function confirmedNameTagMap(db: D1Database): Promise<ItemNameTagMa
   return Object.fromEntries((rows.results ?? []).filter(row => isItemNameTagKind(row.kind)).map(row => [row.tag, row.kind]));
 }
 
+/** 商品清單（不含 Z 開頭費用代碼）目前有商品在用的已確認標籤，給清單篩選。 */
+export async function nameTagsInUse(db: D1Database): Promise<string[]> {
+  const rows = await db.prepare(`SELECT tag FROM item_name_tags WHERE status='confirmed' AND kind<>'notTag' AND tag IN (
+    SELECT substr(name,2,instr(name,'>')-2) FROM items WHERE substr(name,1,1)='<' AND item_no NOT LIKE 'Z%' AND erp_missing_since IS NULL)`).all<{ tag: string }>();
+  return (rows.results ?? []).map(row => row.tag);
+}
+
 /** 單一 GROUP BY：品名以 <標籤> 開頭的商品筆數（標籤 1–20 字、不含巢狀 < >）。 */
 async function itemCounts(db: D1Database): Promise<Map<string, number>> {
   const rows = await db.prepare(`SELECT t AS tag,COUNT(*) AS n FROM (

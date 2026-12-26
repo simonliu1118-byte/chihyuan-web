@@ -248,3 +248,48 @@ test('an open-settings request is taken once, only by its module, and expires',a
   assert.equal(mod.takeModuleSettingsRequest('items'),null,'a stale request is dropped');
  }finally{Date.now=realNow;delete globalThis.window}
 });
+
+test('標籤篩選：複選標籤、正常（沒有顯示標籤）、兩者合併，與分類和分頁並用',async()=>{
+ const f=botCenterFixture('ADMIN');
+ try{
+  grant(f,'ITEMS');
+  f.sql.exec('DELETE FROM items');
+  const add=f.sql.prepare("INSERT INTO items(item_no,name,base_unit,erp_category_code,is_active,created_at,updated_at) VALUES(?,?,'盒',?,?,?,?)");
+  for(const [no,name,category='A',active=1] of [['T1','<停售>手套'],['T2','<絕版>舊書','B'],['T3','<最後1支/暫缺>筆'],['T4','針灸針'],['T5','經絡圖','B'],
+   ['T6','<新標籤>待確認'],['T7','<輔行訣五臟用藥法要>解讀'],['T8','<停產>ERP 已刪除的商品','C',0],['Z1','運費']]) add.run(no,name,category,active,at,at);
+  f.sql.prepare("UPDATE items SET erp_missing_since=? WHERE item_no='T8'").run(at);
+  const get=async query=>{const r=await code.handleBusinessApiRoute(new Request('https://fixture.invalid/api/business/items?'+query,{headers:userAuth}),f.env,'x');const b=await r.json();return {status:r.status,next:b.data?.nextCursor,nos:b.data?.items.map(i=>i.itemNo)}};
+  const q=(tags,rest='')=>get(tags.map(t=>'nameTag='+encodeURIComponent(t)).join('&')+rest);
+  assert.deepEqual((await get('')).nos,['T1','T2','T3','T4','T5','T6','T7']);
+  assert.deepEqual((await q(['停售'])).nos,['T1']);
+  assert.deepEqual((await q(['停售','絕版','最後1支/暫缺'])).nos,['T1','T2','T3']);
+  // ERP 已刪除：清單、標籤篩選、分類都不出現，明細仍可開（舊單據連結）
+  assert.deepEqual((await q(['停產'])).nos,[]);assert.deepEqual((await get('q=T8')).nos,[]);
+  const gone='<ERP已刪除>';
+  assert.deepEqual((await q([gone])).nos,['T8']);assert.deepEqual((await q([gone,'停售'])).nos,['T1','T8']);
+  assert.deepEqual((await q([gone,'停產'])).nos,['T8']);assert.deepEqual((await q([gone],'&erpCategory=A')).nos,[]);
+  const goneId=f.sql.prepare("SELECT id FROM items WHERE item_no='T8'").get().id;
+  assert.equal((await code.handleBusinessApiRoute(new Request('https://fixture.invalid/api/business/items/'+goneId,{headers:userAuth}),f.env,'x')).status,200);
+  const cats=(await code.handleBusinessApiRoute(new Request('https://fixture.invalid/api/business/items/lookups',{headers:userAuth}),f.env,'x').then(r=>r.json())).data.erpCategories.map(c=>c.code);
+  assert.deepEqual(cats,['A','B']);
+  // 待確認與「不是標籤」畫面上沒有標籤，算正常；ERP 已無的不算
+  assert.deepEqual((await q([''])).nos,['T4','T5','T6','T7']);
+  assert.deepEqual((await q(['','絕版'])).nos,['T2','T4','T5','T6','T7']);
+  assert.deepEqual((await q(['','絕版'],'&erpCategory=B')).nos,['T2','T5']);
+  const first=await q([''],'&limit=2');assert.deepEqual(first.nos,['T4','T5']);
+  assert.deepEqual((await q([''],'&limit=2&cursor='+encodeURIComponent(first.next))).nos,['T6','T7']);
+  assert.deepEqual((await q(['沒有這個'])).nos,[]);
+  // 篩選選項只列有商品在用的；ERP 把標籤拿掉後自動消失，再出現就回來
+  const used=async()=>(await code.handleBusinessApiRoute(new Request('https://fixture.invalid/api/business/items/lookups',{headers:userAuth}),f.env,'x').then(r=>r.json())).data.nameTagsInUse.sort();
+  assert.deepEqual(await used(),['停售','最後1支/暫缺','絕版'].sort());
+  f.sql.exec("UPDATE items SET name='筆' WHERE item_no='T3'");assert.deepEqual(await used(),['停售','絕版'].sort());
+  f.sql.exec("UPDATE items SET name='<最後1支/暫缺>筆' WHERE item_no='T3'");assert.ok((await used()).includes('最後1支/暫缺'));
+  assert.equal((await q(['長'.repeat(21)])).status,422);
+ }finally{f.sql.close()}
+});
+
+test('商品清單用標籤篩選，不再有「使用中／已停用」狀態下拉',()=>{
+ const s=readFileSync('src/runtime/modules/ItemOperationalPage.tsx','utf8');
+ assert.match(s,/<CheckFilter label="商品標籤" allLabel="全部標籤"/);
+ assert.doesNotMatch(s,/全部狀態|已停用|activeFilter\b/);
+});

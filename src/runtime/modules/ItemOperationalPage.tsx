@@ -24,7 +24,8 @@ import { formatDate, formatItem } from "../../ui/foundation/format";
 import { unitFactorToBase } from "../../../shared/unit-conversion";
 import { parseScaled4, formatScaled4 } from "../../../shared/fixed-point";
 import { StatusChip } from "../../ui/primitives/StatusChip";
-import { ItemNameTagsContext, ItemNameWithTag } from "./item/ItemNameTag";
+import { ItemNameTagChip, ItemNameTagsContext, ItemNameWithTag } from "./item/ItemNameTag";
+import { ITEM_NAME_TAG_KINDS, ITEM_NAME_TAG_KIND_LABELS, ITEM_NAME_TAG_NONE, ITEM_ERP_DELETED } from "../../../shared/item-name-tag";
 import { Loading } from "../../ui/feedback/Loading";
 import { enterAdvancesFields } from "../../ui/foundation/enter-advance";
 import { LoadMoreRow, useLoadMore } from "../../ui/data/useLoadMore";
@@ -33,6 +34,7 @@ import { useConfirmation } from "../../ui/overlays/useConfirmation";
 import { MasterDetailBack, MasterDetailEmpty, useMasterDetailPane } from "../../ui/layout/MasterDetail";
 import { useCompactLayout } from "../../ui/foundation/useCompactLayout";
 import { DataViewToolbar } from "../../ui/data/DataViewToolbar";
+import { CheckFilter } from "../../ui/data/CheckFilter";
 import { ListRow } from "../../ui/mobile/ListRow";
 import { ActionBar } from "../../ui/mobile/ActionBar";
 import { OverflowMenu } from "../../ui/mobile/OverflowMenu";
@@ -146,7 +148,7 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
   const [platforms,setPlatforms]=useState<Awaited<ReturnType<typeof loadItemPlatforms>>>([]);
   const [query, setQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
-  const [activeFilter, setActiveFilter] = useState("");
+  const [tagFilter, setTagFilter] = useState<string[]>([]);
   const [editing, setEditing] = useState(false);
   const [refreshing,setRefreshing] = useState(false);
   const [syncJob,setSyncJob] = useState<string|null>(null);
@@ -260,11 +262,10 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
     let cancelled = false;
     const timer = window.setTimeout(() => {
       setLoadingList(true);
-      const isActive = activeFilter === "active" ? true : activeFilter === "inactive" ? false : undefined;
       const listQuery = {
         q: query.trim() || undefined,
         erpCategory: categoryFilter || undefined,
-        isActive,
+        nameTags: tagFilter.length ? tagFilter : undefined,
         limit: 100,
       };
       void searchItems(listQuery)
@@ -292,7 +293,7 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [query, categoryFilter, activeFilter, refreshEpoch, editing]);
+  }, [query, categoryFilter, tagFilter, refreshEpoch, editing]);
 
   useEffect(() => {
     if (selectedId == null) {
@@ -338,6 +339,14 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
 
   // 清單分類篩選用 ERP 商品分類 (V0.33.1): items come from ERP, the website's own categories are unused.
   const categories = useMemo(() => lookups?.erpCategories ?? [], [lookups]);
+  /** 標籤篩選：正常（沒有標籤）＋已確認的品名標籤，依分類分組；只列目前有商品在用的，ERP 拿掉就自動消失。 */
+  const tagGroups = useMemo(() => {
+    const used = new Set(lookups?.nameTagsInUse);
+    const tags = Object.entries(lookups?.nameTags ?? {}).filter(([tag]) => used.has(tag)).sort(([a], [b]) => a.localeCompare(b, "zh-TW", { numeric: true }));
+    return [{ key: "none", options: [{ value: ITEM_NAME_TAG_NONE, label: "正常" }, { value: ITEM_ERP_DELETED, label: "ERP 已刪除" }] },
+      ...ITEM_NAME_TAG_KINDS.map(kind => ({ key: kind, label: ITEM_NAME_TAG_KIND_LABELS[kind],
+        options: tags.filter(([, of]) => of === kind).map(([tag]) => ({ value: tag, label: tag, view: <ItemNameTagChip tag={tag} kind={kind}/> })) }))];
+  }, [lookups]);
 
   async function selectItem(id: number) {
     if (busy || !(await canLeave())) return;
@@ -461,9 +470,7 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
       <option value="">全部分類</option>
       {categories.map(row=><option key={row.code} value={row.code}>{row.name||row.code}</option>)}
     </select>
-    <select className="cy-op-input" aria-label="商品狀態" value={activeFilter} onChange={event=>setActiveFilter(event.target.value)}>
-      <option value="">全部狀態</option><option value="active">使用中</option><option value="inactive">已停用</option>
-    </select>
+    <CheckFilter label="商品標籤" allLabel="全部標籤" groups={tagGroups} value={tagFilter} onChange={setTagFilter} inline={compact}/>
   </div>;
 
 
@@ -555,7 +562,7 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
       <section className="cy-op-panel cy-md-list" aria-label="商品清單">
         {compact?<DataViewToolbar searchValue={query} onSearchChange={setQuery} searchLabel="搜尋商品"
           searchPlaceholder="搜尋現行／歷史品號、名稱、規格"
-          filters={itemFilters} activeFilterCount={[categoryFilter,activeFilter].filter(Boolean).length}
+          filters={itemFilters} activeFilterCount={[categoryFilter,tagFilter.length].filter(Boolean).length}
           resultSummary={loadingList?"載入中":paging.hasMore?`已載入 ${rows.length} 筆，還有更多`:`共 ${rows.length} 筆`}/>
         :<div className="cy-md-toolbar">
           <div className="cy-md-toolbar-lead">
@@ -568,13 +575,13 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
           {!compact&&rows.some(row=>row.plannedItemNo)?<div className="cy-item-list-head"><span>商品</span><span>新品號（預定）</span></div>:null}
           {rows.map(row=>compact
             ?<ListRow key={row.id} label={[row.itemNo,row.name].filter(Boolean).join(" ")} title={<>{row.itemNo?row.itemNo+" ":""}<ItemNameWithTag name={row.name}/></>} subtitle={row.plannedItemNo?`新品號 ${row.plannedItemNo}`:undefined}
-               trailing={row.isActive?<small>{categoryName(row)}</small>:<StatusChip>已停用</StatusChip>}
+               trailing={row.isActive?<small>{categoryName(row)}</small>:<StatusChip>ERP 已刪除</StatusChip>}
                selected={selectedId===row.id} onClick={()=>void selectItem(row.id)}/>
             :<button key={row.id} type="button" className={`cy-op-list-row cy-item-row ${selectedId===row.id?"active":""}`}
                aria-current={selectedId===row.id?"true":undefined} onClick={()=>void selectItem(row.id)}>
                <strong title={[row.itemNo,row.name].filter(Boolean).join(" ")}><span className="cy-list-row-no">{row.itemNo}</span><ItemNameWithTag name={row.name}/></strong>
                {row.plannedItemNo?<span className="cy-nowrap" aria-label="新品號（預定）">{row.plannedItemNo}</span>:null}
-               {row.isActive?<small>{categoryName(row)}</small>:<StatusChip>已停用</StatusChip>}
+               {row.isActive?<small>{categoryName(row)}</small>:<StatusChip>ERP 已刪除</StatusChip>}
              </button>)}
           {loadingList && rows.length === 0 ? <Loading /> : null}
           {!loadingList && rows.length === 0 ? <div className="cy-op-empty">沒有符合條件的商品。</div> : null}
@@ -608,9 +615,9 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
           <div>
             <div className="cy-record-header">
               <div>
-                {/* One line (user 2026-12-09): 品號｜品名, 已停用 when retired, and only the ERP sync time. */}
+                {/* One line (user 2026-12-09): 品號｜品名, ERP 已刪除 when ERP no longer has it, and only the ERP sync time. */}
                 <h2 className="cy-item-title"><span className="cy-item-title-text">{selected.itemNo}{selected.itemNo&&selected.name?"｜":""}<ItemNameWithTag name={selected.name}/></span>
-                  {!selected.isActive ? <StatusChip>已停用</StatusChip> : null}
+                  {!selected.isActive ? <StatusChip>ERP 已刪除</StatusChip> : null}
                   {syncedAt ? <small className="cy-nowrap">高雄 ERP 同步 {formatDateTime(syncedAt)}</small> : null}</h2>
               </div>
               <div className="cy-record-actions">

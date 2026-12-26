@@ -24,6 +24,8 @@ export interface ItemModuleLookups {
   erpCategories: readonly { code: string; name: string | null }[];
   /** 已確認要顯示成標籤的品名開頭標籤（標籤文字 → 分類），一次送出，畫面不逐列查詢。 */
   nameTags: ItemNameTagMap;
+  /** 目前商品清單真的有在用的已確認標籤；篩選只列這些，ERP 拿掉後自動消失。 */
+  nameTagsInUse: readonly string[];
 }
 
 export interface CustomerItemOption {

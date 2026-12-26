@@ -8,7 +8,7 @@ import type {
   SalesWorkOrderModuleLookups,
 } from "../../shared/business-lookups";
 import type { LookupSetting, RegionSetting } from "../../shared/settings";
-import { confirmedNameTagMap } from "../item/item-name-tags";
+import { confirmedNameTagMap, nameTagsInUse } from "../item/item-name-tags";
 import { unitDisplayLabel, type UnitConversionEdge } from "../../shared/unit-conversion";
 
 type LookupRow = {
@@ -352,13 +352,14 @@ export class BusinessLookupService {
       "SELECT id,code,name,parent_id,sort_order,is_active,updated_at FROM item_categories ORDER BY sort_order,id",
     ).all<LookupRow>();
     const erp = await this.db.prepare(
-      "SELECT erp_category_code AS code,MAX(erp_category_name) AS name FROM items WHERE erp_category_code IS NOT NULL AND erp_category_code<>'' GROUP BY erp_category_code ORDER BY erp_category_code",
+      "SELECT erp_category_code AS code,MAX(erp_category_name) AS name FROM items WHERE erp_category_code IS NOT NULL AND erp_category_code<>'' AND erp_missing_since IS NULL GROUP BY erp_category_code ORDER BY erp_category_code",
     ).all<{ code: string; name: string | null }>();
     return {
       actor,
       itemCategories: (result.results ?? []).map(toLookup),
       erpCategories: erp.results ?? [],
       nameTags: await confirmedNameTagMap(this.db),
+      nameTagsInUse: await nameTagsInUse(this.db),
     };
   }
 }

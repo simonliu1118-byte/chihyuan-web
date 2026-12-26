@@ -18,7 +18,7 @@ const tone = {running:"info",succeeded:"success",failed:"danger"} as const;
 const kinds = {ITEM_SYNC:"全量同步",ITEM_DETAIL_SYNC:"庫別輪替",ITEM_NO:"單筆"} as const;
 const sources = {manual:"手動",scheduled:"排程",single:"單筆"} as const;
 /** Only the counts that happened, so a run reads 「讀取 3000・新增 6・更新 37」 in a 560px dialog (user 2026-12-09). */
-const summary = (run:ItemSyncRun) => [["讀取",run.read_count],["新增",run.added_count],["更新",run.updated_count],["停用",run.retired_count],
+const summary = (run:ItemSyncRun) => [["讀取",run.read_count],["新增",run.added_count],["更新",run.updated_count],["ERP 已刪除",run.retired_count],
   ["恢復",run.restored_count],["失敗",run.failed_count]].filter(([label,count])=>label==="讀取"||Number(count)>0).map(([label,count])=>label+" "+count).join("・");
 
 /** 商品設定 › ERP 同步 (V0.33.1): moved out of the item list toolbar into the module settings dialog. */
