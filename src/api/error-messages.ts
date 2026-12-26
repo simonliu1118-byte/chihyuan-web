@@ -84,6 +84,8 @@ const messages: Record<string, string> = {
   VALIDATION_ERROR: "輸入資料不符合要求，請檢查各欄位。",
   CUSTOMER_NO_CONFLICT: "此客戶編號已被使用，請確認後重新輸入。",
   CUSTOMER_NO_UNCHANGED: "新客戶編號與原編號相同，無需變更。",
+  CUSTOMER_NO_ERP_MANAGED: "這位客戶已由 ERP 同步，客戶編號以 ERP 為準，網站不能修改。",
+  CUSTOMER_SYNC_ACTIVE: "已有客戶全量同步在排隊或執行中。",
   CUSTOMER_NO_CONTROLLED_ACTION_REQUIRED: "請使用客戶編號變更功能修改編號。",
   DUPLICATE_TAX_ID_CONFIRM_REQUIRED: "統一編號與其他客戶重複，請確認後再儲存。",
   CUSTOMER_FREQUENT_ITEM_CONFLICT: "此常用商品已存在，請勿重複新增。",

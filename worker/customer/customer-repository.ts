@@ -1,3 +1,5 @@
+import { customerRegionCode, type ErpCustomerProfile } from "../../shared/customer-erp-sync";
+import type { ErpLockedProfile } from "./customer-validation";
 import type {
   CustomerAddress,
   CustomerContact,
@@ -42,6 +44,8 @@ type CustomerSummaryRow = {
   status_id: number | null;
   status_code: string | null;
   status_name: string | null;
+  erp_synced_at: string | null;
+  erp_missing_since: string | null;
   revision: number;
   updated_at: string;
 };
@@ -50,6 +54,7 @@ type CustomerDetailRow = CustomerSummaryRow & {
   updated_by_id: number | null;
   updated_by_employee_no: string | null;
   updated_by_display_name: string | null;
+  erp_profile_json: string | null;
   created_at: string;
 };
 
@@ -166,6 +171,8 @@ const CUSTOMER_SELECT_FIELDS = `
     cs.id AS status_id,
     cs.code AS status_code,
     cs.name AS status_name,
+    c.erp_synced_at,
+    c.erp_missing_since,
     c.revision,
     c.updated_at
 `;
@@ -181,7 +188,7 @@ const CUSTOMER_FROM = `
 
 const CUSTOMER_SUMMARY_SELECT = `SELECT ${CUSTOMER_SELECT_FIELDS} ${CUSTOMER_FROM}`;
 const CUSTOMER_DETAIL_SELECT = `SELECT ${CUSTOMER_SELECT_FIELDS},
-  c.created_at, ub.id AS updated_by_id, ub.employee_no AS updated_by_employee_no, ub.display_name AS updated_by_display_name
+  c.created_at, c.erp_profile_json, ub.id AS updated_by_id, ub.employee_no AS updated_by_employee_no, ub.display_name AS updated_by_display_name
   ${CUSTOMER_FROM} LEFT JOIN app_members AS ub ON ub.id = c.updated_by`;
 
 function toLookup(
@@ -218,6 +225,8 @@ function toSummary(row: CustomerSummaryRow): CustomerSummary {
             displayName: row.owner_display_name,
           },
     status: toLookup(row.status_id, row.status_code, row.status_name),
+    erpSyncedAt: row.erp_synced_at ?? null,
+    erpMissingSince: row.erp_missing_since ?? null,
     revision: row.revision,
     updatedAt: row.updated_at,
   };
@@ -290,6 +299,8 @@ export class CustomerRepository {
       where.push(`${column} = ?`);
       params.push(value);
     }
+    // ERP 已刪除的客戶平常不列出，勾「ERP 已刪除」才只列它們（V0.34.22，比照商品）。
+    where.push(query.erpDeleted ? "c.erp_missing_since IS NOT NULL" : "c.erp_missing_since IS NULL");
 
     const cursorId = decodeCursor(query.cursor);
     if (query.cursor && cursorId == null) {
@@ -366,6 +377,7 @@ export class CustomerRepository {
 
     return {
       ...toSummary(master),
+      erpProfile: master.erp_profile_json ? JSON.parse(master.erp_profile_json) as ErpCustomerProfile : null,
       createdAt: master.created_at,
       updatedBy: master.updated_by_id == null ? null : { id: master.updated_by_id, employeeNo: master.updated_by_employee_no, displayName: master.updated_by_display_name },
       phones: phones.map<CustomerPhone>((row) => ({
@@ -456,6 +468,22 @@ export class CustomerRepository {
       .bind(customerNo, excludeCustomerId)
       .first<{ found: number }>();
     return row != null;
+  }
+
+  /** ERP 管理的客戶（曾由 ERP 同步）由 ERP 來、網站不能改的欄位與目前值；網站客戶回傳 null（V0.34.22）。 */
+  async erpLockedProfile(customerId: number): Promise<ErpLockedProfile | null> {
+    const row = await this.db.prepare(`SELECT customer_no,short_name,full_name,tax_id,customer_category_id,region_id,
+        owner_employee_id,erp_profile_json FROM customers WHERE id=?1 AND erp_synced_at IS NOT NULL`).bind(customerId)
+      .first<{ customer_no: string|null; short_name: string; full_name: string|null; tax_id: string|null; customer_category_id: number|null;
+        region_id: number|null; owner_employee_id: number|null; erp_profile_json: string|null }>();
+    if (!row) return null;
+    const profile = JSON.parse(row.erp_profile_json ?? '{"version":1,"fields":{}}') as ErpCustomerProfile;
+    const locked: ErpLockedProfile = { customerNo: row.customer_no, shortName: row.short_name, fullName: row.full_name, taxId: row.tax_id };
+    // 分類、地區、負責業務只在 ERP 有值時才鎖；ERP 空白（或對不到網站代碼）時網站可自己填。
+    if (profile.fields.型態別) locked.customerCategoryId = row.customer_category_id;
+    if (customerRegionCode(profile)) locked.regionId = row.region_id;
+    if (profile.fields.業務人員 && row.owner_employee_id != null) locked.ownerEmployeeId = row.owner_employee_id;
+    return locked;
   }
 
   async getRecordVersion(customerId: number): Promise<CustomerRecordVersion | null> {

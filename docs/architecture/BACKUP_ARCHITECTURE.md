@@ -366,3 +366,5 @@ V0.33.47（0108）：`CURRENT_MIGRATION` 為 `0109_item_photos`；新增納入�
 V0.34.11（0114）：`CURRENT_MIGRATION` 為 `0114_worklog_return_and_types`；新增納入備份的 `work_log_types`（日誌類型），`work_logs` 多 `returned_by`／`returned_at`／`return_reason`。只新增資料表與可空欄位，不需資料升級；舊備份補空表、欄位為 NULL。
 
 V0.34.13（0115）：`CURRENT_MIGRATION` 為 `0115_worklog_platform_multi_color`；新增納入備份的 `work_log_entry_platforms`，`work_log_platforms` 多可空欄位 `color`。0115 之前的備份還原時，依 `work_log_entries.platform_id` 產生平台關聯（與 migration 相同的複製）；`color` 為 NULL。
+
+V0.34.22（0116）：`CURRENT_MIGRATION` 為 `0116_customer_erp_sync`；`customers` 多三個可空欄位 `erp_profile_json`／`erp_synced_at`／`erp_missing_since`，新增納入備份的 `customer_erp_sync_runs`；`customer_erp_sync_pages` 為暫存，不備份。舊備份三欄為 NULL，客戶視為網站自建，下次同步依客戶代號併入。

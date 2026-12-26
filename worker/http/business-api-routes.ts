@@ -4,6 +4,7 @@ import type { CustomerSearchQuery } from "../../shared/customer";
 import type { DefectSearchQuery, DefectStatusCode } from "../../shared/defect";
 import type { ItemSearchQuery } from "../../shared/item";
 import { requireModuleAccess, type ModuleGateSuccess } from "../auth/guard";
+import { customerSyncRuns, startCustomerSync } from "../customer/customer-erp-sync";
 import { CustomerService, CustomerServiceError } from "../customer/customer-service";
 import { CustomerRelatedService, CustomerRelatedServiceError } from "../customer/customer-related-service";
 import { DefectService, DefectServiceError } from "../defect/defect-service";
@@ -103,6 +104,7 @@ function customerSearch(url: URL): CustomerSearchQuery {
     regionId: positiveInteger(url.searchParams.get("regionId"), "regionId"),
     ownerDepartmentId: positiveInteger(url.searchParams.get("ownerDepartmentId"), "ownerDepartmentId"),
     ownerEmployeeId: positiveInteger(url.searchParams.get("ownerEmployeeId"), "ownerEmployeeId"),
+    erpDeleted: url.searchParams.get("erpDeleted") === "1" || undefined,
     limit: boundedLimit(url.searchParams.get("limit")),
     cursor: url.searchParams.get("cursor")?.trim() || undefined,
   };
@@ -231,6 +233,18 @@ async function handleCustomers(
     const taxId = url.searchParams.get("taxId");
     const exclude = positiveInteger(url.searchParams.get("excludeCustomerId"), "excludeCustomerId") ?? null;
     return success(await service.checkTaxId(taxId, exclude), requestId);
+  }
+
+  // 客戶 ERP 同步（V0.34.22）：管理員看最近紀錄、手動提出一次全量同步；每天也會自動同步。
+  if (url.pathname === "/api/business/customers/erp-sync") {
+    if (guarded.gate.principal.workspaceRole === "USER")
+      return failure({code:"ACCESS_DENIED",message:"僅管理員可管理 ERP 同步"},requestId,403);
+    if (request.method === "GET") return success({runs:await customerSyncRuns(env.DB,20)},requestId);
+    if (request.method === "POST") {
+      const id = await startCustomerSync(env.DB,context.now,"manual",context.actorMemberId);
+      if (!id) return failure({code:"CUSTOMER_SYNC_ACTIVE",message:"已有客戶全量同步在排隊或執行中"},requestId,409);
+      return success({id},requestId,{status:202});
+    }
   }
 
   if (url.pathname === "/api/business/customers") {

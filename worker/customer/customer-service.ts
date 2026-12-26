@@ -25,6 +25,7 @@ import {
   type NormalizedCreateCustomerRequest,
   type NormalizedCustomerProfile,
   type NormalizedUpdateCustomerRequest,
+  type ErpLockedProfile,
 } from "./customer-validation";
 
 export type CustomerServiceErrorCode =
@@ -33,6 +34,7 @@ export type CustomerServiceErrorCode =
   | "CUSTOMER_NO_CONFLICT"
   | "CUSTOMER_NO_CONTROLLED_ACTION_REQUIRED"
   | "CUSTOMER_NO_UNCHANGED"
+  | "CUSTOMER_NO_ERP_MANAGED"
   | "DUPLICATE_TAX_ID_CONFIRM_REQUIRED";
 
 export class CustomerServiceError extends Error {
@@ -222,6 +224,8 @@ export class CustomerService {
     const input = normalizeChangeCustomerNumberRequest(raw);
     const current = await this.repository.getRecordVersion(id);
     if (!current) throw new CustomerServiceError("CUSTOMER_NOT_FOUND", 404, "Customer not found");
+    if (await this.repository.erpLockedProfile(id))
+      throw new CustomerServiceError("CUSTOMER_NO_ERP_MANAGED", 409, "客戶代號由 ERP 管理，網站不能改");
     if (current.revision !== input.expectedRevision) {
       throw new CustomerServiceError(
         "CUSTOMER_REVISION_CONFLICT",
@@ -260,7 +264,8 @@ export class CustomerService {
     raw: unknown,
   ): Promise<NormalizedUpdateCustomerRequest> {
     const id = normalizeCustomerId(customerId);
-    const input = normalizeUpdateCustomerRequest(raw);
+    const locked = await this.repository.erpLockedProfile(id);
+    const input = normalizeUpdateCustomerRequest(raw, locked);
     const current = await this.repository.getRecordVersion(id);
     if (!current) {
       throw new CustomerServiceError("CUSTOMER_NOT_FOUND", 404, "Customer not found");
@@ -282,14 +287,20 @@ export class CustomerService {
       );
     }
 
-    await this.assertReferences(input);
+    await this.assertReferences(input, locked);
     assertOwnedChildren(await this.repository.findForeignChildIds(id, ownedChildIds(input)));
-    await this.assertDuplicateTaxIdAcknowledged(input, id);
+    // 統一編號由 ERP 來時，重複與否由 ERP 決定，網站不再要求確認。
+    if (!locked) await this.assertDuplicateTaxIdAcknowledged(input, id);
     return input;
   }
 
-  private async assertReferences(profile: NormalizedCustomerProfile): Promise<void> {
-    const errors = await this.repository.validateReferences(referenceIds(profile));
+  private async assertReferences(profile: NormalizedCustomerProfile, locked: ErpLockedProfile | null = null): Promise<void> {
+    // ERP 帶來的分類、地區、負責業務不必是網站上啟用中的選項，不檢查（V0.34.22）。
+    const checked = locked ? { ...profile,
+      customerCategoryId: Object.hasOwn(locked, "customerCategoryId") ? null : profile.customerCategoryId,
+      regionId: Object.hasOwn(locked, "regionId") ? null : profile.regionId,
+      ownerEmployeeId: Object.hasOwn(locked, "ownerEmployeeId") ? null : profile.ownerEmployeeId } : profile;
+    const errors = await this.repository.validateReferences(referenceIds(checked));
     assertReferenceErrors(errors);
   }
 

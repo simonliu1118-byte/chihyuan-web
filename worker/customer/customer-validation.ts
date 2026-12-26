@@ -278,30 +278,40 @@ function normalizeProspectItems(input: Record<string, unknown>, errors: Record<s
   });
 }
 
-function normalizeProfile(raw: unknown): NormalizedCustomerProfile {
-  const input = asObject(raw);
+/**
+ * ERP 管理的客戶（V0.34.22，使用者 2026-12-27）：由 ERP 來的欄位網站不能改，才會與 ERP 一致。
+ * 這些欄位不看送來的值、也不套網站的格式限制（ERP 的簡稱可能超過網站的 10 字），一律沿用目前存的 ERP 值。
+ */
+export type ErpLockedProfile = Partial<Pick<NormalizedCustomerProfile,
+  "customerNo" | "shortName" | "fullName" | "taxId" | "customerCategoryId" | "regionId" | "ownerEmployeeId">>;
+
+function normalizeProfile(raw: unknown, locked: ErpLockedProfile | null = null): NormalizedCustomerProfile {
+  const source = asObject(raw);
+  const input: Record<string, unknown> = locked ? { ...source } : source;
+  if (locked) for (const key of Object.keys(locked)) delete input[key];
   const bag = new ValidationBag(input);
   const errors: Record<string, string> = {};
 
-  const customerNo = bag.optionalText("customerNo", { maxLength: CUSTOMER_LIMITS.customerNo });
-  const shortName = bag.requiredText("shortName", { maxLength: CUSTOMER_LIMITS.shortName }) ?? "";
+  const has = (key: keyof ErpLockedProfile) => locked != null && Object.hasOwn(locked, key);
+  const customerNo = has("customerNo") ? locked!.customerNo ?? null : bag.optionalText("customerNo", { maxLength: CUSTOMER_LIMITS.customerNo });
+  const shortName = has("shortName") ? locked!.shortName ?? "" : bag.requiredText("shortName", { maxLength: CUSTOMER_LIMITS.shortName }) ?? "";
   // Required (user 2026-11-03): 簡稱、全稱、分類、地區、狀態. Contacts and addresses are optional throughout.
-  const fullName = bag.requiredText("fullName", { maxLength: 240 });
-  const taxId = bag.optionalText("taxId", { maxLength: 8 });
+  const fullName = has("fullName") ? locked!.fullName ?? null : bag.requiredText("fullName", { maxLength: 240 });
+  const taxId = has("taxId") ? locked!.taxId ?? null : bag.optionalText("taxId", { maxLength: 8 });
   const paymentTerms = bag.optionalText("paymentTerms", { maxLength: CUSTOMER_LIMITS.termsLength });
   const invoiceType = bag.optionalText("invoiceType", { maxLength: CUSTOMER_LIMITS.termsLength });
-  const customerCategoryId = bag.requiredPositiveInteger("customerCategoryId");
-  const regionId = bag.requiredPositiveInteger("regionId");
+  const customerCategoryId = has("customerCategoryId") ? locked!.customerCategoryId ?? null : bag.requiredPositiveInteger("customerCategoryId");
+  const regionId = has("regionId") ? locked!.regionId ?? null : bag.requiredPositiveInteger("regionId");
   const ownerDepartmentId = bag.optionalPositiveInteger("ownerDepartmentId");
-  const ownerEmployeeId = bag.optionalPositiveInteger("ownerEmployeeId");
+  const ownerEmployeeId = has("ownerEmployeeId") ? locked!.ownerEmployeeId ?? null : bag.optionalPositiveInteger("ownerEmployeeId");
   const customerStatusId = bag.requiredPositiveInteger("customerStatusId");
 
   Object.assign(errors, bag.fields());
 
-  if (taxId != null && !/^\d{8}$/.test(taxId)) {
+  if (!has("taxId") && taxId != null && !/^\d{8}$/.test(taxId)) {
     errors.taxId = "統一編號需為 8 碼數字";
   }
-  if (customerNo != null && !CUSTOMER_NO_PATTERN.test(customerNo)) errors.customerNo = "客戶編號只能是英文或數字";
+  if (!has("customerNo") && customerNo != null && !CUSTOMER_NO_PATTERN.test(customerNo)) errors.customerNo = "客戶編號只能是英文或數字";
 
   const phones = normalizePhones(input, errors);
   const contacts = normalizeContacts(input, errors);
@@ -342,9 +352,9 @@ export function normalizeCreateCustomerRequest(raw: unknown): NormalizedCreateCu
   return normalizeProfile(raw as CreateCustomerRequest);
 }
 
-export function normalizeUpdateCustomerRequest(raw: unknown): NormalizedUpdateCustomerRequest {
+export function normalizeUpdateCustomerRequest(raw: unknown, locked: ErpLockedProfile | null = null): NormalizedUpdateCustomerRequest {
   const input = asObject(raw as UpdateCustomerRequest);
-  const normalized = normalizeProfile(input);
+  const normalized = normalizeProfile(input, locked);
   const bag = new ValidationBag(input);
   const expectedRevision = bag.requiredPositiveInteger("expectedRevision");
   bag.throwIfInvalid();
