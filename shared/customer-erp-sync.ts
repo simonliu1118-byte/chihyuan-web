@@ -61,7 +61,7 @@ export const CUSTOMER_SYNC_TIME = "01:30";
 /** The first query program version that can run CUSTOMER_SYNC; scheduled runs wait until the Agent reports it. */
 export const CUSTOMER_SYNC_MIN_AGENT_VERSION = "1.4.8";
 export function agentSupportsCustomerSync(version: string | null | undefined) {
-  const parts = /^v?(\d+)\.(\d+)\.(\d+)/.exec(version?.trim() ?? "");
+  const parts = /^v?(\d+)\.(\d+)\.(\d+)/i.exec(version?.trim() ?? "");
   if (!parts) return false;
   const min = CUSTOMER_SYNC_MIN_AGENT_VERSION.split(".").map(Number);
   for (let i = 0; i < 3; i++) { const n = Number(parts[i+1]); if (n !== min[i]) return n > min[i]; }
@@ -126,4 +126,27 @@ export function parseCustomerSyncTarget(raw: Record<string, unknown>): ItemSyncT
   if (raw.codes === undefined && validItemSyncCode(raw.codeFrom) && validItemSyncCode(raw.codeTo) && raw.codeFrom <= raw.codeTo)
     return { codeFrom: raw.codeFrom, codeTo: raw.codeTo };
   throw new ErpSyncInputError("ERP 客戶代號範圍不正確");
+}
+
+/**
+ * 網站電話、地址與 ERP「完全相同」的判斷（使用者 2026-12-27：ERP 的排第一，網站填的排後面；碰到完全相同的自動取代）。
+ * 電話只比數字（分機也算進去），地址去掉郵遞區號、空白並把「台」當「臺」。同步時刪掉網站那筆，畫面上也不重複顯示。
+ */
+export const ERP_CUSTOMER_ADDRESS_KINDS = ["登記", "發票", "送貨", "文件"] as const;
+export const customerPhoneKey = (number: string, extension = "") => (number + extension).replace(/\D/g, "");
+export const customerAddressKey = (value: string) =>
+  value.trim().replace(/^\d+\s*/, "").replace(/^(?:臺灣|台灣)/, "").replace(/台/g, "臺").replace(/\s/g, "");
+export function erpCustomerAddress(profile: ErpCustomerProfile, kind: typeof ERP_CUSTOMER_ADDRESS_KINDS[number]) {
+  const f = profile.fields as Partial<Record<string, string>>;
+  return { postalCode: f[`${kind}郵遞區號`] ?? "", address: [f[`${kind}地址(一)`], f[`${kind}地址(二)`]].filter(Boolean).join("") };
+}
+export function erpCustomerContactKeys(profile: ErpCustomerProfile) {
+  const f = profile.fields;
+  const keys = (values: (string | undefined)[]) => new Set(values.map(value => value ?? "").filter(Boolean));
+  return {
+    phones: keys([customerPhoneKey(f.TEL_NO ?? ""), customerPhoneKey(f.行動電話 ?? "")]),
+    faxes: keys([customerPhoneKey(f["FAX NO"] ?? "")]),
+    addresses: keys(ERP_CUSTOMER_ADDRESS_KINDS.map(kind => customerAddressKey(erpCustomerAddress(profile, kind).address))),
+    names: keys([f.連絡人?.trim(), f.負責人?.trim()]),
+  };
 }

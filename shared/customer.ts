@@ -32,7 +32,7 @@ export interface CustomerSummary {
 }
 
 /** Row limits and formats agreed for the customer sheet (user 2026-11-03); the Worker enforces them. */
-export const CUSTOMER_LIMITS = { customerNo: 10, shortName: 10, faxes: 3, notes: 20, importantNotes: 5, noteLength: 100, visitSubject: 16, termsLength: 20 } as const;
+export const CUSTOMER_LIMITS = { customerNo: 10, shortName: 10, notes: 20, importantNotes: 5, noteLength: 100, visitSubject: 16, termsLength: 20 } as const;
 /** Preset choices for 付款條件 and 發票開立; anything else is typed under 其他 (user 2026-11-03). */
 export const PAYMENT_TERMS_PRESETS = ["月結", "收現"] as const;
 export const INVOICE_TYPE_PRESETS = ["外加", "內含"] as const;
@@ -185,12 +185,13 @@ export interface ChangeCustomerNumberRequest {
 
 export interface CustomerSearchQuery {
   q?: string;
-  customerCategoryId?: number;
-  customerStatusId?: number;
-  regionId?: number;
-  ownerDepartmentId?: number;
-  ownerEmployeeId?: number;
-  /** true 只列 ERP 已刪除的客戶；未指定時不列（比照商品）。 */
+  /** 篩選可複選（V0.34.26）：同一欄任一符合即列出；網址重複帶同一參數。 */
+  customerCategoryId?: number | readonly number[];
+  customerStatusId?: number | readonly number[];
+  regionId?: number | readonly number[];
+  ownerDepartmentId?: number | readonly number[];
+  ownerEmployeeId?: number | readonly number[];
+  /** true 列出 ERP 已刪除的客戶（與客戶狀態篩選同一組，任一符合即列）；未指定時不列（比照商品）。 */
   erpDeleted?: boolean;
   limit?: number;
   cursor?: string;

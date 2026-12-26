@@ -319,7 +319,6 @@ function normalizeProfile(raw: unknown, locked: ErpLockedProfile | null = null):
   const notes = normalizeNotes(input, errors);
   const profileNotes = normalizeProfileNotes(input, errors);
   const prospectItems = normalizeProspectItems(input, errors);
-  if (phones.filter(row => row.kind === "FAX").length > CUSTOMER_LIMITS.faxes) errors.phones = `傳真最多 ${CUSTOMER_LIMITS.faxes} 筆`;
   if (notes.length > CUSTOMER_LIMITS.notes) errors.notes = `備註最多 ${CUSTOMER_LIMITS.notes} 筆`;
   else if (notes.filter(row => row.isImportant).length > CUSTOMER_LIMITS.importantNotes) errors.notes = `重要備註最多 ${CUSTOMER_LIMITS.importantNotes} 筆`;
   const confirmDuplicateTaxId = optionalBoolean(input, "confirmDuplicateTaxId", errors);

@@ -259,9 +259,9 @@ function normalizeLimit(value: number | undefined): number {
   return Math.min(value, 100);
 }
 
-function optionalPositive(value: number | undefined): number | null {
-  if (value == null) return null;
-  return Number.isInteger(value) && value > 0 ? value : null;
+function positiveList(value: number | readonly number[] | undefined): readonly number[] {
+  if (value == null) return [];
+  return uniquePositiveIds(typeof value === "number" ? [value] : value);
 }
 
 function uniquePositiveIds(ids: readonly number[]): readonly number[] {
@@ -287,20 +287,28 @@ export class CustomerRepository {
       params.push(like, like, like, like);
     }
 
-    const filters: readonly [string, number | null][] = [
-      ["c.customer_category_id", optionalPositive(query.customerCategoryId)],
-      ["c.customer_status_id", optionalPositive(query.customerStatusId)],
-      ["c.region_id", optionalPositive(query.regionId)],
-      ["c.owner_department_id", optionalPositive(query.ownerDepartmentId)],
-      ["c.owner_employee_id", optionalPositive(query.ownerEmployeeId)],
+    const filters: readonly [string, readonly number[]][] = [
+      ["c.customer_category_id", positiveList(query.customerCategoryId)],
+      ["c.region_id", positiveList(query.regionId)],
+      ["c.owner_department_id", positiveList(query.ownerDepartmentId)],
+      ["c.owner_employee_id", positiveList(query.ownerEmployeeId)],
     ];
-    for (const [column, value] of filters) {
-      if (value == null) continue;
-      where.push(`${column} = ?`);
-      params.push(value);
+    for (const [column, values] of filters) {
+      if (!values.length) continue;
+      where.push(`${column} IN (${values.map(() => "?").join(",")})`);
+      params.push(...values);
     }
-    // ERP 已刪除的客戶平常不列出，勾「ERP 已刪除」才只列它們（V0.34.22，比照商品）。
-    where.push(query.erpDeleted ? "c.erp_missing_since IS NOT NULL" : "c.erp_missing_since IS NULL");
+    // ERP 已刪除的客戶平常不列出（V0.34.22，比照商品）。篩選「ERP 已刪除」與客戶狀態同一組，任一符合即列（V0.34.26）：
+    // 只勾 ERP 已刪除＝只列已刪除；同時勾狀態＝該狀態的現有客戶＋已刪除。
+    const statuses = positiveList(query.customerStatusId);
+    const statusSql = statuses.length ? `c.customer_status_id IN (${statuses.map(() => "?").join(",")})` : null;
+    if (query.erpDeleted) {
+      where.push(statusSql ? `(c.erp_missing_since IS NOT NULL OR (c.erp_missing_since IS NULL AND ${statusSql}))` : "c.erp_missing_since IS NOT NULL");
+    } else {
+      where.push("c.erp_missing_since IS NULL");
+      if (statusSql) where.push(statusSql);
+    }
+    if (statusSql) params.push(...statuses);
 
     const cursorId = decodeCursor(query.cursor);
     if (query.cursor && cursorId == null) {

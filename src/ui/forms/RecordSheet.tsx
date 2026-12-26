@@ -74,13 +74,18 @@ export interface RowColumn<T> {
  * Repeating rows under a sheet: 項次 first; while editing, the toolbar appends rows and each row can be removed. While viewing, a section with no rows still shows its
  * header and one row of dashes (user 2026-11-03), unless `hideWhenEmpty`.
  */
-export function RecordRows<T>({ title, addLabel, editing, columns, rows, rowKey, max, busy = false, hideWhenEmpty = false, grid, onInsert, onRemove, className = "" }: {
+export function RecordRows<T>({ title, addLabel, editing, columns, rows, fixedRows = [], rowKey, max, busy = false, hideWhenEmpty = false, grid, onInsert, onRemove, className = "" }: {
   title: string;
   /** Button text when the title is not a plain noun (e.g. 「料件（每 1 個）」→「料件」). */
   addLabel?: string;
   editing: boolean;
   columns: RowColumn<T>[];
   rows: readonly T[];
+  /**
+   * Read-only rows listed first, before `rows`, in view and edit alike (V0.34.26: a customer's ERP phones and addresses
+   * come first and cannot be changed). They take no delete button; `onInsert`/`onRemove` indexes still count `rows` only.
+   */
+  fixedRows?: readonly T[];
   rowKey: (row: T, index: number) => Key;
   max?: number;
   busy?: boolean;
@@ -92,14 +97,15 @@ export function RecordRows<T>({ title, addLabel, editing, columns, rows, rowKey,
   className?: string;
 }) {
   const compact = useCompactLayout();
-  if (!editing && rows.length === 0 && hideWhenEmpty) return null;
+  if (!editing && rows.length === 0 && fixedRows.length === 0 && hideWhenEmpty) return null;
+  const fixed = fixedRows.length;
   if (compact && !editing) {
     const chosen = columns.some(column => column.phone !== undefined);
     const onRow = columns.filter((column, index) => chosen ? column.phone !== "detail" : index < 3), rest = columns.filter(column => !onRow.includes(column));
     return <section className={"cy-sheet-rows " + className} aria-label={title}>
       <div className="cy-sheet-rows-heading"><h3 className="cy-sheet-rows-title">{title}</h3></div>
       <CompactTable label={title} empty="—" columns={[{ key: "no", label: "#", width: 26, align: "center" }, ...onRow.map(column => ({ key: column.label, label: column.label, width: typeof column.phone === "number" ? column.phone : undefined }))]}
-        rows={rows.map((row, index) => ({ key: rowKey(row, index) as string | number, label: `第 ${index + 1} 列${title}`,
+        rows={[...fixedRows, ...rows].map((row, index) => ({ key: index < fixed ? `fixed-${index}` : rowKey(row, index - fixed) as string | number, label: `第 ${index + 1} 列${title}`,
           cells: { no: index + 1, ...Object.fromEntries(onRow.map(column => [column.label, isEmpty(column.view(row)) ? "—" : column.view(row)])) },
           details: rest.map(column => ({ label: column.label, wide: true, value: column.view(row) })) }))} />
     </section>;
@@ -118,16 +124,22 @@ export function RecordRows<T>({ title, addLabel, editing, columns, rows, rowKey,
           {editing && column.required ? <span className="cy-field-required" aria-hidden="true">＊</span> : null}</th>)}
         {editing ? <th scope="col" className="cy-sheet-ops">操作</th> : null}</tr></thead>
       <tbody>
-        {rows.map((row, index) => <tr key={rowKey(row, index)}>
+        {fixedRows.map((row, index) => <tr key={`fixed-${index}`} className="cy-sheet-fixed">
           <td className="cy-sheet-seq">{index + 1}</td>
+          {columns.map(column => <td key={column.label} data-label={column.label} colSpan={grid ? column.span : undefined} className={column.mono ? "mono" : undefined}>
+            <span className="cy-sheet-value">{isEmpty(column.view(row)) ? "—" : column.view(row)}</span></td>)}
+          {editing ? <td className="cy-sheet-ops" /> : null}
+        </tr>)}
+        {rows.map((row, index) => <tr key={rowKey(row, index)}>
+          <td className="cy-sheet-seq">{fixed + index + 1}</td>
           {columns.map(column => <td key={column.label} data-label={column.label} colSpan={grid ? column.span : undefined} className={column.mono ? "mono" : undefined}>
             {editing ? <Field label={column.label} required={column.required} presentation="cell">{column.edit(row, index)}</Field>
               : <span className="cy-sheet-value">{isEmpty(column.view(row)) ? "—" : column.view(row)}</span>}
           </td>)}
-          {editing ? <td className="cy-sheet-ops"><RowActions><IconButton variant="table" tone="danger" icon={Icons.remove} label={`刪除第 ${index + 1} 列${title}`}
+          {editing ? <td className="cy-sheet-ops"><RowActions><IconButton variant="table" tone="danger" icon={Icons.remove} label={`刪除第 ${fixed + index + 1} 列${title}`}
               disabled={busy} onClick={() => onRemove(index)} /></RowActions></td> : null}
         </tr>)}
-        {!editing && rows.length === 0 ? <tr className="cy-sheet-empty"><td className="cy-sheet-seq" />
+        {!editing && rows.length === 0 && fixed === 0 ? <tr className="cy-sheet-empty"><td className="cy-sheet-seq" />
           {columns.map(column => <td key={column.label} data-label={column.label} colSpan={grid ? column.span : undefined}><span className="cy-sheet-value">—</span></td>)}</tr> : null}
       </tbody>
     </table></div>

@@ -33,11 +33,11 @@ import { apiRequest } from "../../api/client";
 function searchPath(query: CustomerSearchQuery): string {
   const params = new URLSearchParams();
   if (query.q?.trim()) params.set("q", query.q.trim());
-  if (query.customerCategoryId != null) params.set("customerCategoryId", String(query.customerCategoryId));
-  if (query.customerStatusId != null) params.set("customerStatusId", String(query.customerStatusId));
-  if (query.regionId != null) params.set("regionId", String(query.regionId));
-  if (query.ownerDepartmentId != null) params.set("ownerDepartmentId", String(query.ownerDepartmentId));
-  if (query.ownerEmployeeId != null) params.set("ownerEmployeeId", String(query.ownerEmployeeId));
+  for (const key of ["customerCategoryId", "customerStatusId", "regionId", "ownerDepartmentId", "ownerEmployeeId"] as const) {
+    const value = query[key];
+    for (const id of value == null ? [] : typeof value === "number" ? [value] : value) params.append(key, String(id));
+  }
+  if (query.erpDeleted) params.set("erpDeleted", "1");
   if (query.limit != null) params.set("limit", String(query.limit));
   if (query.cursor) params.set("cursor", query.cursor);
   const encoded = params.toString();
