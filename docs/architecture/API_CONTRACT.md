@@ -121,6 +121,8 @@ It does not prove that every schema migration or business module is ready; those
 
 Public (no login, no cookies). The Worker forwards to CYID `GET /ui/account-menu/v1.js` through the existing `IDENTITY` Service Binding with a fresh request that carries only `If-None-Match`; Cookie, Authorization and every session header are never forwarded. The response is the provider body with only `Content-Type`, `Cache-Control`, `ETag` (and `304`) plus `X-Content-Type-Options: nosniff`; the CYID address never appears. Provider failure, non-200/304 status, timeout (3 s) or a missing binding returns `502` (the page falls back to a plain name + 登出). Other methods return `405`. Implemented in `worker/http/identity-ui-routes.ts`, routed before every login-gated handler.
 
+`GET|HEAD /_cyid/ui/side-nav/v1.js` (V0.34.26) forwards the shared left navigation (`/ui/side-nav/v1.js`, consumer standard §23) under exactly the same rules. No other provider path is forwarded.
+
 ## 10. Security/error hygiene
 
 - Never return secrets, credentials, SQL text, stack traces or raw provider errors to the browser.

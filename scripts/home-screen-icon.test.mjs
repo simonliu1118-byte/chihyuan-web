@@ -26,7 +26,7 @@ test("icons use the vector artwork, at the declared sizes and without font text"
     assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [size, size], file);
   }
   for (const file of ["icon.svg", "icon-maskable.svg", "favicon.svg"]) assert.doesNotMatch(readFileSync("public/" + file, "utf8"), /<text/, file);
-  for (const file of ["src/ui/shell/AppShell.tsx", "src/auth/AuthGate.tsx", "src/auth/SsoPortal.tsx"]) {
+  for (const file of ["src/auth/AuthGate.tsx", "src/auth/SsoPortal.tsx"]) {
     const source = readFileSync(file, "utf8");
     assert.match(source, /src="\/icon\.svg" alt=""/, file);
     assert.doesNotMatch(source, />CY<\//, file);

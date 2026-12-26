@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync as read} from "node:fs";
 const app=read("src/App.tsx","utf8");
 const server=read("worker/http/home-hub-routes.ts","utf8");
-const shell=read("src/ui/shell/AppShell.tsx","utf8");
+const shell=read("src/ui/shell/AppShell.tsx","utf8")+read("src/ui/shell/SideNav.tsx","utf8");
 const home=read("src/runtime/modules/HomePage.tsx","utf8");
 const todos=read("src/runtime/modules/MyTodosPage.tsx","utf8");
 const announcements=read("src/runtime/modules/AnnouncementsPage.tsx","utf8");
@@ -14,8 +14,8 @@ test("home is login default and CY brand always navigates to guarded home",()=>{
  assert.match(app,/return routes\.has\(value\) \? value : "home"/);
  assert.match(app,/window\.location\.hash = "#home"/);
  assert.match(app,/onHome=\{\(\)=>navigate\("home"\)\}/);
- assert.match(shell,/cy-shell-brand-home/);
- assert.match(shell,/function goHome\(\) \{ setMenuOpen\(false\); onHome\?\.\(\); \}/); // phone: CY brand and 首頁 sit in the left drawer (user 2026-12-05)
+ assert.match(shell,/addEventListener\("cy-nav-home", home\)/);
+ assert.match(shell,/if \(item\.key === "home"\) onHome\?\.\(\);/); // phone: CY brand and 首頁 sit in the left drawer (user 2026-12-05)
  assert.match(app,/pendingRecordHash\.current=href/);
  assert.match(app,/guardedNavigation\.request\(target,"link"\)/);
 });

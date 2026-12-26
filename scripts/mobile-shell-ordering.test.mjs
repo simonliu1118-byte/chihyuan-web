@@ -88,17 +88,14 @@ test("one OrderingGrid owner renders phone ListRow editor sheet and desktop tabl
  assert.match(ordering,/shownReceipt\.lines\.map/);
 });
 
-test("phone top bar: ≡ opens a left drawer that slides in and out (user 2026-12-05); BOT keeps a dedicated icon",()=>{
- const shell=read("src/ui/shell/AppShell.tsx","utf8");
- assert.match(shell,/className="cy-shell-menu-toggle" aria-label="開啟模組選單"/);
- assert.match(shell,/className=\{\["cy-shell-drawer", menuOpen \? "is-open" : ""\]/);
- assert.match(shell,/inert=\{!menuOpen\}/);
+test("phone top bar: ≡ and the left drawer come from the shared <cy-side-nav> (user 2026-12-27); BOT keeps a dedicated icon",()=>{
+ const shell=read("src/ui/shell/AppShell.tsx","utf8"),nav=read("src/ui/shell/SideNav.tsx","utf8");
+ assert.match(shell,/<header className="cy-shell-topbar">\s*<SideNavToggle \/>/);
+ assert.match(nav,/<cy-nav-toggle for=\{NAV_ID\} \/>/);
  assert.match(shell,/<h1 className="cy-shell-topbar-title">\{pageTitle\}<\/h1>/);
  assert.doesNotMatch(shell,/BottomSheet|cy-shell-title-caret|cy-shell-mark/);
- assert.match(shell,/<NavIcon name="home" \/><span>首頁<\/span>/);
- assert.match(shell,/"bot-center": \[/);
- assert.match(shellCss,/\.cy-shell-drawer-panel \{[^}]*transform: translateX\(-102%\); transition: transform/);
- assert.doesNotMatch(shellCss,/\.cy-shell-menu-toggle \{[^}]*border: 1px/);
+ assert.match(shell,/compact \? \[\{ key: "home", items: \[\{ key: "home", label: "首頁", href: "#home" \}\] \}/);
+ assert.match(read("src/ui/shell/navigation-icons.ts","utf8"),/"bot-center": \[/);
 });
 test("ordering toolbar routes history filtering through DataViewToolbar and keeps the same filter state",()=>{
  assert.match(ordering,/searchValue=\{search\} onSearchChange=\{setSearch\}/);

@@ -53,6 +53,7 @@
 - 鍵盤：每個資料輸入 `<form>` 必須 `onKeyDown={enterAdvancesFields}`（或 `enterAdvancesThenSubmits`），查詢表單用 `role="search"`。`scripts/form-keyboard.test.mjs` 會檢查。中文輸入法組字中的 Enter 要忽略（`isComposing`）。
 
 ### 按鈕與圖示
+- `shell/SideNav.tsx`（V0.34.26）：左邊目錄、手機滑出選單與 ≡ 按鈕只是 CYID 共用元件 `<cy-side-nav>`、`<cy-nav-toggle>` 的 React 包裝（同源轉送 `/_cyid/ui/side-nav/v1.js`、執行時載入）；尺寸、間距、顏色鎖在元件內，CY Web 不得另寫樣式。新增模組時在 `shell/navigation-icons.ts` 加自己的線條圖示。品牌區 `brand="suite"` 只給 CY Web；其他網站一律上方「志遠 ChihYuan」、下方主標題。
 - `shell/AccountMenu.tsx`（V0.34.7）：右上角帳號選單只是 CYID 共用元件 `<cy-account-menu>` 的 React 包裝，元件由 Worker 以 IDENTITY 同源轉送 `/_cyid/ui/account-menu/v1.js`、執行時載入；外觀（頭像、角色色彩、五字寬、下拉寬度）鎖在元件內，CY Web 不得另寫樣式或複製程式。選單項目須在元件定義後設定（V0.34.9）。所有接 CYID 的網站共用同一元件（CYID `docs/SHARED_ACCOUNT_MENU.md`）。
 - `actions/Stepper.tsx`（切換膠囊，V0.34.5）：「上一個／下一個＋目前位置」一律用它，例如審稿「‹ 第 4／5 則 ›」。淺灰圓角膠囊、沒有外框，手機上高 36px、箭頭各 40px 寬，比 44px 方框好按；不要再做兩顆獨立方框箭頭。`MonthPicker` 外側箭頭用同一組樣式（`cy-stepper`／`cy-stepper-arrow`）。
 - `actions/IconButton.tsx`：表格內操作一律用它（`variant="table"`，危險操作 `tone="danger"`，展開用 `expanded`/`controls`）。

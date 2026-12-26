@@ -493,7 +493,7 @@ function OperationalApp({
   return (
     <AppShell
       systemNotice={backupBanner || usageBanner || quarterlyBanner ? <>{backupBanner}{quarterlyBanner}{usageBanner}</> : null}
-      appName="CY Web"
+      appName="志遠企業管理系統"
       // 商品 and 瑕疵 are two tabs of one module: the header stays 「商品」 with its settings gear on both (user 2026-12-09).
       pageTitle={PAGE_META[route==="defects"?"items":route].title}
       pageTools={route === "hr" && role==='SUPER_ADMIN' ? <HrSettingsButton />
@@ -504,7 +504,7 @@ function OperationalApp({
           only={role==="USER"?["item_name_tag"]:["item_erp_sync","item_name_tag","item_platform",...(role==="SUPER_ADMIN"?["item_margin" as const]:[])]} />
         : route === "worklogs" ? <ModuleSettingsButton key={route} role={role} label="工作日誌" settingsKey="worklogs" only={["worklog-types","worklog-categories","worklog-platforms","scoring"]} />
         : undefined}
-      subtitle="志遠企業管理系統"
+      subtitle="CY Web"
       navigation={navigation}
       activeNavigationKey={route==="defects"?"items":route}
       onHome={()=>navigate("home")}
