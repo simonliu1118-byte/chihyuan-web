@@ -37,3 +37,11 @@ test("row height, columns and text sizes are fixed in one place",()=>{
  const tokens=files("src",".css").map(read).join("\n");
  assert.match(tokens,/--cy-fs-xs:\s*12px/);assert.match(tokens,/--cy-fs-md:\s*14px/);
 });
+test("name tags keep their own column and two-line categories are top-heavy",async()=>{
+ const row=read(join("src","ui","data","ResultRow.tsx"));
+ assert.match(row,/<span className="cy-result-tag">\{nameTag\}<\/span>/);
+ assert.doesNotMatch(row,/>\{nameTag\}\{keepTail/);
+ const {categoryLines}=await import("../src/ui/data/category-lines.ts");
+ for(const [text,lines] of [["書籍",["書籍"]],["針灸耗材類",["針灸耗材類"]],["電極線/貼片",["電極線/","貼片"]],["中醫診所用品",["中醫診","所用品"]],["復健運動器材類",["復健運動","器材類"]],["針灸/拔罐用品",["針灸/拔","罐用品"]]])
+  assert.deepEqual([...categoryLines(text)],lines,text);
+});
