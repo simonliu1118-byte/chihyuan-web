@@ -32,6 +32,8 @@ const sample=()=><>{[["A00001","志遠拔罐杯#1","拔罐器材"],["B01234","<�
  <N no="AC0001" name="高美中醫" status={ok("正常")} onClick={go}/><N no="E001" name="王小明" tag={<OutlineTag>台中店</OutlineTag>} status={ok("在職")} onClick={go}/>
  <N no="2026/12/18" name="示範包材行・示範成品" status={info("生產中")} onClick={go}/><N name="示範供應商" meta="2026/12/24 送出" status={warn("待到貨")} onClick={go}/>
  <N no="2026/12/24" name="高美中醫" sub="ERP 2201-20261224001" status={info("處理中")} onClick={go}/></>;
+const ORD_CSS=`.ord .cy-result-no{flex:none;display:inline-block;margin-right:8px}.ord .cy-result-row{height:36px;padding:2px 10px;gap:6px}.ord .cy-result-row.active{box-shadow:inset 3px 0 var(--cy-accent)}.ord .cy-result-status{flex:none;width:62px;justify-content:center}.ord .cy-status-chip{box-sizing:border-box;width:62px;justify-content:center;padding-inline:6px;font-size:12px}
+ .ord .cy-list-row-chevron{margin-left:-4px;margin-right:-5px}.ord .long .cy-result-main strong{font-size:12px;line-height:15px;white-space:normal;display:flex;align-items:center}.ord .long strong>span:last-child{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}@media(max-width:820px){.ord .cy-result-row{height:44px}}`;
 const only=new URLSearchParams(location.search).get("v");
 if(only==="sizes")createRoot(document.getElementById("root")!).render(<ItemNameTagsContext.Provider value={{停售:"ended"}}><div style={{display:"flex",flexWrap:"wrap",gap:16,padding:14,width:phone?390:1090}}>
  {sizes.map(([k,no,name,meta])=><section key={k} className={"size-"+k} style={{width:phone?362:340}}><style>{`.size-${k} .cy-result-no{font-size:${no}px}.size-${k} .cy-result-main strong{font-size:${name}px}.size-${k} .cy-result-meta,.size-${k} .cy-result-sub{font-size:${meta}px}`}</style>
@@ -91,9 +93,20 @@ else if(only==="order"){
   ["old","現在",(r,i)=>phone?<ListRow key={i} title={r[2]} subtitle={(r[0]||"SO-示範")+" · "+r[1]} trailing={chip(r)} selected={!i} onClick={go}/>:<Old2 key={i} a={r[2]} b={<><span className="cy-mono">{r[0]||"SO-示範"}</span> · {r[1]}</>} c={chip(r)} on={!i}/>],
   ["ord","甲：日期＋客戶",(r,i)=><N key={i} no={r[1]} name={<span>{r[2]}</span>} status={chip(r)} selected={!i} onClick={go}/>],
   ["ord","乙：ERP 單號＋客戶",(r,i)=><N key={i} no={r[0]?r[0].slice(4):r[1]} name={<span>{r[2]}</span>} status={chip(r)} selected={!i} onClick={go}/>]];
- createRoot(document.getElementById("root")!).render(<><style>{`.ord .cy-result-no{flex:none;display:inline-block;margin-right:8px}.ord .cy-result-row{height:36px;padding:2px 10px;gap:6px}.ord .cy-result-row.active{box-shadow:inset 3px 0 var(--cy-accent)}.ord .cy-result-status{flex:none;width:62px;justify-content:center}.ord .cy-status-chip{box-sizing:border-box;width:62px;justify-content:center;padding-inline:6px;font-size:12px}
- .ord .cy-list-row-chevron{margin-left:-4px;margin-right:-5px}.ord .long .cy-result-main strong{font-size:12px;line-height:15px;white-space:normal;display:flex;align-items:center}.ord .long strong>span:last-child{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}@media(max-width:820px){.ord .cy-result-row{height:44px}}`}</style><div ref={fit} style={{display:"flex",flexWrap:"wrap",gap:14,padding:14,width:phone?390:1076}}>
+ createRoot(document.getElementById("root")!).render(<><style>{ORD_CSS}</style><div ref={fit} style={{display:"flex",flexWrap:"wrap",gap:14,padding:14,width:phone?390:1076}}>
  {V.map(([k,d,f])=><section key={d} className={k} style={{width:phone?362:340}}><div style={{fontSize:14,marginBottom:4,fontWeight:700}}>銷售工單：{d}</div><div className="cy-op-panel cy-md-list" style={{position:"static"}}><div className="cy-op-list">{rows.map(f)}</div></div></section>)}</div></>);
+}
+else if(only==="defect"){
+ // 瑕疵：[日期, 客戶, 品號, 品名, 狀態]
+ const rows=[["2026/12/24","高美中醫","A00001","志遠拔罐杯#1","已建檔","warning"],["2026/12/23","示範中醫聯合診所","A00050","Sample手臂式電子血壓計(藍牙款)","處理中","info"],["2026/12/22","示範聯合中醫醫療社團法人附設中醫診所","D012347","示範人體骨骼模型真人比例(含支架與底座)","處理中","info"],["2026/12/20","示範藥局","B012345","示範手套(M)","已處理","success"],["2026/12/18","示範大學附設醫院中醫部","C012345","示範零件組","已處理","success"],["2026/12/15","示範國醫館","A00049","示範數位電子秤/2000g","已作廢","danger"]] as const;
+ const chip=(r:readonly string[])=><StatusChip tone={r[5] as never}>{r[4]}</StatusChip>;
+ const fit=(el:HTMLElement|null)=>{el?.querySelectorAll(".ord .cy-result-row").forEach(row=>{row.querySelectorAll<HTMLElement>("strong,.cu").forEach(s=>{if(s.scrollWidth>s.clientWidth)(s.matches(".cu")?s:row).classList.add("long")})})};
+ const V:[string,string,(r:readonly string[],i:number)=>ReactNode][]=[
+  ["old","現在",(r,i)=>phone?<ListRow key={i} title={r[1]} subtitle={"#"+(12-i)+" · "+r[2]+" "+r[3]} trailing={chip(r)} selected={!i} onClick={go}/>:<Old2 key={i} a={r[1]} b={"#"+(12-i)+" · "+r[2]+" "+r[3]} c={chip(r)} on={!i}/>],
+  ["ord","甲：客戶＋品名",(r,i)=><N key={i} no={<span className="cu"><span>{r[1]}</span></span>} name={<span>{r[3]}</span>} status={chip(r)} selected={!i} onClick={go}/>],
+  ["ord","乙：日期＋客戶",(r,i)=><N key={i} no={r[0]} name={<span>{r[1]}</span>} status={chip(r)} selected={!i} onClick={go}/>]];
+ createRoot(document.getElementById("root")!).render(<><style>{ORD_CSS+`.ord .cy-result-main,.ord .cy-result-main strong{display:flex;align-items:center}.cu{display:flex;align-items:center;width:92px;height:32px;white-space:nowrap;overflow:hidden}.cu.long{font-size:12px;line-height:15px;white-space:normal}.cu.long>span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}@media(max-width:820px){.cu{width:86px}}.ord .cy-result-row.active .cy-status-chip{box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 35%,transparent)}`}</style><div ref={fit} style={{display:"flex",flexWrap:"wrap",gap:14,padding:14,width:phone?390:1076}}>
+ {V.map(([k,d,f])=><section key={d} className={k} style={{width:phone?362:340}}><div style={{fontSize:14,marginBottom:4,fontWeight:700}}>瑕疵：{d}</div><div className="cy-op-panel cy-md-list" style={{position:"static"}}><div className="cy-op-list">{rows.map(f)}</div></div></section>)}</div></>);
 }
 else createRoot(document.getElementById("root")!).render(<ItemNameTagsContext.Provider value={{停售:"ended"}}>
  <div style={{padding:14,width:phone?390:348}}><h2 style={{margin:"0 0 8px",fontSize:18}}>{only==="after"?"統一後":"現在"}</h2>
