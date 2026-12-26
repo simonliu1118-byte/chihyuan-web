@@ -1,0 +1,9 @@
+/* V0.34.30 叫貨 › 供應商（使用者 2026-12-27）：版面同客戶頁；網站自己的欄位右上角小藍三角。 */
+.cy-supplier-sheet .cy-sheet-cell.cy-sheet-editable,.cy-supplier-sheet .cy-sheet-head.cy-sheet-editable{position:relative}
+.cy-supplier-sheet .cy-sheet-cell.cy-sheet-editable::after{content:"";position:absolute;inset:0 0 auto auto;border-top:7px solid var(--cy-accent);border-left:7px solid transparent;pointer-events:none}
+.cy-supplier-sheet textarea{width:100%;min-height:4.5em;resize:vertical}
+.cy-supplier-workspace .cy-record-header{padding-bottom:8px}
+.cy-supplier-erp{display:grid;gap:10px;margin:10px 0}
+.cy-supplier-erp-text{margin:0;padding:8px 10px;white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid var(--cy-border);border-radius:var(--cy-radius-md);background:var(--cy-surface);font-size:var(--cy-fs-md)}
+.cy-supplier-note{white-space:pre-wrap;overflow-wrap:anywhere}
+.cy-supplier-module>.cy-op-tabs{margin-bottom:12px}

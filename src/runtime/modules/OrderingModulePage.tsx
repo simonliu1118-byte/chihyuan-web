@@ -1,0 +1,32 @@
+import { useEffect, useState } from "react";
+import { ModuleSections } from "../../ui/mobile/ModuleSections";
+import { ORDERING_OPEN_RESTOCK_EVENT, OrderingPage } from "./OrderingPage";
+import { SupplierPage } from "./supplier/SupplierPage";
+
+type Section = "ordering" | "suppliers";
+const SECTIONS = [{ key: "ordering" as const, label: "叫貨" }, { key: "suppliers" as const, label: "供應商" }];
+
+/**
+ * 叫貨模組（V0.34.30，使用者 2026-12-27）：頁籤「叫貨／供應商」同商品／瑕疵。叫貨頁一直掛著（草稿與輪詢不中斷），
+ * 供應商頁第一次打開才載入。供應商是 ERP 同步來的廠商主檔，不會變成叫貨的廠商。
+ */
+export function OrderingModulePage({ role, canRestock, canQueryItem, canCnPurchase }: {
+  role: "ADMIN" | "SUPER_ADMIN" | "USER"; canRestock: boolean; canQueryItem: boolean; canCnPurchase: boolean;
+}) {
+  const [section, setSection] = useState<Section>("ordering");
+  const [suppliersOpened, setSuppliersOpened] = useState(false);
+  // 從通知打開補貨建議時回到叫貨頁籤。
+  useEffect(() => {
+    const back = () => setSection("ordering");
+    window.addEventListener(ORDERING_OPEN_RESTOCK_EVENT, back);
+    return () => window.removeEventListener(ORDERING_OPEN_RESTOCK_EVENT, back);
+  }, []);
+  return <div className="cy-supplier-module">
+    <ModuleSections label="叫貨功能" sections={SECTIONS} value={section}
+      onChange={key => { setSection(key); if (key === "suppliers") setSuppliersOpened(true); }} />
+    <div hidden={section !== "ordering"}>
+      <OrderingPage canRestock={canRestock} canQueryItem={canQueryItem} canCnPurchase={canCnPurchase} />
+    </div>
+    {suppliersOpened ? <div hidden={section !== "suppliers"}><SupplierPage role={role} /></div> : null}
+  </div>;
+}

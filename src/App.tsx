@@ -27,7 +27,8 @@ import { ERP_QUERY_DONE_EVENT, ErpPageVisibleContext, type ErpQueryDoneDetail } 
 import { useToastQueue } from "./ui/feedback/useToastQueue";
 import { ErpHeldPrompt } from "./runtime/modules/ErpHeldPrompt";
 import { ToastRegion } from "./ui/feedback/ToastRegion";
-import {OrderingPage,ORDERING_OPEN_RESTOCK_EVENT} from "./runtime/modules/OrderingPage";
+import {ORDERING_OPEN_RESTOCK_EVENT} from "./runtime/modules/OrderingPage";
+import {OrderingModulePage} from "./runtime/modules/OrderingModulePage";
 import {StorePage} from "./runtime/modules/StorePage";
 import { ErpAgentCredentialControl } from "./runtime/modules/ErpAgentCredentialControl";
 
@@ -517,7 +518,7 @@ function OperationalApp({
       {content}
       {allowedModules.has("ORDERING")&&(orderingOpened||orderingShown)?<div className="cy-kept-page" hidden={!orderingShown}>
         <ErpPageVisibleContext.Provider value={orderingShown}>
-          <OrderingPage canRestock={allowedModules.has("ERP_RESTOCK_ASSIST")} canQueryItem={allowedModules.has("ERP_ITEM_QUERY")} canCnPurchase={allowedModules.has("ORDERING_CN_PURCHASE")}/>
+          <OrderingModulePage role={session.user.workspaceRole} canRestock={allowedModules.has("ERP_RESTOCK_ASSIST")} canQueryItem={allowedModules.has("ERP_ITEM_QUERY")} canCnPurchase={allowedModules.has("ORDERING_CN_PURCHASE")}/>
         </ErpPageVisibleContext.Provider>
       </div>:null}
       {erpAllowed && (erpOpened || erpShown) && <div className="cy-kept-page" hidden={!erpShown}>
