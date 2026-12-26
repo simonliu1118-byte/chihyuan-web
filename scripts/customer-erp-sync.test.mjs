@@ -51,7 +51,7 @@ test("欄位解析：103 欄全到、空值不存、客戶描述保留換行；�
   assert.equal(profile.fields.TEL_NO,undefined);
   assert.equal(code.customerRegionCode(profile),"KHH");
   assert.equal(code.salespersonEmployeeNo({version:1,fields:{業務人員:"CY0002"}}),"3002");
-  // V0.34.28：一個通路別對一個地區；CYI＝嘉義縣/市、E＝網路、INT＝國際（0117 另加的地區）。
+  // V0.34.29：一個通路別對一個地區；CYI＝嘉義縣/市、E＝網路、INT＝國際（0117 另加的地區）。
   assert.equal(code.customerRegionCode({version:1,fields:{通路別:"CYI","登記地址(一)":"600 嘉義市東區"}}),"CYX");
   assert.equal(code.customerRegionCode({version:1,fields:{通路別:"E"}}),"NET");
   assert.equal(code.customerRegionCode({version:1,fields:{通路別:"int"}}),"INTL");
@@ -226,7 +226,7 @@ test("ERP 電話、地址排第一；網站與 ERP 完全相同的電話、傳�
   }finally{f.sql.close()}
 });
 
-test("V0.34.28 分類、地區、負責業務一律照 ERP：ERP 空白網站也空白且不能填；網站對照改了，沒變動的客戶下次同步也會重算",async()=>{
+test("V0.34.29 分類、地區、負責業務一律照 ERP：ERP 空白網站也空白且不能填；網站對照改了，沒變動的客戶下次同步也會重算",async()=>{
   const f=setup();
   try{
     const ac1=f.sql.prepare("INSERT INTO customer_categories(code,name,sort_order,is_active,updated_at) VALUES('AC1','中醫診所',0,1,?) RETURNING id").get(at).id;
@@ -260,7 +260,7 @@ test("V0.34.28 分類、地區、負責業務一律照 ERP：ERP 空白網站也
   }finally{f.sql.close()}
 });
 
-test("V0.34.28 每次同步記下代號：對不到的標出來，與上一次比多出來的是新的代號",async()=>{
+test("V0.34.29 每次同步記下代號：對不到的標出來，與上一次比多出來的是新的代號",async()=>{
   const f=setup();
   try{
     await f.customers("/erp-sync","POST");
@@ -278,7 +278,7 @@ test("V0.34.28 每次同步記下代號：對不到的標出來，與上一次�
   }finally{f.sql.close()}
 });
 
-test("V0.34.28 地區另加的三筆與 migration 0117、備份種子一致；SQL 對照與程式對照一致",async()=>{
+test("V0.34.29 地區另加的三筆與 migration 0117、備份種子一致；SQL 對照與程式對照一致",async()=>{
   const {readFileSync}=await import("node:fs");
   const sql=readFileSync("migrations/0117_customer_erp_sync_codes.sql","utf8");
   const regions=await build({stdin:{contents:`export * from "./shared/taiwan-regions"; export * from "./shared/backup-migration-seeds";`,resolveDir:process.cwd()},bundle:true,write:false,platform:"node",format:"esm"});
@@ -292,7 +292,7 @@ test("V0.34.28 地區另加的三筆與 migration 0117、備份種子一致；SQ
     assert.ok([...r.TAIWAN_REGIONS,...r.ERP_EXTRA_REGIONS].some(x=>x.code===site),site);
 });
 
-test("V0.34.28 單一客戶立即更新：用客戶代號問 ERP 一位，寫入並更新同步時間；查無不標刪除",async()=>{
+test("V0.34.29 單一客戶立即更新：用客戶代號問 ERP 一位，寫入並更新同步時間；查無不標刪除",async()=>{
   const f=setup();
   try{
     f.sql.prepare("INSERT INTO customers(customer_no,short_name,created_at,updated_at) VALUES(NULL,'只在網站',?1,?1)").run(at);
@@ -324,7 +324,7 @@ test("V0.34.28 單一客戶立即更新：用客戶代號問 ERP 一位，寫入
   }finally{f.sql.close()}
 });
 
-test("V0.34.28 客戶清單照客戶代號 A→Z，沒代號的放最下面（新建的在前）；可只列有／無客戶代號",async()=>{
+test("V0.34.29 客戶清單照客戶代號 A→Z，沒代號的放最下面（新建的在前）；可只列有／無客戶代號",async()=>{
   const f=setup();
   try{
     const insert=f.sql.prepare("INSERT INTO customers(customer_no,short_name,created_at,updated_at) VALUES(?,?,?4,?4)");

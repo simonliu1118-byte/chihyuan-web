@@ -21,7 +21,7 @@
 | 人事假別順序 | `HrLeaveTypeSettings.tsx` | 欄位多、仍用對話框編輯；只有順序改為握把拖拉＋項次，手機一列一筆（第二行灰字） |
 | 選顏色 | `ui/forms/ColorSwatches.tsx` | 小畫家式色塊（無文字）：「無」斜線格、固定色、最後一格「自訂」原生顏色選擇器；`onChange` 只在選定時呼叫。日誌平台用列上「修改顏色」按鈕，在按鈕下方開浮動視窗 `.cy-color-popover`（比照門市訂購選日期，不用置中 `Dialog`），點了立即儲存；點外面、Esc 或再點按鈕關閉；手機限寬換行 |
 | 自訂顏色膠囊 | `StatusChip color=…`（`ui/primitives/chip-tones.ts`） | 一律刷淡：淡底、同色邊框、同色系深字（深色主題淺字），對比至少 4.5:1 |
-| 左側清單的一列 | `ResultRow`（`src/ui/data/ResultRow.tsx`，V0.34.23） | 電腦、手機同一個元件，模組只給內容：`lead` 日期／編號、`name` 名稱、`extra` 補充（兩個值上下疊放）、`status` 標籤或 `category` 灰字、`sub` 第二行（只有瑕疵）。名稱 14 粗體，其餘 12，疊放與擠字標籤 11；日期編號黑字、補充灰字；列高 36／手機 44（兩行 52／56）；右欄固定 62 置中；名稱太長先縮成兩行，再不夠才「…」。名稱前的小標籤只放 ERP 品名自帶的 `<標籤>`，網站自己的「停用」放右欄。不得自己排清單列或覆寫樣式（`scripts/list-row-shared.test.mjs` 會擋）；量測與截圖用 `scripts/visual/list-rows-capture.mjs` |
+| 左側清單的一列 | `ResultRow`（`src/ui/data/ResultRow.tsx`，V0.34.23） | 電腦、手機同一個元件，模組只給內容：`lead` 日期／編號、`name` 名稱、`extra` 補充（兩個值上下疊放）、`status` 標籤或 `category` 灰字、`sub` 第二行（只有瑕疵）。名稱 14 粗體，其餘 12，疊放與擠字標籤 11；日期編號黑字、補充灰字；列高 36／手機 44（兩行 52／56）；右欄固定 62 置中；名稱太長先縮成兩行，再不夠才「…」。名稱前的小標籤只放 ERP 品名自帶的 `<標籤>`，自成一欄、垂直置中，名稱第二行不跑到標籤下（V0.34.28）；分類放不下一行時分兩行，上多下少、優先在「/」後斷開（`category-lines.ts`）；網站自己的「停用」放右欄。不得自己排清單列或覆寫樣式（`scripts/list-row-shared.test.mjs` 會擋）；量測與截圖用 `scripts/visual/list-rows-capture.mjs` |
 | 一般資料表 | `.cy-op-table`（app.css） | 項次欄、精簡內距；需要展開時用同表格內展開（見修改紀錄 `ChangeLogList`） |
 | 作業清單（叫貨、門市各頁） | `OrderingGrid`、`.cy-ordering-grid`、門市 `store.css` | 叫貨與門市樣式使用者已定，不要動，除非使用者點名 |
 | 列印 | `store-repair-print.ts` | 產生獨立 HTML，用隱藏 iframe 叫瀏覽器列印視窗；只用黑線、不用底色（點陣式／熱感紙）；`@page size` 指定紙張；店名、電話等業務資訊一律從設定讀，**不得寫死在程式碼**（repo 是 public） |

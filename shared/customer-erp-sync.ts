@@ -50,7 +50,7 @@ export type CustomerSyncRun = {
   id: string; kind: "CUSTOMER_SYNC"; trigger_type: "scheduled" | "manual"; started_at: string; completed_at: string | null;
   status: "running" | "succeeded" | "failed"; read_count: number; added_count: number; updated_count: number;
   retired_count: number; restored_count: number; failed_count: number; error_message: string | null;
-  /** V0.34.28：同步成功時記下的代號；之前的同步沒有紀錄（null）。 */
+  /** V0.34.29：同步成功時記下的代號；之前的同步沒有紀錄（null）。 */
   codes: CustomerSyncCode[] | null;
 };
 
@@ -99,7 +99,7 @@ export function erpSalespersonSql(expr: string) {
   return `CASE upper(trim(${expr})) ${Object.entries(ERP_SALESPERSON_ALIASES).map(([erp, site]) => `WHEN ${sqlText(erp)} THEN ${sqlText(site)}`).join(" ")} ELSE trim(${expr}) END`;
 }
 
-/** 每次同步成功時記下的代號（V0.34.28）：業務人員／型態別／通路別各代號、客戶數、對不對得到網站資料。 */
+/** 每次同步成功時記下的代號（V0.34.29）：業務人員／型態別／通路別各代號、客戶數、對不對得到網站資料。 */
 export type CustomerSyncCode = { field: "業務人員" | "型態別" | "通路別"; code: string; count: number; mapped: boolean };
 export const CUSTOMER_SYNC_CODE_FIELDS = ["業務人員", "型態別", "通路別"] as const;
 

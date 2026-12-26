@@ -12,7 +12,7 @@ test("customer phone list shares DataViewToolbar filters and ResultRow, desktop 
  assert.match(customer,/const compact = useCompactLayout\(\)/);
  assert.match(customer,/const customerFilters = <div className="cy-md-toolbar-row"/);
  assert.match(customer,/\{compact\?<DataViewToolbar searchValue=\{query\}/);
- // V0.34.28：分類、地區、狀態、負責人員合成一個 CheckFilter，另有 顯示全部／有客戶代號／無客戶代號。
+ // V0.34.29：分類、地區、狀態、負責人員合成一個 CheckFilter，另有 顯示全部／有客戶代號／無客戶代號。
  assert.match(customer,/activeFilterCount=\{\(filterValue\.length\?1:0\)\+\(codeFilter==='all'\?0:1\)\}/);
  assert.match(customer,/rows\.map\(customer => <ResultRow key=\{customer\.id\}/);
  assert.match(customer,/:<div className="cy-md-toolbar">/);

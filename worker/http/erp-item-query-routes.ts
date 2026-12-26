@@ -1109,7 +1109,7 @@ async function agentRoutes(request: Request, env: ErpBridgeEnv, requestId: strin
     }
     if (row.query_type === "CUSTOMER_SYNC") {
       if (!row.item_sync_run_id) {
-        // 單一客戶「立即更新」（V0.34.28）不屬於全量同步。
+        // 單一客戶「立即更新」（V0.34.29）不屬於全量同步。
         try {
           itemSync = await completeCustomerRefresh(env.DB,row.keyword,result.status,body,completedAt);
         } catch (error) {

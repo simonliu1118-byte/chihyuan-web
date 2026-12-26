@@ -27,7 +27,7 @@ export interface CustomerSummary {
   /** ERP 同步（V0.34.22）：有值＝ERP 管理的客戶，ERP 來的欄位網站不能改；erpMissingSince 有值＝ERP 已刪除。 */
   erpSyncedAt: string | null;
   erpMissingSince: string | null;
-  /** ERP 業務人員代號（V0.34.28）：對不到網站成員時（如 888、WEB02）負責業務空白，清單不標「待補」。 */
+  /** ERP 業務人員代號（V0.34.29）：對不到網站成員時（如 888、WEB02）負責業務空白，清單不標「待補」。 */
   erpSalesperson: string | null;
   revision: number;
   updatedAt: string;
@@ -195,7 +195,7 @@ export interface CustomerSearchQuery {
   ownerEmployeeId?: number | readonly number[];
   /** true 列出 ERP 已刪除的客戶（與客戶狀態篩選同一組，任一符合即列）；未指定時不列（比照商品）。 */
   erpDeleted?: boolean;
-  /** 只列有客戶代號（"yes"）或沒有客戶代號（"no"）的客戶；未指定＝全部（V0.34.28）。 */
+  /** 只列有客戶代號（"yes"）或沒有客戶代號（"no"）的客戶；未指定＝全部（V0.34.29）。 */
   hasCode?: "yes" | "no";
   limit?: number;
   cursor?: string;

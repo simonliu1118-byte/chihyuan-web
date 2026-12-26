@@ -275,7 +275,7 @@ export async function completeCustomerSyncRun(db: D1Database, id: string, target
 }
 
 /**
- * 同步成功時目前 ERP 客戶的業務人員／型態別／通路別各代號與客戶數，及對不對得到網站成員、客戶分類、地區（V0.34.28，
+ * 同步成功時目前 ERP 客戶的業務人員／型態別／通路別各代號與客戶數，及對不對得到網站成員、客戶分類、地區（V0.34.29，
  * 使用者 2026-12-27：「以後同步有碰到新的沒對照的再跟我說」）。migration 0117 用同一段替上一次同步補基準。
  */
 export const CUSTOMER_SYNC_CODES_SQL = `WITH c AS (SELECT json_extract(erp_profile_json,'$.fields') f FROM customers
@@ -331,7 +331,7 @@ export async function customerSyncRuns(db: D1Database, limit = 10): Promise<Cust
 }
 
 /**
- * 單一客戶「立即更新」（V0.34.28，使用者 2026-12-27：客戶頁要跟商品頁一樣）：用客戶代號向 ERP 問這一位，
+ * 單一客戶「立即更新」（V0.34.29，使用者 2026-12-27：客戶頁要跟商品頁一樣）：用客戶代號向 ERP 問這一位，
  * 跟全量同步的退場確認是同一種查詢，公司電腦的查詢程式不必改。不屬於任何一次全量同步，ERP 查無也不標刪除
  * （留給每天的全量同步確認）。同一位客戶已在排隊就沿用那一筆。
  */

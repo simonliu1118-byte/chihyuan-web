@@ -258,7 +258,7 @@ async function handleCustomers(
     }
   }
 
-  // 單一客戶「立即更新」（V0.34.28，比照商品頁）：回傳查詢工作 id，畫面輪詢 /api/erp/item-queries/:id。
+  // 單一客戶「立即更新」（V0.34.29，比照商品頁）：回傳查詢工作 id，畫面輪詢 /api/erp/item-queries/:id。
   const refreshMatch = /^\/api\/business\/customers\/(\d+)\/erp-refresh$/.exec(url.pathname);
   if (refreshMatch && request.method === "POST") {
     const queued = await queueCustomerRefresh(env.DB, routeId(refreshMatch[1], "customerId"), context.actorMemberId, context.now);

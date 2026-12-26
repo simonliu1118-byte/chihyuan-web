@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { Icons } from "../actions/icons";
+import { categoryLines } from "./category-lines";
 import "./result-row.css";
 
 /** 開頭欄位的種類決定固定寬度，同一清單的名稱才會從同一個位置開始。 */
@@ -24,8 +25,9 @@ function keepTail(text: string): ReactNode {
 
 /**
  * 全系統左側清單的一列，電腦與手機共用（使用者 2026-12-26：各模組清單外觀一致）。
- * 日期／編號 `lead` → 名稱 `name`（前面可放 ERP 品名自帶的標籤 `nameTag`）→ 補充 `extra` → 右欄 `status` 標籤或 `category` 灰字。
+ * 日期／編號 `lead` → 名稱 `name`（前面可放 ERP 品名自帶的標籤 `nameTag`，自成一欄、垂直置中，名稱第二行不會跑到標籤下面）→ 補充 `extra` → 右欄 `status` 標籤或 `category` 灰字。
  * `extra` 給兩個值時上下疊放（11px）；`person` 表示名稱是人名，寬度固定；`sub` 是第二行（只有瑕疵使用）。
+ * 分類放不下一行時分兩行，上多下少（`categoryLines`）。
  * 名稱太長先縮小成兩行，再不夠才刪節號。字級、顏色、列高、欄寬只由 result-row.css 決定，模組不得另外覆寫。
  */
 export function ResultRow({ lead, leadKind = "date", name, nameTag, person = false, extra, extraTitle, status, category, tight = false, sub, selected = false, onClick }: {
@@ -35,25 +37,25 @@ export function ResultRow({ lead, leadKind = "date", name, nameTag, person = fal
   selected?: boolean; onClick: () => void;
 }) {
   const nameRef = useRef<HTMLElement>(null);
-  const hasTag = Boolean(nameTag);
   useLayoutEffect(() => {
     const node = nameRef.current;
     if (!node || typeof ResizeObserver === "undefined") return;
     const current = observer ??= new ResizeObserver(fitNames);
     current.observe(node);
     return () => current.unobserve(node);
-  }, [name, hasTag]);
+  }, [name]);
   const stacked = isPair(extra) ? extra : null;
   const className = ["cy-result-row", `lead-${leadKind}`, person ? "is-person" : "", sub ? "has-sub" : "", selected ? "active" : ""].filter(Boolean).join(" ");
   return <button type="button" className={className} aria-current={selected ? "true" : undefined} onClick={onClick}>
     <span className="cy-result-body">
       {lead != null ? <span className="cy-result-lead">{lead}</span> : null}
-      <strong ref={nameRef} className="cy-result-name" title={[lead, name].filter(Boolean).join(" ")}>{nameTag}{keepTail(name)}</strong>
+      {nameTag ? <span className="cy-result-tag">{nameTag}</span> : null}
+      <strong ref={nameRef} className="cy-result-name" title={[lead, name].filter(Boolean).join(" ")}>{keepTail(name)}</strong>
       {extra != null ? <span className={"cy-result-extra" + (stacked ? " is-stacked" : "")} title={extraTitle}>
         {stacked ? <><span>{stacked[0]}</span><span>{stacked[1]}</span></> : extra}</span> : null}
       {sub ? <><span className="cy-result-lead cy-result-sub">{sub[0]}</span><span className="cy-result-sub" title={sub.join(" ")}>{sub[1]}</span></> : null}
     </span>
-    <span className={"cy-result-side" + (tight ? " is-tight" : "")}>{status ?? (category ? <span className="cy-result-category" title={category}>{category}</span> : null)}</span>
+    <span className={"cy-result-side" + (tight ? " is-tight" : "")}>{status ?? (category ? <span className="cy-result-category" title={category}>{categoryLines(category).map((line) => <span key={line}>{line}</span>)}</span> : null)}</span>
     <span className="cy-result-chevron" aria-hidden="true">{Icons.chevronRight}</span>
   </button>;
 }

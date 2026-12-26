@@ -40,7 +40,7 @@ export const TAIWAN_REGIONS: readonly { code: string; name: string; group: Regio
 ];
 
 /**
- * ERP 通路別對照另加的地區（V0.34.28，使用者 2026-12-27：「E網路INT國際可以加網站」、CYI 是嘉義縣/市）。
+ * ERP 通路別對照另加的地區（V0.34.29，使用者 2026-12-27：「E網路INT國際可以加網站」、CYI 是嘉義縣/市）。
  * migration 0117 以 id 23–25 建立；原本 22 個縣市不動。嘉義縣/市排在嘉義縣後面。
  */
 export const ERP_EXTRA_REGIONS: readonly { id: number; code: string; name: string; group: RegionGroupCode; sortOrder: number }[] = [

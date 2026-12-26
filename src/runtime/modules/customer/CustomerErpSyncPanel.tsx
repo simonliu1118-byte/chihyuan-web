@@ -17,7 +17,7 @@ const summary = (run: CustomerSyncRun) => [["讀取", run.read_count], ["新增"
 const codeText = (row: CustomerSyncCode) => row.field + " " + row.code + "（" + row.count + " 位）";
 
 /**
- * 最近一次成功同步的代號（V0.34.28，使用者 2026-12-27：「以後同步有碰到新的沒對照的再跟我說」）：
+ * 最近一次成功同步的代號（V0.34.29，使用者 2026-12-27：「以後同步有碰到新的沒對照的再跟我說」）：
  * 對不到網站成員／分類／地區的代號，和比上一次同步多出來的代號。
  */
 function SyncCodes({ runs }: { runs: readonly CustomerSyncRun[] }) {

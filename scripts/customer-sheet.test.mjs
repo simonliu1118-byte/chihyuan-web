@@ -93,7 +93,7 @@ test("regions and legacy statuses in code match migration 0047 and the restore s
   for (const statement of statements) db.exec(statement);
   assert.deepEqual(db.prepare("SELECT code, name, group_code AS g FROM regions ORDER BY id").all().map(r => [r.code, r.name, r.g]),
     TAIWAN_REGIONS.map(r => [r.code, r.name, r.group]));
-  // V0.34.28：0117 加上 ERP 用的 嘉義縣/市、網路、國際，restore seeds 數到 25。
+  // V0.34.29：0117 加上 ERP 用的 嘉義縣/市、網路、國際，restore seeds 數到 25。
   const extra = readFileSync("migrations/0117_customer_erp_sync_codes.sql", "utf8").split(";")
     .map(part => part.replace(/^\s*--.*$/gm, "").trim()).filter(part => /^INSERT OR IGNORE INTO regions/.test(part));
   for (const statement of extra) db.exec(statement);
