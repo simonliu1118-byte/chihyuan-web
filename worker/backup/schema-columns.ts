@@ -1,6 +1,8 @@
 // Durable portable-backup columns; regenerated from the forward migration chain.
 export const BACKUP_COLUMNS: Record<string, string[]> = {
   "item_erp_detail_checks": ["attempted_at","checked_at","header_checked_at","item_id"],
+  "supplier_erp_sync_runs": ["added_count","completed_at","error_message","failed_count","id","kind","read_count","restored_count","retired_count","scheduled_day","started_at","status","trigger_type","updated_count"],
+  "suppliers": ["created_at","erp_missing_since","erp_profile_json","erp_synced_at","full_name","id","revision","short_name","site_note","supplier_no","tax_id","updated_at","updated_by"],
   "customer_erp_sync_runs": ["added_count","codes_json","completed_at","error_message","failed_count","id","kind","read_count","restored_count","retired_count","scheduled_day","started_at","status","trigger_type","updated_count"],
   "item_erp_sync_runs": ["added_count","completed_at","error_message","failed_count","id","kind","read_count","restored_count","retired_count","scheduled_day","started_at","status","trigger_type","updated_count","work_json"],
   "item_erp_sync_settings": ["detail_limit","detail_time","id"],

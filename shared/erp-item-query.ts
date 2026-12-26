@@ -46,9 +46,9 @@ export const ERP_SUPPLIER_SEARCH_FIELDS = ["廠商代號", "廠商簡稱", "廠�
  * One queue, one Agent, one job per member.
  */
 export type ErpQueryType = "ITEM_NO" | "ITEM_NAME" | "CUSTOMER_NO" | "CUSTOMER_NAME" | "SUPPLIER_NO" | "SUPPLIER_NAME"
-  | "PURCHASES" | "SALES" | "RECEIVABLE" | "ORDER" | "RESTOCK" | "STOCKTAKE_SYNC" | "STOCKTAKE_WRITE" | "ITEM_SYNC" | "OFFICIAL_DOWNLOAD" | "CUSTOMER_SYNC";
+  | "PURCHASES" | "SALES" | "RECEIVABLE" | "ORDER" | "RESTOCK" | "STOCKTAKE_SYNC" | "STOCKTAKE_WRITE" | "ITEM_SYNC" | "OFFICIAL_DOWNLOAD" | "CUSTOMER_SYNC" | "SUPPLIER_SYNC";
 export const ERP_QUERY_TYPES: readonly ErpQueryType[] = [
-  "ITEM_NO", "ITEM_NAME", "CUSTOMER_NO", "CUSTOMER_NAME", "SUPPLIER_NO", "SUPPLIER_NAME", "PURCHASES", "SALES", "RECEIVABLE", "ORDER", "RESTOCK", "STOCKTAKE_SYNC", "STOCKTAKE_WRITE", "ITEM_SYNC", "OFFICIAL_DOWNLOAD", "CUSTOMER_SYNC",
+  "ITEM_NO", "ITEM_NAME", "CUSTOMER_NO", "CUSTOMER_NAME", "SUPPLIER_NO", "SUPPLIER_NAME", "PURCHASES", "SALES", "RECEIVABLE", "ORDER", "RESTOCK", "STOCKTAKE_SYNC", "STOCKTAKE_WRITE", "ITEM_SYNC", "OFFICIAL_DOWNLOAD", "CUSTOMER_SYNC", "SUPPLIER_SYNC",
 ];
 /** 進貨輔助 range limit: at most 31 days, both ends included (user 2026-10-20: a simple first version). */
 export const ERP_RESTOCK_MAX_DAYS = 31;
@@ -63,6 +63,7 @@ export const ERP_QUERY_TYPE_LABELS: Readonly<Record<ErpQueryType, string>> = {
   PURCHASES: "進貨", SALES: "銷貨", RECEIVABLE: "未收款", ORDER: "單據", RESTOCK: "進貨輔助", STOCKTAKE_SYNC: "盤點單更新", STOCKTAKE_WRITE: "盤點寫回",
   ITEM_SYNC: "ERP 商品全量同步",
   CUSTOMER_SYNC: "ERP 客戶全量同步",
+  SUPPLIER_SYNC: "ERP 供應商全量同步",
   OFFICIAL_DOWNLOAD: "官方檔案代下載",
 };
 export type ErpReceivableScope = "CUSTOMER" | "SALESPERSON" | "ALL";

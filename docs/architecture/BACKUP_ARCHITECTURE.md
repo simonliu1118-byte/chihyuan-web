@@ -370,3 +370,5 @@ V0.34.13（0115）：`CURRENT_MIGRATION` 為 `0115_worklog_platform_multi_color`
 V0.34.22（0116）：`CURRENT_MIGRATION` 為 `0116_customer_erp_sync`；`customers` 多三個可空欄位 `erp_profile_json`／`erp_synced_at`／`erp_missing_since`，新增納入備份的 `customer_erp_sync_runs`；`customer_erp_sync_pages` 為暫存，不備份。舊備份三欄為 NULL，客戶視為網站自建，下次同步依客戶代號併入。
 
 V0.34.29（0117）：`CURRENT_MIGRATION` 為 `0117_customer_erp_sync_codes`；`regions` 多 3 筆種子（23 `CYX` 嘉義縣/市、24 `NET` 網路、25 `INTL` 國際），`customer_erp_sync_runs` 多可空欄位 `codes_json`。0117 之前的備份還原時補上缺少的 3 個地區；`codes_json` 為 NULL。
+
+V0.34.30（0118）：`CURRENT_MIGRATION` 為 `0118_supplier_erp_sync`；新增納入備份的 `suppliers` 與 `supplier_erp_sync_runs`；`supplier_erp_sync_pages` 為暫存，不備份。0118 之前的備份沒有供應商，還原後由下次同步補齊。

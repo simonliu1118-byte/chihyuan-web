@@ -1,0 +1,343 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  agentSupportsSupplierSync, ERP_SUPPLIER_LABELS, ERP_SUPPLIER_SYNC_FIELDS, SUPPLIER_NOTE_LIMIT, SUPPLIER_SYNC_MIN_AGENT_VERSION, SUPPLIER_SYNC_TIME,
+  type ErpSupplierFieldName, type SupplierDetail, type SupplierSummary, type SupplierSyncRun,
+} from "../../../../shared/supplier-erp-sync";
+import { listSuppliers, loadSupplier, loadSupplierSync, refreshSupplierFromErp, saveSupplierNote, startSupplierSyncRun, type SupplierSyncSnapshot } from "../../api/supplier-client";
+import { loadErpItemQuery } from "../../api/erp-item-query-client";
+import { RecordSheet, type SheetCell, type SheetRow } from "../../../ui/forms/RecordSheet";
+import { CheckFilter, type CheckFilterGroup } from "../../../ui/data/CheckFilter";
+import { DataViewToolbar } from "../../../ui/data/DataViewToolbar";
+import { ResultRow } from "../../../ui/data/ResultRow";
+import { MasterDetailBack, MasterDetailEmpty, useMasterDetailPane } from "../../../ui/layout/MasterDetail";
+import { useCompactLayout } from "../../../ui/foundation/useCompactLayout";
+import { StatusChip } from "../../../ui/primitives/StatusChip";
+import { Loading } from "../../../ui/feedback/Loading";
+import { FeedbackBanner, useFeedbackMessage } from "../../../ui/feedback/FeedbackProvider";
+import { Dialog } from "../../../ui/overlays/Dialog";
+import { ActionBar } from "../../../ui/mobile/ActionBar";
+import { formatDateTime } from "../../../ui/foundation/format";
+import "../item/item-sheet.css";
+import "./supplier.css";
+
+type Role = "ADMIN" | "SUPER_ADMIN" | "USER";
+const DELETED = "deleted", ACTIVE = "active";
+const message = (error: unknown) => error instanceof Error ? error.message : "操作失敗";
+const codeName = (code: string | null, name: string | null) => code ? (name ? `${code} ${name}` : code) : "";
+const purchaserLabel = (row: SupplierSummary) => row.purchaserName || row.purchaser || "";
+
+/**
+ * 叫貨 › 供應商（V0.34.30，使用者 2026-12-27）：ERP 同步來的供應廠商，版面同客戶頁——左邊清單依廠商代號 A→Z，
+ * 一個篩選（廠商分類／付款條件／採購人員／狀態四合一），右邊明細「代號｜簡稱（全名）」、ERP 欄位只讀，
+ * 網站只能改備註（小藍三角）。供應商不是叫貨的廠商：這裡不建立叫貨的廠商或草稿。
+ */
+export function SupplierPage({ role }: { role: Role }) {
+  const admin = role !== "USER";
+  const [rows, setRows] = useState<readonly SupplierSummary[] | null>(null);
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<string[]>([]);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [selected, setSelected] = useState<SupplierDetail | null>(null);
+  const [loadingDetail, setLoadingDetail] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [syncOpen, setSyncOpen] = useState(false);
+  const [listEpoch, setListEpoch] = useState(0);
+  const [detailEpoch, setDetailEpoch] = useState(0);
+  const [notice, setNotice, reportError, tone] = useFeedbackMessage<string | null>(null);
+  const pane = useMasterDetailPane();
+  const compact = useCompactLayout();
+  const refreshLock = useRef(false);
+
+  useEffect(() => {
+    const abort = new AbortController();
+    listSuppliers(abort.signal).then(setRows, error => { if (!abort.signal.aborted) { setRows(current => current ?? []); reportError(message(error)); } });
+    return () => abort.abort();
+  }, [listEpoch, reportError]);
+  useEffect(() => {
+    if (selectedId === null) { setSelected(null); return; }
+    const abort = new AbortController();
+    setLoadingDetail(true);
+    loadSupplier(selectedId, abort.signal).then(detail => { setSelected(detail); setLoadingDetail(false); },
+      error => { if (!abort.signal.aborted) { setLoadingDetail(false); reportError(message(error)); } });
+    return () => abort.abort();
+  }, [selectedId, detailEpoch, reportError]);
+
+  const groups = useMemo<CheckFilterGroup[]>(() => {
+    const distinct = (pick: (row: SupplierSummary) => [string, string] | null) => {
+      const seen = new Map<string, string>();
+      for (const row of rows ?? []) { const option = pick(row); if (option && !seen.has(option[0])) seen.set(option[0], option[1]); }
+      return [...seen].sort(([a], [b]) => a.localeCompare(b)).map(([value, label]) => ({ value, label }));
+    };
+    return [
+      { key: "category", label: "廠商分類", options: distinct(row => ["c:" + (row.category ?? ""), row.category ? codeName(row.category, row.categoryName) : "未分類"]) },
+      { key: "payment", label: "付款條件", options: distinct(row => ["p:" + (row.paymentTerm ?? ""), row.paymentTerm ? codeName(row.paymentTerm, row.paymentTermName) : "未填"]) },
+      { key: "purchaser", label: "採購人員", options: distinct(row => ["u:" + (row.purchaser ?? ""), purchaserLabel(row) || "未指定"]) },
+      { key: "status", label: "狀態", options: [{ value: "s:" + ACTIVE, label: "正常" }, { value: "s:" + DELETED, label: "ERP 已刪除" }] },
+    ];
+  }, [rows]);
+
+  const shown = useMemo(() => {
+    const pick = (prefix: string) => filter.filter(value => value.startsWith(prefix)).map(value => value.slice(prefix.length));
+    const categories = pick("c:"), payments = pick("p:"), purchasers = pick("u:"), statuses = pick("s:");
+    const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    return (rows ?? []).filter(row => {
+      // 沒勾狀態時只列正常的（比照客戶：ERP 已刪除要勾了才列）。
+      const status = row.erpMissingSince ? DELETED : ACTIVE;
+      if (statuses.length ? !statuses.includes(status) : status === DELETED) return false;
+      if (categories.length && !categories.includes(row.category ?? "")) return false;
+      if (payments.length && !payments.includes(row.paymentTerm ?? "")) return false;
+      if (purchasers.length && !purchasers.includes(row.purchaser ?? "")) return false;
+      const text = [row.supplierNo, row.shortName, row.fullName, row.taxId].filter(Boolean).join(" ").toLowerCase();
+      return words.every(word => text.includes(word));
+    });
+  }, [rows, filter, query]);
+
+  const select = useCallback((id: number) => {
+    if (busy) return;
+    setEditing(false);
+    setSelectedId(id);
+    pane.open();
+  }, [busy, pane]);
+
+  async function refreshErp() {
+    if (!selected || refreshLock.current) return;
+    refreshLock.current = true;
+    setRefreshing(true);
+    setNotice(null);
+    const finish = () => { refreshLock.current = false; setRefreshing(false); };
+    try {
+      const job = await refreshSupplierFromErp(selected.id);
+      for (;;) {
+        await new Promise(resolve => window.setTimeout(resolve, 2500));
+        const result = await loadErpItemQuery(job.id);
+        if (result.status === "QUEUED" || result.status === "RUNNING") continue;
+        finish();
+        if (result.status === "DONE") { setDetailEpoch(n => n + 1); setListEpoch(n => n + 1); setNotice("ERP 供應商資料已更新。"); }
+        else reportError(result.status === "NOT_FOUND" ? "ERP 查無這個廠商代號。" : result.errorMessage ?? "ERP 更新未完成。");
+        return;
+      }
+    } catch (error) {
+      finish();
+      reportError(message(error));
+    }
+  }
+
+  async function save() {
+    if (!selected || busy) return;
+    setBusy(true);
+    try {
+      setSelected(await saveSupplierNote(selected.id, selected.revision, note));
+      setEditing(false);
+      setNotice("網站備註已儲存。");
+    } catch (error) { reportError(message(error)); }
+    finally { setBusy(false); }
+  }
+
+  const count = rows === null ? "載入中" : `共 ${shown.length} 筆`;
+  const filters = <div className="cy-md-toolbar-row">
+    <CheckFilter label="篩選供應商" allLabel="全部供應商" groups={groups} value={filter} onChange={setFilter} inline={compact} />
+  </div>;
+  const syncButton = admin ? <button type="button" className="cy-op-button" onClick={() => setSyncOpen(true)}>ERP 同步</button> : null;
+  const editButtons = <>
+    <button type="button" className="cy-op-button" disabled={busy} onClick={() => setEditing(false)}>取消</button>
+    <button type="button" className="cy-op-button primary" disabled={busy} aria-busy={busy || undefined} onClick={() => void save()}>儲存修改</button>
+  </>;
+
+  return <div className="cy-supplier-op">
+    {syncOpen ? <Dialog open size="medium" title="供應商 ERP 同步" onClose={() => { setSyncOpen(false); setListEpoch(n => n + 1); }}>
+      <SupplierErpSyncPanel /></Dialog> : null}
+    <FeedbackBanner message={notice} tone={tone} />
+    <div className="cy-md cy-supplier-workspace" data-pane={pane.pane}>
+      <section className="cy-op-panel cy-md-list" aria-label="供應商清單">
+        {compact ? <DataViewToolbar searchValue={query} onSearchChange={setQuery} searchLabel="搜尋供應商"
+          searchPlaceholder="搜尋代號、名稱、統編" filters={filters} activeFilterCount={filter.length ? 1 : 0}
+          actions={syncButton} resultSummary={count} />
+        : <div className="cy-md-toolbar">
+          <div className="cy-md-toolbar-lead">
+            <input className="cy-op-input" type="search" aria-label="搜尋供應商" value={query} onChange={event => setQuery(event.target.value)}
+              placeholder="搜尋代號、名稱、統編" />
+            {syncButton}
+          </div>
+          {filters}
+          <div className="cy-md-count">{rows === null ? <Loading inline /> : count}</div>
+        </div>}
+        <div className="cy-op-list">
+          {shown.map(row => <ResultRow key={row.id} lead={row.supplierNo} leadKind="customer" name={row.shortName}
+            selected={selectedId === row.id} status={row.erpMissingSince ? <StatusChip>ERP 已刪除</StatusChip> : null}
+            onClick={() => select(row.id)} />)}
+          {rows === null ? <Loading /> : null}
+          {rows !== null && !shown.length ? <div className="cy-op-empty">{rows.length ? "沒有符合條件的供應商。" : "還沒有從 ERP 同步供應商。"}</div> : null}
+        </div>
+      </section>
+      <section className="cy-op-panel cy-md-detail">
+        <MasterDetailBack label="供應商清單" onBack={() => { setEditing(false); pane.close(); }} disabled={busy} />
+        {loadingDetail && selected?.id !== selectedId ? <Loading /> : selected ? <div>
+          <div className="cy-record-header">
+            <div>
+              <h2 className="cy-item-title"><span className="cy-item-title-text">{selected.supplierNo}｜{selected.shortName}{selected.fullName && selected.fullName !== selected.shortName ? `（${selected.fullName}）` : ""}</span>
+                {selected.erpMissingSince ? <StatusChip>ERP 已刪除</StatusChip> : null}
+                <small className="cy-nowrap">ERP 同步 {formatDateTime(selected.erpSyncedAt)}</small></h2>
+            </div>
+            <div className="cy-record-actions">
+              {editing ? (compact ? null : editButtons) : <>
+                <button type="button" className="cy-op-button" disabled={busy || refreshing} aria-busy={refreshing || undefined}
+                  onClick={() => void refreshErp()}>{refreshing ? "更新中…" : "立即更新"}</button>
+                {compact ? null : <button type="button" className="cy-op-button" disabled={busy || refreshing}
+                  onClick={() => { setNote(selected.siteNote); setEditing(true); }}>修改網站欄位</button>}
+              </>}
+            </div>
+          </div>
+          {compact ? <ActionBar>{editing ? editButtons : <button type="button" className="cy-op-button primary" disabled={busy || refreshing}
+            onClick={() => { setNote(selected.siteNote); setEditing(true); }}>修改網站欄位</button>}</ActionBar> : null}
+          <SupplierSheet supplier={selected} editing={editing} note={note} onNote={setNote} busy={busy} />
+          <ErpSupplierSection supplier={selected} />
+          <p className="cy-record-meta">最後修改：{formatDateTime(selected.updatedAt)}{selected.updatedBy ? ` · ${selected.updatedBy}` : ""}</p>
+        </div> : <MasterDetailEmpty title="尚未選擇供應商" />}
+      </section>
+    </div>
+  </div>;
+}
+
+const COLUMNS = "repeat(4,minmax(0,1fr))";
+const joined = (...values: (string | undefined)[]) => values.filter(Boolean).join(" ");
+
+/** 基本資料：ERP 欄位只讀；只有「網站備註」可在網站修改（小藍三角）。 */
+function SupplierSheet({ supplier, editing, note, onNote, busy }: {
+  supplier: SupplierDetail; editing: boolean; note: string; onNote: (value: string) => void; busy: boolean;
+}) {
+  const f = supplier.erpProfile.fields;
+  const cell = (label: string, view: string | undefined, span?: number): SheetCell => ({ label, view: view ?? "", span });
+  const rows: SheetRow[] = [
+    { columns: COLUMNS, cells: [cell("廠商代號", supplier.supplierNo), cell("簡稱", f.簡稱), cell("公司全名", f.公司全名), cell("統一編號", f.統一編號)] },
+    { columns: COLUMNS, cells: [cell("負責人", f.負責人), cell("聯絡人", f.聯絡人), cell("電話", f.TEL), cell("行動電話", f.行動電話)] },
+    { columns: COLUMNS, cells: [cell("傳真", f.FAXNO), cell("E-Mail", f.E_MAIL), cell("廠商分類", joined(f.廠商分類, f.廠商分類名稱)),
+      cell("採購人員", purchaserLabel(supplier))] },
+    { columns: COLUMNS, cells: [cell("付款方式", f.付款方式), cell("付款條件", joined(f.付款條件, f.付款條件名稱)), cell("發票聯數", f.發票聯數), cell("課稅別", f.課稅別)] },
+    { columns: COLUMNS, cells: [cell("匯款銀行", joined(f.匯款銀行, f.銀行名稱)), cell("匯款帳號", f.匯款帳號), cell("交易幣別", joined(f.交易幣別, f.幣別名稱), 2)] },
+    { columns: COLUMNS, cells: [cell("聯絡地址", joined(f["郵遞區號(一)"], (f["聯絡地址(一)"] ?? "") + (f["聯絡地址(二)"] ?? "")), 2),
+      cell("帳單地址", joined(f["郵遞區號(二)"], (f["帳單地址(一)"] ?? "") + (f["帳單地址(二)"] ?? "")), 2)] },
+    { columns: COLUMNS, cells: [{ label: "網站備註", editable: true, span: 4, view: supplier.siteNote ? <span className="cy-supplier-note">{supplier.siteNote}</span> : "",
+      edit: <textarea className="cy-op-input" value={note} maxLength={SUPPLIER_NOTE_LIMIT} disabled={busy} onChange={event => onNote(event.target.value)} /> }] },
+  ];
+  return <div className="cy-supplier-sheet"><RecordSheet label="供應商基本資料" editing={editing} rows={rows} /></div>;
+}
+
+/** 上面基本資料已顯示的 ERP 欄位。 */
+const SHOWN = new Set<string>(["廠商代號", "簡稱", "公司全名", "統一編號", "負責人", "聯絡人", "TEL", "行動電話", "FAXNO", "E_MAIL",
+  "廠商分類", "廠商分類名稱", "採購人員", "人員名稱", "付款方式", "付款條件", "付款條件名稱", "發票聯數", "課稅別", "匯款銀行", "銀行名稱", "匯款帳號",
+  "交易幣別", "幣別名稱", "郵遞區號(一)", "聯絡地址(一)", "聯絡地址(二)", "郵遞區號(二)", "帳單地址(一)", "帳單地址(二)"]);
+const TEXTS: readonly ErpSupplierFieldName[] = ["廠商描述", "備註"];
+const MORE_GROUPS: readonly { title: string; fields: readonly ErpSupplierFieldName[] }[] = [
+  { title: "結帳・付款・票期", fields: ["結帳日期:驗收後", "結帳日期 個月逢", "付款日期:結帳後", "付款日期 個月逢", "票期:付款日起", "票期 個月逢", "原付款條件", "價格條件"] },
+  { title: "會計科目", fields: ["應付帳款科目", "帳款科目名稱", "加工費用科目", "費用科目名稱", "應付票據科目", "票據科目名稱"] },
+  { title: "總公司與評等", fields: ["總公司收款", "總公司", "廠商簡稱", "交貨評等"] },
+  { title: "電子發票", fields: ["使用加值中心寄送發票功能", "發票寄送E-MAIL", "啟動電子發票自動對帳", "買方開立折讓單", "上傳類型", "進項發票處理人員", "進項發票處理人員E-MAIL"] },
+];
+const MORE_COLUMNS = 4;
+
+/** ERP 的廠商描述與備註照 ERP 顯示；其餘有值的 ERP 欄位收在「其他 ERP 欄位」，分組、一列四格（同客戶頁）。 */
+function ErpSupplierSection({ supplier }: { supplier: SupplierDetail }) {
+  const value = (field: ErpSupplierFieldName) => supplier.erpProfile.fields[field] ?? "";
+  const label = (field: ErpSupplierFieldName) => ERP_SUPPLIER_LABELS[field] ?? field;
+  const grouped = new Set(MORE_GROUPS.flatMap(group => group.fields));
+  const groups = [...MORE_GROUPS, { title: "其他", fields: ERP_SUPPLIER_SYNC_FIELDS.filter(field => !grouped.has(field)) }]
+    .map(group => ({ title: group.title, fields: group.fields.filter(field => !SHOWN.has(field) && !TEXTS.includes(field) && value(field)) }))
+    .filter(group => group.fields.length);
+  const count = groups.reduce((total, group) => total + group.fields.length, 0);
+  const rows = (fields: readonly ErpSupplierFieldName[]): SheetRow[] => {
+    const result: SheetRow[] = [];
+    let cells: SheetCell[] = [], used = 0;
+    const flush = () => {
+      if (!cells.length) return;
+      if (used < MORE_COLUMNS) cells[cells.length - 1] = { ...cells[cells.length - 1], span: (cells[cells.length - 1].span ?? 1) + MORE_COLUMNS - used };
+      result.push({ columns: `repeat(${MORE_COLUMNS},minmax(0,1fr))`, cells });
+      cells = []; used = 0;
+    };
+    for (const field of fields) {
+      const span = value(field).length > 24 ? 2 : 1;
+      if (used + span > MORE_COLUMNS) flush();
+      cells.push({ label: label(field), view: value(field), span: span > 1 ? span : undefined });
+      used += span;
+    }
+    flush();
+    return result;
+  };
+  const texts = TEXTS.filter(field => value(field));
+  if (!texts.length && !count) return null;
+  return <section className="cy-supplier-erp" aria-label="ERP 資料">
+    {texts.map(field => <div key={field}><h3 className="cy-item-section-title">ERP {label(field)}</h3>
+      <p className="cy-supplier-erp-text">{value(field)}</p></div>)}
+    {count ? <details className="cy-item-erp-more"><summary>其他 ERP 欄位（{count}）</summary>
+      {groups.map(group => <section className="cy-item-erp-group" key={group.title}>
+        <h3>{group.title}</h3><RecordSheet label={group.title} editing={false} rows={rows(group.fields)} />
+      </section>)}
+    </details> : null}
+  </section>;
+}
+
+const status = { running: "同步中", succeeded: "完成", failed: "失敗" } as const;
+const tones = { running: "info", succeeded: "success", failed: "danger" } as const;
+const summary = (run: SupplierSyncRun) => [["讀取", run.read_count], ["新增", run.added_count], ["更新", run.updated_count], ["ERP 已刪除", run.retired_count],
+  ["恢復", run.restored_count], ["失敗", run.failed_count]].filter(([label, n]) => label === "讀取" || Number(n) > 0)
+  .map(([label, n]) => label + " " + n).join("・");
+
+/** 供應商 ERP 同步（管理員）：最近紀錄、手動全量同步一次；版面同客戶設定的 ERP 同步。 */
+function SupplierErpSyncPanel() {
+  const [snapshot, setSnapshot] = useState<SupplierSyncSnapshot | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [epoch, setEpoch] = useState(0);
+  const running = snapshot?.runs.some(run => run.status === "running") ?? false;
+  useEffect(() => {
+    const abort = new AbortController();
+    let timer: number | undefined;
+    async function load() {
+      try {
+        const next = await loadSupplierSync(abort.signal);
+        setSnapshot(next);
+        if (next.runs.some(run => run.status === "running")) timer = window.setTimeout(load, 5000);
+      } catch (failure) { if (!abort.signal.aborted) setError(message(failure)); }
+    }
+    void load();
+    return () => { abort.abort(); window.clearTimeout(timer); };
+  }, [epoch]);
+  async function start() {
+    if (busy || running) return;
+    setBusy(true); setError("");
+    try { await startSupplierSyncRun(); setEpoch(n => n + 1); }
+    catch (failure) { setError(message(failure)); }
+    finally { setBusy(false); }
+  }
+  const latest = snapshot?.runs[0] ?? null;
+  const ready = agentSupportsSupplierSync(snapshot?.agentVersion);
+  return <>
+    {error ? <p role="alert" className="cy-notice cy-notice-error">{error}</p> : null}
+    {!snapshot ? <Loading /> : <div className="cy-item-sync">
+      <section className="cy-item-sync-card">
+        <div className="cy-item-sync-card-head">
+          <h3>供應商全量同步</h3>
+          {latest ? <StatusChip tone={tones[latest.status]}>{status[latest.status]}</StatusChip> : null}
+          <button type="button" className="cy-op-button compact" disabled={running || busy || !ready}
+            aria-busy={running || busy || undefined} onClick={() => void start()}>立即同步</button>
+        </div>
+        <p>{latest ? latest.status === "running" ? "已讀取 " + latest.read_count + " 筆・" + formatDateTime(latest.started_at) + " 開始"
+          : summary(latest) + "・" + formatDateTime(latest.completed_at) : "尚未同步"}</p>
+        {latest?.error_message ? <p className="cy-item-sync-error">{latest.error_message}</p> : null}
+        <p>{ready ? "排程每天 " + SUPPLIER_SYNC_TIME
+          : "公司電腦的查詢程式要更新到 " + SUPPLIER_SYNC_MIN_AGENT_VERSION + " 以上才會同步供應商" + (snapshot.agentVersion ? "（目前 " + snapshot.agentVersion + "）" : "")}</p>
+      </section>
+      {snapshot.runs.length ? <details className="cy-item-sync-history">
+        <summary>最近紀錄（{Math.min(snapshot.runs.length, 10)}）</summary>
+        <ul>{snapshot.runs.slice(0, 10).map(run => <li key={run.id}>
+          <span className="cy-nowrap">{formatDateTime(run.started_at)}</span>
+          <span>全量同步{run.trigger_type === "manual" ? "（手動）" : ""}</span>
+          <StatusChip tone={tones[run.status]}>{status[run.status]}</StatusChip>
+          <span className="cy-item-sync-history-text">{run.status === "running" ? "已讀取 " + run.read_count + " 筆" : summary(run)}{run.error_message ? "・" + run.error_message : ""}</span>
+        </li>)}</ul>
+      </details> : null}
+    </div>}
+  </>;
+}
