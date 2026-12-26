@@ -574,7 +574,6 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
         <div className="cy-op-list">
           {rows.map(row=>{const {tag,kind,rest}=splitItemNameTag(row.name,lookups?.nameTags);
             return <ResultRow key={row.id} lead={row.itemNo??""} leadKind="item" name={tag&&kind?rest:row.name} nameTag={tag&&kind?<ItemNameTagChip tag={tag} kind={kind}/>:null}
-              extra={row.plannedItemNo?["新品號",row.plannedItemNo]:undefined}
               status={row.isActive?undefined:<StatusChip>已刪除</StatusChip>} category={categoryName(row)}
               selected={selectedId===row.id} onClick={()=>void selectItem(row.id)}/>;})}
           {loadingList && rows.length === 0 ? <Loading /> : null}
