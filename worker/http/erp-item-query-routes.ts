@@ -8,7 +8,7 @@ import {
 } from "../../shared/erp-item-query";
 import { expireStaleErpQueries } from "./erp-housekeeping";
 import { completeItemSyncRun, singleItemSyncStatements } from "../item/item-erp-sync";
-import { completeCustomerSyncRun } from "../customer/customer-erp-sync";
+import { completeCustomerRefresh, completeCustomerSyncRun } from "../customer/customer-erp-sync";
 import { parseCustomerSyncTarget } from "../../shared/customer-erp-sync";
 import { ErpSyncInputError, parseItemSyncTarget } from "../../shared/item-erp-sync";
 import { AuditService } from "../audit/audit-service";
@@ -1109,7 +1109,14 @@ async function agentRoutes(request: Request, env: ErpBridgeEnv, requestId: strin
     }
     if (row.query_type === "CUSTOMER_SYNC") {
       if (!row.item_sync_run_id) {
-        result.status = "FAILED"; result.errorCode = "DATA_INVALID"; result.errorMessage = "客戶同步工作缺少同步紀錄";
+        // 單一客戶「立即更新」（V0.34.28）不屬於全量同步。
+        try {
+          itemSync = await completeCustomerRefresh(env.DB,row.keyword,result.status,body,completedAt);
+        } catch (error) {
+          if (!(error instanceof ErpSyncInputError)) throw error;
+          result.status = "FAILED"; result.errorCode = "DATA_INVALID"; result.errorMessage = error.message;
+          itemSync = [];
+        }
       } else {
         try {
           itemSync = await completeCustomerSyncRun(env.DB,row.item_sync_run_id,row.keyword,result.status,result.errorMessage,body,completedAt);

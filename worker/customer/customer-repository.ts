@@ -1,4 +1,4 @@
-import { customerRegionCode, type ErpCustomerProfile } from "../../shared/customer-erp-sync";
+import { type ErpCustomerProfile } from "../../shared/customer-erp-sync";
 import type { ErpLockedProfile } from "./customer-validation";
 import type {
   CustomerAddress,
@@ -46,6 +46,7 @@ type CustomerSummaryRow = {
   status_name: string | null;
   erp_synced_at: string | null;
   erp_missing_since: string | null;
+  erp_salesperson: string | null;
   revision: number;
   updated_at: string;
 };
@@ -173,6 +174,7 @@ const CUSTOMER_SELECT_FIELDS = `
     cs.name AS status_name,
     c.erp_synced_at,
     c.erp_missing_since,
+    json_extract(c.erp_profile_json,'$.fields.業務人員') AS erp_salesperson,
     c.revision,
     c.updated_at
 `;
@@ -227,6 +229,7 @@ function toSummary(row: CustomerSummaryRow): CustomerSummary {
     status: toLookup(row.status_id, row.status_code, row.status_name),
     erpSyncedAt: row.erp_synced_at ?? null,
     erpMissingSince: row.erp_missing_since ?? null,
+    erpSalesperson: row.erp_salesperson ?? null,
     revision: row.revision,
     updatedAt: row.updated_at,
   };
@@ -236,18 +239,28 @@ function escapeLike(value: string): string {
   return value.replace(/[\\%_]/g, (match) => `\\${match}`);
 }
 
-function encodeCursor(id: number): string {
-  return btoa(String(id)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+/**
+ * 客戶清單照客戶代號由 A 到 Z 排，沒有代號的（只在網站上的客戶）放最下面、新建的在前（V0.34.28，使用者 2026-12-27：
+ * 「沒代號的放最下面」，比照商品照品號排）。游標記住最後一筆的客戶代號；沒代號的那段記住 id。
+ */
+type CustomerCursor = { customerNo: string } | { id: number };
+
+function encodeCursor(row: { id: number; customer_no: string | null }): string {
+  const value = row.customer_no != null ? "n" + row.customer_no : "i" + row.id;
+  const bytes = new TextEncoder().encode(value);
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 }
 
-function decodeCursor(cursor: string | undefined): number | null {
+function decodeCursor(cursor: string | undefined): CustomerCursor | null {
   if (!cursor) return null;
-  if (!/^[A-Za-z0-9_-]{1,32}$/.test(cursor)) return null;
+  if (!/^[A-Za-z0-9_-]{1,240}$/.test(cursor)) return null;
   try {
     const normalized = cursor.replace(/-/g, "+").replace(/_/g, "/");
     const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, "=");
-    const id = Number(atob(padded));
-    return Number.isSafeInteger(id) && id > 0 ? id : null;
+    const value = new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(Uint8Array.from(atob(padded), c => c.charCodeAt(0)));
+    if (value.startsWith("n") && value.length > 1 && value.length <= 161) return { customerNo: value.slice(1) };
+    const id = Number(value.slice(1));
+    return value.startsWith("i") && /^\d+$/.test(value.slice(1)) && Number.isSafeInteger(id) && id > 0 ? { id } : null;
   } catch {
     return null;
   }
@@ -310,20 +323,26 @@ export class CustomerRepository {
     }
     if (statusSql) params.push(...statuses);
 
-    const cursorId = decodeCursor(query.cursor);
-    if (query.cursor && cursorId == null) {
+    if (query.hasCode === "yes") where.push("c.customer_no IS NOT NULL");
+    if (query.hasCode === "no") where.push("c.customer_no IS NULL");
+
+    const cursor = decodeCursor(query.cursor);
+    if (query.cursor && cursor == null) {
       return { items: [], nextCursor: null };
     }
-    if (cursorId != null) {
-      where.push("c.id < ?");
-      params.push(cursorId);
+    if (cursor && "customerNo" in cursor) {
+      where.push("(c.customer_no > ? OR c.customer_no IS NULL)");
+      params.push(cursor.customerNo);
+    } else if (cursor) {
+      where.push("(c.customer_no IS NULL AND c.id < ?)");
+      params.push(cursor.id);
     }
 
     const limit = normalizeLimit(query.limit);
     params.push(limit + 1);
     const sql = `${CUSTOMER_SUMMARY_SELECT}
       ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
-      ORDER BY c.id DESC
+      ORDER BY c.customer_no IS NULL, c.customer_no, c.id DESC
       LIMIT ?`;
 
     const result = await this.db.prepare(sql).bind(...params).all<CustomerSummaryRow>();
@@ -334,7 +353,7 @@ export class CustomerRepository {
 
     return {
       items: visible.map(toSummary),
-      nextCursor: hasMore && last ? encodeCursor(last.id) : null,
+      nextCursor: hasMore && last ? encodeCursor(last) : null,
     };
   }
 
@@ -485,12 +504,11 @@ export class CustomerRepository {
       .first<{ customer_no: string|null; short_name: string; full_name: string|null; tax_id: string|null; customer_category_id: number|null;
         region_id: number|null; owner_employee_id: number|null; erp_profile_json: string|null }>();
     if (!row) return null;
-    const profile = JSON.parse(row.erp_profile_json ?? '{"version":1,"fields":{}}') as ErpCustomerProfile;
     const locked: ErpLockedProfile = { customerNo: row.customer_no, shortName: row.short_name, fullName: row.full_name, taxId: row.tax_id };
-    // 分類、地區、負責業務只在 ERP 有值時才鎖；ERP 空白（或對不到網站代碼）時網站可自己填。
-    if (profile.fields.型態別) locked.customerCategoryId = row.customer_category_id;
-    if (customerRegionCode(profile)) locked.regionId = row.region_id;
-    if (profile.fields.業務人員 && row.owner_employee_id != null) locked.ownerEmployeeId = row.owner_employee_id;
+    // 分類、地區、負責業務一律由 ERP 管，ERP 空白時網站也不能自己填（使用者 2026-12-27：「ERP有同步就不能自己填」）。
+    locked.customerCategoryId = row.customer_category_id;
+    locked.regionId = row.region_id;
+    locked.ownerEmployeeId = row.owner_employee_id;
     return locked;
   }
 

@@ -1,9 +1,9 @@
 import type { ErpField } from "../../shared/erp-item-query";
-import { ErpSyncInputError, type ItemSyncTarget } from "../../shared/item-erp-sync";
+import { ErpSyncInputError, validItemSyncCode, type ItemSyncTarget } from "../../shared/item-erp-sync";
 import {
   agentSupportsCustomerSync,
   CUSTOMER_SYNC_COMPARE_LIMIT, CUSTOMER_SYNC_FIRST_CODE, CUSTOMER_SYNC_LAST_CODE, CUSTOMER_SYNC_PAGE_LIMIT, CUSTOMER_SYNC_TIME,
-  customerAddressKey, customerCodeOf, customerPhoneKey, customerRegionCode, erpCustomerContactKeys, parseCustomerSyncTarget, parseErpCustomerProfile, salespersonEmployeeNo,
+  customerAddressKey, customerCodeOf, erpChannelRegionSql, erpSalespersonSql, type CustomerSyncCode, customerPhoneKey, customerRegionCode, erpCustomerContactKeys, parseCustomerSyncTarget, parseErpCustomerProfile, salespersonEmployeeNo,
   type CustomerSyncRun, type ErpCustomerProfile,
 } from "../../shared/customer-erp-sync";
 
@@ -72,7 +72,8 @@ export async function customerMasterStatements(db: D1Database, profiles: readonl
       statements.push(db.prepare(`INSERT INTO customer_categories(code,name,sort_order,is_active,updated_at)
         SELECT value->>'category',MIN(value->>'categoryName'),0,1,?2 FROM json_each(?1)
         WHERE value->>'category' IS NOT NULL GROUP BY value->>'category' ON CONFLICT(code) DO NOTHING`).bind(json, now));
-      // 地區對不到（E 網路、INT 國際、嘉義分不出市縣）或業務人員對不到唯一一位成員時，保留網站原值。
+      // 分類、地區、負責業務一律照 ERP（使用者 2026-12-27：「ERP有同步就不能自己填」）：ERP 空白或對不到時網站也空白，
+      // 在客戶清單標「待補」，到 ERP 補上後下次同步就帶進來；對不到的代號記在同步紀錄（codes_json）。
       statements.push(db.prepare(`INSERT INTO customers(customer_no,short_name,full_name,tax_id,customer_category_id,region_id,
           owner_employee_id,erp_profile_json,erp_synced_at,created_at,updated_at)
         SELECT value->>'code',value->>'shortName',value->>'fullName',value->>'taxId',
@@ -83,9 +84,7 @@ export async function customerMasterStatements(db: D1Database, profiles: readonl
         FROM json_each(?1) WHERE true
         ON CONFLICT(customer_no) WHERE customer_no IS NOT NULL DO UPDATE SET
           short_name=excluded.short_name,full_name=excluded.full_name,tax_id=excluded.tax_id,
-          customer_category_id=COALESCE(excluded.customer_category_id,customers.customer_category_id),
-          region_id=COALESCE(excluded.region_id,customers.region_id),
-          owner_employee_id=COALESCE(excluded.owner_employee_id,customers.owner_employee_id),
+          customer_category_id=excluded.customer_category_id,region_id=excluded.region_id,owner_employee_id=excluded.owner_employee_id,
           erp_profile_json=excluded.erp_profile_json,erp_synced_at=?2,erp_missing_since=NULL,
           revision=customers.revision+1,updated_at=?2,updated_by=NULL`).bind(json, now));
     }
@@ -275,6 +274,30 @@ export async function completeCustomerSyncRun(db: D1Database, id: string, target
   return [...result, ...verifyOrFinish(db, id, run.started_at, now)];
 }
 
+/**
+ * 同步成功時目前 ERP 客戶的業務人員／型態別／通路別各代號與客戶數，及對不對得到網站成員、客戶分類、地區（V0.34.28，
+ * 使用者 2026-12-27：「以後同步有碰到新的沒對照的再跟我說」）。migration 0117 用同一段替上一次同步補基準。
+ */
+export const CUSTOMER_SYNC_CODES_SQL = `WITH c AS (SELECT json_extract(erp_profile_json,'$.fields') f FROM customers
+      WHERE erp_synced_at IS NOT NULL AND erp_missing_since IS NULL),
+    codes AS (
+      SELECT '業務人員' field,trim(f->>'業務人員') code,count(*) n FROM c WHERE trim(coalesce(f->>'業務人員',''))<>'' GROUP BY 2
+      UNION ALL SELECT '型態別',trim(f->>'型態別'),count(*) FROM c WHERE trim(coalesce(f->>'型態別',''))<>'' GROUP BY 2
+      UNION ALL SELECT '通路別',trim(f->>'通路別'),count(*) FROM c WHERE trim(coalesce(f->>'通路別',''))<>'' GROUP BY 2)
+  SELECT coalesce(json_group_array(json_object('field',field,'code',code,'count',n,'mapped',CASE field
+      WHEN '業務人員' THEN (SELECT count(*)=1 FROM app_members WHERE employee_no=${erpSalespersonSql("codes.code")})
+      WHEN '型態別' THEN EXISTS(SELECT 1 FROM customer_categories WHERE customer_categories.code=codes.code)
+      ELSE EXISTS(SELECT 1 FROM regions WHERE regions.code=${erpChannelRegionSql("codes.code")}) END)),'[]')
+  FROM (SELECT * FROM codes ORDER BY field,code) codes`;
+
+/** 分類、地區、負責業務照 ERP 的對照（與寫入客戶時同一套）；customers 這列的 ERP 欄位用 erp_profile_json 取。 */
+const field = (name: string) => `json_extract(customers.erp_profile_json,'$.fields.${name}')`;
+const MAPPED = {
+  category: `(SELECT id FROM customer_categories WHERE code=${field("型態別")})`,
+  region: `(SELECT id FROM regions WHERE code=${erpChannelRegionSql(field("通路別"))})`,
+  owner: `(SELECT MIN(id) FROM app_members WHERE employee_no=${erpSalespersonSql(field("業務人員"))} HAVING count(*)=1)`,
+};
+
 /** Up to 100 remaining candidates are asked for by 客戶代號 in one job; with none left the run ends. */
 function verifyOrFinish(db: D1Database, id: string, startedAt: string, now: string) {
   const job = crypto.randomUUID(), expires = new Date(Date.parse(now)+60*60000).toISOString();
@@ -286,12 +309,63 @@ function verifyOrFinish(db: D1Database, id: string, startedAt: string, now: stri
       WHERE n>0 AND EXISTS(SELECT 1 FROM customer_erp_sync_runs WHERE id=?1 AND status='running')`).bind(id, startedAt, job, now, expires),
     db.prepare(`UPDATE customer_erp_sync_runs SET status='succeeded',completed_at=?2 WHERE id=?1 AND status='running'
       AND NOT EXISTS(SELECT 1 FROM erp_item_queries WHERE id=?3)`).bind(id, now, job),
+    // 沒變動的客戶同步時會跳過；網站這邊的對照（新成員、新地區）改了，最後統一重算一次，只寫有差的客戶。
+    db.prepare(`UPDATE customers SET customer_category_id=${MAPPED.category},region_id=${MAPPED.region},owner_employee_id=${MAPPED.owner},
+        revision=revision+1,updated_at=?2
+      WHERE erp_synced_at IS NOT NULL AND erp_missing_since IS NULL
+        AND (customer_category_id IS NOT ${MAPPED.category} OR region_id IS NOT ${MAPPED.region} OR owner_employee_id IS NOT ${MAPPED.owner})
+        AND EXISTS(SELECT 1 FROM customer_erp_sync_runs WHERE id=?1 AND status='succeeded' AND completed_at=?2)`).bind(id, now),
+    db.prepare(`UPDATE customer_erp_sync_runs SET codes_json=(${CUSTOMER_SYNC_CODES_SQL})
+      WHERE id=?1 AND status='succeeded' AND completed_at=?2`).bind(id, now),
     db.prepare("DELETE FROM customer_erp_sync_pages WHERE run_id=?1 AND NOT EXISTS(SELECT 1 FROM erp_item_queries WHERE id=?2)").bind(id, job),
   ];
 }
 
-export async function customerSyncRuns(db: D1Database, limit = 10) {
-  return (await db.prepare(`SELECT id,kind,trigger_type,started_at,completed_at,status,read_count,added_count,updated_count,
-    retired_count,restored_count,failed_count,error_message FROM customer_erp_sync_runs ORDER BY started_at DESC,id DESC LIMIT ?`)
-    .bind(limit).all<CustomerSyncRun>()).results;
+export async function customerSyncRuns(db: D1Database, limit = 10): Promise<CustomerSyncRun[]> {
+  const rows = (await db.prepare(`SELECT id,kind,trigger_type,started_at,completed_at,status,read_count,added_count,updated_count,
+    retired_count,restored_count,failed_count,error_message,codes_json FROM customer_erp_sync_runs ORDER BY started_at DESC,id DESC LIMIT ?`)
+    .bind(limit).all<Omit<CustomerSyncRun, "codes"> & { codes_json: string | null }>()).results;
+  return rows.map(({ codes_json, ...run }) => ({ ...run,
+    codes: codes_json ? (JSON.parse(codes_json) as { field: CustomerSyncCode["field"]; code: string; count: number; mapped: number }[])
+      .map(row => ({ field: row.field, code: row.code, count: row.count, mapped: Boolean(row.mapped) })) : null }));
+}
+
+/**
+ * 單一客戶「立即更新」（V0.34.28，使用者 2026-12-27：客戶頁要跟商品頁一樣）：用客戶代號向 ERP 問這一位，
+ * 跟全量同步的退場確認是同一種查詢，公司電腦的查詢程式不必改。不屬於任何一次全量同步，ERP 查無也不標刪除
+ * （留給每天的全量同步確認）。同一位客戶已在排隊就沿用那一筆。
+ */
+export async function queueCustomerRefresh(db: D1Database, customerId: number, owner: number, now: string) {
+  const customer = await db.prepare("SELECT customer_no FROM customers WHERE id=?").bind(customerId).first<{customer_no: string|null}>();
+  if (!customer) return { error: "NOT_FOUND" as const };
+  if (!customer.customer_no || !validItemSyncCode(customer.customer_no)) return { error: "NO_CODE" as const };
+  const agent = await db.prepare("SELECT agent_version FROM erp_item_agent_status WHERE id=1").first<{agent_version: string|null}>();
+  if (!agentSupportsCustomerSync(agent?.agent_version)) return { error: "AGENT_OUTDATED" as const };
+  const keyword = JSON.stringify({ codes: [customer.customer_no] });
+  const waiting = await db.prepare(`SELECT id FROM erp_item_queries WHERE query_type='CUSTOMER_SYNC' AND item_sync_run_id IS NULL
+    AND owner_member_id=? AND keyword=? AND status IN ('QUEUED','RUNNING') LIMIT 1`).bind(owner, keyword).first<{id: string}>();
+  if (waiting) return { id: waiting.id };
+  const id = crypto.randomUUID(), expires = new Date(Date.parse(now)+10*60000).toISOString();
+  await db.prepare(`INSERT INTO erp_item_queries(id,owner_member_id,item_no,query_type,keyword,status,created_at,expires_at,item_sync_run_id)
+    VALUES(?,?,?,'CUSTOMER_SYNC',?,'QUEUED',?,?,NULL)`).bind(id, owner, customer.customer_no, keyword, now, expires).run();
+  return { id };
+}
+
+/** ERP 回傳單一客戶：照全量同步寫入，再重算分類、地區、負責業務，並把這位的 ERP 同步時間更新成現在。 */
+export async function completeCustomerRefresh(db: D1Database, targetJson: string|null, status: string,
+  body: Record<string, unknown>, now: string) {
+  const target = parseCustomerSyncTarget(JSON.parse(targetJson ?? "{}"));
+  if (!("codes" in target) || target.codes.length !== 1) throw new ErpSyncInputError("客戶同步工作缺少同步紀錄");
+  if (status === "FAILED") return [];
+  const page = readCustomerSyncPage(body, target);
+  if (!page.profiles.length) return [];
+  const changes = await customerMasterStatements(db, page.profiles, now);
+  return [...changes.statements,
+    db.prepare(`UPDATE customers SET customer_category_id=${MAPPED.category},region_id=${MAPPED.region},owner_employee_id=${MAPPED.owner},
+        revision=revision+1,updated_at=?2
+      WHERE customer_no=?1 AND erp_synced_at IS NOT NULL AND erp_missing_since IS NULL
+        AND (customer_category_id IS NOT ${MAPPED.category} OR region_id IS NOT ${MAPPED.region} OR owner_employee_id IS NOT ${MAPPED.owner})`)
+      .bind(page.codes[0], now),
+    db.prepare("UPDATE customers SET erp_synced_at=?2 WHERE customer_no=?1 AND erp_missing_since IS NULL").bind(page.codes[0], now),
+  ];
 }

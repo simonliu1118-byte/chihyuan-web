@@ -12,12 +12,13 @@ test("customer phone list shares DataViewToolbar filters and ResultRow, desktop 
  assert.match(customer,/const compact = useCompactLayout\(\)/);
  assert.match(customer,/const customerFilters = <div className="cy-md-toolbar-row"/);
  assert.match(customer,/\{compact\?<DataViewToolbar searchValue=\{query\}/);
- // V0.34.26：四個下拉改為可複選篩選（CheckFilter），數有勾選的篩選。
- assert.match(customer,/activeFilterCount=\{\[categoryFilter,regionFilter,statusFilter,ownerFilter\].filter\(values=>values.length\).length\}/);
+ // V0.34.28：分類、地區、狀態、負責人員合成一個 CheckFilter，另有 顯示全部／有客戶代號／無客戶代號。
+ assert.match(customer,/activeFilterCount=\{\(filterValue\.length\?1:0\)\+\(codeFilter==='all'\?0:1\)\}/);
  assert.match(customer,/rows\.map\(customer => <ResultRow key=\{customer\.id\}/);
  assert.match(customer,/:<div className="cy-md-toolbar">/);
- assert.match(customer,/<CheckFilter label="客戶分類"/);
- assert.match(customer,/<CheckFilter label="客戶狀態"/);
+ assert.equal(customer.match(/<CheckFilter /g).length,1);
+ assert.match(customer,/<CheckFilter label="篩選客戶" allLabel="全部客戶"/);
+ assert.match(customer,/label: "有客戶代號"/);
  assert.doesNotMatch(customerCss,/cy-customer-result-row \{ padding: 10px 12px;/);
 });
 test("item phone list and actions share owners without changing desktop behavior",()=>{

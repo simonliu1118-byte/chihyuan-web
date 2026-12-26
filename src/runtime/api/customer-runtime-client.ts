@@ -38,6 +38,7 @@ function searchPath(query: CustomerSearchQuery): string {
     for (const id of value == null ? [] : typeof value === "number" ? [value] : value) params.append(key, String(id));
   }
   if (query.erpDeleted) params.set("erpDeleted", "1");
+  if (query.hasCode) params.set("hasCode", query.hasCode);
   if (query.limit != null) params.set("limit", String(query.limit));
   if (query.cursor) params.set("cursor", query.cursor);
   const encoded = params.toString();
@@ -66,6 +67,11 @@ export function loadCustomerDetail(customerId: number): Promise<CustomerDetail> 
     `/api/business/customers/${encodeURIComponent(String(customerId))}`,
     { method: "GET" },
   );
+}
+
+/** 單一客戶「立即更新」：回傳 ERP 查詢工作 id，用 loadErpItemQuery 輪詢（V0.34.28）。 */
+export function refreshCustomerFromErp(customerId: number): Promise<{ id: string }> {
+  return apiRequest<{ id: string }>(`/api/business/customers/${customerId}/erp-refresh`, { method: "POST" });
 }
 
 export function checkCustomerTaxId(taxId: string, excludeCustomerId?: number): Promise<CustomerTaxIdCheckResult> {

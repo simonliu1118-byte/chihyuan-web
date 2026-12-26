@@ -1,6 +1,6 @@
 import { DateInput } from "../../ui/forms/DateInput";
 import { Field, FormSection } from "../../ui/forms/Field";
-import { RecordRows, RecordSheet, type RowColumn } from "../../ui/forms/RecordSheet";
+import { RecordRows, RecordSheet, type RowColumn, type SheetCell, type SheetRow } from "../../ui/forms/RecordSheet";
 import { phoneEntryColumns, phoneEntryText } from "../../ui/forms/PhoneInput";
 import { Icons } from "../../ui/actions/icons";
 import { SidePanel } from "../../ui/overlays/SidePanel";
@@ -22,12 +22,14 @@ import { useCompactLayout } from "../../ui/foundation/useCompactLayout";
 import { DataViewToolbar } from "../../ui/data/DataViewToolbar";
 import { CheckFilter } from "../../ui/data/CheckFilter";
 import { StatusChip } from "../../ui/primitives/StatusChip";
-import { ERP_CUSTOMER_ADDRESS_KINDS, ERP_CUSTOMER_LABELS, ERP_CUSTOMER_SYNC_FIELDS, customerAddressKey, customerPhoneKey, customerRegionCode,
+import { ERP_CUSTOMER_ADDRESS_KINDS, ERP_CUSTOMER_LABELS, ERP_CUSTOMER_SYNC_FIELDS, customerAddressKey, customerPhoneKey, 
   erpCustomerAddress, erpCustomerContactKeys, type ErpCustomerFieldName, type ErpCustomerProfile } from "../../../shared/customer-erp-sync";
 import { ActionBar } from "../../ui/mobile/ActionBar";
 import { OverflowMenu } from "../../ui/mobile/OverflowMenu";
 import { FeedbackBanner, useFeedbackMessage } from "../../ui/feedback/FeedbackProvider";
-import { FormEvent, useCallback, useEffect, useId, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { loadErpItemQuery } from "../api/erp-item-query-client";
+import "./item/item-sheet.css";
 import { useConfirmation } from "../../ui/overlays/useConfirmation";
 import { Dialog } from "../../ui/overlays/Dialog";
 import { ChangeLogList } from "./AuditOperationalPage";
@@ -62,6 +64,7 @@ import {
   deleteCustomerFrequentItem,
   deleteCustomerVisit,
   loadCustomerDetail,
+  refreshCustomerFromErp,
   loadCustomerFrequentItems,
   loadCustomerLookups,
   loadCustomerQuote,
@@ -301,6 +304,8 @@ export function CustomerOperationalPage({ role }: {role:"ADMIN"|"SUPER_ADMIN"|"U
   const [regionFilter, setRegionFilter] = useState<string[]>([]);
   const [statusFilter, setStatusFilter] = useState<string[]>([]);
   const [ownerFilter, setOwnerFilter] = useState<string[]>([]);
+  // 顯示全部／有客戶代號／無客戶代號（使用者 2026-12-27）：有代號＝已在 ERP 的客戶，無代號＝只在網站上的客戶。
+  const [codeFilter, setCodeFilter] = useState<"all" | "yes" | "no">("all");
   const [editing, setEditing] = useState(false);
   const [creating, setCreating] = useState(false);
   const [draft, setDraft] = useState<CustomerDraft | null>(null);
@@ -388,6 +393,7 @@ export function CustomerOperationalPage({ role }: {role:"ADMIN"|"SUPER_ADMIN"|"U
         customerStatusId: ids(statusFilter),
         ownerEmployeeId: ids(ownerFilter),
         erpDeleted: statusFilter.includes(CUSTOMER_ERP_DELETED) || undefined,
+        hasCode: codeFilter === "all" ? undefined : codeFilter,
         limit: 100,
       };
       void searchCustomers(listQuery)
@@ -414,7 +420,7 @@ export function CustomerOperationalPage({ role }: {role:"ADMIN"|"SUPER_ADMIN"|"U
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [query, categoryFilter, regionFilter, statusFilter, ownerFilter, refreshEpoch, editing, creating]);
+  }, [query, categoryFilter, regionFilter, statusFilter, ownerFilter, codeFilter, refreshEpoch, editing, creating]);
 
   useEffect(() => {
     if (selectedId == null || creating) {
@@ -491,6 +497,33 @@ export function CustomerOperationalPage({ role }: {role:"ADMIN"|"SUPER_ADMIN"|"U
     setEditing(true);
     setDraft(withFirstRows(newDraft(lookups)));
     setMessage(null);
+  }
+
+  // 立即更新（比照商品頁）：向 ERP 問這一位客戶，在背景更新，頁面不跳開。
+  const [refreshing, setRefreshing] = useState(false);
+  const refreshLock = useRef(false);
+  async function refreshErp() {
+    if (!selected || refreshLock.current) return;
+    refreshLock.current = true;
+    setRefreshing(true);
+    setMessage(null);
+    const customerId = selected.id;
+    const finish = () => { refreshLock.current = false; setRefreshing(false); };
+    try {
+      const job = await refreshCustomerFromErp(customerId);
+      for (;;) {
+        await new Promise(resolve => window.setTimeout(resolve, 2500));
+        const result = await loadErpItemQuery(job.id);
+        if (result.status === "QUEUED" || result.status === "RUNNING") continue;
+        finish();
+        if (result.status === "DONE") { setRefreshEpoch(n => n + 1); setMessage("ERP 客戶資料已更新。"); }
+        else reportError(result.status === "NOT_FOUND" ? "ERP 查無這個客戶代號。" : result.errorMessage ?? "ERP 更新未完成。");
+        return;
+      }
+    } catch (error) {
+      finish();
+      reportError(errorMessage(error));
+    }
   }
 
   function startEdit() {
@@ -829,17 +862,27 @@ export function CustomerOperationalPage({ role }: {role:"ADMIN"|"SUPER_ADMIN"|"U
   const regionGroups = REGION_GROUPS.map(group => ({ key: group.code, label: group.label,
     options: lookupOptions(regions.filter(row => row.groupCode === group.code)) }));
   const otherRegions = regions.filter(row => !REGION_GROUPS.some(group => group.code === row.groupCode));
+  // 分類、地區、狀態、負責人員合成一個篩選（使用者 2026-12-27：「四個合成一個」）；各組勾選值加前綴區分。
+  const tagged = (prefix: string, options: readonly { value: string; label: string }[]) =>
+    options.map(option => ({ ...option, value: prefix + option.value }));
+  const filterGroups = [
+    { key: "category", label: "分類", options: tagged("c:", lookupOptions(categories)) },
+    ...regionGroups.map(group => ({ ...group, label: "地區・" + group.label, options: tagged("r:", group.options) })),
+    { key: "region-other", label: "地區・未分組", options: tagged("r:", lookupOptions(otherRegions)) },
+    { key: "status", label: "狀態", options: tagged("s:", [...lookupOptions(statuses), { value: CUSTOMER_ERP_DELETED, label: "ERP 已刪除" }]) },
+    { key: "owner", label: "負責人員", options: tagged("o:", (lookups?.owners ?? []).map(row => ({
+      value: String(row.id), label: (row.displayName || row.employeeNo || "未命名") + (row.isActive ? "" : "（已停用）") }))) },
+  ];
+  const filterValue = [...categoryFilter.map(v => "c:" + v), ...regionFilter.map(v => "r:" + v),
+    ...statusFilter.map(v => "s:" + v), ...ownerFilter.map(v => "o:" + v)];
+  const setFilterValue = (values: readonly string[]) => {
+    const pick = (prefix: string) => values.filter(v => v.startsWith(prefix)).map(v => v.slice(prefix.length));
+    setCategoryFilter(pick("c:")); setRegionFilter(pick("r:")); setStatusFilter(pick("s:")); setOwnerFilter(pick("o:"));
+  };
   const customerFilters = <div className="cy-md-toolbar-row">
-    <CheckFilter label="客戶分類" allLabel="全部分類" groups={[{ key: "all", options: lookupOptions(categories) }]}
-      value={categoryFilter} onChange={setCategoryFilter} inline={compact} />
-    <CheckFilter label="地區" allLabel="全部地區" groups={[...regionGroups, { key: "other", options: lookupOptions(otherRegions) }]}
-      value={regionFilter} onChange={setRegionFilter} inline={compact} />
-    <CheckFilter label="客戶狀態" allLabel="全部狀態" groups={[{ key: "all", options: lookupOptions(statuses) },
-      { key: "erp", options: [{ value: CUSTOMER_ERP_DELETED, label: "ERP 已刪除" }] }]}
-      value={statusFilter} onChange={setStatusFilter} inline={compact} />
-    <CheckFilter label="負責人員" allLabel="全部負責人員" groups={[{ key: "all", options: (lookups?.owners ?? []).map(row => ({
-      value: String(row.id), label: (row.displayName || row.employeeNo || "未命名") + (row.isActive ? "" : "（已停用）") })) }]}
-      value={ownerFilter} onChange={setOwnerFilter} inline={compact} />
+    <SegmentedControl<"all" | "yes" | "no"> label="客戶代號" compact value={codeFilter} onChange={setCodeFilter}
+      options={[{ value: "all", label: "顯示全部" }, { value: "yes", label: "有客戶代號" }, { value: "no", label: "無客戶代號" }]} />
+    <CheckFilter label="篩選客戶" allLabel="全部客戶" groups={filterGroups} value={filterValue} onChange={setFilterValue} inline={compact} />
   </div>;
 
 
@@ -890,7 +933,7 @@ export function CustomerOperationalPage({ role }: {role:"ADMIN"|"SUPER_ADMIN"|"U
           {compact?<DataViewToolbar searchValue={query} onSearchChange={setQuery} searchLabel="搜尋客戶"
              searchPlaceholder="搜尋編號、名稱、統編"
              filters={customerFilters}
-             activeFilterCount={[categoryFilter,regionFilter,statusFilter,ownerFilter].filter(values=>values.length).length}
+             activeFilterCount={(filterValue.length?1:0)+(codeFilter==='all'?0:1)}
              actions={<button type="button" className="cy-op-button primary" disabled={busy} onClick={() => void startCreate()}>＋ 新增客戶</button>}
              resultSummary={loadingList?"載入中":paging.hasMore?`已載入 ${rows.length} 筆，還有更多`:`共 ${rows.length} 筆`}/>
           :<div className="cy-md-toolbar">
@@ -903,6 +946,7 @@ export function CustomerOperationalPage({ role }: {role:"ADMIN"|"SUPER_ADMIN"|"U
           </div>}
           <div className="cy-op-list cy-customer-result-list">
             {rows.map(customer => <ResultRow key={customer.id} lead={customer.customerNo ?? ""} leadKind="customer" name={customer.shortName} selected={selectedId===customer.id}
+                nameTag={customerNeedsFix(customer) ? <StatusChip tone="warning">待補</StatusChip> : null}
                 status={customer.erpMissingSince?<StatusChip>ERP 已刪除</StatusChip>:customer.status?<StatusPill status={lookups?.customerStatuses.find(row=>row.id===customer.status?.id)??customer.status}/>:null}
                 onClick={()=>void selectCustomer(customer.id)}/>)}
             {loadingList && rows.length === 0 ? <Loading /> : null}
@@ -929,22 +973,26 @@ export function CustomerOperationalPage({ role }: {role:"ADMIN"|"SUPER_ADMIN"|"U
                 erp={!creating && selected?.erpSyncedAt ? selected.erpProfile : null}
                 patch={patchDraft} insertRow={insertRow} removeRow={removeRow} patchRow={patchRow} />
             </form>
-          ) : loadingDetail ? <Loading /> : selected ? (
+          ) : loadingDetail && selected?.id !== selectedId ? <Loading /> : selected ? (
             <div>
+              {/* 跟商品頁同一個樣子（使用者 2026-12-27）：一行「客戶代號｜客戶簡稱（客戶全稱）」、ERP 同步時間，右邊 立即更新／修改網站欄位／修改紀錄。 */}
               <div className="cy-record-header">
                 <div>
-                  <h2 className="cy-customer-identity">{selected.customerNo ? <span className="cy-customer-identity-no">{selected.customerNo}</span> : null}{selected.shortName}{selected.fullName ? <small className="cy-record-title-note">（{selected.fullName}）</small> : null}
-                    {selected.status ? <StatusPill className="cy-customer-identity-status" status={lookups?.customerStatuses.find(row => row.id === selected.status?.id) ?? selected.status} /> : null}
-                    {selected.erpMissingSince ? <StatusChip>ERP 已刪除</StatusChip> : null}</h2>
-                  {selected.erpSyncedAt ? <p className="cy-record-meta">ERP 同步：{formatDateTime(selected.erpSyncedAt)}　<span className="cy-customer-editable-legend">▲ 可在網站修改</span></p> : null}
+                  <h2 className="cy-item-title"><span className="cy-item-title-text">{selected.customerNo ? selected.customerNo + "｜" : ""}{selected.shortName}{selected.fullName ? `（${selected.fullName}）` : ""}</span>
+                    {selected.status ? <StatusPill status={lookups?.customerStatuses.find(row => row.id === selected.status?.id) ?? selected.status} /> : null}
+                    {selected.erpMissingSince ? <StatusChip>ERP 已刪除</StatusChip> : null}
+                    {selected.erpSyncedAt ? <small className="cy-nowrap">ERP 同步 {formatDateTime(selected.erpSyncedAt)}</small> : null}</h2>
                 </div>
-                {compact?<OverflowMenu items={role!=="USER"?[{label:"修改紀錄",onClick:()=>setHistoryOpen(true),disabled:busy}]:[]}/>
-                  :<div className="cy-record-actions">
-                    <button type="button" className="cy-op-button" disabled={busy} onClick={startEdit}>修改</button>
-                    {role!=="USER"?<IconButton icon={Icons.history} label="修改紀錄" onClick={()=>setHistoryOpen(true)} disabled={busy}/>:null}
-                  </div>}
+                <div className="cy-record-actions">
+                  {selected.customerNo ? <button type="button" className="cy-op-button" disabled={busy || refreshing} aria-busy={refreshing || undefined}
+                    onClick={() => void refreshErp()}>{refreshing ? "更新中…" : "立即更新"}</button> : null}
+                  {compact ? (role !== "USER" ? <OverflowMenu items={[{ label: "修改紀錄", onClick: () => setHistoryOpen(true), disabled: busy }]} /> : null) : <>
+                    <button type="button" className="cy-op-button" disabled={busy || refreshing} onClick={startEdit}>修改網站欄位</button>
+                    {role !== "USER" ? <button type="button" className="cy-op-button" disabled={busy} onClick={() => setHistoryOpen(true)}>修改紀錄</button> : null}
+                  </>}
+                </div>
               </div>
-              {compact?<ActionBar><button type="button" className="cy-op-button primary" disabled={busy} onClick={startEdit}>修改</button></ActionBar>:null}
+              {compact?<ActionBar><button type="button" className="cy-op-button primary" disabled={busy || refreshing} onClick={startEdit}>修改網站欄位</button></ActionBar>:null}
 
               {selected.notes.some(row => row.isImportant) ? <div className="cy-customer-alert" role="note">
                 <strong>重要備註</strong>
@@ -992,10 +1040,17 @@ const TAIL = "13em";
  * 有 ERP 資料的客戶（V0.34.26，使用者 2026-12-27）：由 ERP 來的欄位不能改，與伺服器 erpLockedProfile 同一套規則；
  * 網站自己的欄位以右上角小藍三角標示可改（比照商品），不另設標題。
  */
-function erpLocks(profile: ErpCustomerProfile | null | undefined, ownerEmployeeId: number | null) {
-  if (!profile) return null;
-  return { category: Boolean(profile.fields.型態別), region: customerRegionCode(profile) != null,
-    owner: Boolean(profile.fields.業務人員) && ownerEmployeeId != null };
+/**
+ * 沒有分類、地區或負責人員的客戶在清單名稱前標「待補」（使用者 2026-12-27），每次都用目前的值算，補上後就不再標。
+ * ERP 業務人員是 888、WEB02 這類對不到網站成員的代號時，負責業務本來就空白，不算缺。
+ */
+function customerNeedsFix(customer: CustomerSummary) {
+  return !customer.category || !customer.region || (!customer.ownerEmployee && !customer.erpSalesperson);
+}
+
+function erpLocks(profile: ErpCustomerProfile | null | undefined) {
+  // 分類、地區、負責業務一律照 ERP，ERP 空白也不能在網站填（使用者 2026-12-27：「ERP有同步就不能自己填」），到 ERP 補後下次同步帶進來。
+  return profile ? { category: true, region: true, owner: true } : null;
 }
 
 function CustomerSheet({ draft, editing, busy, lookups, ownerLabel = "", erp = null, patch, insertRow, removeRow, patchRow }: {
@@ -1012,7 +1067,7 @@ function CustomerSheet({ draft, editing, busy, lookups, ownerLabel = "", erp = n
   patchRow: <K extends RowList>(list: K, index: number, patch: Partial<CustomerDraft[K][number]>) => void;
 }) {
   const input = "cy-sheet-input", mono = "cy-sheet-input mono";
-  const locks = erpLocks(erp, draft.ownerEmployeeId), site = locks != null;
+  const locks = erpLocks(erp), site = locks != null;
   // ERP 客戶：鎖住的欄位拿掉輸入框（修改時照樣顯示值），網站欄位加小藍三角。
   const lock = <T extends { edit?: unknown; editable?: boolean; required?: boolean }>(cell: T, locked: boolean): T =>
     !site ? cell : locked ? { ...cell, edit: undefined, required: false } : { ...cell, editable: true };
@@ -1044,6 +1099,9 @@ function CustomerSheet({ draft, editing, busy, lookups, ownerLabel = "", erp = n
         onChange={event => patchRow(list, index, { note: event.target.value })} /> },
   ];
   return <div className="cy-customer-sheet">
+    <section aria-label="基本資料">
+    {/* 跟商品頁一樣（使用者 2026-12-27）：「基本資料」標題，右邊「▲ 可在網站修改」。 */}
+    <div className="cy-item-section-head"><h3 className="cy-item-section-title">基本資料</h3>{site && !editing ? <span className="cy-item-editable-legend">▲ 可在網站修改</span> : null}</div>
     <RecordSheet label="客戶基本資料" editing={editing} rows={[
       // 客戶狀態 is a pill in the header (user 2026-11-03); 統一編號 lines up with 發票開立 below it and
       // 客戶全稱 ends where 付款條件 ends.
@@ -1064,7 +1122,7 @@ function CustomerSheet({ draft, editing, busy, lookups, ownerLabel = "", erp = n
       { columns: `repeat(4, minmax(0,1fr)) ${TAIL} ${TAIL}`, cells: [
         lock({ label: "分類", required: true, view: name(lookups?.customerCategories, draft.customerCategoryId),
           edit: select(lookups?.customerCategories, draft.customerCategoryId, customerCategoryId => patch({ customerCategoryId }), "請選擇") }, locks?.category ?? false),
-        lock({ label: "地區", required: true, view: name(lookups?.regions, draft.regionId) || (locks?.region ? "" : erpText("通路簡稱")),
+        lock({ label: "地區", required: true, view: name(lookups?.regions, draft.regionId) || erpText("通路簡稱"),
           edit: <select className={input} value={draft.regionId ?? ""} disabled={busy}
             onChange={event => patch({ regionId: event.target.value ? Number(event.target.value) : null })}>
             <option value="">請選擇</option>
@@ -1075,7 +1133,7 @@ function CustomerSheet({ draft, editing, busy, lookups, ownerLabel = "", erp = n
           </select> }, locks?.region ?? false),
         lock({ label: "負責部門", view: name(lookups?.departments, draft.ownerDepartmentId),
           edit: select(lookups?.departments, draft.ownerDepartmentId, ownerDepartmentId => patch({ ownerDepartmentId })) }, false),
-        lock({ label: "負責業務", view: ownerName(draft.ownerEmployeeId) || (locks?.owner ? "" : erpText("業務人員")),
+        lock({ label: "負責業務", view: ownerName(draft.ownerEmployeeId) || erpText("業務人員"),
           edit: <select className={input} value={draft.ownerEmployeeId ?? ""} disabled={busy}
             onChange={event => patch({ ownerEmployeeId: event.target.value ? Number(event.target.value) : null })}>
             <option value="">未設定</option>
@@ -1091,6 +1149,7 @@ function CustomerSheet({ draft, editing, busy, lookups, ownerLabel = "", erp = n
             maxLength={CUSTOMER_LIMITS.termsLength} onChange={invoiceType => patch({ invoiceType })} /> }, Boolean(erpText("發票聯數"))),
       ] },
     ]} />
+    </section>
     {erp ? <ErpCustomerSection profile={erp} /> : null}
 
     <div className={"cy-customer-phonefax" + (editing ? " editing" : "")}>
@@ -1218,18 +1277,64 @@ const ERP_SHOWN_IN_SHEET = new Set<string>(["客戶代號", "客戶簡稱", "客
   ...ERP_CUSTOMER_ADDRESS_KINDS.flatMap(kind => [`${kind}郵遞區號`, `${kind}地址(一)`, `${kind}地址(二)`])]);
 const ERP_TEXT_FIELDS: readonly ErpCustomerFieldName[] = ["客戶描述", "備註"];
 
-/** ERP 的客戶描述與備註照 ERP 顯示（不能改）；其餘大多空白的 ERP 欄位收在「其他 ERP 欄位」，需要才展開（使用者 2026-12-27）。 */
+/** 「其他 ERP 欄位」的分組（使用者 2026-12-27：一個一列太鬆散，要密集化，比照商品的「更多 ERP 資料」）。 */
+const ERP_MORE_GROUPS: readonly { title: string; fields: readonly ErpCustomerFieldName[] }[] = [
+  { title: "付款・發票・稅務", fields: ["交易條件", "交易條件簡稱", "價格條件", "原付款條件", "取價順序", "折扣率", "交易幣別", "課稅別",
+    "單據發送方式", "結帳日期 每月", "預計收款日 結帳後", "資金實現日 收款後", "收入遞延天數", "付款銀行", "銀行帳號",
+    "帳款科目", "帳款科目名稱", "票據科目", "票據科目名稱"] },
+  { title: "信用額度", fields: ["信用額度依總公司控管", "信用額度管制", "信用額度", "訂單信用查核方式", "銷貨信用查核方式", "暫出單信用查核方式",
+    "未兌現應收票據比率", "應收帳款比率", "未結帳銷貨金額比率", "未出貨訂單金額比率", "未歸還暫出金額比率"] },
+  { title: "總店與管理", fields: ["客戶分類", "部門別", "總店號", "總公司請款", "發票號碼依總公司控管", "分店數", "客戶核准日"] },
+  { title: "運輸・報關", fields: ["運輸方式", "品牌", "目的地", "海運港口", "空運機場", "海運公司", "海運公司簡稱", "空運公司", "空運公司簡稱",
+    "代理商", "代理商簡稱", "報關行", "報關行簡稱", "驗貨公司", "驗貨公司簡稱", "佣金比率", "其它比率", "保險費率"] },
+  { title: "加值中心・電子發票", fields: ["加值中心代號", "加值中心名稱", "發票寄送E-MAIL", "上傳類型", "使用加值中心寄送發票功能", "賣方開立折讓單",
+    "B2B列印電子發票類別(開立)", "B2B電子發票憑證列印格式(銷貨單)", "B2B電子發票憑證列印格式(結帳單)", "B2B折讓證明單憑證列印格式(銷退單)",
+    "B2B折讓證明單憑證列印格式(結帳單)", "發票單價上傳依據", "列印客戶品號", "B2B列印電子發票類別(銷退/折讓)", "機關團體", "買受人簽署適用零稅率註記"] },
+];
+const ERP_MORE_COLUMNS = 4;
+
+/**
+ * ERP 的客戶描述與備註照 ERP 顯示（不能改）；其餘大多空白的 ERP 欄位收在「其他 ERP 欄位」，需要才展開（使用者 2026-12-27）。
+ * 展開後跟商品的「更多 ERP 資料」同一個樣子：分組、一列四格；只列有值的欄位，長的字佔兩格。
+ */
 function ErpCustomerSection({ profile }: { profile: ErpCustomerProfile }) {
   const value = (field: ErpCustomerFieldName) => profile.fields[field] ?? "";
   const label = (field: ErpCustomerFieldName) => ERP_CUSTOMER_LABELS[field] ?? field;
   const texts = ERP_TEXT_FIELDS.filter(field => value(field));
-  const others = ERP_CUSTOMER_SYNC_FIELDS.filter(field => !ERP_SHOWN_IN_SHEET.has(field) && !ERP_TEXT_FIELDS.includes(field) && value(field));
-  if (!texts.length && !others.length) return null;
+  const filled = (fields: readonly ErpCustomerFieldName[]) =>
+    fields.filter(field => !ERP_SHOWN_IN_SHEET.has(field) && !ERP_TEXT_FIELDS.includes(field) && value(field));
+  const grouped = new Set(ERP_MORE_GROUPS.flatMap(group => group.fields));
+  const groups = [...ERP_MORE_GROUPS, { title: "其他", fields: ERP_CUSTOMER_SYNC_FIELDS.filter(field => !grouped.has(field)) }]
+    .map(group => ({ title: group.title, fields: filled(group.fields) })).filter(group => group.fields.length);
+  const count = groups.reduce((total, group) => total + group.fields.length, 0);
+  // 一列四格，長的值（超過 24 字）佔兩格；一列排不下就換下一列。
+  const rows = (fields: readonly ErpCustomerFieldName[]): SheetRow[] => {
+    const result: SheetRow[] = [];
+    let cells: SheetCell[] = [], used = 0;
+    const flush = () => {
+      if (!cells.length) return;
+      if (used < ERP_MORE_COLUMNS) cells[cells.length - 1] = { ...cells[cells.length - 1], span: (cells[cells.length - 1].span ?? 1) + ERP_MORE_COLUMNS - used };
+      result.push({ columns: `repeat(${ERP_MORE_COLUMNS},minmax(0,1fr))`, cells });
+      cells = []; used = 0;
+    };
+    for (const field of fields) {
+      const span = value(field).length > 24 ? 2 : 1;
+      if (used + span > ERP_MORE_COLUMNS) flush();
+      cells.push({ label: label(field), view: value(field), span: span > 1 ? span : undefined });
+      used += span;
+    }
+    flush();
+    return result;
+  };
+  if (!texts.length && !count) return null;
   return <section className="cy-customer-erp" aria-label="ERP 資料">
-    {texts.map(field => <div key={field} className="cy-customer-erp-rows"><h3 className="cy-sheet-rows-title">ERP {label(field)}</h3>
+    {texts.map(field => <div key={field} className="cy-customer-erp-rows"><h3 className="cy-item-section-title">ERP {label(field)}</h3>
       <p className="cy-customer-erp-text">{value(field)}</p></div>)}
-    {others.length ? <details className="cy-customer-erp-more"><summary>其他 ERP 欄位（{others.length}）</summary>
-      <dl>{others.map(field => <div key={field}><dt>{label(field)}</dt><dd>{value(field)}</dd></div>)}</dl></details> : null}
+    {count ? <details className="cy-item-erp-more"><summary>其他 ERP 欄位（{count}）</summary>
+      {groups.map(group => <section className="cy-item-erp-group" key={group.title}>
+        <h3>{group.title}</h3><RecordSheet label={group.title} editing={false} rows={rows(group.fields)} />
+      </section>)}
+    </details> : null}
   </section>;
 }
 
