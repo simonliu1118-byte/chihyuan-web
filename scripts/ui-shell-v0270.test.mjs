@@ -33,21 +33,18 @@ test('every module settings entry is the shared icon-only gear named 「<模組>
 test('shell: desktop puts tools after the title, phone puts them in the right cluster before the bell; no edge swipe (≡ drawer is back since V0.30.18)',()=>{
  const shell=read('src/ui/shell/AppShell.tsx');
  assert.match(shell,/!compact && pageTools \? <div className="cy-shell-page-tools">/);
- assert.match(shell,/<div className="cy-shell-topbar-end">\{compact \? pageTools : null\}\{notifications\}\{appearance\}\{account\}<\/div>/);
+ assert.match(shell,/<div className="cy-shell-topbar-end">\{compact \? pageTools : null\}\{notifications\}\{account\}<\/div>/);
  assert.doesNotMatch(shell,/<Drawer|touchstart/);
  const app=read('src/App.tsx');
- assert.match(app,/appearance=\{compact \? undefined : <ThemeSwitch \/>\}/);
- assert.match(app,/appearance=\{compact \? <ThemeToggle iconOnly direct \/> : undefined\}/);
  const account=read('src/ui/shell/AccountMenu.tsx');
  assert.match(account,/<cy-account-menu ref=\{ref\}>/);
- assert.match(account,/slot="appearance"/);
+ assert.match(account,/<ThemeSwitch \/>/);assert.match(read('src/ui/shell/ThemeSwitch.tsx'),/<cy-theme-switch slot="appearance" cookie=\{THEME_COOKIE\} \/>/);
  assert.match(account,/\{ id: "todos", label: "我的待辦事項" \}, \{ id: "account", label: "我的資料" \}/);
  assert.match(account,/cy-account-select/);assert.match(account,/cy-account-logout/);
  assert.doesNotMatch(account,/cy-account-popover|cy-account-trigger|role="menu"/);
  const css=read('src/app.css');
  assert.doesNotMatch(css,/\.cy-account-popover|\.cy-account-trigger|\.cy-account-avatar/);
  assert.match(css,/cy-account-menu:not\(:defined\)/);
- assert.match(css,/\.cy-account-appearance-slot \.cy-theme-toggle \{ width: 44px; height: 44px;/);
 });
 test('dialog widths follow the V0.27.0 rule: small 400, medium 560 (default), large 860',()=>{
  const css=read('src/ui/overlays/overlay.css');

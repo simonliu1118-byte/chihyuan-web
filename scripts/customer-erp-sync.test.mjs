@@ -117,6 +117,14 @@ test("ERP 刪除：先以代號再查一次，仍查無才標成 ERP 已刪除�
     const listed=(await f.customers("")).data.items.map(item=>item.customerNo).sort();
     assert.deepEqual(listed,["T00002","W00001"]);
     assert.deepEqual((await f.customers("?erpDeleted=1")).data.items.map(item=>item.customerNo),["T00001"]);
+    // 篩選可複選（V0.34.26）：同一欄位之間是「或」；「ERP 已刪除」與狀態一起勾也是「或」。
+    const statuses=f.sql.prepare("SELECT id FROM customer_statuses ORDER BY id LIMIT 2").all().map(r=>r.id);
+    f.sql.prepare("UPDATE customers SET customer_status_id=?1 WHERE customer_no='T00002'").run(statuses[0]);
+    f.sql.prepare("UPDATE customers SET customer_status_id=?1 WHERE customer_no='W00001'").run(statuses[1]);
+    const codes=async q=>(await f.customers(q)).data.items.map(item=>item.customerNo).sort();
+    assert.deepEqual(await codes("?customerStatusId="+statuses[0]),["T00002"]);
+    assert.deepEqual(await codes("?customerStatusId="+statuses[0]+"&customerStatusId="+statuses[1]),["T00002","W00001"]);
+    assert.deepEqual(await codes("?customerStatusId="+statuses[1]+"&erpDeleted=1"),["T00001","W00001"]);
     await f.customers("/erp-sync","POST");
     await f.page(await f.claim(),[customer("T00001"),customer("T00002")]);
     assert.deepEqual({...f.sql.prepare("SELECT id,erp_missing_since FROM customers WHERE customer_no='T00001'").get()},{id:keep,erp_missing_since:null});
@@ -150,11 +158,13 @@ test("舊版 query 程式不會領到客戶同步；排程：公司電腦更新�
     const noon=Date.parse("2026-12-27T04:00:00.000Z");
     const agent=v=>f.sql.prepare("INSERT INTO erp_item_agent_status(id,last_seen_at,agent_version,erp_state) VALUES(1,?,?,?) ON CONFLICT(id) DO UPDATE SET agent_version=excluded.agent_version").run(at,v,"READY");
     await code.scheduleCustomerSync(f.env.DB,noon);
-    agent("1.4.7");
+    agent("V1.4.7");
     await code.scheduleCustomerSync(f.env.DB,noon);
     assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM customer_erp_sync_runs").get().n,0);
     assert.equal(code.agentSupportsCustomerSync("1.4.10"),true);assert.equal(code.agentSupportsCustomerSync("1.10.0"),true);assert.equal(code.agentSupportsCustomerSync("1.3.99"),false);
-    agent("1.4.8");
+    // 公司電腦的 query 程式回報的版本是「V1.4.7」大寫開頭（2026-12-27 正式站）。
+    assert.equal(code.agentSupportsCustomerSync("V1.4.8"),true);assert.equal(code.agentSupportsCustomerSync("V1.4.7"),false);
+    agent("V1.4.8");
     await code.scheduleCustomerSync(f.env.DB,noon);
     assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM customer_erp_sync_runs").get().n,1);
     await code.scheduleCustomerSync(f.env.DB,noon+60000);
@@ -184,5 +194,32 @@ test("ERP 客戶：ERP 來的欄位網站不能改，網站欄位可以改；客
     assert.equal(after.customer_status_id,status);
     const changed=await f.customers("/"+id+"/number","POST",{newCustomerNo:"T00009",expectedRevision:after.revision});
     assert.notEqual(changed.status,200);
+  }finally{f.sql.close()}
+});
+
+test("ERP 電話、地址排第一；網站與 ERP 完全相同的電話、傳真、地址同步時自動刪掉，其他網站資料保留",async()=>{
+  const f=setup();
+  try{
+    const id=Number(f.sql.prepare("INSERT INTO customers(customer_no,short_name,created_at,updated_at) VALUES('T00003','網站',?1,?1)").run(at).lastInsertRowid);
+    const phone=f.sql.prepare("INSERT INTO customer_phones(customer_id,phone_number,extension,kind,sort_order,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?6)");
+    phone.run(id,"(05)123-4567",null,"PHONE",0,at);
+    phone.run(id,"02-9999999",null,"PHONE",1,at);
+    phone.run(id,"05-1234567","12","PHONE",2,at);
+    phone.run(id,"05 7654321",null,"FAX",3,at);
+    const address=f.sql.prepare("INSERT INTO customer_addresses(customer_id,postal_code,address,sort_order,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,?5)");
+    address.run(id,"600","台灣嘉義市東區民族路 1 號",0,at);
+    address.run(id,"600","嘉義市東區民族路2號",1,at);
+    const revision=row(f,"T00003").revision;
+    await f.customers("/erp-sync","POST");
+    await f.page(await f.claim(),[customer("T00003",{TEL_NO:"05-1234567","FAX NO":"05-7654321","送貨郵遞區號":"600","送貨地址(一)":"嘉義市東區民族路1號"})]);
+    assert.deepEqual(f.sql.prepare("SELECT phone_number,extension,kind FROM customer_phones WHERE customer_id=? ORDER BY sort_order").all(id).map(r=>({...r})),
+      [{phone_number:"02-9999999",extension:null,kind:"PHONE"},{phone_number:"05-1234567",extension:"12",kind:"PHONE"}]);
+    assert.deepEqual(f.sql.prepare("SELECT address FROM customer_addresses WHERE customer_id=?").all(id).map(r=>r.address),["嘉義市東區民族路2號"]);
+    assert.ok(row(f,"T00003").revision>revision);
+    // 網站之後又補一筆一樣的：下次同步（ERP 沒變）也會收掉。
+    phone.run(id,"051234567",null,"PHONE",4,at);
+    await f.customers("/erp-sync","POST");
+    await f.page(await f.claim(),[customer("T00003",{TEL_NO:"05-1234567","FAX NO":"05-7654321","送貨郵遞區號":"600","送貨地址(一)":"嘉義市東區民族路1號"})]);
+    assert.equal(f.sql.prepare("SELECT count(*) n FROM customer_phones WHERE customer_id=? AND kind='PHONE'").get(id).n,2);
   }finally{f.sql.close()}
 });

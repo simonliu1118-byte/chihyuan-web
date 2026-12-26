@@ -15,7 +15,7 @@
 
 | 樣式 | 範本（照著做） | 重點 |
 |---|---|---|
-| 表格式單據（主檔明細／新增修改） | 客戶 `CustomerOperationalPage.tsx`（V0.9.95 起） | `RecordSheet`＋`RecordRows`；檢視與修改同一個版面，修改時格子變輸入框；第一列自動帶出空白列。各列盡量共用同一格線（例如 `repeat(6,minmax(0,1fr))`），用 cell 的 `span` 跨欄，讓上下線條對齊；表頭上的小控制項（例如「同戶籍地址」）用 `headExtra`（人事資料單，V0.18.4） |
+| 表格式單據（主檔明細／新增修改） | 客戶 `CustomerOperationalPage.tsx`（V0.9.95 起） | `RecordSheet`＋`RecordRows`；檢視與修改同一個版面，修改時格子變輸入框；第一列自動帶出空白列。各列盡量共用同一格線（例如 `repeat(6,minmax(0,1fr))`），用 cell 的 `span` 跨欄，讓上下線條對齊；表頭上的小控制項（例如「同戶籍地址」）用 `headExtra`（人事資料單，V0.18.4）；外部系統來的唯讀列用 `RecordRows` 的 `fixedRows` 排在最前面（客戶的 ERP 電話、地址，V0.34.26） |
 | 表格式彈窗表單 | 售後維修 `StoreRepairs.tsx` 新增維修單（V0.10.16）、`StoreRepairPrintSettings.tsx` | 一個 `EntryTable` 包全部欄位；表頭列＋輸入列交替；用 colgroup 細網格＋`colSpan` 讓每列依內容配寬度；**不要上半表格、下半一般表單混用** |
 | 設定清單（分類、狀態、部門、工作日誌類型／平台、計分參考列） | `SortableSettingsTable.tsx`（欄位由 `LookupSettingsTable.tsx`／`ModuleSettingsPanel.tsx` 提供） | 握把＋項次（不用數字排序欄、不顯示代碼），拖放（手機觸控拖拉）／握把鍵盤 ↑↓ 立即儲存，不放上移下移按鈕；列上直接編輯、表尾新增；操作欄含修改、停用／啟用（停用列變淡＋「停用」膠囊）、刪除（只給未被使用的）；手機仍是一列一筆，其他欄排第二行，不用 `cy-rt` 卡片（使用者 2026-12-22） |
 | 人事假別順序 | `HrLeaveTypeSettings.tsx` | 欄位多、仍用對話框編輯；只有順序改為握把拖拉＋項次，手機一列一筆（第二行灰字） |
@@ -53,7 +53,8 @@
 - 鍵盤：每個資料輸入 `<form>` 必須 `onKeyDown={enterAdvancesFields}`（或 `enterAdvancesThenSubmits`），查詢表單用 `role="search"`。`scripts/form-keyboard.test.mjs` 會檢查。中文輸入法組字中的 Enter 要忽略（`isComposing`）。
 
 ### 按鈕與圖示
-- `shell/SideNav.tsx`（V0.34.26）：左邊目錄、手機滑出選單與 ≡ 按鈕只是 CYID 共用元件 `<cy-side-nav>`、`<cy-nav-toggle>` 的 React 包裝（同源轉送 `/_cyid/ui/side-nav/v1.js`、執行時載入）；尺寸、間距、顏色鎖在元件內，CY Web 不得另寫樣式。新增模組時在 `shell/navigation-icons.ts` 加自己的線條圖示。品牌區 `brand="suite"` 只給 CY Web；其他網站一律上方「志遠 ChihYuan」、下方主標題。
+- `shell/ThemeSwitch.tsx`（V0.34.27）：深淺色切換只是 CYID 共用元件 `<cy-theme-switch>` 的 React 包裝，放在帳號選單內（電腦版顯示在按鈕左邊、手機版在「外觀」列）；登入頁仍用 `foundation/ThemeToggle.tsx`。
+- `shell/SideNav.tsx`（V0.34.27）：左邊目錄、手機滑出選單與 ≡ 按鈕只是 CYID 共用元件 `<cy-side-nav>`、`<cy-nav-toggle>` 的 React 包裝（同源轉送 `/_cyid/ui/side-nav/v1.js`、執行時載入）；尺寸、間距、顏色鎖在元件內，CY Web 不得另寫樣式。新增模組時在 `shell/navigation-icons.ts` 加自己的線條圖示。品牌區 `brand="suite"` 只給 CY Web；其他網站一律上方「志遠 ChihYuan」、下方主標題。
 - `shell/AccountMenu.tsx`（V0.34.7）：右上角帳號選單只是 CYID 共用元件 `<cy-account-menu>` 的 React 包裝，元件由 Worker 以 IDENTITY 同源轉送 `/_cyid/ui/account-menu/v1.js`、執行時載入；外觀（頭像、角色色彩、五字寬、下拉寬度）鎖在元件內，CY Web 不得另寫樣式或複製程式。選單項目須在元件定義後設定（V0.34.9）。所有接 CYID 的網站共用同一元件（CYID `docs/SHARED_ACCOUNT_MENU.md`）。
 - `actions/Stepper.tsx`（切換膠囊，V0.34.5）：「上一個／下一個＋目前位置」一律用它，例如審稿「‹ 第 4／5 則 ›」。淺灰圓角膠囊、沒有外框，手機上高 36px、箭頭各 40px 寬，比 44px 方框好按；不要再做兩顆獨立方框箭頭。`MonthPicker` 外側箭頭用同一組樣式（`cy-stepper`／`cy-stepper-arrow`）。
 - `actions/IconButton.tsx`：表格內操作一律用它（`variant="table"`，危險操作 `tone="danger"`，展開用 `expanded`/`controls`）。

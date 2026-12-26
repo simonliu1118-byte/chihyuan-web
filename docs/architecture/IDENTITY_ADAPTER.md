@@ -101,7 +101,7 @@ A normal Session may only be created from a successful **permanent-password logi
 
 The top-right person menu is the CYID Web Component `<cy-account-menu>`; the program exists only in CYID. CY Web serves it same-origin at `GET|HEAD /_cyid/ui/account-menu/v1.js` (`worker/http/identity-ui-routes.ts`): public route, fresh provider request through the `IDENTITY` binding forwarding only `If-None-Match` (never cookies or Authorization), response limited to `Content-Type`/`Cache-Control`/`ETag`/`304` + `nosniff`, `502` on provider failure. `index.html` loads it once with `<script type="module">`; `src/ui/shell/AccountMenu.tsx` is a thin React binding (attributes, `items` property, `cy-account-select`／`cy-account-logout` events, `slot="appearance"`, `theme` from the 系統／淺色／深色 setting) whose children are the plain fallback. Colours and the five-character name block are locked inside the component; no copy of it may be committed here.
 
-**Left navigation (V0.34.26, consumer contract 1.6.0 §23):** `<cy-side-nav>` is served and bound the same way (`/_cyid/ui/side-nav/v1.js`, `src/ui/shell/SideNav.tsx`). CYID 0.6.0 must be live first.
+**Left navigation (V0.34.27, consumer contract 1.6.0 §23):** `<cy-side-nav>` is served and bound the same way (`/_cyid/ui/side-nav/v1.js`, `src/ui/shell/SideNav.tsx`). The appearance switch `<cy-theme-switch>` (§24, `src/ui/shell/ThemeSwitch.tsx`) likewise. CYID 0.6.0 must be live first.
 
 ## 7. First Email verification / first login
 

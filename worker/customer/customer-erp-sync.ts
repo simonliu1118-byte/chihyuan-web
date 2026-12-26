@@ -3,7 +3,7 @@ import { ErpSyncInputError, type ItemSyncTarget } from "../../shared/item-erp-sy
 import {
   agentSupportsCustomerSync,
   CUSTOMER_SYNC_COMPARE_LIMIT, CUSTOMER_SYNC_FIRST_CODE, CUSTOMER_SYNC_LAST_CODE, CUSTOMER_SYNC_PAGE_LIMIT, CUSTOMER_SYNC_TIME,
-  customerCodeOf, customerRegionCode, parseCustomerSyncTarget, parseErpCustomerProfile, salespersonEmployeeNo,
+  customerAddressKey, customerCodeOf, customerPhoneKey, customerRegionCode, erpCustomerContactKeys, parseCustomerSyncTarget, parseErpCustomerProfile, salespersonEmployeeNo,
   type CustomerSyncRun, type ErpCustomerProfile,
 } from "../../shared/customer-erp-sync";
 
@@ -50,6 +50,7 @@ export async function customerMasterStatements(db: D1Database, profiles: readonl
     const stored = await db.prepare(`SELECT id,customer_no,erp_profile_json,erp_synced_at,erp_missing_since FROM customers
       WHERE customer_no IN (${page.map(() => "?").join(",")})`).bind(...page.map(customerCodeOf)).all<Stored>();
     const byCode = new Map(stored.results.map(row => [row.customer_no, row]));
+    statements.push(...await duplicateSiteRowStatements(db, page, byCode, now));
     const writes = [];
     for (const profile of page) {
       const code = customerCodeOf(profile), old = byCode.get(code), json = JSON.stringify(profile);
@@ -90,6 +91,41 @@ export async function customerMasterStatements(db: D1Database, profiles: readonl
     }
   }
   return { statements, added, updated, restored, read: profiles.length };
+}
+
+/**
+ * 網站填的電話、傳真、地址與 ERP 完全相同時，同步把網站那筆刪掉，只留 ERP 的（使用者 2026-12-27：「碰到完全相同的就自動取代掉」）。
+ * 每次同步都對整頁比一次，不只有變動的客戶，所以網站後來補了一筆一樣的，下次同步也會收掉。聯絡人不刪，只在畫面上不重複顯示。
+ */
+async function duplicateSiteRowStatements(db: D1Database, page: readonly ErpCustomerProfile[], byCode: ReadonlyMap<string, Stored>, now: string) {
+  const owners = new Map<number, ReturnType<typeof erpCustomerContactKeys>>();
+  for (const profile of page) {
+    const old = byCode.get(customerCodeOf(profile));
+    if (old) owners.set(old.id, erpCustomerContactKeys(profile));
+  }
+  if (!owners.size) return [];
+  const ids = JSON.stringify([...owners.keys()]);
+  const [phones, addresses] = await Promise.all([
+    db.prepare(`SELECT id,customer_id,phone_number,extension,kind FROM customer_phones WHERE customer_id IN (SELECT value FROM json_each(?1))`)
+      .bind(ids).all<{ id: number; customer_id: number; phone_number: string; extension: string|null; kind: string }>(),
+    db.prepare(`SELECT id,customer_id,address FROM customer_addresses WHERE customer_id IN (SELECT value FROM json_each(?1))`)
+      .bind(ids).all<{ id: number; customer_id: number; address: string }>(),
+  ]);
+  const phoneIds = phones.results.filter(row => {
+    const keys = owners.get(row.customer_id)!;
+    return (row.kind === "FAX" ? keys.faxes : keys.phones).has(customerPhoneKey(row.phone_number, row.extension ?? ""));
+  }).map(row => row.id);
+  const addressIds = addresses.results.filter(row => owners.get(row.customer_id)!.addresses.has(customerAddressKey(row.address))).map(row => row.id);
+  if (!phoneIds.length && !addressIds.length) return [];
+  const touched = JSON.stringify([...new Set([
+    ...phones.results.filter(row => phoneIds.includes(row.id)).map(row => row.customer_id),
+    ...addresses.results.filter(row => addressIds.includes(row.id)).map(row => row.customer_id)])]);
+  return [
+    db.prepare("DELETE FROM customer_phones WHERE id IN (SELECT value FROM json_each(?1))").bind(JSON.stringify(phoneIds)),
+    db.prepare("DELETE FROM customer_addresses WHERE id IN (SELECT value FROM json_each(?1))").bind(JSON.stringify(addressIds)),
+    // 有人正開著修改的話，送出時會看到資料已更新，不會把刪掉的那筆又存回去。
+    db.prepare("UPDATE customers SET revision=revision+1,updated_at=?2 WHERE id IN (SELECT value FROM json_each(?1))").bind(touched, now),
+  ];
 }
 
 /**

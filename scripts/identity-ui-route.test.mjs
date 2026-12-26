@@ -6,7 +6,7 @@ async function compile(path) {
   const result = await build({ entryPoints: [path], bundle: true, write: false, platform: "node", format: "esm", target: "node24" });
   return import("data:text/javascript;base64," + Buffer.from(result.outputFiles[0].text).toString("base64"));
 }
-const { handleIdentityUiRoute, ACCOUNT_MENU_PUBLIC_PATH, SIDE_NAV_PUBLIC_PATH } = await compile("worker/http/identity-ui-routes.ts");
+const { handleIdentityUiRoute, ACCOUNT_MENU_PUBLIC_PATH, SIDE_NAV_PUBLIC_PATH, THEME_SWITCH_PUBLIC_PATH } = await compile("worker/http/identity-ui-routes.ts");
 
 const SOURCE = "export const marker = 'cy-account-menu';\n";
 function makeEnv(respond) {
@@ -108,7 +108,7 @@ test("V0.34.9: items are set after the element is defined (a property set before
   assert.match(menu, /hasOwnProperty\.call\(element, "items"\)\) delete/);
 });
 
-test("V0.34.26: the shared left navigation is forwarded the same way and bound by one thin wrapper", async () => {
+test("V0.34.27: the shared left navigation is forwarded the same way and bound by one thin wrapper", async () => {
   assert.equal(SIDE_NAV_PUBLIC_PATH, "/_cyid/ui/side-nav/v1.js");
   const env = makeEnv(okProvider);
   const response = await call(env, { headers: { cookie: "a=b", authorization: "Bearer x" } }, SIDE_NAV_PUBLIC_PATH);
@@ -116,6 +116,9 @@ test("V0.34.26: the shared left navigation is forwarded the same way and bound b
   assert.equal(new URL(env.calls[0].url).pathname, "/ui/side-nav/v1.js");
   assert.deepEqual(env.calls[0].headers, {});
   assert.equal(await call(makeEnv(okProvider), {}, "/_cyid/ui/side-nav/v2.js"), null);
+  const themeEnv = makeEnv(okProvider);
+  assert.equal((await call(themeEnv, {}, THEME_SWITCH_PUBLIC_PATH)).status, 200);
+  assert.equal(new URL(themeEnv.calls[0].url).pathname, "/ui/theme-switch/v1.js");
   const nav = readFileSync("src/ui/shell/SideNav.tsx", "utf8");
   assert.match(nav, /const SIDE_NAV_MODULE = "\/_cyid\/ui\/side-nav\/v1\.js";/);
   assert.match(nav, /import\(\/\* @vite-ignore \*\/ SIDE_NAV_MODULE\)/);

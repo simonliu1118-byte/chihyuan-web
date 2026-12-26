@@ -9,12 +9,13 @@ const app=read("src/App.tsx","utf8"),theme=read("src/ui/foundation/ThemeToggle.t
  css=read("src/runtime/modules/erp-item-query.css","utf8"),
  overlay=read("src/ui/overlays/overlay.css","utf8"),shellCss=read("src/app.css","utf8");
 
-test("mobile sun/moon theme uses effective mode; desktop still three choices",()=>{
- assert.match(app,/ThemeToggle iconOnly direct/);
- assert.match(theme,/effectiveDark \? "light" : "dark"/);
- assert.match(theme,/current === "system" && prefersDark/);
- assert.match(theme,/function ThemeSwitch\(/);
- assert.match(shellCss,/\.cy-shell-topbar-end \.cy-theme-toggle \{[^}]*border: 0;/);
+test("appearance: the shared <cy-theme-switch> in the account menu (user 2026-12-27); no local copy; login keeps its cycle button",()=>{
+ const wrapper=read("src/ui/shell/ThemeSwitch.tsx","utf8");
+ assert.match(wrapper,/THEME_SWITCH_MODULE = "\/_cyid\/ui\/theme-switch\/v1\.js"/);
+ assert.doesNotMatch(app,/Theme(Switch|Toggle)/);
+ assert.match(theme,/addEventListener\("cy-theme-change"/);
+ assert.doesNotMatch(theme,/SegmentedControl|iconOnly/);
+ assert.doesNotMatch(shellCss,/cy-account-appearance-slot/);
 });
 test("generic Drawer keeps its own width; the phone navigation drawer is gone",()=>{
  assert.doesNotMatch(overlay,/cy-shell-navigation-drawer/);

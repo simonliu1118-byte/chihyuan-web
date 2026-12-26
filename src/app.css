@@ -586,12 +586,7 @@ a.cy-op-button, a.cy-button { text-decoration: none; }
 .cy-audit-detail h3 { margin: 0; color: var(--cy-text-muted); font-size: var(--cy-fs-sm); font-weight: 600; }
 .cy-load-more { display: flex; justify-content: center; padding: 8px 0 4px; }
 
-/* Phone appearance control: quiet circular sun/moon glyph instead of a framed square. */
 @media (max-width: 820px) {
-  .cy-shell-topbar-end .cy-theme-toggle { width: 36px; height: 40px; min-height: 40px; padding: 0; justify-content: center; border: 0; border-radius: 999px; background: transparent; color: var(--cy-text-muted); }
-  .cy-shell-topbar-end .cy-theme-toggle:hover,
-  .cy-shell-topbar-end .cy-theme-toggle:focus-visible { background: var(--cy-surface-muted); color: var(--cy-text); }
-  .cy-shell-topbar-end .cy-theme-toggle svg { width: 20px; height: 20px; }
   .cy-shell-topbar-heading { flex: 1 1 auto; min-width: 0; }
 }
 
@@ -688,10 +683,6 @@ details[open]>summary::before{transform:rotate(90deg)}
 .cy-shell-gear:hover, .cy-shell-gear:focus-visible, .cy-shell-gear[aria-expanded="true"] { background: var(--cy-surface-muted); color: var(--cy-text); }
 .cy-shell-gear:focus-visible { outline: 2px solid var(--cy-accent); outline-offset: 1px; }
 .cy-shell-topbar-heading .cy-shell-page-tools { gap: 2px; }
-/* Phone: the appearance toggle is slotted into the component's 「外觀」 row. */
-.cy-account-appearance-slot .cy-theme-toggle { width: 44px; height: 44px; min-height: 44px; padding: 0; justify-content: center; border: 0; border-radius: var(--cy-radius-md); background: transparent; color: var(--cy-text); }
-.cy-account-appearance-slot .cy-theme-toggle:hover { background: var(--cy-surface-muted); }
-.cy-account-appearance-slot .cy-theme-toggle svg { width: 22px; height: 22px; }
 @media (max-width: 820px) {
   .cy-shell-topbar-title { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .cy-shell-topbar-heading { flex: 1 1 auto; min-width: 0; gap: 2px; }

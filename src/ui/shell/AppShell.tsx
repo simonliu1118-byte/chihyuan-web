@@ -13,8 +13,7 @@ export interface AppShellProps {
   subtitle?: string;
   navigation: readonly NavigationGroup[];
   activeNavigationKey?: string;
-  /** Top-right controls, left to right: appearance switch (desktop only; phones keep it in the person's menu), then the person's menu. */
-  appearance?: ReactNode;
+  /** Top-right: the person's menu, which also holds the shared appearance switch. */
   account?: ReactNode;
   notifications?: ReactNode;
   onHome?: () => void;
@@ -30,7 +29,6 @@ export function AppShell({
   subtitle,
   navigation,
   activeNavigationKey,
-  appearance,
   account,
   notifications,
   onHome,
@@ -64,7 +62,7 @@ export function AppShell({
             {!compact && pageTools ? <div className="cy-shell-page-tools">{pageTools}</div> : null}
             {!compact && pageDescription ? <p className="cy-shell-topbar-description">{pageDescription}</p> : null}
           </div>
-          <div className="cy-shell-topbar-end">{compact ? pageTools : null}{notifications}{appearance}{account}</div>
+          <div className="cy-shell-topbar-end">{compact ? pageTools : null}{notifications}{account}</div>
         </header>
 
         {systemNotice ? <div className="cy-shell-global-notice">{systemNotice}</div> : null}

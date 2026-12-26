@@ -121,7 +121,7 @@ It does not prove that every schema migration or business module is ready; those
 
 Public (no login, no cookies). The Worker forwards to CYID `GET /ui/account-menu/v1.js` through the existing `IDENTITY` Service Binding with a fresh request that carries only `If-None-Match`; Cookie, Authorization and every session header are never forwarded. The response is the provider body with only `Content-Type`, `Cache-Control`, `ETag` (and `304`) plus `X-Content-Type-Options: nosniff`; the CYID address never appears. Provider failure, non-200/304 status, timeout (3 s) or a missing binding returns `502` (the page falls back to a plain name + 登出). Other methods return `405`. Implemented in `worker/http/identity-ui-routes.ts`, routed before every login-gated handler.
 
-`GET|HEAD /_cyid/ui/side-nav/v1.js` (V0.34.26) forwards the shared left navigation (`/ui/side-nav/v1.js`, consumer standard §23) under exactly the same rules. No other provider path is forwarded.
+`GET|HEAD /_cyid/ui/side-nav/v1.js` (V0.34.27) forwards the shared left navigation (`/ui/side-nav/v1.js`, consumer standard §23) under exactly the same rules, and `/_cyid/ui/theme-switch/v1.js` the shared appearance switch (`/ui/theme-switch/v1.js`, §24). No other provider path is forwarded.
 
 ## 10. Security/error hygiene
 
@@ -202,7 +202,7 @@ Every route below resolves the current CYID session and requires the matching **
 | GET | `/api/business/items/:itemId/number-history` | Item number history |
 | POST | `/api/business/items/:itemId/number` | controlled Item number change |
 | GET／POST／PUT | `/api/business/items/erp-sync` | V0.33.0：商品 ERP 同步狀態與設定。GET 回 `settings`、最近一次全量、最近紀錄（最多 50 筆，執行中的先列）、`oldestCheckedAt`；POST 手動排入全量同步（已有排隊或執行中回 409 `ITEM_SYNC_ACTIVE`）；PUT 設定庫別輪替 `detailLimit`（1–1000）與 `detailTime`（`HH:mm`）。僅 ADMIN 以上 |
-| GET／POST | `/api/business/customers/erp-sync` | V0.34.22：客戶 ERP 全量同步紀錄與手動開始。GET 回 `runs`（最近紀錄）；POST 排入全量同步回 202 `{id}`（已有排隊或執行中回 409 `CUSTOMER_SYNC_ACTIVE`）。`GET /api/business/customers` 預設不列 ERP 已刪除，`erpDeleted=1` 只列已刪除。已同步客戶的 ERP 欄位 PATCH 時維持 ERP 值；`POST .../:customerId/number` 回 409 `CUSTOMER_NO_ERP_MANAGED`。僅 ADMIN 以上 |
+| GET／POST | `/api/business/customers/erp-sync` | V0.34.22：客戶 ERP 全量同步紀錄與手動開始。GET 回 `runs`（最近紀錄）與 `agentVersion`（V0.34.26，公司電腦 query 程式版本）；POST 排入全量同步回 202 `{id}`（已有排隊或執行中回 409 `CUSTOMER_SYNC_ACTIVE`）。`GET /api/business/customers` 預設不列 ERP 已刪除，`erpDeleted=1` 只列已刪除；V0.34.26 起分類、狀態、地區、部門、負責人員可重複帶多個值（同欄位為「或」），`erpDeleted=1` 加狀態時兩者都列。已同步客戶的 ERP 欄位 PATCH 時維持 ERP 值；`POST .../:customerId/number` 回 409 `CUSTOMER_NO_ERP_MANAGED`。僅 ADMIN 以上 |
 
 > **商品唯讀（V0.33.0 起）：** 商品資料由高雄 ERP 同步，`POST /api/business/items`、`POST|PUT|DELETE /api/business/items/:itemId`、`.../number` 一律回 403 `ERP_ITEM_READ_ONLY`（「商品請在 ERP 修改」），超級管理員亦同。`PATCH /api/business/items/:itemId` 只接受網站欄位（`expectedRevision`、`costTaxMode`、`clinicPrice`、`notes`、`unitConversions`、`wholesalePrices`、`onlinePrices`、`platformFeeCategories`）；`wholesalePrices[]` 每筆 `{condition?, unit, price, sortOrder}`（V0.33.39：`condition` 為文字、可省略、≤200 字；`unit` 為銷售單位；同一 condition＋unit 不可重複，回 422 `wholesalePrices.N.unit`）；其他欄位（含 `storePrice`，V0.33.4 起由 ERP 售價定價一帶入）回 403。成本與 ERP 成本欄位仍依 `ERP_ITEM_COST`／`ITEMS_COST_MARGIN` 過濾。同步與單筆「立即更新」（`POST /api/erp/item-queries` 帶 `refreshItemMaster:true`）才會寫入 ERP 欄位。
 

@@ -54,6 +54,13 @@ async function requireBusinessModule(
   return { gate };
 }
 
+/** 可複選的篩選：同一參數可重複，最多 100 個；只有一個時回單一值。 */
+function positiveIntegers(url: URL, field: string): number | readonly number[] | undefined {
+  const values = [...new Set(url.searchParams.getAll(field).filter(value => value !== "").map(value => positiveInteger(value, field)!))];
+  if (values.length > 100) throw new FieldValidationError({ [field]: "篩選項目太多" });
+  return values.length > 1 ? values : values[0];
+}
+
 function positiveInteger(value: string | null, field: string): number | undefined {
   if (value == null || value === "") return undefined;
   const parsed = Number(value);
@@ -99,11 +106,11 @@ function dateQuery(value: string | null, field: string): string | undefined {
 function customerSearch(url: URL): CustomerSearchQuery {
   return {
     q: url.searchParams.get("q")?.trim() || undefined,
-    customerCategoryId: positiveInteger(url.searchParams.get("customerCategoryId"), "customerCategoryId"),
-    customerStatusId: positiveInteger(url.searchParams.get("customerStatusId"), "customerStatusId"),
-    regionId: positiveInteger(url.searchParams.get("regionId"), "regionId"),
-    ownerDepartmentId: positiveInteger(url.searchParams.get("ownerDepartmentId"), "ownerDepartmentId"),
-    ownerEmployeeId: positiveInteger(url.searchParams.get("ownerEmployeeId"), "ownerEmployeeId"),
+    customerCategoryId: positiveIntegers(url, "customerCategoryId"),
+    customerStatusId: positiveIntegers(url, "customerStatusId"),
+    regionId: positiveIntegers(url, "regionId"),
+    ownerDepartmentId: positiveIntegers(url, "ownerDepartmentId"),
+    ownerEmployeeId: positiveIntegers(url, "ownerEmployeeId"),
     erpDeleted: url.searchParams.get("erpDeleted") === "1" || undefined,
     limit: boundedLimit(url.searchParams.get("limit")),
     cursor: url.searchParams.get("cursor")?.trim() || undefined,
@@ -239,7 +246,10 @@ async function handleCustomers(
   if (url.pathname === "/api/business/customers/erp-sync") {
     if (guarded.gate.principal.workspaceRole === "USER")
       return failure({code:"ACCESS_DENIED",message:"僅管理員可管理 ERP 同步"},requestId,403);
-    if (request.method === "GET") return success({runs:await customerSyncRuns(env.DB,20)},requestId);
+    if (request.method === "GET") {
+      const agent = await env.DB.prepare("SELECT agent_version FROM erp_item_agent_status WHERE id=1").first<{agent_version:string|null}>();
+      return success({runs:await customerSyncRuns(env.DB,20),agentVersion:agent?.agent_version ?? null},requestId);
+    }
     if (request.method === "POST") {
       const id = await startCustomerSync(env.DB,context.now,"manual",context.actorMemberId);
       if (!id) return failure({code:"CUSTOMER_SYNC_ACTIVE",message:"已有客戶全量同步在排隊或執行中"},requestId,409);

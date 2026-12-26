@@ -15,7 +15,6 @@ import type { NavigationGroup } from "./ui/foundation/navigation";
 import { programIcons } from "./runtime/modules/program-icons";
 import { webApplicationNavigation, type WebApplicationEntry } from "./runtime/navigation/web-app-navigation";
 import { AppShell } from "./ui/shell/AppShell";
-import { ThemeSwitch, ThemeToggle } from "./ui/foundation/ThemeToggle";
 import { AccountMenu } from "./ui/shell/AccountMenu";
 import { useCompactLayout } from "./ui/foundation/useCompactLayout";
 import { ModuleSettingsButton } from "./runtime/modules/ModuleSettingsPanel";
@@ -499,7 +498,7 @@ function OperationalApp({
       pageTools={route === "hr" && role==='SUPER_ADMIN' ? <HrSettingsButton />
         : route === "erp-item-query"
         ? <ErpAgentCredentialControl isSuperAdmin={session.user.workspaceRole === "SUPER_ADMIN"} />
-        : route === "customers" ? <ModuleSettingsButton key={route} role={role} label="客戶" only={["customer_category","customer_status","department"]} />
+        : route === "customers" ? <ModuleSettingsButton key={route} role={role} label="客戶" only={role==="USER"?["customer_category","customer_status","department"]:["customer_category","customer_status","department","customer_erp_sync"]} />
         : route === "items" || route === "defects" ? <ModuleSettingsButton key="items" settingsKey="items" role={role} label="商品" allowUser={allowedModules.has("ITEMS_NAME_TAG_NOTICE")}
           only={role==="USER"?["item_name_tag"]:["item_erp_sync","item_name_tag","item_platform",...(role==="SUPER_ADMIN"?["item_margin" as const]:[])]} />
         : route === "worklogs" ? <ModuleSettingsButton key={route} role={role} label="工作日誌" settingsKey="worklogs" only={["worklog-types","worklog-categories","worklog-platforms","scoring"]} />
@@ -510,10 +509,8 @@ function OperationalApp({
       onHome={()=>navigate("home")}
        onNavigate={item => navigate(item.key)}
        notifications={<><ConnectionIndicator/><NotificationBell isSuperAdmin={session.user.workspaceRole==="SUPER_ADMIN"} onNavigate={navigate} priceDesk={priceDeskLink(verifiedProgramCatalog.programs, webAppsLoaded ? webApps : null)}/></>}
-       appearance={compact ? undefined : <ThemeSwitch />}
       account={<AccountMenu displayName={session.user.displayName}
         role={session.user.workspaceRole} roleLabel={accountPermissionLabel(session.user.workspaceRole)} compact={compact}
-        appearance={compact ? <ThemeToggle iconOnly direct /> : undefined}
         signingOut={signingOut} onAccount={() => navigate("account")} onTodos={()=>navigate("my-todos")} onLogout={() => void logout()} />}
     >
       {moduleAccessError && route === "account" ? <div className="cy-notice cy-notice-warning"><div className="cy-notice-title">模組權限狀態</div><div className="cy-notice-body">{moduleAccessError}</div></div> : null}

@@ -73,7 +73,7 @@ async function routeRequest(request: Request, env: Env, url: URL,ctx?:ExecutionC
     return health(env, requestId);
   }
 
-  // Public (no login): the shared account-menu and side-nav components served by CYID, forwarded without any credentials.
+  // Public (no login): the shared account-menu, side-nav and theme-switch components served by CYID, forwarded without any credentials.
   const identityUiResponse = await handleIdentityUiRoute(request, env, url);
   if (identityUiResponse) return identityUiResponse;
 
