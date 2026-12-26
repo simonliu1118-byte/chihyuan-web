@@ -8,6 +8,7 @@ import { logoutCurrentSession, type AuthSession } from "./auth-client";
 import { loadSsoContext, parseSsoLocation, type SsoContext } from "./sso-client";
 import { verifiedProgramCatalog } from "../../shared/program-catalog";
 import { programIcons } from "../runtime/modules/program-icons";
+import { webApplicationIcons } from "../runtime/navigation/web-app-navigation";
 
 type Params = NonNullable<ReturnType<typeof parseSsoLocation>>;
 
@@ -20,14 +21,8 @@ function Card({ title, icon, children }: { title: string; icon?: string; childre
   </section></main>;
 }
 
-/** The target App's icon from the CY Web program catalog, matched by the site origin the provider reports. */
-function appIcon(origin: string | null | undefined): string | undefined {
-  if (!origin) return undefined;
-  const program = verifiedProgramCatalog.programs.find(p => {
-    try { return !!p.websiteUrl && new URL(p.websiteUrl).origin === origin; } catch { return false; }
-  });
-  return program?.icon ? programIcons[program.icon] : undefined;
-}
+/** The target App's icon, matched by the site origin the provider reports; same lookup as the sidebar entries. */
+const appIcons = webApplicationIcons(verifiedProgramCatalog.programs, programIcons);
 
 function SsoFlow({ session, params, freshLogin }: { session: AuthSession; params: Params; freshLogin: boolean }) {
   const [context, setContext] = useState<SsoContext | null>(null);
@@ -62,7 +57,7 @@ function SsoFlow({ session, params, freshLogin }: { session: AuthSession; params
   if (!context) return <Card title="CY Web"><p aria-busy="true">正在確認…</p></Card>;
 
   const name = context.application.name ?? context.application.id;
-  const icon = appIcon(context.application.origin);
+  const icon = appIcons.get(context.application.origin ?? "");
   const clean = `/sso?app=${encodeURIComponent(params.app)}&state=${encodeURIComponent(params.state)}`;
 
   if (params.result === "denied" || context.access === "denied") return <Card title="無法前往" icon={icon}><p role="alert">此帳號沒有 {name} 的使用權限。</p>

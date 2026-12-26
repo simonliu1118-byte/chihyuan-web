@@ -1,6 +1,6 @@
 {
   "name": "chihyuan-web",
-  "version": "0.34.23",
+  "version": "0.34.25",
   "private": true,
   "type": "module",
   "scripts": {
