@@ -55,6 +55,7 @@ EXPECTED_MIGRATIONS = {
     "0114_worklog_return_and_types.sql",
     "0115_worklog_platform_multi_color.sql",
     "0116_customer_erp_sync.sql",
+    "0117_customer_erp_sync_codes.sql",
 }
 
 

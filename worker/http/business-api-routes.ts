@@ -4,7 +4,7 @@ import type { CustomerSearchQuery } from "../../shared/customer";
 import type { DefectSearchQuery, DefectStatusCode } from "../../shared/defect";
 import type { ItemSearchQuery } from "../../shared/item";
 import { requireModuleAccess, type ModuleGateSuccess } from "../auth/guard";
-import { customerSyncRuns, startCustomerSync } from "../customer/customer-erp-sync";
+import { customerSyncRuns, queueCustomerRefresh, startCustomerSync } from "../customer/customer-erp-sync";
 import { CustomerService, CustomerServiceError } from "../customer/customer-service";
 import { CustomerRelatedService, CustomerRelatedServiceError } from "../customer/customer-related-service";
 import { DefectService, DefectServiceError } from "../defect/defect-service";
@@ -112,6 +112,7 @@ function customerSearch(url: URL): CustomerSearchQuery {
     ownerDepartmentId: positiveIntegers(url, "ownerDepartmentId"),
     ownerEmployeeId: positiveIntegers(url, "ownerEmployeeId"),
     erpDeleted: url.searchParams.get("erpDeleted") === "1" || undefined,
+    hasCode: url.searchParams.get("hasCode") === "yes" ? "yes" : url.searchParams.get("hasCode") === "no" ? "no" : undefined,
     limit: boundedLimit(url.searchParams.get("limit")),
     cursor: url.searchParams.get("cursor")?.trim() || undefined,
   };
@@ -255,6 +256,16 @@ async function handleCustomers(
       if (!id) return failure({code:"CUSTOMER_SYNC_ACTIVE",message:"已有客戶全量同步在排隊或執行中"},requestId,409);
       return success({id},requestId,{status:202});
     }
+  }
+
+  // 單一客戶「立即更新」（V0.34.29，比照商品頁）：回傳查詢工作 id，畫面輪詢 /api/erp/item-queries/:id。
+  const refreshMatch = /^\/api\/business\/customers\/(\d+)\/erp-refresh$/.exec(url.pathname);
+  if (refreshMatch && request.method === "POST") {
+    const queued = await queueCustomerRefresh(env.DB, routeId(refreshMatch[1], "customerId"), context.actorMemberId, context.now);
+    if ("id" in queued) return success({id:queued.id},requestId,{status:202});
+    if (queued.error === "NOT_FOUND") return failure({code:"NOT_FOUND",message:"找不到這位客戶"},requestId,404);
+    if (queued.error === "NO_CODE") return failure({code:"CUSTOMER_NO_CODE",message:"這位客戶還沒有客戶代號，ERP 沒有資料可以更新"},requestId,409);
+    return failure({code:"ERP_AGENT_OUTDATED",message:"公司電腦的查詢程式版本太舊，還不能更新客戶"},requestId,409);
   }
 
   if (url.pathname === "/api/business/customers") {

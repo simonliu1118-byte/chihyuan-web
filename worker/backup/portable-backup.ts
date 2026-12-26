@@ -1,5 +1,5 @@
 import { nonSeedRowCondition } from "../../shared/backup-migration-seeds";
-import { TAIWAN_REGIONS } from "../../shared/taiwan-regions";
+import { ERP_EXTRA_REGIONS, TAIWAN_REGIONS } from "../../shared/taiwan-regions";
 // App-owned portable snapshot foundation. Guarded isolated rehearsal only; no live overwrite.
 import {upgradeV1,v1Columns,v1Tables,V1_LEVEL} from "./legacy-v1";
 import { BACKUP_COLUMNS } from "./schema-columns";
@@ -9,7 +9,7 @@ export const BACKUP_TABLES = Object.keys(BACKUP_COLUMNS).sort();
  * The latest migration in migrations/ (file name without .sql). Bump it with every migration; a test
  * keeps it in step. A backup records it, and a restore maps its data by table and column name.
  */
-export const CURRENT_MIGRATION = "0116_customer_erp_sync";
+export const CURRENT_MIGRATION = "0117_customer_erp_sync_codes";
 /**
  * Only for a migration that changes what existing data means (moves, renames, drops or recomputes
  * values). New tables, new columns with a default, new indexes and wider checks need nothing here:
@@ -281,6 +281,18 @@ const UPGRADES: { migration: string; apply: (data: Data) => void }[] = [
       return columns.map(column=>link[column]);
     });
     data.tables.work_log_entry_platforms={columns,rows};
+  } },
+  // 0117: three regions for ERP 通路別 (嘉義縣/市、網路、國際) join the 22 counties, as the migration inserts them.
+  { migration: "0117_customer_erp_sync_codes", apply: data => {
+    const regions = data.tables.regions;
+    if (!regions?.rows.length) return;
+    const index = (name: string) => regions.columns.indexOf(name);
+    const codes = new Set(regions.rows.map(row => row[index("code")]));
+    for (const region of ERP_EXTRA_REGIONS) {
+      if (codes.has(region.code)) continue;
+      const cells: Record<string, Cell> = { id: region.id, code: region.code, name: region.name, group_code: region.group, sort_order: region.sortOrder, is_active: 1 };
+      regions.rows.push(regions.columns.map(column => cells[column] ?? null));
+    }
   } },
 ];
 // Operational queue, heartbeat and revocable credential hashes are intentionally

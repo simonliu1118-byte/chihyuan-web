@@ -86,6 +86,8 @@ const messages: Record<string, string> = {
   CUSTOMER_NO_UNCHANGED: "新客戶編號與原編號相同，無需變更。",
   CUSTOMER_NO_ERP_MANAGED: "這位客戶已由 ERP 同步，客戶編號以 ERP 為準，網站不能修改。",
   CUSTOMER_SYNC_ACTIVE: "已有客戶全量同步在排隊或執行中。",
+  CUSTOMER_NO_CODE: "這位客戶還沒有客戶代號，ERP 沒有資料可以更新。",
+  ERP_AGENT_OUTDATED: "公司電腦的查詢程式版本太舊，還不能更新客戶。",
   CUSTOMER_NO_CONTROLLED_ACTION_REQUIRED: "請使用客戶編號變更功能修改編號。",
   DUPLICATE_TAX_ID_CONFIRM_REQUIRED: "統一編號與其他客戶重複，請確認後再儲存。",
   CUSTOMER_FREQUENT_ITEM_CONFLICT: "此常用商品已存在，請勿重複新增。",

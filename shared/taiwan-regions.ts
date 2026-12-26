@@ -10,6 +10,7 @@ export const REGION_GROUPS = [
   { code: "SOUTH", label: "南部" },
   { code: "EAST", label: "東部" },
   { code: "ISLANDS", label: "離島" },
+  { code: "OTHER", label: "其他" },
 ] as const;
 export type RegionGroupCode = typeof REGION_GROUPS[number]["code"];
 
@@ -36,6 +37,16 @@ export const TAIWAN_REGIONS: readonly { code: string; name: string; group: Regio
   { code: "PEN", name: "澎湖縣", group: "ISLANDS" },
   { code: "KIN", name: "金門縣", group: "ISLANDS" },
   { code: "LIE", name: "連江縣", group: "ISLANDS" },
+];
+
+/**
+ * ERP 通路別對照另加的地區（V0.34.29，使用者 2026-12-27：「E網路INT國際可以加網站」、CYI 是嘉義縣/市）。
+ * migration 0117 以 id 23–25 建立；原本 22 個縣市不動。嘉義縣/市排在嘉義縣後面。
+ */
+export const ERP_EXTRA_REGIONS: readonly { id: number; code: string; name: string; group: RegionGroupCode; sortOrder: number }[] = [
+  { id: 23, code: "CYX", name: "嘉義縣/市", group: "SOUTH", sortOrder: 14 },
+  { id: 24, code: "NET", name: "網路", group: "OTHER", sortOrder: 24 },
+  { id: 25, code: "INTL", name: "國際", group: "OTHER", sortOrder: 25 },
 ];
 
 /**

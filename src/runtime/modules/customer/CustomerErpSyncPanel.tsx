@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { agentSupportsCustomerSync, CUSTOMER_SYNC_MIN_AGENT_VERSION, CUSTOMER_SYNC_TIME, type CustomerSyncRun } from "../../../../shared/customer-erp-sync";
+import { agentSupportsCustomerSync, CUSTOMER_SYNC_MIN_AGENT_VERSION, CUSTOMER_SYNC_TIME, newCustomerSyncCodes, type CustomerSyncCode, type CustomerSyncRun } from "../../../../shared/customer-erp-sync";
 import { apiRequest } from "../../../api/client";
 import { StatusChip } from "../../../ui/primitives/StatusChip";
 import { Loading } from "../../../ui/feedback/Loading";
@@ -13,6 +13,24 @@ const tone = { running: "info", succeeded: "success", failed: "danger" } as cons
 const summary = (run: CustomerSyncRun) => [["讀取", run.read_count], ["新增", run.added_count], ["更新", run.updated_count], ["ERP 已刪除", run.retired_count],
   ["恢復", run.restored_count], ["失敗", run.failed_count]].filter(([label, count]) => label === "讀取" || Number(count) > 0)
   .map(([label, count]) => label + " " + count).join("・");
+
+const codeText = (row: CustomerSyncCode) => row.field + " " + row.code + "（" + row.count + " 位）";
+
+/**
+ * 最近一次成功同步的代號（V0.34.29，使用者 2026-12-27：「以後同步有碰到新的沒對照的再跟我說」）：
+ * 對不到網站成員／分類／地區的代號，和比上一次同步多出來的代號。
+ */
+function SyncCodes({ runs }: { runs: readonly CustomerSyncRun[] }) {
+  const done = runs.filter(run => run.status === "succeeded" && run.codes);
+  const latest = done[0]?.codes;
+  if (!latest) return null;
+  const fresh = newCustomerSyncCodes(latest, done[1]?.codes ?? null);
+  const unmapped = latest.filter(row => !row.mapped);
+  return <>
+    <p>{fresh.length ? "新的代號：" + fresh.map(codeText).join("、") : "沒有新的代號"}</p>
+    <p>{unmapped.length ? "網站對不到的代號：" + unmapped.map(codeText).join("、") : "代號都對得到網站資料"}</p>
+  </>;
+}
 
 /** 客戶設定 › ERP 同步（V0.34.26）：看最近紀錄、手動全量同步一次；版面比照商品的 ERP 同步。 */
 export function CustomerErpSyncPanel() {
@@ -60,6 +78,7 @@ export function CustomerErpSyncPanel() {
         <p>{latest ? latest.status === "running" ? "已讀取 " + latest.read_count + " 筆・" + formatDateTime(latest.started_at) + " 開始"
           : summary(latest) + "・" + formatDateTime(latest.completed_at) : "尚未同步"}</p>
         {latest?.error_message ? <p className="cy-item-sync-error">{latest.error_message}</p> : null}
+        <SyncCodes runs={snapshot.runs} />
         <p>{ready ? "排程每天 " + CUSTOMER_SYNC_TIME
           : "公司電腦的查詢程式要更新到 " + CUSTOMER_SYNC_MIN_AGENT_VERSION + " 以上才會同步客戶" + (snapshot.agentVersion ? "（目前 " + snapshot.agentVersion + "）" : "")}</p>
       </section>

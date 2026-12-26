@@ -50,6 +50,8 @@ export type CustomerSyncRun = {
   id: string; kind: "CUSTOMER_SYNC"; trigger_type: "scheduled" | "manual"; started_at: string; completed_at: string | null;
   status: "running" | "succeeded" | "failed"; read_count: number; added_count: number; updated_count: number;
   retired_count: number; restored_count: number; failed_count: number; error_message: string | null;
+  /** V0.34.29：同步成功時記下的代號；之前的同步沒有紀錄（null）。 */
+  codes: CustomerSyncCode[] | null;
 };
 
 export const CUSTOMER_SYNC_PAGE_LIMIT = ITEM_SYNC_PAGE_LIMIT;
@@ -74,20 +76,38 @@ export function agentSupportsCustomerSync(version: string | null | undefined) {
  */
 export const ERP_SALESPERSON_ALIASES: Readonly<Record<string, string>> = { CY0001: "3001", CY0002: "3002" };
 
-/** ERP 通路別 → 網站地區代碼（shared/taiwan-regions.ts）。E 網路、INT 國際不是地區，不帶入；CYI 依登記地址分嘉義市／縣。 */
+/**
+ * ERP 通路別 → 網站地區代碼（shared/taiwan-regions.ts），一個代號對一個地區（使用者 2026-12-27：規則一致）。
+ * E 網路、INT 國際、CYI 嘉義縣/市 對到 0117 另加的地區。migration 0117 用同一份對照重算既有客戶，測試核對兩邊一致。
+ */
 export const ERP_CHANNEL_REGION: Readonly<Record<string, string>> = {
   KEL: "KEE", TPC: "TPE", NTPC: "NWT", TYN: "TAO", ILA: "ILA", ZMI: "MIA", TCC: "TXG", CHW: "CHA", NTO: "NAN",
-  YUN: "YUN", TNN: "TNN", KHH: "KHH", PIF: "PIF", HUN: "HUA", TTT: "TTT",
+  YUN: "YUN", CYI: "CYX", TNN: "TNN", KHH: "KHH", PIF: "PIF", HUN: "HUA", TTT: "TTT", E: "NET", INT: "INTL",
 };
 
 export function customerRegionCode(profile: ErpCustomerProfile): string | null {
-  const channel = (profile.fields.通路別 ?? "").toUpperCase();
-  if (channel === "CYI") {
-    const address = [profile.fields["登記地址(一)"], profile.fields["送貨地址(一)"]].find(Boolean) ?? "";
-    const text = address.replace(/^\d+\s*/, "").replace(/^(?:臺灣|台灣)/, "").replace(/台/g, "臺");
-    return text.startsWith("嘉義市") ? "CYI" : text.startsWith("嘉義縣") ? "CYQ" : null;
-  }
-  return ERP_CHANNEL_REGION[channel] ?? null;
+  return ERP_CHANNEL_REGION[(profile.fields.通路別 ?? "").trim().toUpperCase()] ?? null;
+}
+
+const sqlText = (value: string) => "'" + value.replace(/'/g, "''") + "'";
+/** SQL CASE that turns an ERP 通路別 expression into the site region code (NULL when unknown). */
+export function erpChannelRegionSql(expr: string) {
+  return `CASE upper(trim(${expr})) ${Object.entries(ERP_CHANNEL_REGION).map(([erp, site]) => `WHEN ${sqlText(erp)} THEN ${sqlText(site)}`).join(" ")} END`;
+}
+/** SQL CASE that turns an ERP 業務人員 expression into the site 員工編號 (舊編號對照見 ERP_SALESPERSON_ALIASES). */
+export function erpSalespersonSql(expr: string) {
+  return `CASE upper(trim(${expr})) ${Object.entries(ERP_SALESPERSON_ALIASES).map(([erp, site]) => `WHEN ${sqlText(erp)} THEN ${sqlText(site)}`).join(" ")} ELSE trim(${expr}) END`;
+}
+
+/** 每次同步成功時記下的代號（V0.34.29）：業務人員／型態別／通路別各代號、客戶數、對不對得到網站資料。 */
+export type CustomerSyncCode = { field: "業務人員" | "型態別" | "通路別"; code: string; count: number; mapped: boolean };
+export const CUSTOMER_SYNC_CODE_FIELDS = ["業務人員", "型態別", "通路別"] as const;
+
+/** 這次有、上一次沒有的代號（上一次沒有紀錄時不算新的）。 */
+export function newCustomerSyncCodes(latest: readonly CustomerSyncCode[], previous: readonly CustomerSyncCode[] | null) {
+  if (!previous) return [];
+  const seen = new Set(previous.map(row => row.field + "\u0000" + row.code));
+  return latest.filter(row => !seen.has(row.field + "\u0000" + row.code));
 }
 
 export function salespersonEmployeeNo(profile: ErpCustomerProfile): string | null {
