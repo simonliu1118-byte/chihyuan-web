@@ -48,6 +48,12 @@ else if(only==="oneline"){
  createRoot(document.getElementById("root")!).render(<div style={{display:"grid",gridTemplateColumns:phone?"362px":"340px 340px",gap:14,padding:14,width:phone?390:722}}>
  {V.map(([k,d,f])=><section key={k}><div style={{fontSize:14,marginBottom:4}}><b>{k}</b>　{d}</div><div className="cy-op-panel cy-md-list" style={{position:"static"}}><div className="cy-op-list">{f()}</div></div></section>)}</div>);
 }
+else if(only==="item"){
+ const R:[string,string,string,ReactNode?][]=[["A0012","針灸針 0.25x40","針灸針"],["A00001","志遠拔罐杯#1","拔罐器材"],["B012345","<停售>示範手套無粉(M)100入","一般耗材"],["C0123456","示範書名很長的書籍用來確認截斷的樣子(附光碟)","外版書"],["D012345","示範手部穴位模型(左手)","身體部位穴位模型"],["E012345","示範已刪除商品","",gray("ERP 已刪除")]];
+ const V:[string,string,string,boolean][]=[["1","照現在排","",true],["2","名稱對齊同一條線","is-al",true],["3","名稱對齊，不放分類","is-al",false]];
+ createRoot(document.getElementById("root")!).render(<ItemNameTagsContext.Provider value={{停售:"ended"}}><style>{`.is-al .cy-result-no{display:inline-block;min-width:60px;margin-right:6px}.cy-result-meta{max-width:6em;overflow:hidden;text-overflow:ellipsis}`}</style><div style={{display:"flex",flexWrap:"wrap",gap:14,padding:14,width:phone?390:1090}}>
+ {V.map(([k,d,c,m])=><section key={k} className={c} style={{width:phone?362:340}}><div style={{fontSize:14,marginBottom:4}}><b>商品 {k}</b>　{d}</div><div className="cy-op-panel cy-md-list" style={{position:"static"}}><div className="cy-op-list">{R.map(([n,x,g,s],i)=><N key={n} no={n} name={<ItemNameWithTag name={x}/>} meta={m&&!s?g:undefined} status={s} selected={i===1} onClick={go}/>)}</div></div></section>)}</div></ItemNameTagsContext.Provider>);
+}
 else createRoot(document.getElementById("root")!).render(<ItemNameTagsContext.Provider value={{停售:"ended"}}>
  <div style={{padding:14,width:phone?390:348}}><h2 style={{margin:"0 0 8px",fontSize:18}}>{only==="after"?"統一後":"現在"}</h2>
  {Object.entries(S).map(([k,f])=><section key={k} className="cy-worklog-op" style={{marginBottom:10}}><div style={{fontSize:13,fontWeight:700,marginBottom:3}}>{k}</div><div className="cy-op-panel cy-md-list" style={{position:"static"}}><div className="cy-op-list">{f()}</div></div></section>)}</div>
