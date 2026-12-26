@@ -198,3 +198,20 @@ span.cy-note-star{height:auto;font-size:16px}
 .cy-customer-identity-status { margin-left: 8px; position: relative; top: -0.1em; }
 .cy-customer-edit-title { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
 .cy-customer-edit-title h2 { margin: 0; }
+
+/* V0.34.26 有 ERP 資料的客戶（使用者 2026-12-27）：ERP 來的欄位不能改；網站自己的欄位右上角小藍三角（比照商品），不另設標題。 */
+.cy-customer-editable-legend{color:var(--cy-accent);font-size:var(--cy-fs-xs);white-space:nowrap}
+.cy-customer-sheet .cy-sheet-cell.cy-sheet-editable,.cy-customer-sheet .cy-sheet-head.cy-sheet-editable{position:relative}
+.cy-customer-sheet .cy-sheet-cell.cy-sheet-editable::after{content:"";position:absolute;inset:0 0 auto auto;border-top:7px solid var(--cy-accent);border-left:7px solid transparent;pointer-events:none}
+/* ERP 的列固定排第一、不能改（淡底）；網站填的列項次格右上角小藍三角。 */
+.cy-customer-ed-rows .cy-sheet-fixed td{background:var(--cy-surface-muted)}
+.cy-customer-ed-rows tbody tr:not(.cy-sheet-fixed):not(.cy-sheet-empty) td.cy-sheet-seq{position:relative}
+.cy-customer-ed-rows tbody tr:not(.cy-sheet-fixed):not(.cy-sheet-empty) td.cy-sheet-seq::after{content:"";position:absolute;inset:0 0 auto auto;border-top:7px solid var(--cy-accent);border-left:7px solid transparent;pointer-events:none}
+.cy-customer-erp{display:grid;gap:10px;margin:10px 0}
+.cy-customer-erp-rows dl,.cy-customer-erp-more dl{display:grid;grid-template-columns:max-content minmax(0,1fr);margin:0;border-top:1px solid var(--cy-border);border-left:1px solid var(--cy-border);border-radius:var(--cy-radius-md);overflow:hidden;background:var(--cy-surface);font-size:var(--cy-fs-md)}
+.cy-customer-erp-rows dl>div,.cy-customer-erp-more dl>div{display:contents}
+.cy-customer-erp-rows dt,.cy-customer-erp-more dt{padding:5px 10px;background:var(--cy-surface-muted);color:var(--cy-text-muted);font-size:var(--cy-fs-sm);font-weight:600;border-right:1px solid var(--cy-border);border-bottom:1px solid var(--cy-border)}
+.cy-customer-erp-rows dd,.cy-customer-erp-more dd{margin:0;padding:5px 10px;min-width:0;overflow-wrap:anywhere;border-right:1px solid var(--cy-border);border-bottom:1px solid var(--cy-border)}
+.cy-customer-erp-text{margin:0;padding:8px 10px;white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid var(--cy-border);border-radius:var(--cy-radius-md);background:var(--cy-surface);font-size:var(--cy-fs-md)}
+.cy-customer-erp-more>summary{cursor:pointer;color:var(--cy-text-muted);font-size:var(--cy-fs-sm);padding:4px 0}
+.cy-customer-erp-more[open]>summary{margin-bottom:6px}

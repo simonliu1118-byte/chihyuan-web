@@ -15,7 +15,7 @@
 
 | 樣式 | 範本（照著做） | 重點 |
 |---|---|---|
-| 表格式單據（主檔明細／新增修改） | 客戶 `CustomerOperationalPage.tsx`（V0.9.95 起） | `RecordSheet`＋`RecordRows`；檢視與修改同一個版面，修改時格子變輸入框；第一列自動帶出空白列。各列盡量共用同一格線（例如 `repeat(6,minmax(0,1fr))`），用 cell 的 `span` 跨欄，讓上下線條對齊；表頭上的小控制項（例如「同戶籍地址」）用 `headExtra`（人事資料單，V0.18.4） |
+| 表格式單據（主檔明細／新增修改） | 客戶 `CustomerOperationalPage.tsx`（V0.9.95 起） | `RecordSheet`＋`RecordRows`；檢視與修改同一個版面，修改時格子變輸入框；第一列自動帶出空白列。各列盡量共用同一格線（例如 `repeat(6,minmax(0,1fr))`），用 cell 的 `span` 跨欄，讓上下線條對齊；表頭上的小控制項（例如「同戶籍地址」）用 `headExtra`（人事資料單，V0.18.4）；外部系統來的唯讀列用 `RecordRows` 的 `fixedRows` 排在最前面（客戶的 ERP 電話、地址，V0.34.26） |
 | 表格式彈窗表單 | 售後維修 `StoreRepairs.tsx` 新增維修單（V0.10.16）、`StoreRepairPrintSettings.tsx` | 一個 `EntryTable` 包全部欄位；表頭列＋輸入列交替；用 colgroup 細網格＋`colSpan` 讓每列依內容配寬度；**不要上半表格、下半一般表單混用** |
 | 設定清單（分類、狀態、部門、工作日誌類型／平台、計分參考列） | `SortableSettingsTable.tsx`（欄位由 `LookupSettingsTable.tsx`／`ModuleSettingsPanel.tsx` 提供） | 握把＋項次（不用數字排序欄、不顯示代碼），拖放（手機觸控拖拉）／握把鍵盤 ↑↓ 立即儲存，不放上移下移按鈕；列上直接編輯、表尾新增；操作欄含修改、停用／啟用（停用列變淡＋「停用」膠囊）、刪除（只給未被使用的）；手機仍是一列一筆，其他欄排第二行，不用 `cy-rt` 卡片（使用者 2026-12-22） |
 | 人事假別順序 | `HrLeaveTypeSettings.tsx` | 欄位多、仍用對話框編輯；只有順序改為握把拖拉＋項次，手機一列一筆（第二行灰字） |

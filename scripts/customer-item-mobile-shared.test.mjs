@@ -12,11 +12,12 @@ test("customer phone list shares DataViewToolbar filters and ResultRow, desktop 
  assert.match(customer,/const compact = useCompactLayout\(\)/);
  assert.match(customer,/const customerFilters = <div className="cy-md-toolbar-row"/);
  assert.match(customer,/\{compact\?<DataViewToolbar searchValue=\{query\}/);
- assert.match(customer,/activeFilterCount=\{\[categoryFilter,statusFilter\].filter\(Boolean\).length\}/);
+ // V0.34.26：四個下拉改為可複選篩選（CheckFilter），數有勾選的篩選。
+ assert.match(customer,/activeFilterCount=\{\[categoryFilter,regionFilter,statusFilter,ownerFilter\].filter\(values=>values.length\).length\}/);
  assert.match(customer,/rows\.map\(customer => <ResultRow key=\{customer\.id\}/);
  assert.match(customer,/:<div className="cy-md-toolbar">/);
- assert.match(customer,/aria-label="客戶分類"/);
- assert.match(customer,/aria-label="客戶狀態"/);
+ assert.match(customer,/<CheckFilter label="客戶分類"/);
+ assert.match(customer,/<CheckFilter label="客戶狀態"/);
  assert.doesNotMatch(customerCss,/cy-customer-result-row \{ padding: 10px 12px;/);
 });
 test("item phone list and actions share owners without changing desktop behavior",()=>{

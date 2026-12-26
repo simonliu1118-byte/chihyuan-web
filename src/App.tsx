@@ -499,7 +499,7 @@ function OperationalApp({
       pageTools={route === "hr" && role==='SUPER_ADMIN' ? <HrSettingsButton />
         : route === "erp-item-query"
         ? <ErpAgentCredentialControl isSuperAdmin={session.user.workspaceRole === "SUPER_ADMIN"} />
-        : route === "customers" ? <ModuleSettingsButton key={route} role={role} label="客戶" only={["customer_category","customer_status","department"]} />
+        : route === "customers" ? <ModuleSettingsButton key={route} role={role} label="客戶" only={role==="USER"?["customer_category","customer_status","department"]:["customer_category","customer_status","department","customer_erp_sync"]} />
         : route === "items" || route === "defects" ? <ModuleSettingsButton key="items" settingsKey="items" role={role} label="商品" allowUser={allowedModules.has("ITEMS_NAME_TAG_NOTICE")}
           only={role==="USER"?["item_name_tag"]:["item_erp_sync","item_name_tag","item_platform",...(role==="SUPER_ADMIN"?["item_margin" as const]:[])]} />
         : route === "worklogs" ? <ModuleSettingsButton key={route} role={role} label="工作日誌" settingsKey="worklogs" only={["worklog-types","worklog-categories","worklog-platforms","scoring"]} />

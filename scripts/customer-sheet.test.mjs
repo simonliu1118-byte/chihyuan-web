@@ -23,12 +23,14 @@ test("customer number, short name and tax id follow the agreed limits", () => {
   assert.ok(fields(() => normalizeCreateCustomerRequest({ ...base, shortName: "大大中醫", taxId: "1234567" })).taxId);
 });
 
-test("phones carry a kind; at most three faxes; digits only", () => {
+test("phones carry a kind; faxes have no own limit (V0.34.26, 50 rows in all); digits only", () => {
   const fax = n => ({ kind: "FAX", phoneNumber: "022345679" + n, sortOrder: n });
   const ok = normalizeCreateCustomerRequest({ ...base, shortName: "大大", phones: [{ phoneNumber: "0223456789", extension: "12345", sortOrder: 0 }, fax(1), fax(2), fax(3)] });
   assert.deepEqual(ok.phones.map(row => row.kind), ["PHONE", "FAX", "FAX", "FAX"]);
   assert.equal(ok.phones[0].extension, "12345");
-  assert.ok(fields(() => normalizeCreateCustomerRequest({ ...base, shortName: "大大", phones: [fax(1), fax(2), fax(3), fax(4)] })).phones);
+  assert.equal(normalizeCreateCustomerRequest({ ...base, shortName: "大大", phones: [fax(1), fax(2), fax(3), fax(4)] }).phones.length, 4);
+  const many = Array.from({ length: 51 }, (_, i) => ({ kind: "FAX", phoneNumber: "0223" + String(i).padStart(6, "0"), sortOrder: i }));
+  assert.ok(fields(() => normalizeCreateCustomerRequest({ ...base, shortName: "大大", phones: many })).phones);
   assert.ok(fields(() => normalizeCreateCustomerRequest({ ...base, shortName: "大大", phones: [{ phoneNumber: "02-2345-6789", sortOrder: 0 }] }))["phones.0.phoneNumber"]);
 });
 
