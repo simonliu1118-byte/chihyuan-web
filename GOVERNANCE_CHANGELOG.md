@@ -1,5 +1,10 @@
 # CY Web Governance Changelog
 
+## 1.1.39 — 2026/12/27
+
+- 同步 CYID 契約鏡像 `docs/contracts/cyid/`（CYapps #731：CYID 0.6.0，共用左邊目錄 `<cy-side-nav>` 與深淺色切換 `<cy-theme-switch>`，consumer 契約 1.6.0，向下相容）。
+- `CYID_CONSUMER_VERSION` 1.5.0 → 1.6.0：CY Web V0.34.27 起左邊目錄與深淺色切換改用 CYID 共用元件，並提供同源轉送。
+
 ## 1.1.38 — 2026/12/27
 
 - `PROJECT_RULES.md` §4：清單一律優先使用共用元件（使用者指示）；缺排法先擴充共用元件，不適用才另做並寫明原因。「兩行清單」改為共用清單列，原則一行。

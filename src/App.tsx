@@ -15,7 +15,6 @@ import type { NavigationGroup } from "./ui/foundation/navigation";
 import { programIcons } from "./runtime/modules/program-icons";
 import { webApplicationNavigation, type WebApplicationEntry } from "./runtime/navigation/web-app-navigation";
 import { AppShell } from "./ui/shell/AppShell";
-import { ThemeSwitch, ThemeToggle } from "./ui/foundation/ThemeToggle";
 import { AccountMenu } from "./ui/shell/AccountMenu";
 import { useCompactLayout } from "./ui/foundation/useCompactLayout";
 import { ModuleSettingsButton } from "./runtime/modules/ModuleSettingsPanel";
@@ -493,7 +492,7 @@ function OperationalApp({
   return (
     <AppShell
       systemNotice={backupBanner || usageBanner || quarterlyBanner ? <>{backupBanner}{quarterlyBanner}{usageBanner}</> : null}
-      appName="CY Web"
+      appName="志遠企業管理系統"
       // 商品 and 瑕疵 are two tabs of one module: the header stays 「商品」 with its settings gear on both (user 2026-12-09).
       pageTitle={PAGE_META[route==="defects"?"items":route].title}
       pageTools={route === "hr" && role==='SUPER_ADMIN' ? <HrSettingsButton />
@@ -504,16 +503,14 @@ function OperationalApp({
           only={role==="USER"?["item_name_tag"]:["item_erp_sync","item_name_tag","item_platform",...(role==="SUPER_ADMIN"?["item_margin" as const]:[])]} />
         : route === "worklogs" ? <ModuleSettingsButton key={route} role={role} label="工作日誌" settingsKey="worklogs" only={["worklog-types","worklog-categories","worklog-platforms","scoring"]} />
         : undefined}
-      subtitle="志遠企業管理系統"
+      subtitle="CY Web"
       navigation={navigation}
       activeNavigationKey={route==="defects"?"items":route}
       onHome={()=>navigate("home")}
        onNavigate={item => navigate(item.key)}
        notifications={<><ConnectionIndicator/><NotificationBell isSuperAdmin={session.user.workspaceRole==="SUPER_ADMIN"} onNavigate={navigate} priceDesk={priceDeskLink(verifiedProgramCatalog.programs, webAppsLoaded ? webApps : null)}/></>}
-       appearance={compact ? undefined : <ThemeSwitch />}
       account={<AccountMenu displayName={session.user.displayName}
         role={session.user.workspaceRole} roleLabel={accountPermissionLabel(session.user.workspaceRole)} compact={compact}
-        appearance={compact ? <ThemeToggle iconOnly direct /> : undefined}
         signingOut={signingOut} onAccount={() => navigate("account")} onTodos={()=>navigate("my-todos")} onLogout={() => void logout()} />}
     >
       {moduleAccessError && route === "account" ? <div className="cy-notice cy-notice-warning"><div className="cy-notice-title">模組權限狀態</div><div className="cy-notice-body">{moduleAccessError}</div></div> : null}

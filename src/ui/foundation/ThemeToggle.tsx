@@ -1,12 +1,11 @@
 import { useSyncExternalStore } from "react";
-import { SegmentedControl } from "../primitives/SegmentedControl";
 
 /**
  * Appearance preference: follow the system (default), or a fixed light/dark choice.
  * Stored in a non-sensitive cookie so it survives reloads; it carries no domain data.
  */
 export type ThemePreference = "system" | "light" | "dark";
-const cookieKey = "cyweb-ui-theme";
+export const THEME_COOKIE = "cyweb-ui-theme";
 const listeners = new Set<() => void>();
 const darkSchemeQuery = "(prefers-color-scheme: dark)";
 function subscribeDarkScheme(changed: () => void) {
@@ -18,8 +17,8 @@ function darkScheme() { return window.matchMedia(darkSchemeQuery).matches; }
 
 function readPreference(): ThemePreference {
   try {
-    const entry = document.cookie.split("; ").find(item => item.startsWith(`${cookieKey}=`));
-    const value = entry?.slice(cookieKey.length + 1);
+    const entry = document.cookie.split("; ").find(item => item.startsWith(`${THEME_COOKIE}=`));
+    const value = entry?.slice(THEME_COOKIE.length + 1);
     return value === "light" || value === "dark" ? value : "system";
   } catch { return "system"; }
 }
@@ -32,6 +31,12 @@ function apply(value: ThemePreference) {
   else root.dataset.cyTheme = value;
 }
 
+// Inside the app the choice is made in the shared <cy-theme-switch> (it applies and stores it); follow it here.
+if (typeof document !== "undefined") document.addEventListener("cy-theme-change", event => {
+  preference = (event as CustomEvent<{ value: ThemePreference }>).detail.value;
+  listeners.forEach(listener => listener());
+});
+
 /** Called once before the first render so the page never flashes the wrong theme. */
 export function applyStoredTheme() { apply(preference); }
 
@@ -41,8 +46,8 @@ function setPreference(value: ThemePreference) {
   try {
     const secure = location.protocol === "https:" ? "; Secure" : "";
     document.cookie = value === "system"
-      ? `${cookieKey}=; Path=/; Max-Age=0; SameSite=Lax${secure}`
-      : `${cookieKey}=${value}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`;
+      ? `${THEME_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax${secure}`
+      : `${THEME_COOKIE}=${value}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`;
   } catch { /* Cookie storage may be disabled; the choice still applies to this page. */ }
   listeners.forEach(listener => listener());
 }
@@ -58,31 +63,24 @@ const options: readonly { value: ThemePreference; label: string }[] = [
   { value: "dark", label: "深色" },
 ];
 
-/** Segmented 系統／淺色／深色 control (top bar). */
-export function ThemeSwitch() {
-  const current = useThemePreference();
-  return <SegmentedControl label="外觀" compact value={current} options={options} onChange={setPreference} />;
-}
-
-/** Login keeps the three-state selector; a compact one-tap switch changes the actual phone light/dark mode. */
-export function ThemeToggle({ iconOnly = false, direct = false }: { iconOnly?: boolean; direct?: boolean }) {
+/** Login page only: one button cycling 系統 → 淺色 → 深色. After login the shared <cy-theme-switch> is used (shell/ThemeSwitch.tsx). */
+export function ThemeToggle() {
   const current = useThemePreference();
   const prefersDark = useSyncExternalStore(subscribeDarkScheme, darkScheme, () => false);
   const effectiveDark = current === "dark" || (current === "system" && prefersDark);
   const index = options.findIndex(option => option.value === current);
-  const next = direct ? (effectiveDark ? "light" : "dark") : options[(index + 1) % options.length].value;
+  const next = options[(index + 1) % options.length].value;
   const label = `外觀：${options[index].label}（目前${effectiveDark ? "深色" : "淺色"}，按一下改為${next === "light" ? "淺色" : next === "dark" ? "深色" : "跟隨系統"}）`;
-  const glyph = direct ? (effectiveDark ? "dark" : "light") : current;
   return <button type="button" className="cy-op-button quiet cy-theme-toggle" aria-label={label} title={label}
     onClick={() => setPreference(next)}>
     <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8"
       strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      {glyph === "dark"
+      {current === "dark"
         ? <path d="M20.9 13a9 9 0 0 1-9.9-9.9A9 9 0 1 0 20.9 13Z" />
-        : glyph === "light"
+        : current === "light"
           ? <><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42" /></>
           : <><rect x="3" y="4" width="18" height="13" rx="2" /><path d="M8 21h8M12 17v4" /></>}
     </svg>
-    {iconOnly ? null : <span>{options[index].label}</span>}
+    <span>{options[index].label}</span>
   </button>;
 }

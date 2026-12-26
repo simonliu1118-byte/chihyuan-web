@@ -1,5 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, type DetailedHTMLProps, type HTMLAttributes, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, type DetailedHTMLProps, type HTMLAttributes } from "react";
 import { useThemePreference } from "../foundation/ThemeToggle";
+import { ThemeSwitch } from "./ThemeSwitch";
 
 /**
  * Top-right person button. The visual and keyboard behaviour live in the shared CYID Web Component
@@ -16,7 +17,6 @@ export interface AccountMenuProps {
   compact?: boolean;
   signingOut?: boolean;
   /** Phone only: the appearance switch lives here as a row 「外觀」 (the desktop top bar has its own switch). */
-  appearance?: ReactNode;
   onAccount: () => void;
   onTodos: () => void;
   onLogout: () => void;
@@ -45,7 +45,7 @@ declare module "react" {
 /** Order and wording are fixed by the CY Web standard (登出 is added by the component). */
 const MENU_ITEMS = [{ id: "todos", label: "我的待辦事項" }, { id: "account", label: "我的資料" }];
 
-export function AccountMenu({ displayName, roleLabel, role, compact, signingOut, appearance, onAccount, onTodos, onLogout }: AccountMenuProps) {
+export function AccountMenu({ displayName, roleLabel, role, compact, signingOut, onAccount, onTodos, onLogout }: AccountMenuProps) {
   const ref = useRef<AccountMenuElement>(null);
   useEffect(() => { void loadAccountMenu(); }, []);
   const preference = useThemePreference();
@@ -92,6 +92,6 @@ export function AccountMenu({ displayName, roleLabel, role, compact, signingOut,
   return <cy-account-menu ref={ref}>
     <span className="cy-account-fallback">{displayName}</span>
     <button type="button" className="cy-account-fallback" disabled={signingOut} onClick={onLogout}>登出</button>
-    {appearance ? <span slot="appearance" className="cy-account-appearance-slot">{appearance}</span> : null}
+    <ThemeSwitch />
   </cy-account-menu>;
 }

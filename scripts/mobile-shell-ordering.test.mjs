@@ -9,12 +9,13 @@ const app=read("src/App.tsx","utf8"),theme=read("src/ui/foundation/ThemeToggle.t
  css=read("src/runtime/modules/erp-item-query.css","utf8"),
  overlay=read("src/ui/overlays/overlay.css","utf8"),shellCss=read("src/app.css","utf8");
 
-test("mobile sun/moon theme uses effective mode; desktop still three choices",()=>{
- assert.match(app,/ThemeToggle iconOnly direct/);
- assert.match(theme,/effectiveDark \? "light" : "dark"/);
- assert.match(theme,/current === "system" && prefersDark/);
- assert.match(theme,/function ThemeSwitch\(/);
- assert.match(shellCss,/\.cy-shell-topbar-end \.cy-theme-toggle \{[^}]*border: 0;/);
+test("appearance: the shared <cy-theme-switch> in the account menu (user 2026-12-27); no local copy; login keeps its cycle button",()=>{
+ const wrapper=read("src/ui/shell/ThemeSwitch.tsx","utf8");
+ assert.match(wrapper,/THEME_SWITCH_MODULE = "\/_cyid\/ui\/theme-switch\/v1\.js"/);
+ assert.doesNotMatch(app,/Theme(Switch|Toggle)/);
+ assert.match(theme,/addEventListener\("cy-theme-change"/);
+ assert.doesNotMatch(theme,/SegmentedControl|iconOnly/);
+ assert.doesNotMatch(shellCss,/cy-account-appearance-slot/);
 });
 test("generic Drawer keeps its own width; the phone navigation drawer is gone",()=>{
  assert.doesNotMatch(overlay,/cy-shell-navigation-drawer/);
@@ -88,17 +89,14 @@ test("one OrderingGrid owner renders phone ListRow editor sheet and desktop tabl
  assert.match(ordering,/shownReceipt\.lines\.map/);
 });
 
-test("phone top bar: ≡ opens a left drawer that slides in and out (user 2026-12-05); BOT keeps a dedicated icon",()=>{
- const shell=read("src/ui/shell/AppShell.tsx","utf8");
- assert.match(shell,/className="cy-shell-menu-toggle" aria-label="開啟模組選單"/);
- assert.match(shell,/className=\{\["cy-shell-drawer", menuOpen \? "is-open" : ""\]/);
- assert.match(shell,/inert=\{!menuOpen\}/);
+test("phone top bar: ≡ and the left drawer come from the shared <cy-side-nav> (user 2026-12-27); BOT keeps a dedicated icon",()=>{
+ const shell=read("src/ui/shell/AppShell.tsx","utf8"),nav=read("src/ui/shell/SideNav.tsx","utf8");
+ assert.match(shell,/<header className="cy-shell-topbar">\s*<SideNavToggle \/>/);
+ assert.match(nav,/<cy-nav-toggle for=\{NAV_ID\} \/>/);
  assert.match(shell,/<h1 className="cy-shell-topbar-title">\{pageTitle\}<\/h1>/);
  assert.doesNotMatch(shell,/BottomSheet|cy-shell-title-caret|cy-shell-mark/);
- assert.match(shell,/<NavIcon name="home" \/><span>首頁<\/span>/);
- assert.match(shell,/"bot-center": \[/);
- assert.match(shellCss,/\.cy-shell-drawer-panel \{[^}]*transform: translateX\(-102%\); transition: transform/);
- assert.doesNotMatch(shellCss,/\.cy-shell-menu-toggle \{[^}]*border: 1px/);
+ assert.match(shell,/compact \? \[\{ key: "home", items: \[\{ key: "home", label: "首頁", href: "#home" \}\] \}/);
+ assert.match(read("src/ui/shell/navigation-icons.ts","utf8"),/"bot-center": \[/);
 });
 test("ordering toolbar routes history filtering through DataViewToolbar and keeps the same filter state",()=>{
  assert.match(ordering,/searchValue=\{search\} onSearchChange=\{setSearch\}/);
