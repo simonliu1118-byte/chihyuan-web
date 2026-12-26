@@ -6,7 +6,7 @@ const vite=spawn(process.execPath,[root+"node_modules/.bin/vite",root+"scripts/v
 const browser=await chromium.launch();
 try{
  for(let i=0;i<60;i++){try{if((await fetch(`http://127.0.0.1:${port}/list-rows.html`)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
- for(const [name,width] of [["desk",1280],["phone",390]])for(const v of ["before","after","sizes","oneline","item"]){
+ for(const [name,width] of [["desk",1280],["phone",390]])for(const v of process.env.ONLY?.split(",")??["before","after","sizes","oneline","item","long"]){
   const page=await browser.newPage({viewport:{width,height:900},deviceScaleFactor:Number(process.env.SCALE??1)});
   page.on("pageerror",e=>{throw e});await page.goto(`http://127.0.0.1:${port}/list-rows.html?v=${v}`);await page.locator("section").last().waitFor();await page.waitForTimeout(400);
   await page.locator("#root > div").screenshot({path:`${out}/${name}-${v}.png`});await page.close();

@@ -1,6 +1,6 @@
 /** 各模組左側清單並排比較（假資料）：?v=before 為 V0.34.21 的寫法，?v=after 為共用 ResultRow。 */
 import {createRoot} from "react-dom/client";
-import type {ReactNode} from "react";
+import {useLayoutEffect,useRef,type ReactNode} from "react";
 import "../../src/app.css";
 import.meta.glob(["../../src/**/*.css","!../../src/**/print*.css"],{eager:true});
 import {ResultRow,OutlineTag} from "../../src/ui/data/ResultRow";
@@ -53,6 +53,21 @@ else if(only==="item"){
  const V:[string,string,string,boolean][]=[["1","照現在排","",true],["2","名稱對齊同一條線","is-al",true],["3","名稱對齊，不放分類","is-al",false]];
  createRoot(document.getElementById("root")!).render(<ItemNameTagsContext.Provider value={{停售:"ended"}}><style>{`.is-al .cy-result-no{display:inline-block;min-width:60px;margin-right:6px}.cy-result-meta{max-width:6em;overflow:hidden;text-overflow:ellipsis}`}</style><div style={{display:"flex",flexWrap:"wrap",gap:14,padding:14,width:phone?390:1090}}>
  {V.map(([k,d,c,m])=><section key={k} className={c} style={{width:phone?362:340}}><div style={{fontSize:14,marginBottom:4}}><b>商品 {k}</b>　{d}</div><div className="cy-op-panel cy-md-list" style={{position:"static"}}><div className="cy-op-list">{R.map(([n,x,g,s],i)=><N key={n} no={n} name={<ItemNameWithTag name={x}/>} meta={m&&!s?g:undefined} status={s} selected={i===1} onClick={go}/>)}</div></div></section>)}</div></ItemNameTagsContext.Provider>);
+}
+else if(only==="long"){
+ /** shrink：14→最小 11 逐級縮；two：放不下改 12 級兩行，列高不變；mix：先縮到 13，還放不下才兩行。 */
+ const Fit=({mode,children}:{mode:string;children:ReactNode})=>{const ref=useRef<HTMLDivElement>(null);
+  useLayoutEffect(()=>{for(const el of ref.current!.querySelectorAll<HTMLElement>(".cy-result-main strong")){
+   const over=()=>el.scrollWidth>el.clientWidth;
+   if(mode==="shrink"||mode==="mix")for(let s=13.5;over()&&s>=(mode==="mix"?13:11);s-=.5)el.style.fontSize=s+"px";
+   if((mode==="two"||mode==="mix")&&over()){el.style.fontSize="";el.closest(".cy-result-row")!.classList.add("is-two")}
+  }},[mode]);return <div ref={ref} className="cy-op-list">{children}</div>};
+ const R:[string,string,string][]=[["A00049","示範數位電子秤/2000g","其他器材"],["A00050","Sample手臂式電子血壓計(藍牙款)","醫療儀器"],["A00051","Sample優盛非接觸式紅外線額溫槍","醫療儀器"],["A00052","<特訂>Sample優盛非接觸式紅外線額溫槍","醫療儀器"],["A00053","示範雙孔低周波治療器(含貼片與導線)","醫療儀器"],["B012345","示範書名特別長的中醫古籍校注與臨床應用彙編第三版(上下冊附光碟)","外版書"]];
+ const V:[string,string][]=[["none","現在：截斷"],["shrink","甲：自動縮小，最小 11"],["two","乙：同樣列高擠兩行，字 12"],["mix","丙：先縮到 13，不夠再兩行"]];
+ createRoot(document.getElementById("root")!).render(<ItemNameTagsContext.Provider value={{特訂:"special"}}><style>{`.cy-result-no{flex:none;display:inline-block;min-width:54px}.cy-result-meta{max-width:6em;overflow:hidden;text-overflow:ellipsis}
+ .cy-result-name{min-width:0}.cy-result-row.is-two{padding-block:2px}.cy-result-row.is-two .cy-result-main strong{font-size:12px;line-height:15px;white-space:normal;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;overflow:visible}
+ .is-two .fit{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;text-wrap:balance}.is-two{height:36px}.is-two .cy-item-name-tag{line-height:13px;padding-block:0;min-height:0;font-size:11px;vertical-align:baseline}@media(max-width:820px){.is-two{height:44px}}`}</style><div style={{display:"grid",gridTemplateColumns:phone?"362px":"340px 340px",gap:14,padding:14,width:phone?390:722}}>
+ {V.map(([k,d])=><section key={k}><div style={{fontSize:14,marginBottom:4,fontWeight:700}}>{d}</div><div className="cy-op-panel cy-md-list" style={{position:"static"}}><Fit mode={k}>{R.map(([n,x,g],i)=><N key={n} no={n} name={<span className="fit"><ItemNameWithTag name={x}/></span>} meta={g} selected={i===1} onClick={go}/>)}</Fit></div></section>)}</div></ItemNameTagsContext.Provider>);
 }
 else createRoot(document.getElementById("root")!).render(<ItemNameTagsContext.Provider value={{停售:"ended"}}>
  <div style={{padding:14,width:phone?390:348}}><h2 style={{margin:"0 0 8px",fontSize:18}}>{only==="after"?"統一後":"現在"}</h2>
