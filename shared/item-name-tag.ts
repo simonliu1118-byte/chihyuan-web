@@ -9,6 +9,8 @@ export const ITEM_NAME_TAG_KINDS: readonly ItemNameTagKind[] = ["ended", "outOfS
 export const ITEM_NAME_TAG_KIND_LABELS: Record<ItemNameTagStoredKind, string> = {
   ended: "已結束", outOfStock: "暫時沒貨", lastFew: "剩最後幾個", changed: "有變更", special: "特殊處理", notTag: "不是標籤",
 };
+/** 商品清單標籤篩選的「正常」：沒有顯示任何標籤。 */
+export const ITEM_NAME_TAG_NONE = "";
 export const isItemNameTagKind = (value: unknown): value is ItemNameTagKind => ITEM_NAME_TAG_KINDS.includes(value as ItemNameTagKind);
 export const isItemNameTagStoredKind = (value: unknown): value is ItemNameTagStoredKind => value === "notTag" || isItemNameTagKind(value);
 

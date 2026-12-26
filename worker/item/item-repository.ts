@@ -1,4 +1,5 @@
 import { formatScaled4 } from "../../shared/fixed-point";
+import { ITEM_NAME_TAG_NONE } from "../../shared/item-name-tag";
 import type {
   ItemCategoryRef,
   ItemDetail,
@@ -206,6 +207,18 @@ export class ItemRepository {
     if (typeof query.isActive === "boolean") {
       where.push("i.is_active = ?");
       params.push(query.isActive ? 1 : 0);
+    }
+
+    if (query.nameTags?.length) {
+      // 品名開頭的 <標籤>；「正常」＝使用中且沒有顯示任何標籤（待確認、不是標籤的照原樣顯示，也算沒有）。
+      const tag = "substr(i.name,2,instr(i.name,'>')-2)", tags = query.nameTags.filter((value) => value !== ITEM_NAME_TAG_NONE), any: string[] = [];
+      if (tags.length) {
+        any.push(`(substr(i.name,1,1)='<' AND ${tag} IN (SELECT value FROM json_each(?)))`);
+        params.push(JSON.stringify(tags));
+      }
+      if (tags.length < query.nameTags.length) any.push(`(i.is_active=1 AND (substr(i.name,1,1)<>'<' OR NOT EXISTS(
+        SELECT 1 FROM item_name_tags t WHERE t.tag=${tag} AND t.status='confirmed' AND t.kind<>'notTag')))`);
+      where.push(`(${any.join(" OR ")})`);
     }
 
     // Z 開頭是 ERP 的費用／折讓／POS 代碼（運費、訂金、優惠券…），不是商品：清單不顯示 (user 2026-12-09).

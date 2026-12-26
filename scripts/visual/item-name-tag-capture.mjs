@@ -11,7 +11,7 @@ const stamp="2026-12-12T03:30:00Z";
 const item=(id,itemNo,name)=>({id,itemNo,name,spec:null,baseUnit:"盒",plannedItemNo:null,erpCategoryName:"示範分類",category:null,cost:null,costTaxMode:null,
   storePrice:"330",clinicPrice:null,isActive:true,revision:1,updatedAt:stamp});
 const items=[item(1,"A0001","<停售>勤達 PVC無粉手套(M)"),item(2,"A0002","<最後一批>精油禮盒"),item(3,"A0003","<缺書特價>針灸經絡圖"),
-  item(4,"A0004","<輔行訣五臟用藥法要>解讀"),item(5,"A0005","<特訂>針灸針"),item(6,"A0006","<改版>經絡圖")];
+  item(4,"A0004","<輔行訣五臟用藥法要>解讀"),item(5,"A0005","<特訂>針灸針"),item(6,"A0006","<改版>經絡圖"),item(7,"A00007-LONG","<最後一批>示範品名很長的商品用來確認標題會完整換行顯示不會被截斷變成刪節號(大)100入")];
 // 品名標籤：缺書特價 is still pending, so item A0003 shows as plain text; 輔行訣五臟用藥法要 is 不是標籤.
 const seed=()=>[
   {tag:"缺書特價",kind:"outOfStock",status:"pending",suggestedKind:"outOfStock",itemCount:1},
@@ -23,6 +23,10 @@ const seed=()=>[
   {tag:"輔行訣五臟用藥法要",kind:"notTag",status:"confirmed",suggestedKind:null,itemCount:1},
 ];
 let tags=seed();
+const listCalls=[];
+// 正式環境的標籤數量，確認篩選清單放得下。
+const moreTags={絕版:"ended",停產:"ended",無代理:"ended",無經銷:"ended",無生產:"ended",缺書:"outOfStock",缺貨:"outOfStock",無貨:"outOfStock",再版中:"outOfStock",未出版:"outOfStock",
+  最後1本:"lastFew",最後1個:"lastFew",最後1片:"lastFew",最後2片:"lastFew",最後2尊:"lastFew",舊價最後1本:"lastFew","最後1支/暫缺":"lastFew",改款:"changed",升級8冊版:"changed",改艾功夫:"changed",需確認:"special"};
 const nameTags={停售:"ended",最後一批:"lastFew",改版:"changed",特訂:"special"};
 const reminders={items:[{tier:-1,kind:"nameTag",id:"pending",title:"品名標籤待確認 2 個",sortAt:"",subtitle:"<缺書特價>、<新品>"}],nextCursor:null,more:false,
   counts:{overdue:0,today:0,personal:0,company:0,bot:0,botOverdue:0,botBlocked:0,nameTags:2,total:2}};
@@ -32,7 +36,7 @@ try{
   for(let i=0;i<60;i++){try{await fetch(origin);break}catch{await delay(500)}}
   const browser=await chromium.launch(process.env.CY_CHROME?{executablePath:process.env.CY_CHROME}:{});
   for(const width of [1440,390]){
-    const page=await browser.newPage({viewport:{width,height:width===1440?1000:844},locale:"zh-TW",timezoneId:"Asia/Taipei"});
+    const page=await browser.newPage({viewport:{width,height:width===1440?1000:844},deviceScaleFactor:Number(process.env.SCALE??1),locale:"zh-TW",timezoneId:"Asia/Taipei"});
     page.setDefaultTimeout(7000);
     tags=seed();
     page.on("pageerror",error=>console.log("E",error.message));
@@ -42,8 +46,10 @@ try{
       if(!url.pathname.startsWith("/api/"))return route.continue();
       let data;
       switch(url.pathname){
-        case "/api/business/items": data={items,nextCursor:null}; break;
-        case "/api/business/items/lookups": data={itemCategories:[],erpCategories:[],nameTags}; break;
+        case "/api/business/items": {const picked=url.searchParams.getAll("nameTag");listCalls.push(picked);
+          const shown=n=>Object.keys(nameTags).find(tag=>n.startsWith("<"+tag+">"))??"";
+          data={items:picked.length?items.filter(i=>picked.includes(shown(i.name))):items,nextCursor:null}; break;}
+        case "/api/business/items/lookups": data={itemCategories:[],erpCategories:[{code:"A",name:"針灸器材"}],nameTags:{...nameTags,...moreTags}}; break;
         case "/api/business/items/platforms": data=[]; break;
         case "/api/hub/reminders": data=reminders; break;
         case "/api/admin/settings": data={departments:[],customerCategories:[],customerStatuses:[],regions:[],itemCategories:[],itemPlatforms:[],appTags:[],
@@ -53,6 +59,7 @@ try{
           if(request.method()==="PUT"){const body=request.postDataJSON();tags=tags.map(row=>row.tag===body.tag?{...row,kind:body.kind,status:"confirmed"}:row);}
           data={tags}; break;
         default:
+          if(/\/photos$/.test(url.pathname)){data={photos:[]};break}
           if(/^\/api\/business\/items\/\d+$/.test(url.pathname)){
             const row=items.find(i=>url.pathname.endsWith("/"+i.id))??items[0];
             data={...row,createdAt:stamp,erpSyncedAt:stamp,erpLatestSuccessfulSyncAt:stamp,notes:"",erpProfile:{version:1,fields:{品號:row.itemNo,品名:row.name,單位:"盒"}},
@@ -73,10 +80,28 @@ try{
     await page.goto(origin+"/scripts/visual/item-name-tag.html");
     await page.getByRole("button",{name:/A0001/}).waitFor();
     // 清單：已確認的標籤是彩色標籤，待確認的「缺書特價」與「不是標籤」的書名照原樣。
-    assert.equal(await page.locator(".cy-op-list .cy-item-name-tag").count(),4);
+    assert.equal(await page.locator(".cy-op-list .cy-item-name-tag").count(),5);
     assert.ok(await page.getByText("<缺書特價>針灸經絡圖").count()>0);
     assert.ok(await page.getByText("<輔行訣五臟用藥法要>解讀").count()>0);
     await snap("list");
+    // 標籤篩選：桌機浮動清單、手機在「篩選」面板直接攤開。
+    if(width===390){ // 手機明細標題：完整顯示、換行，不截斷。
+      await page.getByRole("button",{name:/A00007-LONG/}).click();const title=page.locator(".cy-item-title-text");await title.waitFor();await delay(300);
+      const size=await title.evaluate(el=>({cut:el.scrollWidth>el.clientWidth+1&&getComputedStyle(el).overflow==="hidden",lines:Math.round(el.getBoundingClientRect().height/parseFloat(getComputedStyle(el).lineHeight))}));
+      assert.equal(size.cut,false);assert.ok(size.lines>=2);await snap("title");await page.getByRole("button",{name:"商品清單"}).click();
+    }
+    if(width===390)await page.getByRole("button",{name:/^篩選/}).click();else await page.getByRole("button",{name:/^商品標籤/}).click();
+    const filter=page.getByRole(width===390?"group":"dialog",{name:"商品標籤"}).first();
+    await filter.getByRole("checkbox",{name:"正常"}).check();await filter.getByRole("checkbox",{name:"停售"}).check();await delay(500);
+    assert.deepEqual(listCalls.at(-1),["","停售"]);
+    await snap("filter");
+    await filter.getByRole("checkbox",{name:"已結束"}).check();await delay(400);assert.equal(listCalls.at(-1).length,7);
+    await filter.getByRole("button",{name:"清除"}).click();await delay(400);assert.deepEqual(listCalls.at(-1),[]);
+    await filter.getByRole("checkbox",{name:"停售"}).check();await delay(400);
+    if(width===390)await page.getByRole("button",{name:"完成"}).click();else await page.keyboard.press("Escape");
+    await delay(300);await snap("filtered");
+    if(width===390)await page.getByRole("button",{name:/^篩選/}).click();else await page.getByRole("button",{name:/^商品標籤/}).click();
+    await filter.getByRole("button",{name:"清除"}).click();if(width===390)await page.getByRole("button",{name:"完成"}).click();else await page.keyboard.press("Escape");await delay(400);
     await page.getByRole("button",{name:"通知提醒，2 件待處理"}).click();
     await page.getByText("商品 · <缺書特價>、<新品>").first().waitFor();
     await snap("bell");

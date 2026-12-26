@@ -23,7 +23,7 @@ test("customer phone list shares DataViewToolbar filters and ListRow, desktop to
 test("item phone list and actions share owners without changing desktop behavior",()=>{
  assert.match(item,/const compact = useCompactLayout\(\)/);
  assert.match(item,/\{compact\?<DataViewToolbar searchValue=\{query\}/);
- assert.match(item,/activeFilterCount=\{\[categoryFilter,activeFilter\].filter\(Boolean\).length\}/);
+ assert.match(item,/activeFilterCount=\{\[categoryFilter,tagFilter\.length\].filter\(Boolean\).length\}/);
  assert.match(item,/rows.map\(row=>compact/);
  assert.match(item,/<ListRow key=\{row.id\}/);
  assert.match(item,/\{compact\?<OverflowMenu items=/);

@@ -75,6 +75,8 @@ export interface ItemSearchQuery {
   /** ERP 商品分類代碼（V0.33.1：清單篩選改用 ERP 分類）. */
   erpCategory?: string;
   isActive?: boolean;
+  /** 品名標籤複選（V0.34.21）：標籤文字；ITEM_NAME_TAG_NONE＝正常（沒有顯示任何標籤）。空＝全部。 */
+  nameTags?: readonly string[];
   limit?: number;
   cursor?: string;
 }

@@ -1,0 +1,14 @@
+.cy-check-filter-button { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; text-align: left; cursor: pointer; }
+.cy-check-filter-button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cy-check-filter-button > svg { flex: none; }
+.cy-check-filter-popover { position: fixed; z-index: 60; box-sizing: border-box; width: 340px; max-width: calc(100vw - 16px); overflow: auto; padding: 10px;
+  border: 1px solid var(--cy-border); border-radius: var(--cy-radius-lg); background: var(--cy-surface); box-shadow: var(--cy-shadow-lg); }
+.cy-check-filter-list { display: grid; }
+.cy-check-filter-group { display: grid; grid-template-columns: 104px minmax(0, 1fr); padding: 5px 0; border-bottom: 1px solid var(--cy-border); }
+.cy-check-filter-group > .cy-check-filter-options:only-child { grid-column: 1 / -1; }
+.cy-check-filter-options { display: flex; flex-wrap: wrap; gap: 2px 12px; }
+.cy-check-filter-list .cy-f-check { display: inline-flex; align-items: center; gap: 5px; width: auto; min-width: 0; min-height: 26px; margin: 0; white-space: nowrap; font-size: var(--cy-fs-sm); }
+.cy-check-filter-list .cy-f-check input { flex: none; width: 16px; height: 16px; min-height: 16px; margin: 0; }
+.cy-check-filter-list .cy-item-name-tag { margin: 0; }
+.cy-check-filter-clear { justify-self: end; margin-top: 8px; }
+@media (max-width: 820px) { .cy-check-filter-list .cy-f-check { min-height: 36px; } .cy-check-filter-list .cy-f-check input { width: 20px; height: 20px; min-height: 20px; } }

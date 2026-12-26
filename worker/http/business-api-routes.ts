@@ -109,7 +109,10 @@ function customerSearch(url: URL): CustomerSearchQuery {
 }
 
 function itemSearch(url: URL): ItemSearchQuery {
+  const nameTags = [...new Set(url.searchParams.getAll("nameTag"))];
+  if (nameTags.length > 200 || nameTags.some((tag) => tag.length > 20)) throw new FieldValidationError({ nameTag: "標籤篩選無效" });
   return {
+    nameTags: nameTags.length ? nameTags : undefined,
     q: url.searchParams.get("q")?.trim() || undefined,
     itemCategoryId: positiveInteger(url.searchParams.get("itemCategoryId"), "itemCategoryId"),
     erpCategory: url.searchParams.get("erpCategory")?.trim().slice(0, 40) || undefined,
