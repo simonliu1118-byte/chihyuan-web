@@ -2,7 +2,7 @@ import type { ErpField } from "../../shared/erp-item-query";
 import { ErpSyncInputError, validItemSyncCode, type ItemSyncTarget } from "../../shared/item-erp-sync";
 import {
   agentSupportsSupplierSync, parseErpSupplierProfile, parseSupplierSyncTarget, supplierCodeOf,
-  SUPPLIER_SYNC_COMPARE_LIMIT, SUPPLIER_SYNC_FIRST_CODE, SUPPLIER_SYNC_LAST_CODE, SUPPLIER_SYNC_PAGE_LIMIT, SUPPLIER_SYNC_TIME,
+  SUPPLIER_SYNC_COMPARE_LIMIT, SUPPLIER_SYNC_FIRST_CODE, SUPPLIER_SYNC_LAST_CODE, SUPPLIER_SYNC_PAGE_LIMIT, SUPPLIER_SYNC_FALLBACK_TIME,
   type ErpSupplierProfile, type SupplierSyncRun,
 } from "../../shared/supplier-erp-sync";
 
@@ -89,7 +89,8 @@ export async function startSupplierSync(db: D1Database, now: string, trigger: "m
 }
 
 /**
- * Every cron tick: clean up runs whose jobs are gone, start the daily run at 01:00 Taipei, and catch up
+ * Every cron tick: clean up runs whose jobs are gone, start the daily run once today's scheduled customer run
+ * (01:30 Taipei) has ended, succeeded or failed (or from 03:00 when there is none today), and catch up
  * (at most every 3 hours) when no run has succeeded for 26 hours, so the first sync starts by itself
  * once CY Web and the query program both support it.
  */
@@ -111,10 +112,13 @@ export async function scheduleSupplierSync(db: D1Database, time: number) {
   const agent = await db.prepare("SELECT agent_version FROM erp_item_agent_status WHERE id=1").first<{agent_version: string|null}>();
   if (!agentSupportsSupplierSync(agent?.agent_version)) return;
   const minute = (value: string) => Number(value.slice(0, 2))*60+Number(value.slice(3, 5));
-  const distance = minute(taipei.slice(11, 16))-minute(SUPPLIER_SYNC_TIME);
-  if (distance >= 0 && distance < 30) {
-    await startSupplierSync(db, now, "scheduled", null, taipei.slice(0, 10));
-    return;
+  const today = taipei.slice(0, 10);
+  const customer = await db.prepare(`SELECT status FROM customer_erp_sync_runs WHERE kind='CUSTOMER_SYNC' AND scheduled_day=?`)
+    .bind(today).first<{status: string}>();
+  if (customer ? customer.status !== "running" : minute(taipei.slice(11, 16)) >= minute(SUPPLIER_SYNC_FALLBACK_TIME)) {
+    // One scheduled run per day: startSupplierSync does nothing when today's has already started.
+    if (await startSupplierSync(db, now, "scheduled", null, today)) return;
+    if (await db.prepare("SELECT 1 FROM supplier_erp_sync_runs WHERE kind='SUPPLIER_SYNC' AND scheduled_day=?").bind(today).first()) return;
   }
   const recent = await db.prepare(`SELECT
       (SELECT MAX(completed_at) FROM supplier_erp_sync_runs WHERE kind='SUPPLIER_SYNC' AND status='succeeded') succeeded,

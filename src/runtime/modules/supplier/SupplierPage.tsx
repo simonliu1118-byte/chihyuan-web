@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  agentSupportsSupplierSync, ERP_SUPPLIER_LABELS, ERP_SUPPLIER_SYNC_FIELDS, SUPPLIER_NOTE_LIMIT, SUPPLIER_SYNC_MIN_AGENT_VERSION, SUPPLIER_SYNC_TIME,
+  agentSupportsSupplierSync, ERP_SUPPLIER_LABELS, ERP_SUPPLIER_SYNC_FIELDS, SUPPLIER_NOTE_LIMIT, SUPPLIER_SYNC_MIN_AGENT_VERSION,
   type ErpSupplierFieldName, type SupplierDetail, type SupplierSummary, type SupplierSyncRun,
 } from "../../../../shared/supplier-erp-sync";
 import { listSuppliers, loadSupplier, loadSupplierSync, refreshSupplierFromErp, saveSupplierNote, startSupplierSyncRun, type SupplierSyncSnapshot } from "../../api/supplier-client";
@@ -326,7 +326,7 @@ function SupplierErpSyncPanel() {
         <p>{latest ? latest.status === "running" ? "已讀取 " + latest.read_count + " 筆・" + formatDateTime(latest.started_at) + " 開始"
           : summary(latest) + "・" + formatDateTime(latest.completed_at) : "尚未同步"}</p>
         {latest?.error_message ? <p className="cy-item-sync-error">{latest.error_message}</p> : null}
-        <p>{ready ? "排程每天 " + SUPPLIER_SYNC_TIME
+        <p>{ready ? "排程每天接在客戶同步（01:30）之後"
           : "公司電腦的查詢程式要更新到 " + SUPPLIER_SYNC_MIN_AGENT_VERSION + " 以上才會同步供應商" + (snapshot.agentVersion ? "（目前 " + snapshot.agentVersion + "）" : "")}</p>
       </section>
       {snapshot.runs.length ? <details className="cy-item-sync-history">
