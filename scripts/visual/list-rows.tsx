@@ -82,6 +82,19 @@ else if(only==="customer"){
  {V.map(([k,d])=><section key={k} className={"cust cust-"+k} style={{width:phone?362:340}}><div style={{fontSize:14,marginBottom:4,fontWeight:700}}>客戶：{d}</div><div className="cy-op-panel cy-md-list" style={{position:"static"}}><div className="cy-op-list" ref={el=>{el?.querySelectorAll(".cy-result-row").forEach(row=>{const s=row.querySelector("strong")!;if(s.scrollWidth>s.clientWidth)row.classList.add("long")})}}>
  {st.map(([s,l],i)=><N key={s} no={"AC000"+i} name={<span>{names[i]}</span>} status={<span className={(s.length>4?"n5 ":"")+(s.length>6?"n7":"")}><StatusPill status={{id:i,name:s,light:l} as never}/></span>} selected={!i} onClick={go}/>)}</div></div></section>)}</div></>);
 }
+else if(only==="order"){
+ // 銷售工單：[單號, 日期, 客戶, 狀態]；0003 與 0004 為同一客戶同一天兩張
+ const rows=[["ERP 2201-20261224001","2026/12/24","高美中醫","已開單","info"],["ERP 2201-20261224002","2026/12/24","示範聯合中醫醫療社團法人附設中醫診所","待貨","info"],["ERP 2201-20261223001","2026/12/23","示範中醫聯合診所","已撿貨","info"],["ERP 2201-20261223002","2026/12/23","示範中醫聯合診所","已出貨","success"],["","2026/12/23","示範藥局","待 ERP","warning"],["ERP 2201-20261222001","2026/12/22","示範大學附設醫院中醫部","已出貨","success"],["ERP 2201-20261220001","2026/12/20","示範國醫館","已作廢","danger"]] as const;
+ const chip=(r:readonly string[])=><StatusChip tone={r[4] as never}>{r[3]}</StatusChip>;
+ const fit=(el:HTMLElement|null)=>{el?.querySelectorAll(".ord .cy-result-row").forEach(row=>{const s=row.querySelector("strong")!;if(s.scrollWidth>s.clientWidth)row.classList.add("long")})};
+ const V:[string,string,(r:readonly string[],i:number)=>ReactNode][]=[
+  ["old","現在",(r,i)=>phone?<ListRow key={i} title={r[2]} subtitle={(r[0]||"SO-示範")+" · "+r[1]} trailing={chip(r)} selected={!i} onClick={go}/>:<Old2 key={i} a={r[2]} b={<><span className="cy-mono">{r[0]||"SO-示範"}</span> · {r[1]}</>} c={chip(r)} on={!i}/>],
+  ["ord","甲：日期＋客戶",(r,i)=><N key={i} no={r[1]} name={<span>{r[2]}</span>} status={chip(r)} selected={!i} onClick={go}/>],
+  ["ord","乙：ERP 單號＋客戶",(r,i)=><N key={i} no={r[0]?r[0].slice(4):r[1]} name={<span>{r[2]}</span>} status={chip(r)} selected={!i} onClick={go}/>]];
+ createRoot(document.getElementById("root")!).render(<><style>{`.ord .cy-result-no{flex:none;display:inline-block;margin-right:8px}.ord .cy-result-row{height:36px;padding:2px 10px;gap:6px}.ord .cy-result-row.active{box-shadow:inset 3px 0 var(--cy-accent)}.ord .cy-result-status{flex:none;width:62px;justify-content:center}.ord .cy-status-chip{box-sizing:border-box;width:62px;justify-content:center;padding-inline:6px;font-size:12px}
+ .ord .cy-list-row-chevron{margin-left:-4px;margin-right:-5px}.ord .long .cy-result-main strong{font-size:12px;line-height:15px;white-space:normal;display:flex;align-items:center}.ord .long strong>span:last-child{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}@media(max-width:820px){.ord .cy-result-row{height:44px}}`}</style><div ref={fit} style={{display:"flex",flexWrap:"wrap",gap:14,padding:14,width:phone?390:1076}}>
+ {V.map(([k,d,f])=><section key={d} className={k} style={{width:phone?362:340}}><div style={{fontSize:14,marginBottom:4,fontWeight:700}}>銷售工單：{d}</div><div className="cy-op-panel cy-md-list" style={{position:"static"}}><div className="cy-op-list">{rows.map(f)}</div></div></section>)}</div></>);
+}
 else createRoot(document.getElementById("root")!).render(<ItemNameTagsContext.Provider value={{停售:"ended"}}>
  <div style={{padding:14,width:phone?390:348}}><h2 style={{margin:"0 0 8px",fontSize:18}}>{only==="after"?"統一後":"現在"}</h2>
  {Object.entries(S).map(([k,f])=><section key={k} className="cy-worklog-op" style={{marginBottom:10}}><div style={{fontSize:13,fontWeight:700,marginBottom:3}}>{k}</div><div className="cy-op-panel cy-md-list" style={{position:"static"}}><div className="cy-op-list">{f()}</div></div></section>)}</div>
