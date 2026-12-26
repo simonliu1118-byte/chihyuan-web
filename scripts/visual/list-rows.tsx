@@ -1,0 +1,54 @@
+/** 各模組左側清單並排比較（假資料）：?v=before 為 V0.34.21 的寫法，?v=after 為共用 ResultRow。 */
+import {createRoot} from "react-dom/client";
+import type {ReactNode} from "react";
+import "../../src/app.css";
+import.meta.glob(["../../src/**/*.css","!../../src/**/print*.css"],{eager:true});
+import {ResultRow,OutlineTag} from "../../src/ui/data/ResultRow";
+import {ListRow} from "../../src/ui/mobile/ListRow";
+import {StatusChip} from "../../src/ui/primitives/StatusChip";
+import {ItemNameTagsContext,ItemNameWithTag} from "../../src/runtime/modules/item/ItemNameTag";
+const after=new URLSearchParams(location.search).get("v")==="after",phone=innerWidth<821,go=()=>{};
+const ok=(t:string)=><StatusChip tone="success">{t}</StatusChip>,info=(t:string)=><StatusChip tone="info">{t}</StatusChip>,warn=(t:string)=><StatusChip tone="warning">{t}</StatusChip>,gray=(t:string)=><StatusChip tone="neutral">{t}</StatusChip>;
+const N=(p:Parameters<typeof ResultRow>[0])=><ResultRow chevron={phone} {...p}/>;
+// 舊寫法（V0.34.21）
+const Old2=({cls="",a,b,c,on}:{cls?:string;a:ReactNode;b:ReactNode;c:ReactNode;on?:boolean})=><button className={"cy-op-list-row cy-status-row "+cls+(on?" active":"")}><strong>{a}</strong><span>{b}</span>{c}</button>;
+const OldRes=({no,name,tag,status,on}:{no?:ReactNode;name:ReactNode;tag?:ReactNode;status?:ReactNode;on?:boolean})=><button className={"cy-result-row"+(on?" active":"")} style={{display:"grid",gridTemplateColumns:"minmax(0,1fr) auto"}}><span className="cy-result-main"><strong style={{fontSize:13}}>{no?<span className="cy-result-no">{no}</span>:null}{name}</strong>{tag}</span><span className="cy-result-status">{status}</span></button>;
+const items:[string,string,string][]=[["A00000","針灸針","針灸針"],["A00001","志遠拔罐杯#1","拔罐器材"],["B01234","<停售>示範手套(M)","耗材"],["C00012","示範品名很長的商品用來看截斷效果","書籍"]];
+const S:Record<string,()=>ReactNode>={
+"客戶":()=>[["AC0001","高美中醫"],["AC0002","示範中醫診所"]].map(([n,m],i)=>after?<N key={n} no={n} name={m} status={ok("正常")} selected={!i} onClick={go}/>:phone?<ListRow key={n} title={m} subtitle={n} trailing={ok("正常")} selected={!i} onClick={go}/>:<OldRes key={n} no={n} name={m} status={ok("正常")} on={!i}/>),
+"商品":()=>items.map(([n,m,c],i)=>after?<N key={n} no={n} name={<ItemNameWithTag name={m}/>} meta={c} selected={!i} onClick={go}/>:phone?<ListRow key={n} title={<>{n} <ItemNameWithTag name={m}/></>} trailing={<small>{c}</small>} selected={!i} onClick={go}/>:<button key={n} className={"cy-op-list-row cy-item-row "+(i?"":"active")} style={{gridTemplateColumns:"minmax(0,1fr) auto",columnGap:8}}><strong style={{overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}><span className="cy-list-row-no">{n}</span><ItemNameWithTag name={m}/></strong><small>{c}</small></button>),
+"人事":()=>[["E001","王小明","台中店"],["E002","陳大文",""]].map(([n,m,s],i)=>after?<N key={n} no={n} name={m} tag={s?<OutlineTag>{s}</OutlineTag>:undefined} status={ok("在職")} selected={!i} onClick={go}/>:phone?<ListRow key={n} title={<span className="cy-hr-row-title">{m}{s?<OutlineTag>{s}</OutlineTag>:null}</span>} subtitle={n} trailing={ok("在職")} selected={!i} onClick={go}/>:<OldRes key={n} no={n} name={m} tag={s?<OutlineTag>{s}</OutlineTag>:undefined} status={ok("在職")} on={!i}/>),
+"代工單":()=>[["2026/12/20","示範印刷廠"],["2026/12/18","示範包材行・示範成品"]].map(([n,m],i)=>after?<N key={n} no={n} name={m} status={info("生產中")} selected={!i} onClick={go}/>:phone?<ListRow key={n} title={n+" "+m} trailing={info("生產中")} selected={!i} onClick={go}/>:<OldRes key={n} no={n} name={m} status={info("生產中")} on={!i}/>),
+"協力廠商":()=>[["示範印刷廠","04-2222-3333","月結"],["示範包材行","0912-345-678","單次"]].map(([m,t,b],i)=>after?<N key={m} name={m} meta={t} status={gray(b)} selected={!i} onClick={go}/>:phone?<ListRow key={m} title={m} trailing={<span className="cy-out-row-end"><span className="cy-out-row-phone">{t}</span>{gray(b)}</span>} selected={!i} onClick={go}/>:<OldRes key={m} name={m} status={<span className="cy-out-row-end"><span className="cy-out-row-phone">{t}</span>{gray(b)}</span>} on={!i}/>),
+"叫貨紀錄":()=>[["示範供應商","2026/12/24 送出","待到貨"],["示範書局","2026/12/22 送出","已到貨"]].map(([m,d,s],i)=>after?<N key={m} name={m} meta={d} status={i?ok(s):warn(s)} selected={!i} onClick={go}/>:phone?<ListRow key={m} title={m} subtitle={d} trailing={i?ok(s):warn(s)} selected={!i} onClick={go}/>:<Old2 key={m} cls="cy-ordering-history-row" a={m} b={d} c={i?ok(s):warn(s)} on={!i}/>),
+"門市盤點":()=>[["2201-20261201001","2026/12/01"],["2201-20261101001","2026/11/01"]].map(([m,d],i)=>after?<N key={m} name={m} meta={d} status={i?ok("已完成"):info("盤點中")} selected={!i} onClick={go}/>:<Old2 key={m} cls="cy-ordering-history-row cy-stocktake-list-row" a={m} b={d} c={i?ok("已完成"):info("盤點中")} on={!i}/>),
+"工作日誌":()=>[["2026/12/24","王小明","美編","12/18~12/24"],["2026/12/23","陳大文","行政","12/17~12/23"]].map(([d,m,t,p],i)=>{const old=<span className="wl-info"><strong>{d}</strong><span>{m}</span><span className="wl-type">{t}</span><small>{p}</small></span>;return after?<N key={d} no={d} name={m} tag={<OutlineTag>{t}</OutlineTag>} sub={"期間 "+p} status={i?ok("已確認"):warn("待確認")} selected={!i} onClick={go}/>:phone?<ListRow key={d} chevron={false} title={old} trailing={i?ok("已確認"):warn("待確認")} selected={!i} onClick={go}/>:<button key={d} className={"cy-op-list-row cy-status-row wl-row"+(i?"":" active")}>{old}{i?ok("已確認"):warn("待確認")}</button>}),
+"銷售工單（兩行）":()=>[["高美中醫","ERP 2201-20261224001","2026/12/24"],["示範中醫診所","ERP 2201-20261223002","2026/12/23"]].map(([m,n,d],i)=>after?<N key={n} no={d} name={m} sub={n} status={i?ok("已完成"):info("處理中")} selected={!i} onClick={go}/>:phone?<ListRow key={n} title={m} subtitle={n+" · "+d} trailing={i?ok("已完成"):info("處理中")} selected={!i} onClick={go}/>:<Old2 key={n} a={m} b={<><span className="cy-mono">{n}</span> · {d}</>} c={i?ok("已完成"):info("處理中")} on={!i}/>),
+"瑕疵（兩行）":()=>[["高美中醫","#12 · A00001 志遠拔罐杯#1"],["示範中醫診所","#11 · B01234 示範手套(M)"]].map(([m,n],i)=>after?<N key={n} name={m} sub={n} status={i?ok("已結案"):warn("待處理")} selected={!i} onClick={go}/>:phone?<ListRow key={n} title={m} subtitle={n} trailing={i?ok("已結案"):warn("待處理")} selected={!i} onClick={go}/>:<Old2 key={n} a={m} b={n} c={i?ok("已結案"):warn("待處理")} on={!i}/>),
+};
+const sizes:[string,number,number,number][]=[["A",12,14,12],["B",12,13,12],["C",13,14,12]];
+const sample=()=><>{[["A00001","志遠拔罐杯#1","拔罐器材"],["B01234","<停售>示範手套無粉(M)100入","醫療耗材"],["C00012","示範品名很長的商品用來看截斷效果","中醫書籍"]].map(([n,m,c],i)=><N key={n} no={n} name={<ItemNameWithTag name={m!}/>} meta={c} selected={!i} onClick={go}/>)}
+ <N no="AC0001" name="高美中醫" status={ok("正常")} onClick={go}/><N no="E001" name="王小明" tag={<OutlineTag>台中店</OutlineTag>} status={ok("在職")} onClick={go}/>
+ <N no="2026/12/18" name="示範包材行・示範成品" status={info("生產中")} onClick={go}/><N name="示範供應商" meta="2026/12/24 送出" status={warn("待到貨")} onClick={go}/>
+ <N no="2026/12/24" name="高美中醫" sub="ERP 2201-20261224001" status={info("處理中")} onClick={go}/></>;
+const only=new URLSearchParams(location.search).get("v");
+if(only==="sizes")createRoot(document.getElementById("root")!).render(<ItemNameTagsContext.Provider value={{停售:"ended"}}><div style={{display:"flex",flexWrap:"wrap",gap:16,padding:14,width:phone?390:1090}}>
+ {sizes.map(([k,no,name,meta])=><section key={k} className={"size-"+k} style={{width:phone?362:340}}><style>{`.size-${k} .cy-result-no{font-size:${no}px}.size-${k} .cy-result-main strong{font-size:${name}px}.size-${k} .cy-result-meta,.size-${k} .cy-result-sub{font-size:${meta}px}`}</style>
+  <h2 style={{margin:"0 0 6px",fontSize:16}}>{k}：編號 {no}、名稱 {name}、右側 {meta}</h2><div className="cy-op-panel cy-md-list" style={{position:"static"}}><div className="cy-op-list">{sample()}</div></div></section>)}</div></ItemNameTagsContext.Provider>);
+else if(only==="oneline"){
+ const V:[string,string,()=>ReactNode][]=[
+ ["銷售工單 1","單號＋客戶（單號已含日期）",()=><><N no="2201-20261224001" name="高美中醫" status={info("處理中")} selected onClick={go}/><N no="2201-20261223002" name="示範中醫聯合診所" status={ok("已完成")} onClick={go}/></>],
+ ["銷售工單 2","日期＋客戶（單號點進去看）",()=><><N no="2026/12/24" name="高美中醫" status={info("處理中")} selected onClick={go}/><N no="2026/12/23" name="示範中醫聯合診所" status={ok("已完成")} onClick={go}/></>],
+ ["瑕疵 1","客戶＋品名",()=><><N name="高美中醫" meta="志遠拔罐杯#1" status={warn("待處理")} selected onClick={go}/><N name="示範中醫聯合診所" meta="示範手套(M)" status={ok("已結案")} onClick={go}/></>],
+ ["瑕疵 2","品號＋品名（客戶點進去看）",()=><><N no="A00001" name="志遠拔罐杯#1" status={warn("待處理")} selected onClick={go}/><N no="B01234" name="示範手套無粉(M)100入" status={ok("已結案")} onClick={go}/></>],
+ ["工作日誌 1","期間＋姓名＋類型",()=><><N no="12/18~12/24" name="王小明" tag={<OutlineTag>美編</OutlineTag>} status={warn("待確認")} selected onClick={go}/><N no="12/17~12/23" name="陳大文" tag={<OutlineTag>行政</OutlineTag>} status={ok("已確認")} onClick={go}/></>],
+ ["工作日誌 2","填寫日期＋姓名＋類型",()=><><N no="2026/12/24" name="王小明" tag={<OutlineTag>美編</OutlineTag>} status={warn("待確認")} selected onClick={go}/><N no="2026/12/23" name="陳大文" tag={<OutlineTag>行政</OutlineTag>} status={ok("已確認")} onClick={go}/></>],
+ ["對帳單 1","月份＋廠商＋金額",()=><><N no="2026/12 月結" name="示範印刷廠" meta="12,345" status={warn("待付款")} selected onClick={go}/><N no="2026/12/18 單次" name="示範包材行" meta="8,600" status={ok("已付款")} onClick={go}/></>],
+ ["對帳單 2","月份＋廠商（金額點進去看）",()=><><N no="2026/12 月結" name="示範印刷廠" status={warn("待付款")} selected onClick={go}/><N no="2026/12/18 單次" name="示範包材行" status={ok("已付款")} onClick={go}/></>]];
+ createRoot(document.getElementById("root")!).render(<div style={{display:"grid",gridTemplateColumns:phone?"362px":"340px 340px",gap:14,padding:14,width:phone?390:722}}>
+ {V.map(([k,d,f])=><section key={k}><div style={{fontSize:14,marginBottom:4}}><b>{k}</b>　{d}</div><div className="cy-op-panel cy-md-list" style={{position:"static"}}><div className="cy-op-list">{f()}</div></div></section>)}</div>);
+}
+else createRoot(document.getElementById("root")!).render(<ItemNameTagsContext.Provider value={{停售:"ended"}}>
+ <div style={{padding:14,width:phone?390:348}}><h2 style={{margin:"0 0 8px",fontSize:18}}>{only==="after"?"統一後":"現在"}</h2>
+ {Object.entries(S).map(([k,f])=><section key={k} className="cy-worklog-op" style={{marginBottom:10}}><div style={{fontSize:13,fontWeight:700,marginBottom:3}}>{k}</div><div className="cy-op-panel cy-md-list" style={{position:"static"}}><div className="cy-op-list">{f()}</div></div></section>)}</div>
+</ItemNameTagsContext.Provider>);
