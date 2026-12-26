@@ -25,7 +25,7 @@ import { unitFactorToBase } from "../../../shared/unit-conversion";
 import { parseScaled4, formatScaled4 } from "../../../shared/fixed-point";
 import { StatusChip } from "../../ui/primitives/StatusChip";
 import { ItemNameTagChip, ItemNameTagsContext, ItemNameWithTag } from "./item/ItemNameTag";
-import { ITEM_NAME_TAG_KINDS, ITEM_NAME_TAG_KIND_LABELS, ITEM_NAME_TAG_NONE } from "../../../shared/item-name-tag";
+import { ITEM_NAME_TAG_KINDS, ITEM_NAME_TAG_KIND_LABELS, ITEM_NAME_TAG_NONE, ITEM_ERP_DELETED } from "../../../shared/item-name-tag";
 import { Loading } from "../../ui/feedback/Loading";
 import { enterAdvancesFields } from "../../ui/foundation/enter-advance";
 import { LoadMoreRow, useLoadMore } from "../../ui/data/useLoadMore";
@@ -343,7 +343,7 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
   const tagGroups = useMemo(() => {
     const used = new Set(lookups?.nameTagsInUse);
     const tags = Object.entries(lookups?.nameTags ?? {}).filter(([tag]) => used.has(tag)).sort(([a], [b]) => a.localeCompare(b, "zh-TW", { numeric: true }));
-    return [{ key: "none", options: [{ value: ITEM_NAME_TAG_NONE, label: "正常" }] },
+    return [{ key: "none", options: [{ value: ITEM_NAME_TAG_NONE, label: "正常" }, { value: ITEM_ERP_DELETED, label: "ERP 已刪除" }] },
       ...ITEM_NAME_TAG_KINDS.map(kind => ({ key: kind, label: ITEM_NAME_TAG_KIND_LABELS[kind],
         options: tags.filter(([, of]) => of === kind).map(([tag]) => ({ value: tag, label: tag, view: <ItemNameTagChip tag={tag} kind={kind}/> })) }))];
   }, [lookups]);
@@ -575,13 +575,13 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
           {!compact&&rows.some(row=>row.plannedItemNo)?<div className="cy-item-list-head"><span>商品</span><span>新品號（預定）</span></div>:null}
           {rows.map(row=>compact
             ?<ListRow key={row.id} label={[row.itemNo,row.name].filter(Boolean).join(" ")} title={<>{row.itemNo?row.itemNo+" ":""}<ItemNameWithTag name={row.name}/></>} subtitle={row.plannedItemNo?`新品號 ${row.plannedItemNo}`:undefined}
-               trailing={row.isActive?<small>{categoryName(row)}</small>:<StatusChip>ERP 已無此品號</StatusChip>}
+               trailing={row.isActive?<small>{categoryName(row)}</small>:<StatusChip>ERP 已刪除</StatusChip>}
                selected={selectedId===row.id} onClick={()=>void selectItem(row.id)}/>
             :<button key={row.id} type="button" className={`cy-op-list-row cy-item-row ${selectedId===row.id?"active":""}`}
                aria-current={selectedId===row.id?"true":undefined} onClick={()=>void selectItem(row.id)}>
                <strong title={[row.itemNo,row.name].filter(Boolean).join(" ")}><span className="cy-list-row-no">{row.itemNo}</span><ItemNameWithTag name={row.name}/></strong>
                {row.plannedItemNo?<span className="cy-nowrap" aria-label="新品號（預定）">{row.plannedItemNo}</span>:null}
-               {row.isActive?<small>{categoryName(row)}</small>:<StatusChip>ERP 已無此品號</StatusChip>}
+               {row.isActive?<small>{categoryName(row)}</small>:<StatusChip>ERP 已刪除</StatusChip>}
              </button>)}
           {loadingList && rows.length === 0 ? <Loading /> : null}
           {!loadingList && rows.length === 0 ? <div className="cy-op-empty">沒有符合條件的商品。</div> : null}
@@ -615,9 +615,9 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
           <div>
             <div className="cy-record-header">
               <div>
-                {/* One line (user 2026-12-09): 品號｜品名, ERP 已無此品號 when ERP no longer has it, and only the ERP sync time. */}
+                {/* One line (user 2026-12-09): 品號｜品名, ERP 已刪除 when ERP no longer has it, and only the ERP sync time. */}
                 <h2 className="cy-item-title"><span className="cy-item-title-text">{selected.itemNo}{selected.itemNo&&selected.name?"｜":""}<ItemNameWithTag name={selected.name}/></span>
-                  {!selected.isActive ? <StatusChip>ERP 已無此品號</StatusChip> : null}
+                  {!selected.isActive ? <StatusChip>ERP 已刪除</StatusChip> : null}
                   {syncedAt ? <small className="cy-nowrap">高雄 ERP 同步 {formatDateTime(syncedAt)}</small> : null}</h2>
               </div>
               <div className="cy-record-actions">

@@ -1,5 +1,5 @@
 import { formatScaled4 } from "../../shared/fixed-point";
-import { ITEM_NAME_TAG_NONE } from "../../shared/item-name-tag";
+import { ITEM_ERP_DELETED, ITEM_NAME_TAG_NONE } from "../../shared/item-name-tag";
 import type {
   ItemCategoryRef,
   ItemDetail,
@@ -209,17 +209,21 @@ export class ItemRepository {
       params.push(query.isActive ? 1 : 0);
     }
 
-    if (query.nameTags?.length) {
-      // 品名開頭的 <標籤>；「正常」＝使用中且沒有顯示任何標籤（待確認、不是標籤的照原樣顯示，也算沒有）。
-      const tag = "substr(i.name,2,instr(i.name,'>')-2)", tags = query.nameTags.filter((value) => value !== ITEM_NAME_TAG_NONE), any: string[] = [];
+    // ERP 已刪除的品號平常不列出，清單等於 ERP；勾「ERP 已刪除」才顯示 (user 2026-12-26)。資料保留，舊單據照常，ERP 再出現就恢復。
+    const deleted = query.nameTags?.includes(ITEM_ERP_DELETED) ?? false;
+    const picked = query.nameTags?.filter((value) => value !== ITEM_ERP_DELETED) ?? [];
+    if (picked.length) {
+      // 品名開頭的 <標籤>；「正常」＝沒有顯示任何標籤（待確認、不是標籤的照原樣顯示，也算沒有）。
+      const tag = "substr(i.name,2,instr(i.name,'>')-2)", tags = picked.filter((value) => value !== ITEM_NAME_TAG_NONE), any: string[] = [];
       if (tags.length) {
         any.push(`(substr(i.name,1,1)='<' AND ${tag} IN (SELECT value FROM json_each(?)))`);
         params.push(JSON.stringify(tags));
       }
-      if (tags.length < query.nameTags.length) any.push(`(i.is_active=1 AND (substr(i.name,1,1)<>'<' OR NOT EXISTS(
-        SELECT 1 FROM item_name_tags t WHERE t.tag=${tag} AND t.status='confirmed' AND t.kind<>'notTag')))`);
-      where.push(`(${any.join(" OR ")})`);
-    }
+      if (tags.length < picked.length) any.push(`(substr(i.name,1,1)<>'<' OR NOT EXISTS(
+        SELECT 1 FROM item_name_tags t WHERE t.tag=${tag} AND t.status='confirmed' AND t.kind<>'notTag'))`);
+      const live = `(i.erp_missing_since IS NULL AND (${any.join(" OR ")}))`;
+      where.push(deleted ? `(${live} OR i.erp_missing_since IS NOT NULL)` : live);
+    } else where.push(`i.erp_missing_since IS ${deleted ? "NOT " : ""}NULL`);
 
     // Z 開頭是 ERP 的費用／折讓／POS 代碼（運費、訂金、優惠券…），不是商品：清單不顯示 (user 2026-12-09).
     where.push("i.item_no NOT LIKE 'Z%'");

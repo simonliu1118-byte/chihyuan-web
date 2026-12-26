@@ -25,7 +25,7 @@ export async function confirmedNameTagMap(db: D1Database): Promise<ItemNameTagMa
 /** 商品清單（不含 Z 開頭費用代碼）目前有商品在用的已確認標籤，給清單篩選。 */
 export async function nameTagsInUse(db: D1Database): Promise<string[]> {
   const rows = await db.prepare(`SELECT tag FROM item_name_tags WHERE status='confirmed' AND kind<>'notTag' AND tag IN (
-    SELECT substr(name,2,instr(name,'>')-2) FROM items WHERE substr(name,1,1)='<' AND item_no NOT LIKE 'Z%')`).all<{ tag: string }>();
+    SELECT substr(name,2,instr(name,'>')-2) FROM items WHERE substr(name,1,1)='<' AND item_no NOT LIKE 'Z%' AND erp_missing_since IS NULL)`).all<{ tag: string }>();
   return (rows.results ?? []).map(row => row.tag);
 }
 

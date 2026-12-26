@@ -11,6 +11,8 @@ export const ITEM_NAME_TAG_KIND_LABELS: Record<ItemNameTagStoredKind, string> = 
 };
 /** 商品清單標籤篩選的「正常」：沒有顯示任何標籤。 */
 export const ITEM_NAME_TAG_NONE = "";
+/** 標籤篩選的「ERP 已刪除」：平常不列出，勾了才顯示。含 < >，不會和真的標籤文字相同。 */
+export const ITEM_ERP_DELETED = "<ERP已刪除>";
 export const isItemNameTagKind = (value: unknown): value is ItemNameTagKind => ITEM_NAME_TAG_KINDS.includes(value as ItemNameTagKind);
 export const isItemNameTagStoredKind = (value: unknown): value is ItemNameTagStoredKind => value === "notTag" || isItemNameTagKind(value);
 

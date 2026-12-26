@@ -93,6 +93,7 @@ try{
     if(width===390)await page.getByRole("button",{name:/^篩選/}).click();else await page.getByRole("button",{name:/^商品標籤/}).click();
     const filter=page.getByRole(width===390?"group":"dialog",{name:"商品標籤"}).first();
     assert.equal(await filter.getByRole("checkbox",{name:"已不用的標籤"}).count(),0);
+    await filter.getByRole("checkbox",{name:"ERP 已刪除"}).check();await delay(400);assert.deepEqual(listCalls.at(-1),["<ERP已刪除>"]);await filter.getByRole("button",{name:"清除"}).click();
     await filter.getByRole("checkbox",{name:"正常"}).check();await filter.getByRole("checkbox",{name:"停售"}).check();await delay(500);
     assert.deepEqual(listCalls.at(-1),["","停售"]);
     await snap("filter");
