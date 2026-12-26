@@ -23,6 +23,8 @@
   font-size: var(--cy-fs-xs); line-height: 15px; white-space: normal; overflow-wrap: anywhere;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
 }
+/* 標籤本身右側留 4px，抵掉欄距後與名稱相隔 4px。 */
+.cy-result-tag { flex: none; display: inline-flex; align-items: center; margin-right: -8px; }
 .cy-result-tail { white-space: nowrap; }
 .is-person .cy-result-name { flex: none; width: 58px; text-wrap-style: balance; }
 .is-person .cy-result-tail { white-space: inherit; }
@@ -45,9 +47,10 @@
 
 .cy-result-side { flex: none; width: 62px; display: flex; align-items: center; justify-content: center; text-align: center; }
 .cy-result-category {
-  color: var(--cy-text-muted); line-height: 14px; overflow-wrap: anywhere; text-wrap-style: balance;
+  color: var(--cy-text-muted); line-height: 14px; overflow-wrap: anywhere;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
 }
+.cy-result-category > span { display: block; }
 .cy-result-row .cy-result-side > :is(.cy-status-chip, .cy-status-pill) {
   box-sizing: border-box; width: 62px; min-height: 22px; padding: 1px 4px; border-radius: 11px; justify-content: center;
   font-size: var(--cy-fs-xs); line-height: 14px; white-space: normal; text-wrap-style: balance; box-shadow: none;
