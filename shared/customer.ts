@@ -24,6 +24,9 @@ export interface CustomerSummary {
   ownerDepartment: CustomerLookupRef | null;
   ownerEmployee: CustomerEmployeeRef | null;
   status: CustomerLookupRef | null;
+  /** ERP 同步（V0.34.22）：有值＝ERP 管理的客戶，ERP 來的欄位網站不能改；erpMissingSince 有值＝ERP 已刪除。 */
+  erpSyncedAt: string | null;
+  erpMissingSince: string | null;
   revision: number;
   updatedAt: string;
 }
@@ -106,6 +109,8 @@ export interface CustomerDetail extends CustomerSummary {
   notes: readonly CustomerNote[];
   profileNotes: readonly CustomerProfileNote[];
   prospectItems: readonly CustomerProspectItem[];
+  /** ERP COPI01 的全部欄位（只含有值的欄），網站客戶為 null（V0.34.22）。 */
+  erpProfile: import("./customer-erp-sync").ErpCustomerProfile | null;
   createdAt: string;
 }
 
@@ -185,6 +190,8 @@ export interface CustomerSearchQuery {
   regionId?: number;
   ownerDepartmentId?: number;
   ownerEmployeeId?: number;
+  /** true 只列 ERP 已刪除的客戶；未指定時不列（比照商品）。 */
+  erpDeleted?: boolean;
   limit?: number;
   cursor?: string;
 }

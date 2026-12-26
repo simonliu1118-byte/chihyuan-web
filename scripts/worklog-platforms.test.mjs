@@ -136,9 +136,9 @@ test("0115 backup round trip, and a 0114 backup restores its single platforms as
 });
 
 test("0115 wiring and UI source: toggle pills, coloured pills in view and review, colour swatches",()=>{
- assert.equal(migrations.at(-1),MIGRATION+".sql");
+ assert.equal(migrations.at(-1),"0116_customer_erp_sync.sql");
  assert.doesNotMatch(read("migrations/"+MIGRATION+".sql"),/^UPDATE|INSERT INTO work_log_platforms/m);
- assert.match(read("worker/backup/portable-backup.ts"),/CURRENT_MIGRATION = "0115_worklog_platform_multi_color"/);
+ assert.match(read("worker/backup/portable-backup.ts"),/CURRENT_MIGRATION = "0116_customer_erp_sync"/);
  assert.match(read("scripts/validate_d1_local.py"),/0115_worklog_platform_multi_color\.sql/);
  for(const doc of ["BACKUP_ARCHITECTURE","CANONICAL_DATA_MODEL","FINAL_DATA_DICTIONARY","API_CONTRACT","WORK_LOG_MODULE_CONTRACT"])assert.match(read("docs/architecture/"+doc+".md"),/work_log_entry_platforms/);
  assert.match(read("CHANGELOG.md"),/## CY Web V0\.34\.13 /);

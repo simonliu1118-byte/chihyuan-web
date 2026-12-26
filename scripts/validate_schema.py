@@ -108,6 +108,8 @@ EXPECTED_TABLES = {
     "item_erp_sync_settings",
     "item_erp_sync_runs",
     "item_erp_sync_pages",
+    "customer_erp_sync_runs",
+    "customer_erp_sync_pages",
     "item_name_tags",
     "erp_item_agent_status",
     "erp_item_agent_control",
@@ -245,7 +247,7 @@ def validate_schema_shape(schema: str) -> None:
     source = (ROOT / "worker/backup/schema-columns.ts").read_text()
     declared = json.loads(source.split(" = ", 1)[1].rstrip().removesuffix(";"))
     actual = {table: sorted(row[1] for row in conn.execute(f'PRAGMA table_info("{table}")'))
-              for table in sorted(EXPECTED_TABLES - {"backup_sets", "backup_copies", "program_catalog_state", "erp_item_queries", "item_erp_sync_pages", "erp_item_agent_status", "erp_item_agent_control", "erp_query_duration_stats", "erp_item_agent_credentials", "erp_sales_daily", "erp_sales_days", "erp_sales_items", "bot_ingest_credentials", "bot_review_image_deletions", "bot_review_push_settings", "bot_review_push_outbox", "bot_review_images", "bot_delivery_images", "price_desk_alerts", "price_desk_alert_reads", "hr_bank_directory"})}
+              for table in sorted(EXPECTED_TABLES - {"backup_sets", "backup_copies", "program_catalog_state", "erp_item_queries", "item_erp_sync_pages", "customer_erp_sync_pages", "erp_item_agent_status", "erp_item_agent_control", "erp_query_duration_stats", "erp_item_agent_credentials", "erp_sales_daily", "erp_sales_days", "erp_sales_items", "bot_ingest_credentials", "bot_review_image_deletions", "bot_review_push_settings", "bot_review_push_outbox", "bot_review_images", "bot_delivery_images", "price_desk_alerts", "price_desk_alert_reads", "hr_bank_directory"})}
     if declared != actual:
         raise AssertionError("backup schema columns differ from canonical migrations")
     conn.close()

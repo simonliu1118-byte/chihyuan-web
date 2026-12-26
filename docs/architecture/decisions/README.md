@@ -80,6 +80,7 @@ This index records the current interpretation of confirmed CY Web Business Decis
 | BD-058 | Item unit conversions are single-level: every conversion goes directly to the base unit | CONFIRMED |
 | BD-059 | 人事模組 in three phases, Super Admin only, 週年制 特休, 身分證字號 stored masked, records never deleted | CONFIRMED |
 | BD-060 | 人事第二期：排班、雙週變形、自動例休、出勤輸入、半小時請假、特休遞延、加班與補休、國定假日換休、門市與職稱、列印 | CONFIRMED |
+| BD-061 | 客戶主檔由鼎新 ERP 同步；有客戶代號的客戶，ERP 欄位只在 ERP 修改；網站仍可建立尚無代號的客戶 | CONFIRMED; refines BD-048 |
 
 ## Cross-decision supersession / refinement notes
 
