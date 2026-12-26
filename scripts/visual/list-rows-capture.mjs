@@ -9,7 +9,7 @@ try{
  for(const [name,width] of [["desk",1280],["phone",390]])for(const v of process.env.ONLY?.split(",")??["before","after","sizes","oneline","item","long"]){
   const page=await browser.newPage({viewport:{width,height:900},deviceScaleFactor:Number(process.env.SCALE??1)});
   page.on("pageerror",e=>{throw e});await page.goto(`http://127.0.0.1:${port}/list-rows.html?v=${v}`);await page.locator("section").last().waitFor();await page.waitForTimeout(400);
-  if(v==="customer")console.log(name,JSON.stringify(await page.locator(".cy-status-pill").evaluateAll(els=>els.map(e=>[e.textContent,getComputedStyle(e).fontSize,Math.round(e.getBoundingClientRect().width*10)/10,Math.round(e.getBoundingClientRect().height),e.scrollWidth>e.clientWidth+1]))));
+  if(v==="customer"||v==="long")console.log(name,JSON.stringify(await page.locator(".cy-status-pill,.cy-result-meta,.cy-status-chip").evaluateAll(els=>els.map(e=>[e.textContent,getComputedStyle(e).fontSize,Math.round(e.getBoundingClientRect().width*10)/10,Math.round(e.getBoundingClientRect().height),e.scrollWidth>e.clientWidth+1]))));
   await page.locator("#root > div").screenshot({path:`${out}/${name}-${v}.png`});await page.close();
  }
 }finally{await browser.close();vite.kill()}
