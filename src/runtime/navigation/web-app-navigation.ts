@@ -9,6 +9,17 @@ function originOf(url: string | null): string | null {
   try { return new URL(url).origin; } catch { return null; }
 }
 
+/** App icon by site origin: the web program's own website, or a Windows program's declared web version (`webAppOrigin`). */
+export function webApplicationIcons(programs: readonly ProgramEntry[], icons: Readonly<Record<string, string>>): Map<string, string> {
+  const iconByOrigin = new Map<string, string>();
+  for (const program of programs) {
+    const icon = program.icon ? icons[program.icon] : undefined;
+    const origins = [program.platform === "web" ? originOf(program.websiteUrl) : null, originOf(program.webAppOrigin ?? null)];
+    for (const origin of origins) if (origin && icon && !iconByOrigin.has(origin)) iconByOrigin.set(origin, icon);
+  }
+  return iconByOrigin;
+}
+
 /**
  * Sidebar「工具」entries for registered web Apps. The label is the registered name (Chinese name when set),
  * the link is the App origin (opening it starts the CY Web login flow), and the icon comes from the web
@@ -21,12 +32,7 @@ export function webApplicationNavigation(
   programs: readonly ProgramEntry[],
   icons: Readonly<Record<string, string>>,
 ): NavigationItem[] {
-  const iconByOrigin = new Map<string, string>();
-  for (const program of programs) {
-    const icon = program.icon ? icons[program.icon] : undefined;
-    const origins = [program.platform === "web" ? originOf(program.websiteUrl) : null, originOf(program.webAppOrigin ?? null)];
-    for (const origin of origins) if (origin && icon && !iconByOrigin.has(origin)) iconByOrigin.set(origin, icon);
-  }
+  const iconByOrigin = webApplicationIcons(programs, icons);
   return applications.map(app => ({
     key: "web-" + app.applicationId,
     label: app.name,

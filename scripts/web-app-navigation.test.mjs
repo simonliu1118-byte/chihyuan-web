@@ -7,7 +7,7 @@ async function compile(path) {
   const result = await build({ entryPoints: [path], bundle: true, write: false, platform: "node", format: "esm", target: "node24" });
   return import("data:text/javascript;base64," + Buffer.from(result.outputFiles[0].text).toString("base64"));
 }
-const { webApplicationNavigation } = await compile("src/runtime/navigation/web-app-navigation.ts");
+const { webApplicationIcons, webApplicationNavigation } = await compile("src/runtime/navigation/web-app-navigation.ts");
 
 const programs = [
   { id: "a", name: "A", platform: "web", icon: "ACC", websiteUrl: "https://known.example.test/path" },
@@ -44,6 +44,17 @@ test("the watermark web version uses the WM icon in the sidebar", async () => {
   const items = webApplicationNavigation([{ applicationId: "WATERMARK_APP", name: "浮水印工具", origin: "https://wm.chihyuancm.com" }],
     verifiedProgramCatalog.programs, { WM: "/icons/wm.svg" });
   assert.equal(items[0].iconSrc, "/icons/wm.svg");
+});
+
+test("the login hand-over page (/sso) looks up App icons the same way as the sidebar", async () => {
+  const { verifiedProgramCatalog } = await compile("shared/program-catalog.ts");
+  const icons = webApplicationIcons(verifiedProgramCatalog.programs, { WM: "/icons/wm.svg", IMG: "/icons/img.svg", PRC: "/icons/prc.svg" });
+  assert.equal(icons.get("https://wm.chihyuancm.com"), "/icons/wm.svg");
+  assert.equal(icons.get("https://img.chihyuancm.com"), "/icons/img.svg");
+  assert.equal(icons.get("https://price.chihyuancm.com"), "/icons/prc.svg");
+  const page = readFileSync("src/auth/SsoPortal.tsx", "utf8");
+  assert.match(page, /webApplicationIcons\(verifiedProgramCatalog\.programs, programIcons\)/);
+  assert.doesNotMatch(page, /websiteUrl/);
 });
 
 test("an empty or failed list yields no web entries", () => {
