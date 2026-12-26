@@ -19,11 +19,10 @@ import { useUnsavedChangesGuard, useNavigationGuard } from "../../ui/foundation/
 import { MasterDetailBack, MasterDetailEmpty, useMasterDetailPane } from "../../ui/layout/MasterDetail";
 import { useCompactLayout } from "../../ui/foundation/useCompactLayout";
 import { ModuleSections } from "../../ui/mobile/ModuleSections";
-import { ListRow } from "../../ui/mobile/ListRow";
 import { ActionBar } from "../../ui/mobile/ActionBar";
 import { OverflowMenu } from "../../ui/mobile/OverflowMenu";
 import { DataViewToolbar } from "../../ui/data/DataViewToolbar";
-import { OutlineTag, ResultRow } from "../../ui/data/ResultRow";
+import { ResultRow } from "../../ui/data/ResultRow";
 import { Dialog } from "../../ui/overlays/Dialog";
 import { IconButton } from "../../ui/actions/IconButton";
 import { Icons } from "../../ui/actions/icons";
@@ -528,10 +527,7 @@ export function HrOperationalPage() {
           <div className="cy-md-count">{loadingList ? <Loading inline /> : nextCursor ? `已載入 ${rows.length} 筆，還有更多` : `共 ${rows.length} 筆`}</div>
         </div>}
         <div className="cy-op-list">
-          {rows.map(row=>compact?<ListRow key={row.id} title={<span className="cy-hr-row-title">{row.name}{row.store_name?<OutlineTag>{row.store_name}</OutlineTag>:null}</span>} subtitle={row.employee_no}
-              trailing={<StatusChip tone={statusTone(row.status)}>{statusLabels[row.status]}</StatusChip>}
-              selected={selectedId===row.id} onClick={()=>void select(row.id)}/>
-            :<ResultRow key={row.id} no={row.employee_no} name={row.name} tag={row.store_name?<OutlineTag>{row.store_name}</OutlineTag>:undefined}
+          {rows.map(row=><ResultRow key={row.id} lead={row.employee_no} leadKind="employee" name={row.name} person extra={row.store_name??undefined} extraTitle={row.store_name??undefined}
               status={<StatusChip tone={statusTone(row.status)}>{statusLabels[row.status]}</StatusChip>}
               selected={selectedId===row.id} onClick={()=>void select(row.id)}/>)}
           {!loadingList && rows.length === 0 ? <div className="cy-op-empty">沒有符合條件的員工。</div> : null}

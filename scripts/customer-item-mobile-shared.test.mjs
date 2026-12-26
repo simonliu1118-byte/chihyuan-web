@@ -8,13 +8,12 @@ const itemCss=readFileSync("src/runtime/modules/item-operational.css","utf8");
 const sheet=readFileSync("src/runtime/modules/item/ItemConversionDialog.tsx","utf8");
 const sheetCss=readFileSync("src/runtime/modules/item/item-sheet.css","utf8");
 const mobileCss=readFileSync("src/ui/mobile/mobile.css","utf8");
-test("customer phone list shares DataViewToolbar filters and ListRow, desktop toolbar remains",()=>{
+test("customer phone list shares DataViewToolbar filters and ResultRow, desktop toolbar remains",()=>{
  assert.match(customer,/const compact = useCompactLayout\(\)/);
  assert.match(customer,/const customerFilters = <div className="cy-md-toolbar-row"/);
  assert.match(customer,/\{compact\?<DataViewToolbar searchValue=\{query\}/);
  assert.match(customer,/activeFilterCount=\{\[categoryFilter,statusFilter\].filter\(Boolean\).length\}/);
- assert.match(customer,/rows.map\(customer => compact/);
- assert.match(customer,/<ListRow key=\{customer.id\}/);
+ assert.match(customer,/rows\.map\(customer => <ResultRow key=\{customer\.id\}/);
  assert.match(customer,/:<div className="cy-md-toolbar">/);
  assert.match(customer,/aria-label="客戶分類"/);
  assert.match(customer,/aria-label="客戶狀態"/);
@@ -24,8 +23,7 @@ test("item phone list and actions share owners without changing desktop behavior
  assert.match(item,/const compact = useCompactLayout\(\)/);
  assert.match(item,/\{compact\?<DataViewToolbar searchValue=\{query\}/);
  assert.match(item,/activeFilterCount=\{\[categoryFilter,tagFilter\.length\].filter\(Boolean\).length\}/);
- assert.match(item,/rows.map\(row=>compact/);
- assert.match(item,/<ListRow key=\{row.id\}/);
+ assert.match(item,/<ResultRow key=\{row\.id\}/);
  assert.match(item,/\{compact\?<OverflowMenu items=/);
  assert.match(item,/修改網站欄位/);
  assert.match(item,/立即更新/);

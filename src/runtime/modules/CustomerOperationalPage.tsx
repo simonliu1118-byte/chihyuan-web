@@ -20,7 +20,6 @@ import { taipeiToday } from "../../../shared/erp-query-history";
 import { MasterDetailBack, MasterDetailEmpty, useMasterDetailPane } from "../../ui/layout/MasterDetail";
 import { useCompactLayout } from "../../ui/foundation/useCompactLayout";
 import { DataViewToolbar } from "../../ui/data/DataViewToolbar";
-import { ListRow } from "../../ui/mobile/ListRow";
 import { ActionBar } from "../../ui/mobile/ActionBar";
 import { OverflowMenu } from "../../ui/mobile/OverflowMenu";
 import { FeedbackBanner, useFeedbackMessage } from "../../ui/feedback/FeedbackProvider";
@@ -883,13 +882,9 @@ export function CustomerOperationalPage({ role }: {role:"ADMIN"|"SUPER_ADMIN"|"U
             <div className="cy-md-count">{loadingList ? <Loading inline /> : (paging.hasMore ? `已載入 ${rows.length} 筆，還有更多` : `共 ${rows.length} 筆`)}</div>
           </div>}
           <div className="cy-op-list cy-customer-result-list">
-            {rows.map(customer => compact
-              ? <ListRow key={customer.id} title={customer.shortName} subtitle={customer.customerNo ?? ""}
-                  trailing={customer.status?<StatusPill status={lookups?.customerStatuses.find(row=>row.id===customer.status?.id)??customer.status}/>:null}
-                  selected={selectedId===customer.id} onClick={()=>void selectCustomer(customer.id)}/>
-              : <ResultRow key={customer.id} no={customer.customerNo ?? undefined} name={customer.shortName} selected={selectedId===customer.id}
-                  status={customer.status?<StatusPill status={lookups?.customerStatuses.find(row=>row.id===customer.status?.id)??customer.status}/>:null}
-                  onClick={()=>void selectCustomer(customer.id)}/>)}
+            {rows.map(customer => <ResultRow key={customer.id} lead={customer.customerNo ?? ""} leadKind="customer" name={customer.shortName} selected={selectedId===customer.id}
+                status={customer.status?<StatusPill status={lookups?.customerStatuses.find(row=>row.id===customer.status?.id)??customer.status}/>:null}
+                onClick={()=>void selectCustomer(customer.id)}/>)}
             {loadingList && rows.length === 0 ? <Loading /> : null}
             {!loadingList && rows.length === 0 ? <div className="cy-op-empty">沒有符合條件的客戶。</div> : null}
             <LoadMoreRow hasMore={paging.hasMore} loading={paging.loading} onMore={() => void paging.more()} />

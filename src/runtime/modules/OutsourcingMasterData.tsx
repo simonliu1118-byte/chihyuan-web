@@ -4,7 +4,6 @@ import {RecordSheet,RecordRows,type RowColumn} from "../../ui/forms/RecordSheet"
 import {PhoneInput,PhoneText} from "../../ui/forms/PhoneInput";
 import {DateInput} from "../../ui/forms/DateInput";
 import {ResultRow} from "../../ui/data/ResultRow";
-import {ListRow} from "../../ui/mobile/ListRow";
 import {useCompactLayout} from "../../ui/foundation/useCompactLayout";
 import {formatItem,formatDate} from "../../ui/foundation/format";
 import {FormEvent,useEffect,useId,useState} from "react";
@@ -89,6 +88,8 @@ function contractorDraft(detail: ContractorDetail): ContractorDraft {
   };
 }
 const orNull = (value: string) => value.trim() || null;
+/** 月結藍、單次紫：兩者都不是進度，避開狀態用的綠／橘／紅／灰。 */
+const BILLING_COLORS = { monthly: "#2f6fde", single: "#7c4dcc" } as const;
 const billingText = (method: "single"|"monthly") => method === "monthly" ? "月結" : "單次";
 
 export function ContractorWorkspace({ contractors, onChanged, onEditingChange, notify, reportError }: MasterDataProps & { contractors: readonly ContractorSummary[] }) {
@@ -243,14 +244,9 @@ export function ContractorWorkspace({ contractors, onChanged, onEditingChange, n
   ].map((row) => editing ? row : { ...row, cells: row.cells.map((cell) => ({ ...cell, edit: undefined })) });
 
   const priceUnits = price?.item?.allowedUnits ?? [];
-  const listRows = shown.map((row) => {
-    const pill = <StatusChip tone={row.billingMethod === "monthly" ? "info" : "neutral"}>{billingText(row.billingMethod)}</StatusChip>;
-    const trailing = <span className="cy-out-row-end">{row.phone ? <span className="cy-out-row-phone"><PhoneText value={row.phone} kind="auto"/></span> : null}{pill}</span>;
-    const name = <>{row.displayName}{row.isActive ? null : <span className="cy-out-row-flag"> 停用</span>}</>;
-    return compact
-      ? <ListRow key={row.id} title={name} trailing={trailing} selected={selectedId === row.id && !creating} onClick={() => void select(row.id)}/>
-      : <ResultRow key={row.id} name={name} status={trailing} selected={selectedId === row.id && !creating} onClick={() => void select(row.id)}/>;
-  });
+  const listRows = shown.map((row) => <ResultRow key={row.id} name={row.displayName} extra={row.phone ? <PhoneText value={row.phone} kind="auto"/> : undefined}
+    status={row.isActive ? <StatusChip color={BILLING_COLORS[row.billingMethod]}>{billingText(row.billingMethod)}</StatusChip> : <StatusChip>停用</StatusChip>}
+    selected={selectedId === row.id && !creating} onClick={() => void select(row.id)}/>);
 
   /** 桌機表格與手機緊密表格共用。 */
   const priceActions=(row:NonNullable<typeof detail>["pricing"][number])=><><button type="button" className="cy-op-button compact" disabled={busy} onClick={() => void openPrice(row)}>調價</button>
@@ -477,12 +473,8 @@ export function BomWorkspace({ boms, onChanged, onEditingChange, notify, reportE
     ] },
   ].map((row) => editing ? row : { ...row, cells: row.cells.map((cell) => ({ ...cell, edit: undefined })) });
 
-  const listRows = shown.map((row) => {
-    const status = row.isActive ? null : <StatusChip tone="neutral">停用</StatusChip>;
-    return compact
-      ? <ListRow key={row.id} title={formatItem(row.finishedItemNo, row.finishedItemName)} trailing={status ?? undefined} selected={selectedId === row.id && !creating} onClick={() => void select(row.id)}/>
-      : <ResultRow key={row.id} no={row.finishedItemNo} name={row.finishedItemName} status={status} selected={selectedId === row.id && !creating} onClick={() => void select(row.id)}/>;
-  });
+  const listRows = shown.map((row) => <ResultRow key={row.id} lead={row.finishedItemNo} leadKind="item" name={row.finishedItemName}
+    status={row.isActive ? undefined : <StatusChip>停用</StatusChip>} selected={selectedId === row.id && !creating} onClick={() => void select(row.id)}/>);
   const title = detail ? formatItem(detail.finishedItemNo, detail.finishedItemName) : "";
 
   return <>

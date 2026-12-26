@@ -1,0 +1,73 @@
+/** 各模組左側清單截圖與量測（真正的頁面、假資料）：PW=… SCALE=2 [ONLY=customer,item] [WIDTHS=1440,390] node scripts/visual/list-rows-capture.mjs <輸出資料夾> */
+import {createRequire} from "node:module";import {spawn} from "node:child_process";import {mkdirSync} from "node:fs";
+const {chromium}=createRequire(import.meta.url)(process.env.PW??"playwright"),out=process.argv[2]??"artifacts/list-rows";mkdirSync(out,{recursive:true});
+const root=new URL("../../",import.meta.url).pathname,port=Number(process.env.PORT??4431),origin="http://127.0.0.1:"+port,at="2026-12-24T02:00:00.000Z",Q=n=>n*10000;
+const status=(id,name,light)=>({id,code:"S"+id,name,light,sortOrder:id,isActive:true,updatedAt:at});
+const statuses=[status(1,"正常","GREEN"),status(2,"需預收款","ORANGE"),status(3,"已歇業","CLOSED")];
+const customer=(id,customerNo,shortName,s)=>({id,customerNo,shortName,fullName:shortName,taxId:null,category:null,region:null,ownerDepartment:null,ownerEmployee:null,status:statuses[s],revision:1,updatedAt:at});
+const item=(id,itemNo,name,erpCategoryName,isActive=true,plannedItemNo=null)=>({id,itemNo,name,spec:null,baseUnit:"個",category:null,erpCategoryName,cost:null,costTaxMode:null,storePrice:null,clinicPrice:null,isActive,revision:1,updatedAt:at,plannedItemNo});
+const sale=(id,customerNameSnapshot,statusCode,d)=>({id,workOrderRef:"O202612"+d+"001",erpNo:null,orderDate:"2026-12-"+d,customerNameSnapshot,statusCode,revision:1,updatedAt:at});
+const defect=(id,d,customerNameSnapshot,itemNoSnapshot,itemNameSnapshot,statusCode,invalidatedAt=null)=>({id,reportedDate:"2026-12-"+d,customerNameSnapshot,itemNoSnapshot,itemNameSnapshot,statusCode,invalidatedAt,ownerEmployee:{id:1,displayName:"王小明"},defectDescription:"示範",revision:1,updatedAt:at});
+const log=(id,d,employeeName,typeName,from,to,statusCode)=>({id,statusCode,employeeId:id,employeeName,employee:{displayName:employeeName},revision:1,note:"",logDate:d,dateFrom:from,dateTo:to,workDays:"5",typeCode:"T1",typeName,entries:[]});
+const order=(id,sourceName,sentAt,s)=>({id,sourceId:id,sourceName,sourceKind:"GENERAL",status:s,plannedSendDate:sentAt.slice(0,10),sentAt,createdAt:sentAt});
+const sheet=(sheetNo,d,s)=>({sheetNo,sheetDate:"2026-12-"+d,status:s,version:1,detailReadAt:at,firstConfirmedAt:null,secondConfirmedAt:null,erpConfirmedAt:null,writeQueryId:null,writeResult:null,total:2,counted:1,recountNeeded:0});
+const out1=(id,contractor_id,contractor_name_snapshot,d,statusCode,item_name)=>({id,outsourcing_ref:"M2026120100"+id,contractor_id,contractor_name_snapshot,order_date:"2026-12-"+d,statusCode,flags:[statusCode],
+ products:[{id,item_no:"F001",item_name,unit:"個",planned_quantity:Q(5),stocked_quantity:0,progress:0,rework_quantity:0}]});
+const bill=(id,contractor_name,period_month,statement_date,total_amount,status_code,paymentStatus)=>({id,contractor_id:id,contractor_name,period_month,statement_date,total_amount,status_code,paymentStatus,paid_amount:0,revision:1,lines:[],adjustments:[],payments:[]});
+const vendor=(id,displayName,phone,billingMethod,isActive=true)=>({id,displayName,phone,phone2:null,billingMethod,isActive,entityType:"organization",revision:1,updatedAt:at});
+const bom=(id,finishedItemNo,finishedItemName,isActive=true)=>({id,finishedItemId:id,finishedItemNo,finishedItemName,isActive,outputQuantity:"1",outputUnit:"個",componentCount:2,revision:1,updatedAt:at});
+const person=(id,employee_no,name,s,store_name)=>({id,employee_no,name,status:s,store_name});
+const LONG="示範醫療器材加工股份有限公司台中分公司";
+const lists={
+ "/customers":[customer(1,"AC0001","高美中醫",0),customer(2,"AC0002","示範中醫聯合診所",0),customer(3,"BC0012",LONG,1),customer(4,"DC0100","示範中醫診所",2),customer(5,null,"尚未有編號的客戶",0)],
+ "/items":[item(1,"A00001","志遠拔罐杯#1","拔罐器材"),item(2,"B012345","<停售>示範手套無粉(M)100入","一般耗材"),item(3,"C012346","示範人體骨骼模型真人比例(含支架與底座)","身體部位穴位模型"),item(4,"D012347","示範品名非常非常長一直寫到兩行都放不下的商品名稱用來檢查刪節號有沒有正常顯示","整脊床/摺疊床零配件"),item(5,"E0123456","示範已刪除商品","針灸針",false),item(6,"A00050","有預定新品號的商品","針灸針",true,"A000501")],
+ "/orders":[sale(1,"高美中醫","created","24"),sale(2,LONG,"created","23")],
+ "/defects":[defect(1,"24","高美中醫","A00001","志遠拔罐杯#1","created"),defect(2,"20",LONG,"C012346","示範人體骨骼模型真人比例(含支架與底座)加長版","processing"),defect(3,"18","示範中醫診所","B012345","示範手套無粉(M)100入","resolved"),defect(4,"12","示範聯合診所","D01234","示範針灸針","created",at)],
+ "/worklogs":[log(1,"2026-12-24","王小明","美編","2026-12-18","2026-12-24","pending_review"),log(2,"2026-12-23","歐陽小美","網路銷售客服","2026-12-17","2026-12-23","reviewed"),log(3,"2027-01-02","陳大文","美編","2026-12-28","2027-01-02","created")],
+ "/ordering/orders":[order(1,"示範供應商",at,"SENT"),order(2,LONG,"2026-12-20T02:00:00Z","PARTIAL"),order(3,"台中","2026-12-10T02:00:00Z","CLOSED")],
+ "/store/stocktake":[sheet("2201-20261224001","24","COUNTING"),sheet("2201-20261220001","20","RECOUNTING"),sheet("2201-20261215001","15","WRITING"),sheet("2201-20261210001","10","WRITE_FAILED"),sheet("2201-20261205001","05","ERP_CONFIRMED")],
+ "/outsourcing/orders":[out1(1,1,"示範印刷廠","24","pending_issue","示範外盒"),out1(2,2,LONG,"20","in_production","示範外盒"),out1(3,1,"示範印刷廠","12","pending_stock_in","示範說明書"),out1(4,1,"示範印刷廠","12","closed","示範外盒")],
+ "/outsourcing/statements":[bill(1,"示範印刷廠","2026-12","2026-12-24",1260000,"draft","unpaid"),bill(2,LONG,"2026-11","2026-11-30",123850000,"confirmed","unpaid"),bill(3,"示範包材行",null,"2026-11-18",840000,"confirmed","partial"),bill(4,"示範印刷廠","2026-10","2026-10-31",975000,"confirmed","paid")],
+ "/outsourcing/contractors":[vendor(1,"示範印刷廠","0422223333","monthly"),vendor(2,"示範包材行","0912345678","single"),vendor(3,LONG,"0223456789","monthly"),vendor(4,"示範舊廠商",null,"single",false)],
+ "/outsourcing/boms":[bom(1,"A00001","示範拔罐杯組"),bom(2,"D012347","示範人體骨骼模型真人比例(含支架與底座)"),bom(3,"C012345","示範零件組",false)],
+ "/hr/employees":[person(1,"E001","王小明","active","台中門市"),person(2,"E002","陳大文","active",null),person(3,"E003","歐陽小美","probation","台中門市"),person(4,"E004","林示範","leave","高雄門市"),person(5,"E005","張範例","terminated",null)],
+};
+const plain={"/customers/lookups":{actor:{appMemberId:1,employeeNo:"A001",displayName:"示範"},departments:[],customerCategories:[],customerStatuses:statuses,regions:[],employees:[],salesEmployees:[]},
+ "/items/lookups":{itemCategories:[],erpCategories:[],nameTags:{停售:"ended"},nameTagsInUse:["停售"]},"/items/platforms":[],
+ "/orders/lookups":{actor:{appMemberId:1},customers:[],items:[],employees:[]},"/defects/lookups":{actor:{appMemberId:1},customers:[],items:[],employees:[]},
+ "/worklogs/configuration":{actorId:1,canReview:true,people:[{id:1,name:"王小明",enabled:true}],categories:[],types:[],platforms:[],scoringRows:[]},
+ "/outsourcing/lookups":{items:[],contractors:[]},"/outsourcing/stock":{items:[],stockRevision:null},"/outsourcing/stock/groups":{items:[]},
+ "/ordering/sources":[],"/ordering/pending":[],"/ordering/drafts/open":{drafts:[],order:null},"/ordering/vendors/status":[],"/ordering/preferences/vendors":[],"/hr/lookups":{stores:[],members:[],jobTitles:[]}};
+const bare=new Set(["/ordering/orders","/store/stocktake"]);
+const shots=[["customer"],["item"],["sales"],["defect"],["worklog"],["ordering",/^叫貨(單|紀錄)/],["stocktake"],["outsourcing"],["outsourcing",/^對帳/,"statements"],["outsourcing",/^協力廠商/,"contractors"],["outsourcing",/^BOM/,"boms"],["hr"]];
+const vite=spawn(process.execPath,[root+"node_modules/.bin/vite",root+"scripts/visual","--config",root+"scripts/visual/vite.config.ts","--port",String(port)],{cwd:root,stdio:"ignore"});
+const browser=await chromium.launch();let bad=0;
+try{
+ for(let i=0;i<60;i++){try{if((await fetch(origin+"/list-rows.html")).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
+ for(const width of (process.env.WIDTHS??"1440,390").split(",").map(Number))for(const [page,tab,name=page] of shots){
+  if(process.env.ONLY&&!process.env.ONLY.split(",").includes(name))continue;
+  const p=await browser.newPage({viewport:{width,height:width>820?760:844},deviceScaleFactor:Number(process.env.SCALE??1)});
+  p.on("pageerror",e=>{bad++;console.log("頁面錯誤",name,e.message.slice(0,300))});
+  await p.route(origin+"/api/**",r=>{const path=new URL(r.request().url()).pathname.replace("/api/business","");
+   if(lists[path])return r.fulfill({json:{ok:true,requestId:"v",data:bare.has(path)?lists[path]:{items:lists[path],nextCursor:null}}});
+   if(plain[path])return r.fulfill({json:{ok:true,requestId:"v",data:plain[path]}});
+   if(process.env.DEBUG)console.log("未回應",path);});
+  await p.goto(origin+"/list-rows.html?page="+page);await p.waitForTimeout(900);
+  if(tab){const target=p.getByRole("tab",{name:tab}).or(p.getByRole("button",{name:tab})).filter({visible:true}).first();if(await target.count())await target.click();else{const s=p.locator("select").filter({visible:true}).first();const o=!await s.count()?null:await s.locator("option").evaluateAll((els,re)=>els.find(e=>new RegExp(re).test(e.textContent))?.value,tab.source);if(o)await s.selectOption(o)}await p.waitForTimeout(600)}
+  for(const label of ["顯示全部"]){const b=p.getByRole("button",{name:label}).filter({visible:true});if(name!=="hr"&&await b.count()){await b.first().click();await p.waitForTimeout(400)}}
+  const rows=p.locator(".cy-result-row").filter({visible:true});
+  if(!await rows.count()){bad++;console.log("沒有清單列",name,width);await p.screenshot({path:`${out}/${name}-${width}-empty.png`});await p.close();continue}
+  if(width>820){await rows.first().click();await p.waitForTimeout(300);await p.mouse.move(0,0)}
+  const m=await rows.evaluateAll(els=>({列高:[...new Set(els.map(e=>e.getBoundingClientRect().height))],列寬:els[0].clientWidth,右欄:[...new Set(els.map(e=>e.querySelector(".cy-result-side").getBoundingClientRect().width))],
+   名稱起點:[...new Set(els.map(e=>{const n=e.querySelector(".cy-result-name");return Math.round(n.getBoundingClientRect().left-e.getBoundingClientRect().left)}))],
+   溢出:els.flatMap(e=>[e,...e.querySelectorAll(".cy-result-lead,.cy-result-extra,.cy-result-extra>span,.cy-status-chip,.cy-status-pill")]).filter(e=>e.scrollWidth>e.clientWidth||e.scrollHeight>e.clientHeight+1).map(e=>e.className+"："+e.textContent),
+   標籤:[...new Set(els.map(e=>e.querySelector(".cy-result-side>*")).filter(Boolean).map(e=>e.className.split(" ")[0]+" "+e.offsetWidth+"x"+e.offsetHeight))]}));
+  const want=name==="defect"?(width>820?52:56):(width>820?36:44);
+  if(m.列高.length!==1||m.列高[0]!==want||m.右欄[0]!==62||m.溢出.length){bad++}
+  console.log(name,width,JSON.stringify(m));
+  await p.locator(".cy-md-list").filter({visible:true}).first().screenshot({path:`${out}/${name}-${width}.png`});
+  if(process.env.FULL)await p.screenshot({path:`${out}/${name}-${width}-full.png`});
+  await p.close();
+ }
+}finally{await browser.close();vite.kill()}
+console.log(bad?`有 ${bad} 項不符`:"全部相符");process.exitCode=bad?1:0;

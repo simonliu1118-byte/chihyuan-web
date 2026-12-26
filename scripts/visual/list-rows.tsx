@@ -1,0 +1,25 @@
+/** 左側清單總覽：載入各模組真正的頁面（假資料由 list-rows-capture.mjs 提供），檢查全系統清單外觀一致。?page= 選頁面。 */
+import {createRoot} from "react-dom/client";
+import type {ReactNode} from "react";
+import {CustomerOperationalPage} from "../../src/runtime/modules/CustomerOperationalPage";
+import {ItemOperationalPage} from "../../src/runtime/modules/ItemOperationalPage";
+import {SalesOrderOperationalPage} from "../../src/runtime/modules/SalesOrderOperationalPage";
+import {DefectOperationalPage} from "../../src/runtime/modules/DefectOperationalPage";
+import {WorkLogOperationalPage} from "../../src/runtime/modules/WorkLogOperationalPage";
+import {OrderingPage} from "../../src/runtime/modules/OrderingPage";
+import {StoreStocktake} from "../../src/runtime/modules/StoreStocktake";
+import {OutsourcingOperationalPage} from "../../src/runtime/modules/OutsourcingOperationalPage";
+import {HrOperationalPage} from "../../src/runtime/modules/HrOperationalPage";
+import {FeedbackProvider} from "../../src/ui/feedback/FeedbackProvider";
+import {UnsavedChangesBoundary} from "../../src/ui/foundation/useUnsavedChangesGuard";
+import "../../src/app.css";
+import "../../src/ui/forms.css";
+import "../../src/ui/data/data-view.css";
+import "../../src/ui/overlays/overlay.css";
+import "../../src/ui/mobile/mobile.css";
+import.meta.glob(["../../src/**/*.css","!../../src/**/print*.css"],{eager:true});
+const pages:Record<string,()=>ReactNode>={customer:()=><CustomerOperationalPage role="ADMIN"/>,item:()=><ItemOperationalPage/>,sales:()=><SalesOrderOperationalPage/>,
+ defect:()=><DefectOperationalPage/>,worklog:()=><WorkLogOperationalPage/>,ordering:()=><OrderingPage/>,stocktake:()=><StoreStocktake role="ADMIN"/>,
+ outsourcing:()=><OutsourcingOperationalPage/>,hr:()=><HrOperationalPage/>};
+createRoot(document.getElementById("root")!).render(<FeedbackProvider><UnsavedChangesBoundary><main className="cy-shell-main" style={{maxWidth:1440,margin:"auto",padding:12}}>
+ {pages[new URLSearchParams(location.search).get("page")??"customer"]()}</main></UnsavedChangesBoundary></FeedbackProvider>);

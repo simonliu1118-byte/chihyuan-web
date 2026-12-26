@@ -33,13 +33,8 @@
 .cy-outsourcing-op .cy-op-negative { color: var(--cy-danger, #bb2631); font-weight: 700; }
 
 /* ===== V0.32.0 代工單流程：清單進度條、四步驟、收回驗收／入庫表 ===== */
-.cy-out-order-row { grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; row-gap: 4px; padding-block: 10px; }
-.cy-out-order-row .cy-out-order-sub { grid-column: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cy-op-list-row.cy-out-order-row > .cy-out-progress-text { grid-column: 2; grid-row: 2; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.cy-out-order-row .cy-out-progress { grid-column: 1 / -1; }
 .cy-out-progress { display: block; height: 6px; border-radius: 3px; background: var(--cy-surface-sunken); overflow: hidden; }
 .cy-out-progress > span { display: block; height: 100%; border-radius: inherit; background: var(--cy-success); }
-.cy-op-list-row .cy-out-progress > span { color: inherit; }
 .cy-out-filter-select { width: auto; min-width: 140px; max-width: 100%; }
 
 .cy-out-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; margin: 4px 0 8px; border-bottom: 1px solid var(--cy-border); }
@@ -81,8 +76,6 @@
   .cy-out-step { padding-right: 8px; }
 }
 
-.cy-op-list-row.cy-out-order-row > .cy-status-chip { grid-column: 2; grid-row: 1; align-self: center; justify-self: end; }
-.cy-out-order-row { row-gap: 6px; }
 .cy-out-inspection-table, .cy-out-stockin-table { min-width: 0; }
 .cy-out-inspection-table th, .cy-out-stockin-table th { white-space: normal; line-height: 1.3; vertical-align: middle; }
 .cy-out-inspection-table td:first-child, .cy-out-stockin-table td:first-child { text-align: left; color: var(--cy-text); }
@@ -93,9 +86,6 @@
 
 /* ===== V0.33.18 介面改版：清單單行、單價表、BOM 料件輸入 ===== */
 .cy-out-filter-row { align-items: center; }
-.cy-out-row-end { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
-.cy-out-row-phone { color: var(--cy-text); white-space: nowrap; font-size: var(--cy-fs-sm); }
-.cy-out-row-flag { color: var(--cy-text); font-weight: 400; }
 .cy-out-row-buttons { display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
 .cy-out-num { display: block; text-align: right; font-variant-numeric: tabular-nums; }
 .cy-sheet-input.cy-out-num-input { text-align: right; font-variant-numeric: tabular-nums; }

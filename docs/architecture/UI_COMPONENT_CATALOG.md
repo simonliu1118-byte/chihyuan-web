@@ -21,10 +21,18 @@
 | 人事假別順序 | `HrLeaveTypeSettings.tsx` | 欄位多、仍用對話框編輯；只有順序改為握把拖拉＋項次，手機一列一筆（第二行灰字） |
 | 選顏色 | `ui/forms/ColorSwatches.tsx` | 小畫家式色塊（無文字）：「無」斜線格、固定色、最後一格「自訂」原生顏色選擇器；`onChange` 只在選定時呼叫。日誌平台用列上「修改顏色」按鈕，在按鈕下方開浮動視窗 `.cy-color-popover`（比照門市訂購選日期，不用置中 `Dialog`），點了立即儲存；點外面、Esc 或再點按鈕關閉；手機限寬換行 |
 | 自訂顏色膠囊 | `StatusChip color=…`（`ui/primitives/chip-tones.ts`） | 一律刷淡：淡底、同色邊框、同色系深字（深色主題淺字），對比至少 4.5:1 |
-| 左側清單 | `.cy-op-list-row`（app.css） | 全系統一致：選取＝藍色左邊條＋淺藍底；不要自訂另一種選取樣式 |
+| 左側清單的一列 | `ResultRow`（`src/ui/data/ResultRow.tsx`，V0.34.23） | 電腦、手機同一個元件，模組只給內容：`lead` 日期／編號、`name` 名稱、`extra` 補充（兩個值上下疊放）、`status` 標籤或 `category` 灰字、`sub` 第二行（只有瑕疵）。名稱 14 粗體，其餘 12，疊放與擠字標籤 11；日期編號黑字、補充灰字；列高 36／手機 44（兩行 52／56）；右欄固定 62 置中；名稱太長先縮成兩行，再不夠才「…」。名稱前的小標籤只放 ERP 品名自帶的 `<標籤>`，網站自己的「停用」放右欄。不得自己排清單列或覆寫樣式（`scripts/list-row-shared.test.mjs` 會擋）；量測與截圖用 `scripts/visual/list-rows-capture.mjs` |
 | 一般資料表 | `.cy-op-table`（app.css） | 項次欄、精簡內距；需要展開時用同表格內展開（見修改紀錄 `ChangeLogList`） |
 | 作業清單（叫貨、門市各頁） | `OrderingGrid`、`.cy-ordering-grid`、門市 `store.css` | 叫貨與門市樣式使用者已定，不要動，除非使用者點名 |
 | 列印 | `store-repair-print.ts` | 產生獨立 HTML，用隱藏 iframe 叫瀏覽器列印視窗；只用黑線、不用底色（點陣式／熱感紙）；`@page size` 指定紙張；店名、電話等業務資訊一律從設定讀，**不得寫死在程式碼**（repo 是 public） |
+
+**清單一律優先用共用元件（使用者 2026-12-27）：** 之後任何地方要用到清單，先從下列元件選，不自己另外排：
+
+1. 左側清單、整列點進去看的清單 → `ResultRow`。
+2. 多筆同欄位要對照 → 電腦 `.cy-op-table`、手機 `CompactTable`；作業明細 → `OrderingGrid`。
+3. 首頁摘要、選擇清單等其他可點的列 → `ListRow`。
+
+共用元件少一種排法時，先擴充共用元件，讓所有清單一起受惠；真的不適用才另外做，並在程式碼註解與本目錄寫明原因。
 
 ## 2. 共用元件清單（`src/ui/`）
 
@@ -142,7 +150,8 @@
 | 用途 | 元件 | 手機上的樣子 | 桌機 |
 | --- | --- | --- | --- |
 | 模組的子頁（門市、叫貨、人事…） | `ModuleSections` | 一律在上方的頁籤（可帶數量徽章），放不下時左右滑；**不用底部分頁**（會壓到手機底部系統手勢橫線，容易誤按，2026-11-09） | 原本的 `cy-op-tabs` |
-| 清單的每一列 | `ListRow` | 標題、副標、右側值或 `StatusChip`、箭頭 | 相同，選取時藍色左邊條 |
+| 左側清單的每一列 | `ResultRow`（見第 1 節） | 與電腦同一列，高 44、多箭頭 | 高 36 |
+| 其他可點的列（首頁摘要、叫貨草稿來源、BOT 待審、帳號） | `ListRow` | 標題、副標、右側值或 `StatusChip`、箭頭 | 相同，選取時藍色左邊條 |
 | 搜尋與篩選 | `DataViewToolbar`（`filters`、`activeFilterCount`） | 搜尋占一整列；篩選收進「篩選」按鈕開的下方面板 | 不變 |
 | 主要動作 | `ActionBar` | 固定在畫面最下方、等寬大按鈕（留出系統手勢區） | 靠右一列 |
 | 次要動作 | `OverflowMenu`（⋯） | 同桌機；點外面或 Esc 關閉 | 同 |
@@ -151,7 +160,7 @@
 | 主檔單據 | `RecordSheet`、`RecordRows` | 「欄名｜內容」；子表檢視時為緊密表格（`RowColumn.phone` 設定列上欄位），修改時每列一個輸入區塊，刪除在項次那一列 | 不變 |
 | 寬表格（舊，禁止新用） | **手機不可再用**，改用下方 `CompactTable`；現有 `cy-rt` 只留在桌機分支，`scripts/phone-no-cards.test.mjs` 會擋下新用法。原用法：在 `<table>` 加 `cy-rt`，每個 `td` 加 `data-label`；可選 `data-priority="title"`（卡片標題）、`"wide"`（整列寬）、`"hide"`（只在桌機顯示） | 每列變一張兩欄卡片 | 不變 |
 | 手機緊密表格 | `CompactTable`（`src/ui/data/CompactTable.tsx`）：`columns` 欄名一次、`rows` 一筆一列；`lines` 多品項合併儲存格；`actions` 每筆固定操作列（操作不可放進展開內容）；`details`／`expansion` 按 › 展開；`below` 操作紀錄；`summary` 加減項與合計；`attributes` 每筆的 data-*（拖曳目標）；`head` 欄頭控制項（全選）；`onSelect`「選一筆」的清單點整列 | 多筆同欄位、要上下對照的手機清單用這個，不可再用一筆一張大卡片（V0.34.18）；點進去看的清單維持 `ListRow`，欄位超過一列放得下時把次要欄位移到 `actions` 列或 `details`；頁面以 `useCompactLayout()` 切換，操作與規則和桌機表格共用同一個函式；桌機是圖示的操作，手機也用圖示 | 桌機維持各頁完整表格 |
-| 手機版面選擇 | 依 `PROJECT_RULES.md` §4：禁止一筆一張大卡片，依內容四選一：(1) 多筆同欄位要對照 → `CompactTable`；(2) 整列點進去看的清單 → 兩行 `ListRow`；(3) 一筆多個輸入欄 → 格線輸入區塊（例：出勤登打、工作日誌計分）；(4) 只有一筆 → 「名稱／數值」兩欄表格 | 新頁面與改版都先選版面再做；操作固定在列上，不可藏在展開內容（V0.34.20） | 桌機維持各頁完整表格 |
+| 手機版面選擇 | 依 `PROJECT_RULES.md` §4：禁止一筆一張大卡片，依內容四選一：(1) 多筆同欄位要對照 → `CompactTable`；(2) 整列點進去看的清單 → `ResultRow`（非左側清單用 `ListRow`）；(3) 一筆多個輸入欄 → 格線輸入區塊（例：出勤登打、工作日誌計分）；(4) 只有一筆 → 「名稱／數值」兩欄表格 | 新頁面與改版都先選版面再做；操作固定在列上，不可藏在展開內容（V0.34.20） | 桌機維持各頁完整表格 |
 | 複選篩選 | `CheckFilter`（`src/ui/data/CheckFilter.tsx`）：`groups` 分組選項（有 `label` 的組可整組勾）、`allLabel` 沒勾時的文字、`inline` 給手機篩選面板 | 清單要同時選多個條件時用，勾了立即生效；手機放進 `DataViewToolbar` 的「篩選」面板直接攤開 | 外觀同下拉選單，點開是浮動勾選清單 |
 | 列排序 | `useRowReorder`（`src/ui/actions/useRowReorder.tsx`）：`handle(id,name)` 手把、`rowProps(id)` 桌機列、`target(id)` 手機列的 `attributes` | 可排序的表格一律「項次＋手把」，不用數字排序欄，也不放上移／下移按鈕；滑鼠、觸控、方向鍵都由它處理 | 頁面負責順序與儲存 |
 | 寬表格（清單式） | `cy-rt cy-rt-list`：`data-priority="title"` 第一行左、`data-rt="end"` 第一行右、`data-rt="meta"` 第二行左（手機專用的摘要格，桌機自動隱藏）、`data-rt="action"` 第二行右；其他欄 `data-priority="hide"` | 每列兩行的精簡清單（同一張卡片內以分隔線區隔），適合項目多的明細 | 不變 |
@@ -160,7 +169,7 @@
 
  
 ### WO-0.14.1 第一批（叫貨）
-- 手機叫貨子頁由 ModuleSections 控制，草稿來源／叫貨紀錄使用 ListRow，搜尋篩選由 DataViewToolbar 擁有，同一套編輯 Grid 的手機行點擊開 BottomSheet；桌機仍用原表格。
+- 手機叫貨子頁由 ModuleSections 控制，草稿來源用 ListRow、叫貨單清單用 ResultRow，搜尋篩選由 DataViewToolbar 擁有，同一套編輯 Grid 的手機行點擊開 BottomSheet；桌機仍用原表格。
 - 主要動作由 ActionBar 固定在畫面底部，次要由 OverflowMenu 提供（V0.17.2 起分頁在頂部，`aboveTabs` 變體已移除）。共用選擇清單、精簡品項樣式維護在 `src/ui/mobile/mobile.css`，不得另建模組-specific 的手機覆蓋層。
 
 ### WO-0.14.1 第二批（門市）
@@ -168,16 +177,16 @@
 - 月度待辦和三年維護矩陣為互動式年月網格，本批保留內容與原儲存操作，不重建資料 owner；工單明確要求僅處理其外框與按鈕。
 
 ### WO-0.14.1 第三批（客戶／商品）
-- 手機的客戶、商品瀏覽清單採 ListRow；搜尋和分類／狀態採 DataViewToolbar 的 `filters`、`activeFilterCount`，不另造表單 state。選定明細以 ActionBar 提供主要修改，編輯頁用相同的提交按鈕處理器，其他選項在 OverflowMenu。
+- 手機的客戶、商品瀏覽清單採 ResultRow；搜尋和分類／狀態採 DataViewToolbar 的 `filters`、`activeFilterCount`，不另造表單 state。選定明細以 ActionBar 提供主要修改，編輯頁用相同的提交按鈕處理器，其他選項在 OverflowMenu。
 - 桌機維持原 toolbar、status 操作與 MasterDetail。換算列窄版適配以 shared `cy-mobile-unit-conversion-row` 在 820px 統一處理，不再依賴商品自己的 560px rule。
 
 ### WO-0.14.1 第四批（早期業務模組）
-- 瑕疵、銷售工單、代工單與工作日誌的手機主清單統一 ListRow、DataViewToolbar。委外代工四子頁以 ModuleSections 搭配既有切換／未儲存保護。
+- 瑕疵、銷售工單、代工單與工作日誌的手機主清單統一 ResultRow、DataViewToolbar。委外代工四子頁以 ModuleSections 搭配既有切換／未儲存保護。
 - 主要的狀態流轉用共用 ActionBar，刪除、作廢、撤回或反向交易集中 OverflowMenu；不能更動按鈕對應的原 handler。
 - 銷售／代工寬表在手機用 `CompactTable`（V0.34.19），窄版輸入改共用 mobile.css 的 two-col／stack，移除舊 560/720px 類似版型。
 
 ### WO-0.14.1 第五批（HR／ERP／BOT）
-- HR 人員清單與分頁採 ModuleSections、ListRow、DataViewToolbar；手機主要編輯與儲存用 ActionBar，危險動作用 OverflowMenu。HR 多欄編輯列使用同一 shared mobile.css。
+- HR 人員清單與分頁採 ModuleSections、ResultRow、DataViewToolbar；手機主要編輯與儲存用 ActionBar，危險動作用 OverflowMenu。HR 多欄編輯列使用同一 shared mobile.css。
 - ERP 查詢各類的 CategoryJob 始終保留 mounted state，只有最外層手機導覽換 ModuleSections；未收款和進貨輔助結果在手機用 `CompactTable`（V0.34.18），進貨輔助篩選用 DataViewToolbar，不重寫排程佇列。進貨輔助表格每列為品號＋單位：「單位」獨立成欄（手機卡片併入品名後括號），同品號後續列以淡色重複品號；庫存單位與列單位不同時庫存後綴單位。
 - BOT 審稿在手機用兩行清單、憑證表用 `CompactTable`（V0.34.20），動作 handler 不變；桌機仍原表格和按鈕。避免把 BOT 審核的 approve/reject 改成非原生權限流程。
 

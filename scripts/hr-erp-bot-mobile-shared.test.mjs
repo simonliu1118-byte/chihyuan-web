@@ -11,7 +11,7 @@ const css=read("src/runtime/modules/hr-operational.css","utf8");
 test("HR phone nav, list and employee editor use shared owners",()=>{
  assert.match(hr,/<ModuleSections label="人事頁籤"/);
  assert.match(hr,/<DataViewToolbar searchValue=\{query\}/);
- assert.match(hr,/<ListRow key=\{row.id\}/);
+ assert.match(hr,/<ResultRow key=\{row\.id\}/);
  assert.match(hr,/<ActionBar>/);
  assert.match(hr,/<OverflowMenu items=/);
  assert.match(hr,/onSubmit=\{saveEmployee\}/);

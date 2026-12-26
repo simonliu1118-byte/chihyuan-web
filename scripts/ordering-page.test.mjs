@@ -12,7 +12,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const directory = mkdtempSync(fileURLToPath(new URL("../node_modules/.ordering-page-test-", import.meta.url)));
 const outfile = join(directory, "page.mjs");
 const stubs = {
-  "react": ["useState", "useRef", "useEffect", "useMemo"].map(name =>
+  "react": ["useState", "useRef", "useEffect", "useLayoutEffect", "useMemo"].map(name =>
     `export const ${name}=(...args)=>globalThis.orderingPageHost.${name}(...args);`).join("\n")+"\nexport const useContext=()=>true; export const useId=()=>\"ordering-test-picker\"; export const Fragment=Symbol.for(\"react.fragment\");",
   "../../api/client": `export class ApiClientError extends Error{}; export const apiRequest=(...args)=>globalThis.orderingPageTransport(...args);`,
   "../../ui/layout/MasterDetail": `export const MasterDetailBack=()=>null,MasterDetailEmpty=()=>null; export const useMasterDetailPane=()=>({pane:globalThis.orderingPageMobilePane??'list',open(){globalThis.orderingPageMobilePane='detail'},close(){globalThis.orderingPageMobilePane='list'}});`,

@@ -202,7 +202,7 @@ test('order list: default filter is 未結案; 全部 and each status filter; sa
  assert.deepEqual(rows.filter(r=>list.orderMatchesFilter(r,'closed')).map(r=>r.outsourcing_ref),['M3']);
  assert.deepEqual(rows.filter(r=>list.orderMatchesFilter(r,'reworking')).map(r=>r.outsourcing_ref),['M4']);
  assert.deepEqual(list.orderFilterCounts(rows),{open:3,all:4,in_production:2,pending_issue:1,closed:1,reworking:1});
- assert.equal(list.orderRowName(rows,rows[0]),'王小姐・拔罐杯組（大）');assert.equal(list.orderRowName(rows,rows[1]),'王小姐・艾灸盒');
+ assert.equal(list.orderRowName(rows,rows[0]),'王小姐(拔罐杯組（大）)');assert.equal(list.orderRowName(rows,rows[1]),'王小姐(艾灸盒)');
  assert.equal(list.orderRowName(rows,rows[3]),'林師傅','a unique date+contractor shows only the contractor');
  assert.ok(list.orderMatchesSearch(rows[0],'M1'),'the order number is still searchable');assert.ok(!list.orderMatchesSearch(rows[0],'M9'));
 });

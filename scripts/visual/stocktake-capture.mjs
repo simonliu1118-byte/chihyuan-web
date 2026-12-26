@@ -50,7 +50,7 @@ try{
  }
  let p=await open(1440,820);
  await p.screenshot({path:output+"/01-list-1440.png"});
- await p.locator(".cy-stocktake-list-row").first().click();await p.waitForTimeout(500);
+ await p.locator(".cy-result-row").first().click();await p.waitForTimeout(500);
  await p.screenshot({path:output+"/02-selected-1440.png"});
  await p.getByRole("button",{name:"盤點紀錄"}).click();await p.waitForTimeout(500);
  await p.screenshot({path:output+"/03-records-1440.png"});
@@ -65,7 +65,7 @@ try{
  await p.close();
  p=await open(390,800);
  await p.screenshot({path:output+"/07-mobile-list-390.png"});
- await p.locator(".cy-stocktake-list-row").first().click();await p.waitForTimeout(400);
+ await p.locator(".cy-result-row").first().click();await p.waitForTimeout(400);
  await p.screenshot({path:output+"/08-mobile-detail-390.png"});
  await p.getByRole("button",{name:"盤點紀錄"}).click().catch(()=>{});
  await p.close();
@@ -77,7 +77,7 @@ try{
  await p.getByRole("button",{name:"設定忽略底稿"}).click();await p.waitForTimeout(400);
  await p.screenshot({path:output+"/10-mobile-ignored-390.png"});await p.close();
  p=await open(390,800);
- await p.locator(".cy-stocktake-list-row").first().click();await p.waitForTimeout(400);
+ await p.locator(".cy-result-row").first().click();await p.waitForTimeout(400);
  await p.getByRole("button",{name:"ERP 儲位待手動修改"}).click();await p.waitForTimeout(400);
  await p.screenshot({path:output+"/11-mobile-manual-390.png"});await p.close();
 }finally{await browser.close()}

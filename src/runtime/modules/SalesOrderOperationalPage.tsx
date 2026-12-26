@@ -19,7 +19,7 @@ import "./sales-order-operational.css";
 import { MasterDetailBack, MasterDetailEmpty, useMasterDetailPane } from "../../ui/layout/MasterDetail";
 import { useCompactLayout } from "../../ui/foundation/useCompactLayout";
 import { DataViewToolbar } from "../../ui/data/DataViewToolbar";
-import { ListRow } from "../../ui/mobile/ListRow";
+import { ResultRow } from "../../ui/data/ResultRow";
 import { ActionBar } from "../../ui/mobile/ActionBar";
 import { OverflowMenu } from "../../ui/mobile/OverflowMenu";
 import { FeedbackBanner, useFeedbackMessage } from "../../ui/feedback/FeedbackProvider";
@@ -545,17 +545,9 @@ export function SalesOrderOperationalPage() {
             <div className="cy-md-count">{loadingList ? <Loading inline /> : (paging.hasMore ? `已載入 ${rows.length} 筆，還有更多` : `共 ${rows.length} 筆`)}</div>
           </div>}
           <div className="cy-op-list">
-            {rows.map(row=>compact
-              ? <ListRow key={row.id} title={row.customerNameSnapshot}
-                  subtitle={`${row.erpNo?"ERP "+row.erpNo:row.workOrderRef} · ${formatDate(row.orderDate)}`}
-                  trailing={<StatusChip tone={orderTone[row.statusCode]}>{statusText[row.statusCode]}</StatusChip>}
-                  selected={selectedId===row.id} onClick={()=>void selectOrder(row.id)}/>
-              : <button key={row.id} type="button" className={`cy-op-list-row cy-status-row ${selectedId===row.id?"active":""}`}
-                  aria-current={selectedId===row.id?"true":undefined} onClick={()=>void selectOrder(row.id)}>
-                  <strong>{row.customerNameSnapshot}</strong>
-                  <span><span className="cy-mono">{row.erpNo?`ERP ${row.erpNo}`:row.workOrderRef}</span> · {formatDate(row.orderDate)}</span>
-                  <StatusChip tone={orderTone[row.statusCode]}>{statusText[row.statusCode]}</StatusChip>
-                </button>)}
+            {rows.map(row=><ResultRow key={row.id} lead={formatDate(row.orderDate)} name={row.customerNameSnapshot}
+              status={<StatusChip tone={orderTone[row.statusCode]}>{statusText[row.statusCode]}</StatusChip>}
+              selected={selectedId===row.id} onClick={()=>void selectOrder(row.id)}/>)}
             {loadingList && rows.length === 0 ? <Loading /> : null}
             {!loadingList && rows.length === 0 ? <div className="cy-op-empty">沒有符合條件的工單。</div> : null}
             <LoadMoreRow hasMore={paging.hasMore} loading={paging.loading} onMore={() => void paging.more()} />

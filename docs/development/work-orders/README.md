@@ -63,7 +63,7 @@
 
 使用者 2026-11-10 要求：大型調整交 GPT 做的工單，回來審查時一律逐項確認以下項目。來源是 WO-0.18.0 委外／代工改版交件後的整體檢查（V0.18.3 由 Claude 修正）：功能正確，但清單、表格、按鈕、確認、手機都沒有照共用元件，和其他已修過的模組不一致。對照範本：叫貨 `OrderingPage.tsx`、門市、商品 `item/ItemSheet.tsx`、客戶、委外 `OutsourcingOperationalPage.tsx`（V0.18.3 起）。任一項不符就退回或由 Claude 直接修正，並寫進工單 §9。
 
-1. **左側清單**：上方主按鈕（「＋ 新增○○」用 `cy-op-button primary`，不是小按鈕）＋搜尋框，`StatusFilter` 含筆數，「共 N 筆」；桌機用 `cy-md-toolbar`，手機用 `DataViewToolbar`。列用 `cy-op-list-row cy-status-row`（手機 `ListRow`），右側 `StatusChip`。清單空的時候有提示文字；右邊未選取時用 `MasterDetailEmpty`。不准拿手機的 `ListRow` 當桌機清單。
+1. **左側清單**：上方主按鈕（「＋ 新增○○」用 `cy-op-button primary`，不是小按鈕）＋搜尋框，`StatusFilter` 含筆數，「共 N 筆」；桌機用 `cy-md-toolbar`，手機用 `DataViewToolbar`。列一律用共用 `ResultRow`（電腦、手機同一個），右側 `StatusChip`。清單空的時候有提示文字；右邊未選取時用 `MasterDetailEmpty`。左側清單不用 `ListRow`。
 2. **單據標題**：名稱旁 `StatusChip`，下一行單號與日期；動作按鈕 `cy-op-button compact`（主要動作 `primary`），次要或危險動作收進 `OverflowMenu`。不要自己寫按鈕函式改成 `mini`。
 3. **單據與修改**：`RecordSheet`／`RecordRows`；各列共用同一格線、用 `span` 跨欄讓線條對齊；格子就是輸入區；修改時「取消／儲存」在上方（`cy-record-header cy-edit-header`），手機放 `ActionBar`。新增或修改時不顯示還沒有意義的欄位（例如新增時的「已交」「進度」）。
 4. **唯讀明細表**：桌機用 `cy-op-table`、手機用 `CompactTable`（`PROJECT_RULES.md` §4，禁止一筆一張大卡片），一個項目一列，不要把多個料件串成一格文字；數字靠右（`is-number`）、操作置中（`is-center`）；已取消的整列 `cy-row-struck`。不要用 `RecordRows editing={false}` 加空的 `onInsert`／`onRemove` 假裝唯讀表。

@@ -25,7 +25,7 @@ import { unitFactorToBase } from "../../../shared/unit-conversion";
 import { parseScaled4, formatScaled4 } from "../../../shared/fixed-point";
 import { StatusChip } from "../../ui/primitives/StatusChip";
 import { ItemNameTagChip, ItemNameTagsContext, ItemNameWithTag } from "./item/ItemNameTag";
-import { ITEM_NAME_TAG_KINDS, ITEM_NAME_TAG_KIND_LABELS, ITEM_NAME_TAG_NONE, ITEM_ERP_DELETED } from "../../../shared/item-name-tag";
+import { ITEM_NAME_TAG_KINDS, ITEM_NAME_TAG_KIND_LABELS, ITEM_NAME_TAG_NONE, ITEM_ERP_DELETED, splitItemNameTag } from "../../../shared/item-name-tag";
 import { Loading } from "../../ui/feedback/Loading";
 import { enterAdvancesFields } from "../../ui/foundation/enter-advance";
 import { LoadMoreRow, useLoadMore } from "../../ui/data/useLoadMore";
@@ -35,7 +35,7 @@ import { MasterDetailBack, MasterDetailEmpty, useMasterDetailPane } from "../../
 import { useCompactLayout } from "../../ui/foundation/useCompactLayout";
 import { DataViewToolbar } from "../../ui/data/DataViewToolbar";
 import { CheckFilter } from "../../ui/data/CheckFilter";
-import { ListRow } from "../../ui/mobile/ListRow";
+import { ResultRow } from "../../ui/data/ResultRow";
 import { ActionBar } from "../../ui/mobile/ActionBar";
 import { OverflowMenu } from "../../ui/mobile/OverflowMenu";
 import { FeedbackBanner, useFeedbackMessage } from "../../ui/feedback/FeedbackProvider";
@@ -572,17 +572,10 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
           <div className="cy-md-count">{loadingList?<Loading inline/>:paging.hasMore?`已載入 ${rows.length} 筆，還有更多`:`共 ${rows.length} 筆`}</div>
         </div>}
         <div className="cy-op-list">
-          {!compact&&rows.some(row=>row.plannedItemNo)?<div className="cy-item-list-head"><span>商品</span><span>新品號（預定）</span></div>:null}
-          {rows.map(row=>compact
-            ?<ListRow key={row.id} label={[row.itemNo,row.name].filter(Boolean).join(" ")} title={<>{row.itemNo?row.itemNo+" ":""}<ItemNameWithTag name={row.name}/></>} subtitle={row.plannedItemNo?`新品號 ${row.plannedItemNo}`:undefined}
-               trailing={row.isActive?<small>{categoryName(row)}</small>:<StatusChip>ERP 已刪除</StatusChip>}
-               selected={selectedId===row.id} onClick={()=>void selectItem(row.id)}/>
-            :<button key={row.id} type="button" className={`cy-op-list-row cy-item-row ${selectedId===row.id?"active":""}`}
-               aria-current={selectedId===row.id?"true":undefined} onClick={()=>void selectItem(row.id)}>
-               <strong title={[row.itemNo,row.name].filter(Boolean).join(" ")}><span className="cy-list-row-no">{row.itemNo}</span><ItemNameWithTag name={row.name}/></strong>
-               {row.plannedItemNo?<span className="cy-nowrap" aria-label="新品號（預定）">{row.plannedItemNo}</span>:null}
-               {row.isActive?<small>{categoryName(row)}</small>:<StatusChip>ERP 已刪除</StatusChip>}
-             </button>)}
+          {rows.map(row=>{const {tag,kind,rest}=splitItemNameTag(row.name,lookups?.nameTags);
+            return <ResultRow key={row.id} lead={row.itemNo??""} leadKind="item" name={tag&&kind?rest:row.name} nameTag={tag&&kind?<ItemNameTagChip tag={tag} kind={kind}/>:null}
+              status={row.isActive?undefined:<StatusChip>已刪除</StatusChip>} category={categoryName(row)}
+              selected={selectedId===row.id} onClick={()=>void selectItem(row.id)}/>;})}
           {loadingList && rows.length === 0 ? <Loading /> : null}
           {!loadingList && rows.length === 0 ? <div className="cy-op-empty">沒有符合條件的商品。</div> : null}
           <LoadMoreRow hasMore={paging.hasMore} loading={paging.loading} onMore={() => void paging.more()} />
