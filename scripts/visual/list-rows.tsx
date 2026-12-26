@@ -5,6 +5,7 @@ import "../../src/app.css";
 import.meta.glob(["../../src/**/*.css","!../../src/**/print*.css"],{eager:true});
 import {ResultRow,OutlineTag} from "../../src/ui/data/ResultRow";
 import {StatusPill} from "../../src/runtime/modules/customer/StatusName";
+import {Icons} from "../../src/ui/actions/icons";
 import {ListRow} from "../../src/ui/mobile/ListRow";
 import {StatusChip} from "../../src/ui/primitives/StatusChip";
 import {ItemNameTagsContext,ItemNameWithTag} from "../../src/runtime/modules/item/ItemNameTag";
@@ -100,12 +101,13 @@ else if(only==="defect"){
  // 瑕疵：[日期, 客戶, 品號, 品名, 狀態]
  const rows=[["2026/12/24","高美中醫","A00001","志遠拔罐杯#1","已建檔","warning"],["2026/12/23","示範中醫聯合診所","A00050","Sample手臂式電子血壓計(藍牙款)","處理中","info"],["2026/12/22","示範聯合中醫醫療社團法人附設中醫診所","D012347","示範人體骨骼模型真人比例(含支架與底座)","處理中","info"],["2026/12/20","示範藥局","B012345","示範手套(M)","已處理","success"],["2026/12/18","示範大學附設醫院中醫部","C012345","示範零件組","已處理","success"],["2026/12/15","示範國醫館","A00049","示範數位電子秤/2000g","已作廢","danger"]] as const;
  const chip=(r:readonly string[])=><StatusChip tone={r[5] as never}>{r[4]}</StatusChip>;
- const fit=(el:HTMLElement|null)=>{el?.querySelectorAll(".ord .cy-result-row").forEach(row=>{row.querySelectorAll<HTMLElement>("strong,.cu").forEach(s=>{if(s.scrollWidth>s.clientWidth)(s.matches(".cu")?s:row).classList.add("long")})})};
+ const fit=(el:HTMLElement|null)=>{el?.querySelectorAll(".ord .cy-result-row").forEach(row=>{row.querySelectorAll<HTMLElement>(".ln").forEach(s=>{if(s.scrollWidth>s.clientWidth)s.classList.add("small")})})};
+ const two=(r:readonly string[],i:number)=><button key={i} type="button" className={"cy-result-row"+(i?"":" active")} onClick={go}><span className="tw"><span>{r[0]}</span><b className="ln">{r[1]}</b><span>{r[2]}</span><span className="ln it">{r[3]}</span></span><span className="cy-result-status">{chip(r)}</span>{phone?<span className="cy-list-row-chevron">{Icons.chevronRight}</span>:null}</button>;
  const V:[string,string,(r:readonly string[],i:number)=>ReactNode][]=[
   ["old","現在",(r,i)=>phone?<ListRow key={i} title={r[1]} subtitle={"#"+(12-i)+" · "+r[2]+" "+r[3]} trailing={chip(r)} selected={!i} onClick={go}/>:<Old2 key={i} a={r[1]} b={"#"+(12-i)+" · "+r[2]+" "+r[3]} c={chip(r)} on={!i}/>],
-  ["ord","甲：客戶＋品名",(r,i)=><N key={i} no={<span className="cu"><span>{r[1]}</span></span>} name={<span>{r[3]}</span>} status={chip(r)} selected={!i} onClick={go}/>],
-  ["ord","乙：日期＋客戶",(r,i)=><N key={i} no={r[0]} name={<span>{r[1]}</span>} status={chip(r)} selected={!i} onClick={go}/>]];
- createRoot(document.getElementById("root")!).render(<><style>{ORD_CSS+`.ord .cy-result-main,.ord .cy-result-main strong{display:flex;align-items:center}.cu{display:flex;align-items:center;width:92px;height:32px;white-space:nowrap;overflow:hidden}.cu.long{font-size:12px;line-height:15px;white-space:normal}.cu.long>span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}@media(max-width:820px){.cu{width:86px}}.ord .cy-result-row.active .cy-status-chip{box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 35%,transparent)}`}</style><div ref={fit} style={{display:"flex",flexWrap:"wrap",gap:14,padding:14,width:phone?390:1076}}>
+  ["ord two","甲：上日期＋客戶，下品號＋品名",(r,i)=>two(r,i)],
+  ["ord two item","乙：同甲，品名也用粗體",(r,i)=>two(r,i)]];
+ createRoot(document.getElementById("root")!).render(<><style>{ORD_CSS+`.ord.two .cy-result-row{height:52px}.tw{flex:1;min-width:0;display:grid;grid-template-columns:76px minmax(0,1fr);column-gap:8px;row-gap:2px;align-items:center;text-align:left;font-size:13px;line-height:20px;font-variant-numeric:tabular-nums}.ln{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}b.ln{font-size:14px;font-weight:600}.two.item .it{font-size:14px;font-weight:600}.two .ln.small{font-size:12px}@media(max-width:820px){.ord.two .cy-result-row{height:56px}}.ord .cy-result-main,.ord .cy-result-main strong{display:flex;align-items:center}.cu{display:flex;align-items:center;width:92px;height:32px;white-space:nowrap;overflow:hidden}.cu.long{font-size:12px;line-height:15px;white-space:normal}.cu.long>span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}@media(max-width:820px){.cu{width:86px}}.ord .cy-result-row.active .cy-status-chip{box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 35%,transparent)}`}</style><div ref={fit} style={{display:"flex",flexWrap:"wrap",gap:14,padding:14,width:phone?390:1076}}>
  {V.map(([k,d,f])=><section key={d} className={k} style={{width:phone?362:340}}><div style={{fontSize:14,marginBottom:4,fontWeight:700}}>瑕疵：{d}</div><div className="cy-op-panel cy-md-list" style={{position:"static"}}><div className="cy-op-list">{rows.map(f)}</div></div></section>)}</div></>);
 }
 else createRoot(document.getElementById("root")!).render(<ItemNameTagsContext.Provider value={{停售:"ended"}}>
