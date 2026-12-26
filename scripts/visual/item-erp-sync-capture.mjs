@@ -130,7 +130,7 @@ try{
     await take("margin-dialog-tiers"); await closeDialog();
     await area.getByRole("button",{name:"蝦皮優惠券清單",exact:true}).click();
     await take("margin-dialog-coupons"); await closeDialog();
-    const heights=()=>page.evaluate(()=>[...document.querySelectorAll(".cy-item-master>.cy-item-cell,.cy-item-row:not(.footer)")]
+    const heights=()=>page.evaluate(()=>[...document.querySelectorAll(".cy-item-master>.cy-item-cell,.cy-result-row")]
       .map(el=>Math.round(el.getBoundingClientRect().height*10)/10));
     const viewHeights=await heights();
     await page.getByText("更多 ERP 資料",{exact:true}).click();

@@ -69,13 +69,11 @@ test('人事設定 has the category list, single-table panes and editor dialogs,
  assert.match(pane,/footer=\{[\s\S]+?<button type="submit" form=\{formId\}/);
  assert.match(pane,/<form id=\{formId\}[^>]+onSubmit=\{onSubmit\}/);
 });
-test('HR list rows are one line in both lists and the store shows as an outlined tag',()=>{
+test('HR and customer lists use the shared row; the store shows as grey text',()=>{
  const hr=read('src/runtime/modules/HrOperationalPage.tsx'),customer=read('src/runtime/modules/CustomerOperationalPage.tsx');
- assert.match(hr,/<ResultRow key=\{row\.id\} no=\{row\.employee_no\} name=\{row\.name\} tag=/);
- assert.match(customer,/<ResultRow key=\{customer\.id\} no=/);
+ assert.match(hr,/<ResultRow key=\{row\.id\} lead=\{row\.employee_no\} leadKind="employee" name=\{row\.name\} person extra=\{row\.store_name/);
+ assert.match(customer,/<ResultRow key=\{customer\.id\} lead=/);
  assert.doesNotMatch(read('src/runtime/modules/customer-operational.css'),/cy-customer-result-row/);
- const css=read('src/ui/data/result-row.css');assert.match(css,/\.cy-outline-tag \{[^}]*border-radius: 4px;[^}]*background: transparent/);
- assert.match(css,/text-overflow: ellipsis/);
- // The filled rounded pill stays the status; sort order is unchanged (ORDER BY e.id).
+ // Sort order is unchanged (ORDER BY e.id).
  assert.match(read('worker/hr/hr-service.ts'),/ORDER BY e\.id LIMIT \?/);
 });

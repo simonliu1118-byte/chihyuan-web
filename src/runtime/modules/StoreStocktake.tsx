@@ -8,6 +8,7 @@ import {Dialog} from "../../ui/overlays/Dialog";
 import {useConfirmation} from "../../ui/overlays/useConfirmation";
 import {useFeedback,useFeedbackMessage} from "../../ui/feedback/FeedbackProvider";
 import {StatusChip} from "../../ui/primitives/StatusChip";
+import {ResultRow} from "../../ui/data/ResultRow";
 import {DataViewToolbar} from "../../ui/data/DataViewToolbar";
 import {formatDate,formatDateTime} from "../../ui/foundation/format";
 import type {StatusTone} from "./status-flow";
@@ -44,6 +45,8 @@ const STOCKTAKE_STATUS_TONE:Record<StocktakeStatus,StatusTone>={
 };
 
 const sheetDateLabel=(s:StocktakeSheet)=>s.sheetDate?formatDate(s.sheetDate)+"盤點":"尚無日期";
+/** 清單標籤只有 62px 寬：這兩個狀態去掉空格、縮成 11px 才放得下一行；明細標題仍用完整文字。 */
+const LIST_STATUS_LABELS:Partial<Record<StocktakeSheet["status"],string>>={WRITING:"寫回ERP中",ERP_CONFIRMED:"ERP已確認"};
 export function StoreStocktake({role}:{role:string}){
  const manager=isAdmin(role);
  const compact=useCompactLayout(),pane=useMasterDetailPane();
@@ -304,13 +307,9 @@ export function StoreStocktake({role}:{role:string}){
     </div>}
     {sheets===null?<Loading/>:null}
     <div className="cy-op-list cy-stocktake-list">
-     {shownSheets.map(s=><button key={s.sheetNo} type="button"
-       className={"cy-op-list-row cy-status-row cy-ordering-history-row cy-stocktake-list-row"+(s.sheetNo===selected?" active":"")}
-       aria-current={s.sheetNo===selected?"true":undefined} onClick={()=>{setSelected(s.sheetNo);if(compact)pane.open()}}>
-       <strong>{s.sheetNo}</strong>
-       <span className="cy-stocktake-list-date">{sheetDateLabel(s)}</span>
-       <StatusChip tone={STOCKTAKE_STATUS_TONE[s.status]}>{STOCKTAKE_LABELS[s.status]}</StatusChip>
-      </button>)}
+     {shownSheets.map(s=><ResultRow key={s.sheetNo} lead={s.sheetDate?formatDate(s.sheetDate):"尚無日期"} name={s.sheetNo}
+       status={<StatusChip tone={STOCKTAKE_STATUS_TONE[s.status]}>{LIST_STATUS_LABELS[s.status]??STOCKTAKE_LABELS[s.status]}</StatusChip>} tight={s.status in LIST_STATUS_LABELS}
+       selected={s.sheetNo===selected} onClick={()=>{setSelected(s.sheetNo);if(compact)pane.open()}}/>)}
      {sheets?.length===0?<p className="cy-op-empty">尚無盤點單。請按「同步ERP盤點單」取得底稿。</p>:null}
      {sheets&&sheets.length>0&&!shownSheets.length?<p className="cy-op-empty">沒有符合條件的盤點單。</p>:null}
     </div>

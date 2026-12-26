@@ -14,7 +14,7 @@ test("early modules retain shared phone list, filter, action and desktop list",(
   assert.match(code,/<DataViewToolbar searchValue=\{|<ListToolbar compact=\{compact\}/,label);
   assert.match(code,/<OverflowMenu items=/,label);
   if(label==="代工單"){
-   assert.match(code,/<ListRow key=\{row\.id\}/,label);
+   assert.match(code,/<ResultRow key=\{row\.id\}/,label);
    assert.match(code,/<ActionBar>/,label);
    assert.match(code,/<MasterDetailBack/,label);
    assert.match(code,/cy-md-list/,label);
@@ -23,10 +23,9 @@ test("early modules retain shared phone list, filter, action and desktop list",(
    assert.match(code,/data-pane=\{orderPane\.pane\}/,label);
    assert.match(code,/data-pane=\{statementPane\.pane\}/,label);
   }else{
-   assert.match(code,/<ListRow key=\{row\.id\}/,label);
+   assert.match(code,/<ResultRow key=\{row\.id\}/,label);
    assert.match(code,/<ActionBar/,label);
    assert.match(code,/cy-md-toolbar/,label);
-   assert.match(code,/cy-op-list-row cy-status-row/,label);
   }
  }
 });

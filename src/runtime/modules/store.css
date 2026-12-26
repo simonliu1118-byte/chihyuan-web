@@ -47,7 +47,6 @@
 /* V0.9.52: adaptive blind inventory counting. Reuses Store/Operational design tokens. */
 .cy-store-stocktake{display:grid;gap:12px;min-width:0}
 .cy-stocktake-sheets h3,.cy-stocktake-head h3{margin:0}
-/* Use the same shared cy-op-list-row / cy-status-row / StatusChip as the 叫貨 list. */
 /* Stocktake details reuse the ordering record header, table, and inline cell editor. */
 .cy-stocktake-main .cy-data-toolbar{margin:12px 0 0}
 .cy-stocktake-main .cy-data-filters>.cy-op-input{min-width:125px}

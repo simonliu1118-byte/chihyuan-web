@@ -14,7 +14,7 @@ import { useFormPrompt } from "../../ui/overlays/useFormPrompt";
 import { MasterDetailBack, MasterDetailEmpty, useMasterDetailPane } from "../../ui/layout/MasterDetail";
 import { useCompactLayout } from "../../ui/foundation/useCompactLayout";
 import { DataViewToolbar } from "../../ui/data/DataViewToolbar";
-import { ListRow } from "../../ui/mobile/ListRow";
+import { ResultRow } from "../../ui/data/ResultRow";
 import { ActionBar } from "../../ui/mobile/ActionBar";
 import { OverflowMenu } from "../../ui/mobile/OverflowMenu";
 import { FeedbackBanner, useFeedbackMessage } from "../../ui/feedback/FeedbackProvider";
@@ -420,14 +420,9 @@ export function DefectOperationalPage() {
             </div>
           </div>}
           <div className="cy-op-list">
-            {rows.map(row=>compact?<ListRow key={row.id} title={row.customerNameSnapshot}
-              subtitle={`#${row.id} · ${row.itemNoSnapshot} ${row.itemNameSnapshot}`}
-              trailing={<StatusChip tone={defectTone[row.invalidatedAt?"voided":row.statusCode]}>{row.invalidatedAt?"已作廢":statusText[row.statusCode]}</StatusChip>}
-              selected={selectedId===row.id} onClick={()=>void selectDefect(row.id)}/>
-            :<button key={row.id} type="button" className={`cy-op-list-row cy-status-row ${selectedId===row.id?"active":""}`}
-              aria-current={selectedId===row.id?"true":undefined} onClick={()=>void selectDefect(row.id)}><strong>{row.customerNameSnapshot}</strong>
-              <span>#{row.id} · {row.itemNoSnapshot} {row.itemNameSnapshot}</span>
-              <StatusChip tone={defectTone[row.invalidatedAt?"voided":row.statusCode]}>{row.invalidatedAt?"已作廢":statusText[row.statusCode]}</StatusChip></button>)}
+            {rows.map(row=><ResultRow key={row.id} lead={formatDate(row.reportedDate)} name={row.customerNameSnapshot} sub={[row.itemNoSnapshot,row.itemNameSnapshot]}
+              status={<StatusChip tone={defectTone[row.invalidatedAt?"voided":row.statusCode]}>{row.invalidatedAt?"已作廢":statusText[row.statusCode]}</StatusChip>}
+              selected={selectedId===row.id} onClick={()=>void selectDefect(row.id)}/>)}
             {!loadingList && rows.length === 0 ? <div className="cy-op-empty">沒有符合條件的瑕疵紀錄。</div> : null}
             <LoadMoreRow hasMore={paging.hasMore} loading={paging.loading} onMore={() => void paging.more()} />
             {loadingList ? <Loading /> : null}

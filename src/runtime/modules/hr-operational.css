@@ -66,10 +66,9 @@
 .cy-hr-redundant{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .cy-hr-redundant p{margin:0}
 .cy-hr-redundant .cy-f-check{white-space:nowrap;width:auto}
-/* 人員清單：三個篩選同一列；手機清單的姓名後接門市標籤 */
+/* 人員清單：三個篩選同一列 */
 .cy-md-toolbar-row.cy-hr-filter-row { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .cy-hr-filter-row .cy-op-input { padding-left: 8px; padding-right: 4px; min-width: 0; }
-.cy-hr-row-title { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
 @media (max-width: 640px) { .cy-md-toolbar-row.cy-hr-filter-row { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .cy-hr-filter-row .cy-op-input { padding-left: 8px; padding-right: 4px; min-width: 0; } }
 /* 單行文字（備註）：一行、超出以刪節號顯示，完整文字在 title。 */

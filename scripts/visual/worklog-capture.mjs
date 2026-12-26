@@ -116,7 +116,7 @@ for(const width of [1440,390]){
  if(width===1440){
   const filter=p.getByRole("combobox",{name:"員工",exact:true});
   await filter.selectOption("2");await p.waitForTimeout(500);
-  if(await p.locator(".wl-row").count()!==1)throw Error("employee filter");
+  if(await p.locator(".cy-result-row").count()!==1)throw Error("employee filter");
   blank=true;team[0]=log(4,"pending_review");await filter.selectOption("1");
   await confirmButton.click();await dialog.getByRole("button",{name:"確認",exact:true}).click();
   await p.getByRole("button",{name:"取消確認",exact:true}).waitFor();

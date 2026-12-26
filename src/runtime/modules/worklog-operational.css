@@ -50,8 +50,6 @@
 .cy-worklog-op .wl-stack span,.cy-worklog-op .cy-sheet-table output{padding:6px 8px}
 .cy-worklog-op .cy-sheet-table textarea.cy-op-input{min-height:52px;height:52px;resize:vertical}
 
-.cy-worklog-op .cy-md-list .wl-row.cy-status-row{display:flex;gap:6px;align-items:center;border-radius:0;border-bottom:1px solid var(--cy-border)}
-.cy-worklog-op .wl-row>:last-child{margin-left:auto}
 
 .cy-worklog-op .cy-sheet-table td[data-label="平台"] .cy-chip-row{display:flex;padding:4px 6px}
 .wl-review td[data-label="工作內容"] .cy-chip-row{display:inline-flex;margin-left:4px;vertical-align:middle}
@@ -61,10 +59,6 @@
 .wl-search .cy-data-toolbar,.wl-search .cy-data-toolbar-primary,.wl-search .cy-data-search{flex:1;min-width:0;width:100%;margin:0;padding:0}
 .wl-search .cy-data-toolbar-secondary{display:none}
 .wl-search select.cy-op-input{width:110px;min-width:0}
-.wl-info{display:flex;align-items:baseline;gap:6px;text-align:left;min-width:0;white-space:nowrap}
-.wl-info>span{overflow:hidden;text-overflow:ellipsis}
-.wl-info>strong,.wl-info>small{flex:none}
-.wl-info small{color:var(--cy-text-muted);font-size:11px;font-weight:400}
 .cy-worklog-op .wl-tools .cy-status-filter{gap:4px}
 .wl-period{gap:2px}
 .wl-period .cy-date-input{flex:1}
@@ -81,7 +75,6 @@
 
 .cy-worklog-op .wl-returned{margin:10px 0 0;padding:6px 10px;border:1px solid var(--cy-warning);border-radius:var(--cy-radius-md);background:var(--cy-warning-soft);font-size:var(--cy-fs-sm);white-space:pre-wrap;overflow-wrap:anywhere}
 .cy-worklog-op .wl-setup{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.wl-info>.wl-type{flex:0 1 auto;min-width:0;font-size:12px;color:var(--cy-text-muted)}
 
 /* 手機：一個工作項目一個緊湊列，不用「每欄一個標籤」的大卡片。 */
 @media(max-width:820px){

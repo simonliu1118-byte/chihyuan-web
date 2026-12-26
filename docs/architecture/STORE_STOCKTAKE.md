@@ -76,6 +76,6 @@
 
 ## 手動盤點紀錄與清單樣式（V0.33.54）
 
-- 左側盤點單清單改用叫貨紀錄同款 `cy-md`／`cy-op-panel cy-md-list`：搜尋框（單號、日期）與「共 N 筆」在 `cy-md-toolbar`，同步 ERP 盤點單／設定忽略底稿／盤點紀錄放在同一列；手機沿用 `DataViewToolbar`＋`ListRow`。
+- 左側盤點單清單改用叫貨紀錄同款 `cy-md`／`cy-op-panel cy-md-list`：搜尋框（單號、日期）與「共 N 筆」在 `cy-md-toolbar`，同步 ERP 盤點單／設定忽略底稿／盤點紀錄放在同一列；手機沿用 `DataViewToolbar`；清單列用共用 `ResultRow`（日期、單號、狀態），標籤「寫回ERP中」「ERP已確認」去空格、11px，明細標題用完整文字。
 - 盤點紀錄「盤點內容」欄只顯示一行（超出以 … 截斷）；每列「顯示詳細」開啟巢狀視窗，ERP 紀錄只列項次、品號、品名，手動紀錄列出各欄位與完整內容。
 - 「新增紀錄」建立手動紀錄（`0111_stocktake_manual_records`，與 ERP 歸檔分表）：盤點日期、盤點內容必填；單號、初盤人員、複盤人員（自由文字）、備註選填。建立者與 ADMIN／SUPER_ADMIN 可修改、刪除，ERP 同步紀錄唯讀；皆寫 `stocktake_record` 異動。

@@ -1,10 +1,6 @@
 /* Compact single-layer conversions and customer-style item detail cards. */
 /* Item workspace. Shared layout, buttons, inputs and blocks come from app.css / forms.css. */
 .cy-item-op { min-width: 0; }
-.cy-item-row { grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; }
-.cy-item-row > strong, .cy-item-row > span { grid-column: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cy-item-row > small { grid-column: 2; grid-row: 1; align-self: center; }
-.cy-item-row > .cy-status-chip { grid-column: 2; grid-row: 1; align-self: center; white-space: nowrap; }
 
 .cy-item-form-body { padding-top: 16px; }
 .cy-item-detail-body { display: grid; gap: 16px; padding-top: 16px; }
@@ -46,12 +42,6 @@
 .cy-item-quote-group { padding: 6px 0; border-bottom: 1px solid var(--cy-border); }
 .cy-item-quote-group summary { padding: 6px; cursor: pointer; font-weight: 600; }
 .cy-item-quote-group .cy-item-related-row { padding-left: 16px; }
-.cy-item-row > span { font-size: var(--cy-fs-sm); color: var(--cy-text-muted); }
-.cy-item-row > strong { font-size: var(--cy-fs-sm); font-weight: 600; }
-.cy-item-list-head { display:grid;grid-template-columns:minmax(0,1fr) 92px 66px;gap:6px;padding:4px 8px;border-bottom:1px solid var(--cy-border);font-size:var(--cy-fs-xs) }
-.cy-op-list:has(.cy-item-list-head) .cy-item-row { grid-template-columns:minmax(0,1fr) 92px 66px;column-gap:6px }
-.cy-op-list:has(.cy-item-list-head) .cy-item-row > span[aria-label] { grid-column:2;grid-row:1 }
-.cy-op-list:has(.cy-item-list-head) .cy-item-row > :is(small,.cy-status-chip) { grid-column:3;justify-self:end }
 
 .cy-op-table td.cy-margin-expand{padding-inline:6px}
 .cy-margin-expand .cy-expand-toggle{width:22px}

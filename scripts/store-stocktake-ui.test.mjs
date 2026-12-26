@@ -20,8 +20,10 @@ test("stocktake sync uses the existing global ERP toast only after an observed j
 });
 
 test("stocktake picker follows ordering list with date between sheet number and status Pill",()=>{
- assert.match(stocktake,/cy-op-list-row cy-status-row cy-ordering-history-row cy-stocktake-list-row/);
- assert.match(stocktake,/<strong>\{s\.sheetNo\}<\/strong>[\s\S]*?<span className="cy-stocktake-list-date">[\s\S]*?<StatusChip/);
+ assert.match(stocktake,/<ResultRow key=\{s\.sheetNo\} lead=\{s\.sheetDate\?formatDate\(s\.sheetDate\):"尚無日期"\} name=\{s\.sheetNo\}/);
+ // 62px 標籤：這兩個狀態去空格、11px 一行；明細標題仍用 STOCKTAKE_LABELS 完整文字。
+ assert.match(stocktake,/WRITING:"寫回ERP中",ERP_CONFIRMED:"ERP已確認"/);
+ assert.match(stocktake,/STOCKTAKE_LABELS\[currentSheet\.status\]/);
  assert.match(stocktake,/formatDate\(s\.sheetDate\)\+"盤點"/);
  assert.doesNotMatch(stocktake,/cy-stocktake-sheet"/);
  assert.doesNotMatch(stocktake,/列已填寫<\/small>/);

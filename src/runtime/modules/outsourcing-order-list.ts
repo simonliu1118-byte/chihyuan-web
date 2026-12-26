@@ -29,8 +29,8 @@ export function orderFilterCounts(rows: readonly OrderListRow[]): Record<string,
   return counts;
 }
 
-/** 廠商名稱；同一天、同一廠商有多張時，後面加第一個成品名稱以便分辨。 */
+/** 廠商名稱；同一天、同一廠商有多張時，後面用括號加第一個成品名稱以便分辨。 */
 export function orderRowName(rows: readonly OrderListRow[], row: OrderListRow): string {
   const same = rows.filter((other) => other.order_date === row.order_date && other.contractor_id === row.contractor_id).length > 1;
-  return row.contractor_name_snapshot + (same && row.products[0] ? "・" + row.products[0].item_name : "");
+  return row.contractor_name_snapshot + (same && row.products[0] ? "(" + row.products[0].item_name + ")" : "");
 }

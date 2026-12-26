@@ -126,7 +126,7 @@ try{
  await page.goto(base);await delay(1500);
  if(!AUDIT){
  await page.screenshot({path:out+"/board.png"});
- await page.locator(".cy-ordering-history-row").nth(1).click();await delay(800);
+ await page.locator(".cy-result-row").nth(1).click();await delay(800);
  await page.screenshot({path:out+"/focus.png"});
  }
  await page.getByRole("button",{name:"登記到貨"}).nth(1).click().catch(()=>page.getByRole("button",{name:"登記到貨"}).first().click());await delay(500);

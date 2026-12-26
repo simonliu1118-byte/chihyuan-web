@@ -29,6 +29,7 @@ import {OrderingGrid,type GridLine,type OrderingGridEditor,type OrderingGridStat
 import {useUnsavedChangesGuard} from "../../ui/foundation/useUnsavedChangesGuard";
 import {ModuleSections} from "../../ui/mobile/ModuleSections";
 import {ListRow} from "../../ui/mobile/ListRow";
+import {ResultRow} from "../../ui/data/ResultRow";
 import {ActionBar} from "../../ui/mobile/ActionBar";
 import {OverflowMenu} from "../../ui/mobile/OverflowMenu";
 import {DataViewToolbar} from "../../ui/data/DataViewToolbar";
@@ -785,16 +786,9 @@ export function OrderingPage({canRestock=false,canQueryItem=false,canCnPurchase=
       <div className="cy-md-count">共 {shown.length} 筆</div>
     </div>}
     <div className="cy-op-list">
-     {shown.map(o=>compact?<ListRow key={o.id} title={o.sourceName} subtitle={sentDate(o)+(o.sentAt?" 送出":" 建立")}
-      trailing={<StatusChip tone={STATUS_TONE[o.status]}>{ORDERING_STATUS_LABELS[o.status]??o.status}</StatusChip>}
-      selected={viewPending?focusOrder===o.id:current?.id===o.id} onClick={()=>void openFromList(o.id).catch(e=>setError(errorOf(e)))}/>
-     :<button type="button" key={o.id} className={"cy-op-list-row cy-status-row cy-ordering-history-row "+((viewPending?focusOrder===o.id:current?.id===o.id)?"active":"")}
-      aria-current={(viewPending?focusOrder===o.id:current?.id===o.id)?"true":undefined}
-      onClick={()=>void openFromList(o.id).catch(e=>setError(errorOf(e)))}>
-      <strong>{o.sourceName}</strong>
-      <span>{sentDate(o)}{o.sentAt?" 送出":" 建立"}</span>
-      <StatusChip tone={STATUS_TONE[o.status]}>{ORDERING_STATUS_LABELS[o.status]??o.status}</StatusChip>
-     </button>)}
+     {shown.map(o=><ResultRow key={o.id} lead={sentDate(o)} name={o.sourceName}
+      status={<StatusChip tone={STATUS_TONE[o.status]}>{ORDERING_STATUS_LABELS[o.status]??o.status}</StatusChip>}
+      selected={viewPending?focusOrder===o.id:current?.id===o.id} onClick={()=>void openFromList(o.id).catch(e=>setError(errorOf(e)))}/>)}
      {!shown.length?<div className="cy-op-empty">{compact?"沒有符合條件的叫貨單。":"沒有符合條件的叫貨紀錄。"}送出後的叫貨單才會出現在這裡。</div>:null}
     </div></>}
    </section>

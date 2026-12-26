@@ -1,25 +1,63 @@
-/* 全系統清單列（使用者 2026-12-26）：編號 13 黑字、名稱 14 粗體黑字、右側資料 13 灰字；原則上一行；狀態靠右對齊。 */
+/* 全系統左側清單的一列（使用者 2026-12-26）。
+   名稱 14 粗體，其餘 12，疊放與擠字標籤 11；日期／編號黑字，補充資料灰字。
+   列高固定：一行 36（手機 44）、兩行 52（手機 56）；右欄固定 62、置中；左右內距相同。 */
 .cy-result-row {
-  appearance: none; width: 100%;
-  display: flex; align-items: center; gap: 8px;
-  min-height: 36px; padding: 6px 12px; border: 0; border-radius: 0;
-  background: transparent; color: var(--cy-text); font: inherit; font-size: var(--cy-fs-md); text-align: left; cursor: pointer;
+  appearance: none; box-sizing: border-box; width: 100%; min-width: 0; height: 36px; padding: 0 10px;
+  display: flex; align-items: center; gap: 6px; border: 0; border-radius: 0;
+  background: transparent; color: var(--cy-text); font: inherit; font-size: var(--cy-fs-xs); line-height: 20px;
+  font-variant-numeric: tabular-nums; text-align: left; cursor: pointer; container-type: inline-size;
 }
 .cy-result-row:hover { background: var(--cy-surface-muted); }
 .cy-result-row.active { background: var(--cy-accent-soft); box-shadow: inset 3px 0 var(--cy-accent); }
 .cy-result-row:focus-visible { outline: 2px solid var(--cy-accent); outline-offset: -2px; }
 .cy-result-row + .cy-result-row { border-top: 1px solid var(--cy-border); }
-.cy-result-body { flex: 1 1 auto; min-width: 0; display: grid; gap: 2px; }
-.cy-result-main { min-width: 0; display: flex; align-items: center; gap: 8px; }
-.cy-result-main strong { min-width: 0; flex: 0 1 auto; font-size: var(--cy-fs-md); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cy-result-no { margin-right: 10px; font-size: var(--cy-fs-sm); color: var(--cy-text); font-weight: 400; font-variant-numeric: tabular-nums; }
-.cy-result-meta, .cy-result-sub { color: var(--cy-text-muted); font-size: var(--cy-fs-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.cy-result-meta { flex: none; }
-.cy-result-sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.cy-result-status { flex: none; display: inline-flex; justify-content: flex-end; }
-@media (max-width: 820px) { .cy-result-row { min-height: 44px; padding: 8px 12px; } }
-.cy-outline-tag {
-  flex: 0 5 auto; min-width: 0; max-width: 9em; padding: 0 6px; border: 1px solid var(--cy-border-strong); border-radius: 4px;
-  background: transparent; color: var(--cy-text-muted); font-size: var(--cy-fs-xs); line-height: 18px; font-weight: 400;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+.cy-result-row.has-sub { height: 52px; }
+
+.cy-result-body { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.cy-result-lead { flex: none; min-width: 72px; }
+.lead-item .cy-result-lead { min-width: 55px; }
+.lead-customer .cy-result-lead { min-width: 50px; }
+.lead-employee .cy-result-lead { min-width: 42px; }
+.cy-result-name { flex: 1 1 0; min-width: 0; font-size: var(--cy-fs-md); font-weight: 600; overflow: hidden; }
+.cy-result-name.is-long {
+  font-size: var(--cy-fs-xs); line-height: 15px; white-space: normal; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+}
+.cy-result-tail { white-space: nowrap; }
+.is-person .cy-result-name { flex: none; width: 58px; text-wrap-style: balance; }
+.is-person .cy-result-tail { white-space: inherit; }
+.cy-result-extra { flex: none; font-variant-numeric: normal; color: var(--cy-text-muted); overflow: hidden; text-overflow: ellipsis; }
+.is-person .cy-result-extra { flex: 1 1 0; min-width: 0; }
+.cy-result-extra.is-stacked { font-size: 11px; font-variant-numeric: tabular-nums; line-height: 14px; text-align: right; }
+.is-person .cy-result-extra.is-stacked { text-align: left; }
+.cy-result-extra.is-stacked > span { display: block; overflow: hidden; text-overflow: ellipsis; }
+
+/* 清單變窄（中等寬度視窗）時，人名欄讓出一個字，期間才不會被切掉。 */
+@container (max-width: 290px) {
+  .is-person .cy-result-name:has(+ .is-stacked) { width: 43px; }
+  .is-person .cy-result-body:has(> .is-stacked) { gap: 5px; }
+}
+
+/* 兩行：第一行 日期＋名稱，第二行 品號＋品名，上下對齊。 */
+.has-sub .cy-result-body { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 2px 8px; }
+.has-sub .cy-result-name.is-long { display: block; line-height: 20px; white-space: nowrap; text-overflow: ellipsis; }
+.cy-result-sub { min-width: 0; color: var(--cy-text-muted); overflow: hidden; text-overflow: ellipsis; }
+
+.cy-result-side { flex: none; width: 62px; display: flex; align-items: center; justify-content: center; text-align: center; }
+.cy-result-category {
+  color: var(--cy-text-muted); line-height: 14px; overflow-wrap: anywhere; text-wrap-style: balance;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+}
+.cy-result-row .cy-result-side > :is(.cy-status-chip, .cy-status-pill) {
+  box-sizing: border-box; width: 62px; min-height: 22px; padding: 1px 4px; border-radius: 11px; justify-content: center;
+  font-size: var(--cy-fs-xs); line-height: 14px; white-space: normal; text-wrap-style: balance; box-shadow: none;
+}
+.cy-result-row .cy-result-side.is-tight > .cy-status-chip { padding-inline: 0; font-size: 11px; white-space: nowrap; }
+.cy-result-row.active .cy-result-side > :is(.cy-status-chip, .cy-status-pill) { box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 35%, transparent); }
+.cy-result-chevron { display: none; }
+
+@media (max-width: 820px) {
+  .cy-result-row { height: 44px; }
+  .cy-result-row.has-sub { height: 56px; }
+  .cy-result-chevron { flex: none; display: inline-flex; margin-inline: -4px -5px; color: var(--cy-text-muted); }
 }

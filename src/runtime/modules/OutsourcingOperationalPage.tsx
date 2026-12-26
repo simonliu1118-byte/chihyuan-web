@@ -7,7 +7,6 @@ import {Field} from "../../ui/forms/Field";
 import {DateInput} from "../../ui/forms/DateInput";
 import {Dialog} from "../../ui/overlays/Dialog";
 import {ModuleSections} from "../../ui/mobile/ModuleSections";
-import {ListRow} from "../../ui/mobile/ListRow";
 import {ResultRow} from "../../ui/data/ResultRow";
 import {DataViewToolbar} from "../../ui/data/DataViewToolbar";
 import {StatusFilter} from "../../ui/data/StatusFilter";
@@ -350,9 +349,7 @@ export function OutsourcingOperationalPage(){
      <ListToolbar compact={compact} search={orderSearch} onSearch={setOrderSearch} searchLabel="搜尋代工單" placeholder="搜尋廠商、單號" createLabel="＋ 新增代工單"
        onCreate={openOrderCreate} busy={busy} filter={orderFilter} count={shownOrders.length}/>
      <div className="cy-op-list">
-      {shownOrders.map(row=>compact?<ListRow key={row.id} title={formatDate(row.order_date)+" "+orderRowLabel(row)} trailing={chip(row.statusCode)}
-         selected={row.id===orderId} onClick={()=>void openOrder(row.id)}/>
-       :<ResultRow key={row.id} no={formatDate(row.order_date)} name={orderRowLabel(row)} status={chip(row.statusCode)}
+      {shownOrders.map(row=><ResultRow key={row.id} lead={formatDate(row.order_date)} name={orderRowLabel(row)} status={chip(row.statusCode)}
          selected={row.id===orderId} onClick={()=>void openOrder(row.id)}/>)}
       {!shownOrders.length?<div className="cy-op-empty">{orders.length?"沒有符合條件的代工單。":"尚無代工單。"}</div>:null}
      </div>
@@ -426,13 +423,9 @@ export function OutsourcingOperationalPage(){
        <div className="cy-md-count">共 {shownStatements.length} 筆</div>
      </div>}
      <div className="cy-op-list">
-      {shownStatements.map(row=>{const when=row.period_month?row.period_month.replace("-","/")+" 月結":formatDate(row.statement_date)+" 單次";
-       return compact?<ListRow key={row.id} title={row.contractor_name} subtitle={when+" · NT$ "+money(row.total_amount)} trailing={chip(statementState(row))}
-         selected={row.id===statementId} onClick={()=>{setStatementId(row.id);statementPane.open();}}/>
-       :<button type="button" key={row.id} className={"cy-op-list-row cy-status-row"+(row.id===statementId?" active":"")}
-         aria-current={row.id===statementId?"true":undefined} onClick={()=>{setStatementId(row.id);statementPane.open();}}>
-         <strong>{row.contractor_name}</strong><span>{when} · NT$ {money(row.total_amount)}</span>{chip(statementState(row))}
-       </button>;})}
+      {shownStatements.map(row=><ResultRow key={row.id} lead={row.period_month?row.period_month.replace("-","/"):formatDate(row.statement_date)} name={row.contractor_name}
+         extra={[row.period_month?"月結":"單次",money(row.total_amount)]} status={chip(statementState(row))}
+         selected={row.id===statementId} onClick={()=>{setStatementId(row.id);statementPane.open();}}/>)}
       {!shownStatements.length?<div className="cy-op-empty">{statements.length?"沒有符合條件的對帳單。":"尚無對帳單。"}</div>:null}
      </div>
     </section>
