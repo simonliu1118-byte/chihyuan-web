@@ -189,3 +189,33 @@ test("migration 0118 只加供應商資料表與工作類型，叫貨的廠商�
   assert.match(sql,/'SUPPLIER_SYNC'/);
   assert.doesNotMatch(sql.replace(/--.*$/gm,""),/ordering_sources/);
 });
+
+test("V0.34.31 排程接在客戶同步之後：客戶當天的排程同步跑完（成功或失敗）才開始，一天一次；客戶沒排到時 03:00 起自己跑",async()=>{
+  const f=setup();
+  try{
+    f.sql.prepare("INSERT INTO erp_item_agent_status(id,last_seen_at,agent_version,erp_state) VALUES(1,?,?,?)").run(at,"V1.4.9","READY");
+    const taipei=(day,hm)=>Date.parse(`${day}T${hm}:00.000+08:00`);
+    const runs=()=>f.sql.prepare("SELECT trigger_type,scheduled_day FROM supplier_erp_sync_runs ORDER BY started_at").all().map(row=>({...row}));
+    // A successful run yesterday, so the 26-hour catch-up does not start one by itself.
+    f.sql.prepare("INSERT INTO supplier_erp_sync_runs(id,kind,trigger_type,scheduled_day,started_at,completed_at,status) VALUES('old','SUPPLIER_SYNC','scheduled','2026-12-27',?1,?1,'succeeded')")
+      .run(new Date(taipei("2026-12-27","05:00")).toISOString());
+    // 01:00 no longer starts anything; neither does a customer run that is still going.
+    await code.scheduleSupplierSync(f.env.DB,taipei("2026-12-28","01:00"));
+    f.sql.prepare("INSERT INTO customer_erp_sync_runs(id,kind,trigger_type,scheduled_day,started_at,status) VALUES('c1','CUSTOMER_SYNC','scheduled','2026-12-28',?,'running')").run(at);
+    await code.scheduleSupplierSync(f.env.DB,taipei("2026-12-28","01:35"));
+    assert.equal(runs().length,1);
+    // The customer run failed: suppliers still run, once.
+    f.sql.prepare("UPDATE customer_erp_sync_runs SET status='failed',completed_at=? WHERE id='c1'").run(at);
+    await code.scheduleSupplierSync(f.env.DB,taipei("2026-12-28","01:40"));
+    await code.scheduleSupplierSync(f.env.DB,taipei("2026-12-28","01:45"));
+    assert.deepEqual(runs().slice(1),[{trigger_type:"scheduled",scheduled_day:"2026-12-28"}]);
+    // Finish it, then a day with no customer run: nothing before 03:00, one run from 03:00.
+    f.sql.prepare("UPDATE supplier_erp_sync_runs SET status='succeeded',completed_at=? WHERE scheduled_day='2026-12-28'").run(new Date(taipei("2026-12-28","01:50")).toISOString());
+    f.sql.prepare("UPDATE erp_item_queries SET status='DONE' WHERE query_type='SUPPLIER_SYNC'").run();
+    await code.scheduleSupplierSync(f.env.DB,taipei("2026-12-29","02:55"));
+    assert.equal(runs().length,2);
+    await code.scheduleSupplierSync(f.env.DB,taipei("2026-12-29","03:00"));
+    await code.scheduleSupplierSync(f.env.DB,taipei("2026-12-29","03:05"));
+    assert.deepEqual(runs().slice(2),[{trigger_type:"scheduled",scheduled_day:"2026-12-29"}]);
+  }finally{f.sql.close()}
+});
