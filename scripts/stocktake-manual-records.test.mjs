@@ -191,8 +191,8 @@ test("UI source: one-line content, detail dialog table, manual form and labels",
 test("0111 migration, backup columns, validators and docs agree",()=>{
  const migrations=readdirSync(new URL("../migrations/",import.meta.url)).filter(f=>f.endsWith(".sql")).sort();
  assert.ok(migrations.includes("0111_stocktake_manual_records.sql"));
- assert.equal(migrations.at(-1),"0115_worklog_platform_multi_color.sql");
- assert.match(read("worker/backup/portable-backup.ts"),/CURRENT_MIGRATION = "0115_worklog_platform_multi_color"/);
+ assert.equal(migrations.at(-1),"0116_customer_erp_sync.sql");
+ assert.match(read("worker/backup/portable-backup.ts"),/CURRENT_MIGRATION = "0116_customer_erp_sync"/);
  assert.match(read("worker/backup/schema-columns.ts"),/"stocktake_manual_records":/);
  assert.match(read("scripts/validate_d1_local.py"),/0111_stocktake_manual_records\.sql/);
  for(const doc of ["BACKUP_ARCHITECTURE","CANONICAL_DATA_MODEL","FINAL_DATA_DICTIONARY","API_CONTRACT"])

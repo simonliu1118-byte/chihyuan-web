@@ -1,6 +1,7 @@
 import { AuditService } from "../audit/audit-service";
 import { erpHousekeepingPhases } from "../../shared/erp-housekeeping";
 import { scheduleItemSync } from "../item/item-erp-sync";
+import { scheduleCustomerSync } from "../customer/customer-erp-sync";
 import { healthDownloadFailureStatements, retryHealthDownload } from "../hr/hr-payroll-import";
 import { HEALTH_DOWNLOAD_PURPOSE, HEALTH_OFFLINE_TEXT, LAW_DOWNLOAD_PURPOSE } from "../../shared/official-download";
 import { LAW_OFFLINE_TEXT } from "../../shared/hr-official-updates";
@@ -61,10 +62,10 @@ export async function expireStaleErpQueries(db: D1Database, nowMs: number, onlyI
     `UPDATE erp_item_queries SET status='FAILED', completed_at=?1, error_code='AGENT_TIMEOUT', error_message=?2
       WHERE status='RUNNING' AND (
         (query_type='STOCKTAKE_WRITE' AND started_at<=?7)
-        OR (query_type IN ('RESTOCK','STOCKTAKE_SYNC','ITEM_SYNC') AND started_at<=?6)
+        OR (query_type IN ('RESTOCK','STOCKTAKE_SYNC','ITEM_SYNC','CUSTOMER_SYNC') AND started_at<=?6)
         OR (query_type IN ('SALES','PURCHASES','RECEIVABLE','ORDER') AND started_at<=?5)
-        OR (query_type NOT IN ('SALES','PURCHASES','RECEIVABLE','ORDER','RESTOCK','STOCKTAKE_SYNC','STOCKTAKE_WRITE','ITEM_SYNC') AND include_history=0 AND started_at<=?3)
-        OR (query_type NOT IN ('SALES','PURCHASES','RECEIVABLE','ORDER','RESTOCK','STOCKTAKE_SYNC','STOCKTAKE_WRITE','ITEM_SYNC') AND include_history=1 AND started_at<=?4))${one.replace("?9", "?8")}
+        OR (query_type NOT IN ('SALES','PURCHASES','RECEIVABLE','ORDER','RESTOCK','STOCKTAKE_SYNC','STOCKTAKE_WRITE','ITEM_SYNC','CUSTOMER_SYNC') AND include_history=0 AND started_at<=?3)
+        OR (query_type NOT IN ('SALES','PURCHASES','RECEIVABLE','ORDER','RESTOCK','STOCKTAKE_SYNC','STOCKTAKE_WRITE','ITEM_SYNC','CUSTOMER_SYNC') AND include_history=1 AND started_at<=?4))${one.replace("?9", "?8")}
       RETURNING id,owner_member_id,item_no,query_type,target_code`
   ).bind(...[nowIso, AGENT_TIMEOUT_MESSAGE, ago(180), ago(300), ago(600), ago(1800), ago(3600), ...(onlyId ? [onlyId] : [])]).all<ChangedJob>();
     timedOut = rows.results ?? [];
@@ -103,6 +104,7 @@ export async function runErpHousekeeping(db: D1Database, scheduledTime: number, 
   const ago = (seconds: number) => new Date(now.getTime() - seconds * 1000).toISOString();
   await expireStaleErpQueries(db, scheduledTime);
   await scheduleItemSync(db, scheduledTime);
+  await scheduleCustomerSync(db, scheduledTime);
   // Daily (Taiwan 03:15): ask the company PC for the 一般健保 table again while the last attempt did not finish.
   if (phases.retention) await retryHealthDownload(db, now.toISOString(), transport).catch(() => undefined);
   if (phases.retention) await retryLawDownloads(db, now.toISOString()).catch(() => undefined);

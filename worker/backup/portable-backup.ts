@@ -9,7 +9,7 @@ export const BACKUP_TABLES = Object.keys(BACKUP_COLUMNS).sort();
  * The latest migration in migrations/ (file name without .sql). Bump it with every migration; a test
  * keeps it in step. A backup records it, and a restore maps its data by table and column name.
  */
-export const CURRENT_MIGRATION = "0115_worklog_platform_multi_color";
+export const CURRENT_MIGRATION = "0116_customer_erp_sync";
 /**
  * Only for a migration that changes what existing data means (moves, renames, drops or recomputes
  * values). New tables, new columns with a default, new indexes and wider checks need nothing here:
@@ -290,7 +290,7 @@ const UPGRADES: { migration: string; apply: (data: Data) => void }[] = [
 // it is rebuilt by running 進貨輔助 again, and is far larger than this snapshot allows.
 // 薪資匯款帳戶 hr_bank_accounts／hr_bank_account_changes are durable (as 身分證字號 is); hr_bank_directory is the official bank list, downloaded again.
 // 價格觀測室通知 (price_desk_alerts) is resent whole by 價格觀測室 every 10 minutes; who has seen which alert is only a convenience.
-const EPHEMERAL_TABLES = ["erp_item_queries", "item_erp_sync_pages", "erp_query_duration_stats", "erp_item_agent_status", "erp_item_agent_credentials", "erp_item_agent_control",
+const EPHEMERAL_TABLES = ["erp_item_queries", "item_erp_sync_pages", "customer_erp_sync_pages", "erp_query_duration_stats", "erp_item_agent_status", "erp_item_agent_credentials", "erp_item_agent_control",
   "erp_sales_daily", "erp_sales_days", "erp_sales_items", "bot_ingest_credentials", "bot_review_push_settings", "bot_review_push_outbox", "bot_review_image_deletions", "bot_review_images", "bot_delivery_images",
   "price_desk_alerts", "price_desk_alert_reads", "hr_bank_directory"] as const;
 const ALL_TABLES = [...BACKUP_TABLES, "backup_copies", "backup_sets", ...EPHEMERAL_TABLES].sort();
