@@ -49,7 +49,7 @@ try{
         case "/api/business/items": {const picked=url.searchParams.getAll("nameTag");listCalls.push(picked);
           const shown=n=>Object.keys(nameTags).find(tag=>n.startsWith("<"+tag+">"))??"";
           data={items:picked.length?items.filter(i=>picked.includes(shown(i.name))):items,nextCursor:null}; break;}
-        case "/api/business/items/lookups": data={itemCategories:[],erpCategories:[{code:"A",name:"針灸器材"}],nameTags:{...nameTags,...moreTags}}; break;
+        case "/api/business/items/lookups": data={itemCategories:[],erpCategories:[{code:"A",name:"針灸器材"}],nameTags:{...nameTags,...moreTags,已不用的標籤:"ended"},nameTagsInUse:Object.keys({...nameTags,...moreTags})}; break;
         case "/api/business/items/platforms": data=[]; break;
         case "/api/hub/reminders": data=reminders; break;
         case "/api/admin/settings": data={departments:[],customerCategories:[],customerStatuses:[],regions:[],itemCategories:[],itemPlatforms:[],appTags:[],
@@ -92,6 +92,7 @@ try{
     }
     if(width===390)await page.getByRole("button",{name:/^篩選/}).click();else await page.getByRole("button",{name:/^商品標籤/}).click();
     const filter=page.getByRole(width===390?"group":"dialog",{name:"商品標籤"}).first();
+    assert.equal(await filter.getByRole("checkbox",{name:"已不用的標籤"}).count(),0);
     await filter.getByRole("checkbox",{name:"正常"}).check();await filter.getByRole("checkbox",{name:"停售"}).check();await delay(500);
     assert.deepEqual(listCalls.at(-1),["","停售"]);
     await snap("filter");

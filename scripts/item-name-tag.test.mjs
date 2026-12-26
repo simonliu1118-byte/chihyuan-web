@@ -269,6 +269,11 @@ test('標籤篩選：複選標籤、正常（沒有顯示標籤）、兩者合�
   const first=await q([''],'&limit=2');assert.deepEqual(first.nos,['T4','T5']);
   assert.deepEqual((await q([''],'&limit=2&cursor='+encodeURIComponent(first.next))).nos,['T6','T7']);
   assert.deepEqual((await q(['沒有這個'])).nos,[]);
+  // 篩選選項只列有商品在用的；ERP 把標籤拿掉後自動消失，再出現就回來
+  const used=async()=>(await code.handleBusinessApiRoute(new Request('https://fixture.invalid/api/business/items/lookups',{headers:userAuth}),f.env,'x').then(r=>r.json())).data.nameTagsInUse.sort();
+  assert.deepEqual(await used(),['停售','最後1支/暫缺','絕版'].sort());
+  f.sql.exec("UPDATE items SET name='筆' WHERE item_no='T3'");assert.deepEqual(await used(),['停售','絕版'].sort());
+  f.sql.exec("UPDATE items SET name='<最後1支/暫缺>筆' WHERE item_no='T3'");assert.ok((await used()).includes('最後1支/暫缺'));
   assert.equal((await q(['長'.repeat(21)])).status,422);
  }finally{f.sql.close()}
 });

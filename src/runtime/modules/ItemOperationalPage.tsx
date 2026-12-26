@@ -339,9 +339,10 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
 
   // 清單分類篩選用 ERP 商品分類 (V0.33.1): items come from ERP, the website's own categories are unused.
   const categories = useMemo(() => lookups?.erpCategories ?? [], [lookups]);
-  /** 標籤篩選：正常（沒有標籤）＋已確認的品名標籤，依分類分組；標籤由商品設定管理，不寫死。 */
+  /** 標籤篩選：正常（沒有標籤）＋已確認的品名標籤，依分類分組；只列目前有商品在用的，ERP 拿掉就自動消失。 */
   const tagGroups = useMemo(() => {
-    const tags = Object.entries(lookups?.nameTags ?? {}).sort(([a], [b]) => a.localeCompare(b, "zh-TW", { numeric: true }));
+    const used = new Set(lookups?.nameTagsInUse);
+    const tags = Object.entries(lookups?.nameTags ?? {}).filter(([tag]) => used.has(tag)).sort(([a], [b]) => a.localeCompare(b, "zh-TW", { numeric: true }));
     return [{ key: "none", options: [{ value: ITEM_NAME_TAG_NONE, label: "正常" }] },
       ...ITEM_NAME_TAG_KINDS.map(kind => ({ key: kind, label: ITEM_NAME_TAG_KIND_LABELS[kind],
         options: tags.filter(([, of]) => of === kind).map(([tag]) => ({ value: tag, label: tag, view: <ItemNameTagChip tag={tag} kind={kind}/> })) }))];
