@@ -1,7 +1,8 @@
 import { recordIdFromHash, replaceRouteParams } from "../navigation/route-params";
 import { DefectForm } from "./defect/DefectForm";
 import { formatItem } from "../../ui/foundation/format";
-import { StatusFilter } from "../../ui/data/StatusFilter";
+import { FilterMenu } from "../../ui/data/FilterMenu";
+import { ListTools } from "../../ui/data/ListTools";
 import { defectTone } from "./status-flow";
 import { StatusChip } from "../../ui/primitives/StatusChip";
 import { usePendingAction } from "../../ui/feedback/usePendingAction";
@@ -401,24 +402,14 @@ export function DefectOperationalPage() {
 
       <div className="cy-md cy-defect-workspace" data-pane={pane.pane}>
         <section className="cy-op-panel cy-md-list" aria-label="瑕疵清單">
-          {compact?<DataViewToolbar searchValue={query} onSearchChange={setQuery} searchLabel="搜尋瑕疵"
-            searchPlaceholder="搜尋客戶、商品、內容"
-            filters={<><StatusFilter label="瑕疵狀態" value={statusFilter} onChange={setStatusFilter} counts={statusCounts}
-              options={(Object.keys(statusText) as (keyof typeof statusText)[]).map(code=>({code,label:statusText[code],tone:defectTone[code]}))}/>
-              <label className="cy-defect-check"><input type="checkbox" checked={includeInvalid} onChange={e=>setIncludeInvalid(e.target.checked)}/> 顯示作廢</label></>}
-            activeFilterCount={[statusFilter,includeInvalid].filter(Boolean).length}
-            actions={<button type="button" className="cy-op-button primary" disabled={busy} onClick={()=>void startCreate()}>＋ 新增瑕疵</button>}/>
-          :<div className="cy-md-toolbar">
-            <div className="cy-md-toolbar-lead">
-              <button type="button" className="cy-op-button primary" disabled={busy} onClick={()=>void startCreate()}>＋ 新增瑕疵</button>
-              <input className="cy-op-input" type="search" aria-label="搜尋瑕疵" value={query} onChange={e=>setQuery(e.target.value)} placeholder="搜尋客戶、商品、內容"/>
-            </div>
-            <div className="cy-md-toolbar-row cy-defect-filters">
-              <StatusFilter label="瑕疵狀態" value={statusFilter} onChange={setStatusFilter} counts={statusCounts}
-                options={(Object.keys(statusText) as (keyof typeof statusText)[]).map(code=>({code,label:statusText[code],tone:defectTone[code]}))}/>
-              <label className="cy-defect-check"><input type="checkbox" checked={includeInvalid} onChange={e=>setIncludeInvalid(e.target.checked)}/> 顯示作廢</label>
-            </div>
-          </div>}
+          <ListTools create={{ label: "＋ 新增瑕疵", disabled: busy, onClick: () => void startCreate() }}
+            search={{ value: query, onChange: setQuery, label: "搜尋瑕疵", placeholder: "客戶、商品、內容" }}
+            count={rows.length} hasMore={paging.hasMore} loading={loadingList}>
+            <FilterMenu label="狀態" value={statusFilter ? statusFilter.split(",") : []} onChange={codes => setStatusFilter(codes.join(","))}
+              sections={[{ key: "status", label: "狀態", groups: [{ key: "all", options: [...(Object.keys(statusText) as (keyof typeof statusText)[]).map(code => ({ code: code as string, text: statusText[code], tone: defectTone[code] })),
+                { code: "voided", text: "已作廢", tone: defectTone.voided }].map(({ code, text, tone }) => ({ value: code, label: text,
+                  view: <><StatusChip tone={tone}>{text}</StatusChip>{statusCounts ? <span className="cy-filter-menu-count">{statusCounts[code] ?? 0}</span> : null}</> })) }] }]} />
+          </ListTools>
           <div className="cy-op-list">
             {rows.map(row=><ResultRow key={row.id} lead={formatDate(row.reportedDate)} name={row.customerNameSnapshot} sub={[row.itemNoSnapshot,row.itemNameSnapshot]}
               status={<StatusChip tone={defectTone[row.invalidatedAt?"voided":row.statusCode]}>{row.invalidatedAt?"已作廢":statusText[row.statusCode]}</StatusChip>}
