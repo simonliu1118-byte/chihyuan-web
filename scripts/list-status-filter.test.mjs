@@ -43,12 +43,16 @@ test('work logs filter by several statuses and refuse unknown ones',async()=>{
   f.sql.exec('PRAGMA foreign_keys=OFF');fill(f,'work_logs',['created','pending_review','reviewed'],i=>({reviewed_by:i===2?1:null,reviewed_at:i===2?at:null,final_score:i===2?1:null,average_daily_score:i===2?1:null}));
   const repo=new code.WorkLogRepository(f.env.DB),r=await repo.search({statusCodes:['created','reviewed']});
   assert.deepEqual(r.items.map(x=>x.statusCode).sort(),['created','reviewed']);assert.deepEqual(r.statusCounts,{created:1,pending_review:1,reviewed:1});
+  const dates=async query=>(await repo.search(query)).items.map(x=>x.logDate).sort();
+  assert.deepEqual(await dates({dateFrom:'2026-12-21',dateTo:'2026-12-22'}),['2026-12-21','2026-12-22'],'both ends count');
+  assert.deepEqual(await dates({dateTo:'2026-12-20'}),['2026-12-20']);
+  assert.equal((await dates({employeeIds:[1,2]})).length,3);assert.deepEqual(await dates({employeeId:2,employeeIds:[1]}),[],'picking people never widens the own-records limit');
   assert.throws(()=>code.normalizeWorkLogSearchQuery({statusCodes:['created','bad']}));
  }finally{f.sql.close()}
 });
 test('the list sends one statusCode per checked status',()=>{
  assert.match(read('src/runtime/api/sales-order-runtime-client.ts','utf8'),/for \(const code of query\.statusCodes \?\? \[\]\) params\.append\("statusCode", code\)/);
  assert.match(read('src/runtime/api/defect-runtime-client.ts','utf8'),/for \(const code of query\.statusCodes \?\? \[\]\) params\.append\("statusCode", code\)/);
- assert.match(read('src/runtime/api/work-log-runtime-client.ts','utf8'),/for \(const item of value\) params\.append\(key, item\)/);
+ assert.match(read('src/runtime/api/work-log-runtime-client.ts','utf8'),/for \(const item of value\) params\.append\(key, String\(item\)\)/);
  for(const file of ['business-api-phase2-routes','business-api-routes'])assert.match(read('worker/http/'+file+'.ts','utf8'),/searchParams\.getAll\("statusCode"\)/);
 });

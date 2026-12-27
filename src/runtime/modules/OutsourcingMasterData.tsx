@@ -1,5 +1,5 @@
 import { CycleButton, ListTools } from "../../ui/data/ListTools";
-import { ACTIVE_SCOPES, inActiveScope, type ActiveScope } from "../../ui/data/StatusMenu";
+import { ACTIVE_SCOPES, inActiveScope, type ActiveScope } from "../../ui/data/list-filters";
 import {CompactTable} from "../../ui/data/CompactTable";
 import {Field} from "../../ui/forms/Field";
 import {RecordSheet,RecordRows,type RowColumn} from "../../ui/forms/RecordSheet";
@@ -484,7 +484,7 @@ export function BomWorkspace({ boms, onChanged, onEditingChange, notify, reportE
     {confirmationDialog}
     <div className="cy-md" data-pane={pane.pane}>
       <section className="cy-op-panel cy-md-list" aria-label="BOM 清單">
-        <ListTools create={{ label: "＋ 新增 BOM", disabled: busy, onClick: () => void startCreate() }} search={{ value: search, onChange: setSearch, label: "搜尋 BOM", placeholder: "品號、品名" }} count={shown.length}>
+        <ListTools create={{ label: "＋ 新增 BOM", disabled: busy, onClick: () => void startCreate() }} search={{ value: search, onChange: setSearch, label: "搜尋 BOM", placeholder: "成品品號、品名" }} count={shown.length}>
           <CycleButton label="使用狀態" options={ACTIVE_SCOPES} value={scope} onChange={setScope} />
         </ListTools>
         <div className="cy-op-list">

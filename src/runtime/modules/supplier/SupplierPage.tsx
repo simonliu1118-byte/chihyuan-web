@@ -147,7 +147,7 @@ export function SupplierPage({ role }: { role: Role }) {
     <FeedbackBanner message={notice} tone={tone} />
     <div className="cy-md cy-supplier-workspace" data-pane={pane.pane}>
       <section className="cy-op-panel cy-md-list" aria-label="供應商清單">
-        <ListTools search={{ value: query, onChange: setQuery, label: "搜尋供應商", placeholder: "搜尋代號、名稱、統編" }} count={shown.length} loading={rows === null}>
+        <ListTools search={{ value: query, onChange: setQuery, label: "搜尋供應商", placeholder: "供應商代號、名稱、統編" }} count={shown.length} loading={rows === null}>
           <FilterMenu sections={sections} value={filter} onChange={setFilter} />
           {admin ? <button type="button" className="cy-op-button" onClick={() => setSyncOpen(true)}>ERP 同步</button> : null}
         </ListTools>

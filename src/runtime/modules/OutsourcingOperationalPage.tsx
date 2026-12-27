@@ -37,7 +37,8 @@ import type {OutsourcingItemOption} from "../../../shared/business-lookups";
 import {Cell,Grid,ItemSelect} from "./outsourcing-parts";
 import {orderFilterCounts,orderMatchesFilter,orderMatchesSearch,orderRowName,type OrderScope} from "./outsourcing-order-list";
 import {CycleButton,ListTools} from "../../ui/data/ListTools";
-import {StatusMenu} from "../../ui/data/StatusMenu";
+import {statusSection} from "../../ui/data/list-filters";
+import { FilterMenu, NO_PERIOD, type Period } from "../../ui/data/FilterMenu";
 import "./outsourcing-operational.css";
 
 type Tab="orders"|"statements"|"stock"|"contractors"|"boms";
@@ -51,6 +52,7 @@ const tabs:readonly {key:Tab;label:string}[]=[
 ];
 const statusLabel:Record<string,string>={...flowStatusLabel,draft:"草稿",confirmed:"已確認",partial:"部分付款",paid:"已付清"};
 const statusTone:Record<string,StatusTone>={...flowStatusTone,draft:"warning",confirmed:"info",partial:"info",paid:"success"};
+const periodQuery=(period:Period)=>({dateFrom:period.from||undefined,dateTo:period.to||undefined});
 const ORDER_SCOPES=[{value:"open",label:"未結案"},{value:"all",label:"全部"}] as const;
 const statementStatusOptions=(["draft","confirmed","partial","paid"] as const).map(code=>({code,label:statusLabel[code],tone:statusTone[code]}));
 /** draft until confirmed; afterwards the payment state decides. */
@@ -107,6 +109,7 @@ export function OutsourcingOperationalPage(){
  const setError=(value:string)=>{if(value)reportError(value);else setMessageRaw(null);};
  const setMessage=(value:string)=>setMessageRaw(value||null);
  const [orderScope,setOrderScope]=useState<OrderScope>("open"),[orderStatus,setOrderStatus]=useState<readonly string[]>([]);
+ const [orderPeriod,setOrderPeriod]=useState(NO_PERIOD),[statementPeriod,setStatementPeriod]=useState(NO_PERIOD);
  const [statementStatus,setStatementStatus]=useState<readonly string[]>([]);
  const [collapsed,setCollapsed]=useState<Record<number,boolean>>({});
  const [entryDate,setEntryDate]=useState(taipeiToday());
@@ -131,11 +134,21 @@ export function OutsourcingOperationalPage(){
 
  useEffect(()=>{
   let live=true;
-  Promise.all([searchContractors({limit:100}),searchBoms({limit:100}),flowApi.listOrders(),flowApi.statements(),flowApi.stock(undefined,showAllStock),flowApi.groupedStock(undefined,showAllStock)])
-   .then(([c,b,o,s,g,groups])=>{if(!live)return;setContractors([...c.items]);setBoms([...b.items]);setOrders(o.items);
-    setStatements(s.items);setStock(g.items);setStockGroups(groups.items);}).catch(e=>{if(live)setError(outsourcingErrorMessage(e));});
+  Promise.all([searchContractors({limit:100}),searchBoms({limit:100}),flowApi.stock(undefined,showAllStock),flowApi.groupedStock(undefined,showAllStock)])
+   .then(([c,b,g,groups])=>{if(!live)return;setContractors([...c.items]);setBoms([...b.items]);
+    setStock(g.items);setStockGroups(groups.items);}).catch(e=>{if(live)setError(outsourcingErrorMessage(e));});
   return()=>{live=false;};
  },[epoch,showAllStock]);
+ useEffect(()=>{
+  let live=true;
+  flowApi.listOrders(periodQuery(orderPeriod)).then(o=>{if(live)setOrders(o.items);}).catch(e=>{if(live)setError(outsourcingErrorMessage(e));});
+  return()=>{live=false;};
+ },[epoch,orderPeriod]);
+ useEffect(()=>{
+  let live=true;
+  flowApi.statements(periodQuery(statementPeriod)).then(s=>{if(live)setStatements(s.items);}).catch(e=>{if(live)setError(outsourcingErrorMessage(e));});
+  return()=>{live=false;};
+ },[epoch,statementPeriod]);
  useEffect(()=>{
   if(orderId==null){setOrder(null);return;}
   let live=true;flowApi.order(orderId).then(o=>{if(live)setOrder(o);}).catch(e=>{if(live)setError(outsourcingErrorMessage(e));});
@@ -341,15 +354,15 @@ export function OutsourcingOperationalPage(){
   <FeedbackBanner message={message} tone={messageTone}/>
   {tab==="orders"?<div className="cy-md cy-op-master-detail" data-pane={orderPane.pane}>
     <section className="cy-op-panel cy-md-list" aria-label="代工單清單">
-     <ListTools create={{label:"＋ 代工單",disabled:busy,onClick:openOrderCreate}} search={{value:orderSearch,onChange:setOrderSearch,label:"搜尋代工單",placeholder:"廠商、單號"}} count={shownOrders.length}>
+     <ListTools create={{label:"＋ 代工單",disabled:busy,onClick:openOrderCreate}} search={{value:orderSearch,onChange:setOrderSearch,label:"搜尋代工單",placeholder:"廠商、代工單號"}} count={shownOrders.length}>
+      <FilterMenu value={orderStatus} onChange={value=>{if(value.join()===orderStatus.join())return;setOrderStatus(value);setOrderScope(value.length?"all":"open");}} period={{value:orderPeriod,onChange:setOrderPeriod}}
+       sections={[statusSection(flowStatusOrder.map(code=>({code,label:statusLabel[code],tone:statusTone[code]})),orderCounts)]}/>
       <CycleButton label="代工單範圍" options={ORDER_SCOPES} value={orderScope} onChange={value=>{setOrderScope(value);setOrderStatus([]);}}/>
-      <StatusMenu value={orderStatus} onChange={value=>{setOrderStatus(value);setOrderScope(value.length?"all":"open");}} counts={orderCounts}
-       options={flowStatusOrder.map(code=>({code,label:statusLabel[code],tone:statusTone[code]}))}/>
      </ListTools>
      <div className="cy-op-list">
       {shownOrders.map(row=><ResultRow key={row.id} lead={formatDate(row.order_date)} name={orderRowLabel(row)} status={chip(row.statusCode)}
          selected={row.id===orderId} onClick={()=>void openOrder(row.id)}/>)}
-      {!shownOrders.length?<div className="cy-op-empty">{orders.length?"沒有符合條件的代工單。":"尚無代工單。"}</div>:null}
+      {!shownOrders.length?<div className="cy-op-empty">{orders.length||orderPeriod.from||orderPeriod.to?"沒有符合條件的代工單。":"尚無代工單。"}</div>:null}
      </div>
     </section>
     <section className="cy-op-panel cy-md-detail"><MasterDetailBack label="代工單清單" onBack={()=>{setDraft(null);orderPane.close();}} disabled={busy}/>
@@ -376,7 +389,7 @@ export function OutsourcingOperationalPage(){
         onCancelInspection={id=>void confirmRun("取消收回驗收","這批驗收會作廢；退回重做的數量也會一併取消。","取消驗收",()=>flowApi.cancelInspection(order.id,id,order.revision))}
         onCancelIssue={id=>void confirmRun("取消發料","會把這次發料從廠商庫存扣回，並留下紀錄。","取消發料",()=>flowApi.cancelIssue(order.id,id,order.revision))}
         onOpenStockIn={openStockIn}
-        onGoStatements={()=>{setStatementSearch(contractors.find(c=>c.id===order.contractor_id)?.displayName??order.contractor_name_snapshot);setStatementStatus([]);void switchTab("statements");}}
+        onGoStatements={()=>{setStatementSearch(contractors.find(c=>c.id===order.contractor_id)?.displayName??order.contractor_name_snapshot);setStatementStatus([]);setStatementPeriod(NO_PERIOD);void switchTab("statements");}}
         menu={orderCloseActions(order)}/>
       :<MasterDetailEmpty title="尚未選擇代工單" hint="從左邊選一張代工單，或按「＋ 代工單」。"/>}
     </section>
@@ -412,14 +425,14 @@ export function OutsourcingOperationalPage(){
 
   {tab==="statements"?<div className="cy-md cy-op-master-detail" data-pane={statementPane.pane}>
     <section className="cy-op-panel cy-md-list" aria-label="對帳單清單">
-     <ListTools create={{label:"＋ 對帳單",disabled:busy,onClick:()=>begin("statement-create")}} search={{value:statementSearch,onChange:setStatementSearch,label:"搜尋對帳單",placeholder:"廠商、月份"}} count={shownStatements.length}>
-      <StatusMenu value={statementStatus} onChange={setStatementStatus} counts={statementCounts} options={statementStatusOptions}/>
+     <ListTools create={{label:"＋ 對帳單",disabled:busy,onClick:()=>begin("statement-create")}} search={{value:statementSearch,onChange:setStatementSearch,label:"搜尋對帳單",placeholder:"廠商、月份或日期"}} count={shownStatements.length}>
+      <FilterMenu value={statementStatus} onChange={setStatementStatus} period={{value:statementPeriod,onChange:setStatementPeriod}} sections={[statusSection(statementStatusOptions,statementCounts)]}/>
      </ListTools>
      <div className="cy-op-list">
       {shownStatements.map(row=><ResultRow key={row.id} lead={row.period_month?row.period_month.replace("-","/"):formatDate(row.statement_date)} name={row.contractor_name}
          extra={[row.period_month?"月結":"單次",money(row.total_amount)]} status={chip(statementState(row))}
          selected={row.id===statementId} onClick={()=>{setStatementId(row.id);statementPane.open();}}/>)}
-      {!shownStatements.length?<div className="cy-op-empty">{statements.length?"沒有符合條件的對帳單。":"尚無對帳單。"}</div>:null}
+      {!shownStatements.length?<div className="cy-op-empty">{statements.length||statementPeriod.from||statementPeriod.to?"沒有符合條件的對帳單。":"尚無對帳單。"}</div>:null}
      </div>
     </section>
     <section className="cy-op-panel cy-md-detail"><MasterDetailBack label="對帳單清單" onBack={()=>statementPane.close()} disabled={busy}/>{statement?<div>

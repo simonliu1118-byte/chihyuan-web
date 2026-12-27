@@ -9,7 +9,8 @@ import { DateInput } from "../../ui/forms/DateInput";
 import {Field,CheckField,FormSection,RequiredRows} from "../../ui/forms/Field";
 import { formatDate } from "../../ui/foundation/format";
 import { ListTools } from "../../ui/data/ListTools";
-import { StatusMenu } from "../../ui/data/StatusMenu";
+import { statusSection } from "../../ui/data/list-filters";
+import { FilterMenu, NO_PERIOD } from "../../ui/data/FilterMenu";
 import { workLogTone } from "./status-flow";
 import { StatusChip } from "../../ui/primitives/StatusChip";
 import { usePendingAction } from "../../ui/feedback/usePendingAction";
@@ -167,6 +168,7 @@ export function WorkLogOperationalPage() {
   const [tab,setTab]=useState("mine");
   const [store,setStore]=useState("");
   const [person,setPerson]=useState(0);
+  const [listPeriod,setListPeriod]=useState(NO_PERIOD),[people,setPeople]=useState<readonly string[]>([]);
   const [month,setMonth]=useState(today().slice(0,7));
   const [configuration, setConfiguration] = useState<WorkLogConfiguration | null>(null);
   const [statistics, setStatistics] = useState<WorkLogStatisticsResult | null>(null);
@@ -241,7 +243,9 @@ export function WorkLogOperationalPage() {
     let cancelled=false;
     const timer = window.setTimeout(() => {
       setLoadingList(true);
-      const listQuery = {employeeId,
+      const listQuery = {employeeId:configuration.canReview?undefined:actor,
+        employeeIds: people.length ? people.map(Number) : undefined,
+        dateFrom: listPeriod.from || undefined, dateTo: listPeriod.to || undefined,
         q: query.trim() || undefined,
         statusCodes: statusFilter.length ? statusFilter : undefined,
         limit: 100,
@@ -271,7 +275,7 @@ export function WorkLogOperationalPage() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [query, statusFilter, refreshEpoch, editing, creating,employeeId,tab,configuration]);
+  }, [query, statusFilter, listPeriod, people, refreshEpoch, editing, creating,actor,tab,configuration]);
 
   useEffect(() => {
     if (selectedId == null || creating) {
@@ -308,7 +312,7 @@ export function WorkLogOperationalPage() {
   async function startCreate() {
     if (busy || !await canLeave()) return;
     pane.open();
-    setPerson(0);setQuery("");setStatusFilter([]);
+    setPerson(0);setPeople([]);setListPeriod(NO_PERIOD);setQuery("");setStatusFilter([]);
     setCreating(true);
     setEditing(true);
     setSelectedId(null);
@@ -604,9 +608,8 @@ export function WorkLogOperationalPage() {
      onDragStart={e=>e.dataTransfer.setData("application/x-cy-worklog",r.key)}
      onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();move(current!.entries.findIndex(row=>row.key===e.dataTransfer.getData("application/x-cy-worklog")),i)}}
      onKeyDown={e=>{if(e.key==="ArrowUp"||e.key==="ArrowDown"){e.preventDefault();move(i,i+(e.key==="ArrowUp"?-1:1))}}}/>});
-  const people=configuration?.people??[];
-  const stores=new Map(people.map(m=>[m.storeId,m.storeName]));
-  const employeeFilter=configuration?.canReview&&<select className={"cy-op-input cy-list-tool"+(person?" is-on":"")} aria-label="員工" value={person} disabled={editing||busy} onChange={e=>{setPerson(+e.target.value);setSelectedId(null);setRows([]);pane.close()}}><option value={0}>員工</option>{configuration.people?.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select>;
+  const members=configuration?.people??[];
+  const stores=new Map(members.map(m=>[m.storeId,m.storeName]));
   const period=(log:{dateFrom:string;dateTo:string})=>formatDate(log.dateFrom)+"~"+formatDate(log.dateTo);
   const actions=current&&selected&&!editing?<>{own&&selected.statusCode==="created"&&<>
     <Button type="button" tone="secondary" disabled={busy} onClick={startEdit}>修改</Button>
@@ -633,11 +636,11 @@ export function WorkLogOperationalPage() {
         <SelectField label="門市" value={store} onChange={e=>{setStore(e.target.value);setPerson(0)}}>
           <option value="">全部門市</option>
           {[...stores].map(([id,name])=>id!=null&&<option key={id} value={id}>{name||"門市 "+id}</option>)}
-          {people.some(m=>m.storeId==null)&&<option value="unassigned">未分配門市</option>}
+          {members.some(m=>m.storeId==null)&&<option value="unassigned">未分配門市</option>}
         </SelectField>
         <SelectField label="員工" value={person} disabled={!store} onChange={e=>setPerson(Number(e.target.value))}>
           <option value={0}>全部員工</option>
-          {people.filter(m=>String(m.storeId??"unassigned")===store).map(m=><option key={m.id} value={m.id}>{m.name}</option>)}
+          {members.filter(m=>String(m.storeId??"unassigned")===store).map(m=><option key={m.id} value={m.id}>{m.name}</option>)}
         </SelectField>
        </>}
       </div>}
@@ -714,11 +717,12 @@ export function WorkLogOperationalPage() {
       <div className="cy-md" data-pane={pane.pane}>
         <section className="cy-op-panel cy-md-list" aria-label="工作日誌清單">
           <ListTools create={{ label: "＋ 新增日誌", disabled: busy, onClick: () => void startCreate() }}
-            search={{ value: query, onChange: setQuery, label: "搜尋工作日誌", placeholder: configuration?.canReview ? "姓名、工號、內容" : "工作內容" }}
+            search={{ value: query, onChange: setQuery, label: "搜尋工作日誌", placeholder: configuration?.canReview ? "姓名、員工編號、內容" : "工作內容" }}
             count={rows.length} hasMore={paging.hasMore} loading={loadingList}>
-            <StatusMenu value={statusFilter} onChange={setStatusFilter} counts={statusCounts}
-              options={(Object.keys(statusText) as (keyof typeof statusText)[]).map(code => ({ code, label: statusText[code], tone: workLogTone[code] }))} />
-            {employeeFilter}
+            <FilterMenu value={[...statusFilter, ...people.map(id => "e:" + id)]} period={{ value: listPeriod, onChange: setListPeriod }}
+              onChange={value => { setStatusFilter(value.filter(item => !item.startsWith("e:")) as WorkLogStatusCode[]); setPeople(value.filter(item => item.startsWith("e:")).map(item => item.slice(2))); }}
+              sections={[statusSection((Object.keys(statusText) as (keyof typeof statusText)[]).map(code => ({ code, label: statusText[code], tone: workLogTone[code] })), statusCounts),
+                ...(configuration?.canReview ? [{ key: "people", label: "員工", groups: [{ key: "all", options: members.map(m => ({ value: "e:" + m.id, label: m.name })) }] }] : [])]} />
           </ListTools>
           <div className="cy-op-list">
             {rows.map(row=><ResultRow key={row.id} lead={formatDate(row.logDate)} name={row.employeeName??""} person

@@ -562,7 +562,7 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
 
     <div className="cy-md cy-item-workspace" data-pane={pane.pane}>
       <section className="cy-op-panel cy-md-list" aria-label="商品清單">
-        <ListTools search={{ value: query, onChange: setQuery, label: "搜尋商品", placeholder: "搜尋現行／歷史品號、名稱、規格" }}
+        <ListTools search={{ value: query, onChange: setQuery, label: "搜尋商品", placeholder: "品號(含舊品號)、品名、規格、分類、條碼" }}
           count={rows.length} hasMore={paging.hasMore} loading={loadingList}>
           <FilterMenu label="分類" sections={categorySections} value={categoryFilter} onChange={setCategoryFilter}/>
           <FilterMenu label="標籤" sections={tagSections} value={tagFilter} onChange={setTagFilter}/>

@@ -84,7 +84,7 @@ export const flowApi={
   stock:(contractorId?:number,showAll=false)=>apiRequest<{items:FlowStock[];stockRevision:number|null}>(root+"/stock"+params({contractorId,showAll})),
   history:(contractorId?:number)=>apiRequest<{items:Record<string,unknown>[]}>(root+"/stock/history"+params({contractorId})),
   stockEvent:(data:unknown)=>apiRequest<{items:FlowStock[];stockRevision:number|null}>(root+"/stock",{method:"POST",json:data}),
-  statements:(contractorId?:number)=>apiRequest<{items:Statement[]}>(root+"/statements"+params({contractorId})),
+  statements:(q:Dict={})=>apiRequest<{items:Statement[]}>(root+"/statements"+params(q)),
   statement:(id:number)=>apiRequest<Statement>(root+"/statements/"+id),
   unbilled:(contractorId:number,month?:string)=>apiRequest<{items:Record<string,any>[]}>(root+"/statements/unbilled"+params({contractorId,month})),
   createStatement:(data:unknown)=>apiRequest<Statement>(root+"/statements",{method:"POST",json:data}),

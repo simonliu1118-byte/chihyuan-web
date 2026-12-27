@@ -59,7 +59,7 @@ try{
   const p=await browser.newPage({viewport:{width,height:width>820?760:844},deviceScaleFactor:Number(process.env.SCALE??1)});
   p.on("pageerror",e=>{bad++;console.log("頁面錯誤",name,e.message.slice(0,300))});
   const asked=[];
-  await p.route(origin+"/api/**",r=>{const url=new URL(r.request().url()),path=url.pathname.replace("/api/business","");if(path==="/orders")asked.push(url.searchParams);
+  await p.route(origin+"/api/**",r=>{const url=new URL(r.request().url()),path=url.pathname.replace("/api/business","");asked.push(url.searchParams);
    if(lists[path])return r.fulfill({json:{ok:true,requestId:"v",data:bare.has(path)?lists[path]:{items:lists[path],nextCursor:null,...(path==="/orders"?{statusCounts:{created:2,issued:14,waiting_stock:3,picked:5,shipped:128,voided:4}}:{})}}});
    if(plain[path])return r.fulfill({json:{ok:true,requestId:"v",data:plain[path]}});
    if(process.env.DEBUG)console.log("未回應",path);});
@@ -88,9 +88,17 @@ try{
   }
   const tools=p.locator(".cy-list-tools").filter({visible:true});
   if(await tools.count()){const wrong=await tools.evaluate(e=>[...e.querySelectorAll(":scope>button,:scope>select,:scope>input")].filter(x=>x.scrollWidth>x.clientWidth+1||x.offsetHeight!==(innerWidth>820?32:40)).map(x=>`${x.textContent.slice(0,12)||x.placeholder} ${x.scrollWidth}/${x.clientWidth} 高${x.offsetHeight}`));if(wrong.length){bad++;console.log("工具區擠出或高度不同",name,width,wrong.join("；"))}}
+  const search=p.locator(".cy-list-search").filter({visible:true});
+  if(await search.count()){const need=await search.evaluate(e=>{const c=document.createElement("canvas").getContext("2d"),s=getComputedStyle(e),h=getComputedStyle(e,"::placeholder");c.font=h.fontSize+" "+s.fontFamily;return[Math.ceil(c.measureText(e.placeholder).width),e.clientWidth-parseFloat(s.paddingLeft)-parseFloat(s.paddingRight)]});console.log("提示字",name,width,need.join("/"));if(need[0]>need[1])bad++}
   if(process.env.TOOLS&&!["item","customer"].includes(name)&&await tools.count()&&await tools.locator(".cy-list-tool[aria-haspopup]").count()){
    const menu=p.locator(".cy-filter-menu"),tabs=menu.getByRole("tab");await tools.locator(".cy-list-tool[aria-haspopup]").click();
    for(let i=0;i<Math.max(1,await tabs.count());i++){if(await tabs.count())await tabs.nth(i).click();
+    const dates=menu.locator(".cy-filter-menu-period");
+    if(await dates.count()){await menu.getByRole("textbox",{name:"起日"}).fill("20261201");await menu.getByRole("textbox",{name:"迄日"}).fill("20261224");await p.waitForTimeout(400);
+     if(!asked.some(q=>/2026-12-01/.test(q.toString())&&/2026-12-24/.test(q.toString()))){bad++;console.log("沒有送出期間",name)}
+     await p.screenshot({path:`${out}/${name}-period-${width}.png`});await menu.getByRole("button",{name:"開啟日期選擇器"}).last().click();await p.waitForTimeout(200);
+     if(await menu.locator(".cy-date-calendar").evaluate(e=>{const r=e.getBoundingClientRect();return r.right>innerWidth||r.bottom>innerHeight})){bad++;console.log("日曆出界",name,width)}
+     await p.screenshot({path:`${out}/${name}-calendar-${width}.png`});await p.keyboard.press("Escape");if(!await menu.count()){bad++;console.log("按 Esc 連篩選一起關了",name)}continue}
     const boxes=menu.locator(".cy-filter-menu-body input");await boxes.nth(0).check();if(await boxes.count()>1)await boxes.nth(1).check();await p.waitForTimeout(400);
     const box=await menu.evaluate(e=>({寬:e.offsetWidth,高:e.offsetHeight,出界:e.getBoundingClientRect().right>innerWidth||e.getBoundingClientRect().bottom>innerHeight,擠出:[...e.querySelectorAll(".cy-filter-menu-body,.cy-f-check")].filter(x=>x.scrollWidth>x.clientWidth+1).length}));
     if(box.出界||box.擠出)bad++;console.log("篩選",name,width,JSON.stringify(box));await p.screenshot({path:`${out}/${name}-open${i||""}-${width}.png`})}

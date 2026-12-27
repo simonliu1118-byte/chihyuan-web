@@ -117,10 +117,12 @@ export class OutsourcingFlowService {
     const components=await this.db.prepare("SELECT component_item_id,quantity,unit FROM bom_components WHERE bom_recipe_id=?").bind(bomId).all<Row>();
     return {bom,components:components.results??[]};
   }
-  async listOrders(query:{q?:string;contractorId?:number}={}) {
+  async listOrders(query:{q?:string;contractorId?:number;dateFrom?:string;dateTo?:string}={}) {
     const terms=["1=1"],values:(string|number)[]=[];
     if(query.q){terms.push("(instr(o.outsourcing_ref,?)>0 OR instr(c.display_name,?)>0)");values.push(query.q,query.q);}
     if(query.contractorId){terms.push("o.contractor_id=?");values.push(query.contractorId);}
+    if(query.dateFrom){terms.push("o.order_date>=?");values.push(query.dateFrom);}
+    if(query.dateTo){terms.push("o.order_date<=?");values.push(query.dateTo);}
     const result=await this.db.prepare(`SELECT o.*,c.display_name AS contractor_name,c.billing_method,
       (SELECT COUNT(*) FROM outsourcing_issues i WHERE i.outsourcing_order_id=o.id AND i.cancelled_at IS NULL) AS issue_count
       FROM outsourcing_orders o JOIN contractors c ON c.id=o.contractor_id WHERE ${terms.join(" AND ")}
@@ -879,12 +881,16 @@ export class OutsourcingFlowService {
       ORDER BY s.stock_in_date,s.id,si.id`).bind(...args).all<Row>();
     return result.results??[];
   }
-  async listStatements(contractorId?:number) {
-    const where=contractorId?"WHERE s.contractor_id=?":"";
+  /** 期間：月結看對帳月份、單次看對帳日期（清單上顯示的那一個）。 */
+  async listStatements(query:{contractorId?:number;dateFrom?:string;dateTo?:string}={}) {
+    const terms=["1=1"],values:(string|number)[]=[];
+    if(query.contractorId){terms.push("s.contractor_id=?");values.push(query.contractorId);}
+    if(query.dateFrom){terms.push("CASE WHEN s.period_month IS NULL THEN s.statement_date>=? ELSE s.period_month>=? END");values.push(query.dateFrom,query.dateFrom.slice(0,7));}
+    if(query.dateTo){terms.push("CASE WHEN s.period_month IS NULL THEN s.statement_date<=? ELSE s.period_month<=? END");values.push(query.dateTo,query.dateTo.slice(0,7));}
     const result=await this.db.prepare(`SELECT s.*,c.display_name AS contractor_name,c.billing_method,
       (SELECT COALESCE(SUM(amount),0) FROM outsourcing_statement_payments p WHERE p.statement_id=s.id) AS paid_amount
-      FROM outsourcing_statements s JOIN contractors c ON c.id=s.contractor_id ${where}
-      ORDER BY s.statement_date DESC,s.id DESC LIMIT 100`).bind(...(contractorId?[contractorId]:[])).all<Row>();
+      FROM outsourcing_statements s JOIN contractors c ON c.id=s.contractor_id WHERE ${terms.join(" AND ")}
+      ORDER BY s.statement_date DESC,s.id DESC LIMIT 100`).bind(...values).all<Row>();
     const rows=[];for(const x of result.results??[]) {
       const total=await this.statementAmount(x.id);
       rows.push({...x,total_amount:total,paid_amount:x.paid_amount,paymentStatus:x.status_code==="draft"?"draft":

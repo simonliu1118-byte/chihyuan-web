@@ -18,3 +18,5 @@ select.cy-list-tool { padding: 0 2px 0 4px; }
   .cy-list-tools > .cy-list-tool { font-size: var(--cy-fs-md); }
   .cy-cycle-dots { bottom: 5px; }
 }
+/* 手機輸入字 16（避免放大畫面），提示字維持 14 才放得下可搜尋的項目。 */
+.cy-list-search::placeholder { font-size: var(--cy-fs-md); }

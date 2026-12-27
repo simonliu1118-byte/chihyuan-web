@@ -1,7 +1,8 @@
 import { recordIdFromHash, replaceRouteParams } from "../navigation/route-params";
 import { DefectForm } from "./defect/DefectForm";
 import { formatItem } from "../../ui/foundation/format";
-import { StatusMenu } from "../../ui/data/StatusMenu";
+import { statusSection } from "../../ui/data/list-filters";
+import { FilterMenu, NO_PERIOD } from "../../ui/data/FilterMenu";
 import { ListTools } from "../../ui/data/ListTools";
 import { defectTone } from "./status-flow";
 import { StatusChip } from "../../ui/primitives/StatusChip";
@@ -122,6 +123,7 @@ export function DefectOperationalPage() {
   const [selected, setSelected] = useState<DefectDetail | null>(null);
   const [lookups, setLookups] = useState<DefectModuleLookups | null>(null);
   const [query, setQuery] = useState("");
+  const [period, setPeriod] = useState(NO_PERIOD);
   const [statusFilter, setStatusFilter] = useState<readonly DefectListStatus[]>([]);
   const [statusCounts, setStatusCounts] = useState<Partial<Record<string, number>> | null>(null);
   const [editing, setEditing] = useState(false);
@@ -163,6 +165,7 @@ export function DefectOperationalPage() {
       const listQuery = {
         q: query.trim() || undefined,
         statusCodes: statusFilter.length ? statusFilter : undefined,
+        reportedFrom: period.from || undefined, reportedTo: period.to || undefined,
         limit: 100,
       };
       void searchDefects(listQuery)
@@ -190,7 +193,7 @@ export function DefectOperationalPage() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [query, statusFilter, refreshEpoch, editing, creating]);
+  }, [query, statusFilter, period, refreshEpoch, editing, creating]);
 
   useEffect(() => {
     if (selectedId == null || creating) {
@@ -402,10 +405,10 @@ export function DefectOperationalPage() {
       <div className="cy-md cy-defect-workspace" data-pane={pane.pane}>
         <section className="cy-op-panel cy-md-list" aria-label="瑕疵清單">
           <ListTools create={{ label: "＋ 新增瑕疵", disabled: busy, onClick: () => void startCreate() }}
-            search={{ value: query, onChange: setQuery, label: "搜尋瑕疵", placeholder: "客戶、商品、內容" }}
+            search={{ value: query, onChange: setQuery, label: "搜尋瑕疵", placeholder: "客戶、商品、內容、處理" }}
             count={rows.length} hasMore={paging.hasMore} loading={loadingList}>
-            <StatusMenu value={statusFilter} onChange={setStatusFilter} counts={statusCounts}
-              options={(Object.keys(listStatusText) as DefectListStatus[]).map(code => ({ code, label: listStatusText[code], tone: defectTone[code] }))} />
+            <FilterMenu value={statusFilter} onChange={value => setStatusFilter(value as DefectListStatus[])} period={{ value: period, onChange: setPeriod }}
+              sections={[statusSection((Object.keys(listStatusText) as DefectListStatus[]).map(code => ({ code, label: listStatusText[code], tone: defectTone[code] })), statusCounts)]} />
           </ListTools>
           <div className="cy-op-list">
             {rows.map(row=><ResultRow key={row.id} lead={formatDate(row.reportedDate)} name={row.customerNameSnapshot} sub={[row.itemNoSnapshot,row.itemNameSnapshot]}

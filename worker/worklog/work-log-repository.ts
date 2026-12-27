@@ -128,6 +128,11 @@ export class WorkLogRepository {
       where.push("l.type_code = ?");
       params.push(query.typeCode.trim());
     }
+    // 與上面的 employeeId（本人限制）同時成立，不會放寬讀取範圍。
+    if (query.employeeIds?.length) {
+      where.push("l.employee_id IN (SELECT value FROM json_each(?))");
+      params.push(JSON.stringify(query.employeeIds));
+    }
     if (query.dateFrom) {
       where.push("l.log_date >= ?");
       params.push(query.dateFrom);

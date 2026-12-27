@@ -772,7 +772,7 @@ export function OrderingPage({canRestock=false,canQueryItem=false,canCnPurchase=
       </div>
      </div>:<>
     {compact?<DataViewToolbar searchValue={search} onSearchChange={setSearch} searchLabel="搜尋叫貨清單"
-      searchPlaceholder="搜尋品號、品名、進貨單號"
+      searchPlaceholder="廠商、品號、品名、進貨單號"
       beforeSearch={<OpenOnlyToggle value={openOnly} onChange={v=>{setOpenOnly(v);setStatus("")}}/>}
       filters={historyFilterControls}
       activeFilterCount={[!openOnly,status,sourceFilter,from,to].filter(Boolean).length}
@@ -780,7 +780,7 @@ export function OrderingPage({canRestock=false,canQueryItem=false,canCnPurchase=
     :<div className="cy-md-toolbar">
       <div className="cy-md-toolbar-lead">
        <OpenOnlyToggle value={openOnly} onChange={v=>{setOpenOnly(v);setStatus("")}}/>
-       <input className="cy-op-input" type="search" aria-label="搜尋叫貨清單" placeholder="搜尋品號、品名、進貨單號" value={search} onChange={e=>setSearch(e.target.value)}/>
+       <input className="cy-op-input" type="search" aria-label="搜尋叫貨清單" placeholder="廠商、品號、品名、進貨單號" value={search} onChange={e=>setSearch(e.target.value)}/>
       </div>
       <div className="cy-ordering-history-advanced">{historyFilterControls}</div>
       <div className="cy-md-count">共 {shown.length} 筆</div>
