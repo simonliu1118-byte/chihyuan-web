@@ -217,7 +217,7 @@ Workflow lists (Defect, Sales Work Order, WorkLog) return optional `statusCounts
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/api/business/defects` | bounded search/list; first page adds `statusCounts` |
+| GET | `/api/business/defects` | bounded search/list; `statusCode` may repeat, `voided`＝已作廢 (V0.34.37), without it voided records are hidden unless `includeInvalid=true`; first page adds `statusCounts` including `voided` |
 | GET | `/api/business/defects/lookups` | bounded Customer / Item / owner picker data under DEFECTS authority |
 | POST | `/api/business/defects` | create Defect report |
 | GET | `/api/business/defects/:defectId` | detail |
@@ -336,7 +336,7 @@ Statement（對帳付款）:
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/api/business/worklogs` | bounded search/list; ordinary users are scoped to self; first page adds `statusCounts` |
+| GET | `/api/business/worklogs` | bounded search/list; ordinary users are scoped to self; `statusCode` may repeat (V0.34.37); first page adds `statusCounts` |
 | POST | `/api/business/worklogs` | create own WorkLog |
 | GET | `/api/business/worklogs/:workLogId` | detail under current access context |
 | PATCH | `/api/business/worklogs/:workLogId` | update own created WorkLog |

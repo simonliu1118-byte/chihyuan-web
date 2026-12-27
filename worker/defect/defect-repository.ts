@@ -2,6 +2,7 @@ import { countByStatus } from "../persistence/status-counts";
 import type {
   DefectDetail,
   DefectListResult,
+  DefectListStatus,
   DefectSearchQuery,
   DefectStatusCode,
   DefectSummary,
@@ -150,6 +151,8 @@ function isIsoDate(value: string | undefined): value is string {
     && parsed.getUTCDate() === day;
 }
 
+const LIST_STATUS = "CASE WHEN d.invalidated_at IS NULL THEN d.status_code ELSE 'voided' END";
+
 export class DefectRepository {
   constructor(private readonly db: D1Database) {}
 
@@ -182,10 +185,6 @@ export class DefectRepository {
       params.push(value);
     }
 
-    if (query.includeInvalid !== true) {
-      where.push("d.invalidated_at IS NULL");
-    }
-
     if (isIsoDate(query.reportedFrom)) {
       where.push("d.reported_date >= ?");
       params.push(query.reportedFrom);
@@ -197,10 +196,12 @@ export class DefectRepository {
 
     // Counts cover the same filters except status; only the first page carries them.
     const statusCounts = query.cursor ? undefined
-      : await countByStatus<DefectStatusCode>(this.db, "FROM defect_reports d", "d.status_code", where, params);
-    if (query.statusCode && ["created", "processing", "resolved"].includes(query.statusCode)) {
-      where.push("d.status_code = ?");
-      params.push(query.statusCode);
+      : await countByStatus<DefectListStatus>(this.db, "FROM defect_reports d", LIST_STATUS, where, params);
+    if (query.statusCodes?.length) {
+      where.push(`${LIST_STATUS} IN (SELECT value FROM json_each(?))`);
+      params.push(JSON.stringify(query.statusCodes));
+    } else if (query.includeInvalid !== true) {
+      where.push("d.invalidated_at IS NULL");
     }
 
     const cursorId = decodeCursor(query.cursor);

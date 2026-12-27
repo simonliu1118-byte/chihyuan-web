@@ -6,8 +6,8 @@ import {
 import { listSuppliers, loadSupplier, loadSupplierSync, refreshSupplierFromErp, saveSupplierNote, startSupplierSyncRun, type SupplierSyncSnapshot } from "../../api/supplier-client";
 import { loadErpItemQuery } from "../../api/erp-item-query-client";
 import { RecordSheet, type SheetCell, type SheetRow } from "../../../ui/forms/RecordSheet";
-import { CheckFilter, type CheckFilterGroup } from "../../../ui/data/CheckFilter";
-import { DataViewToolbar } from "../../../ui/data/DataViewToolbar";
+import { FilterMenu, type FilterSection } from "../../../ui/data/FilterMenu";
+import { ListTools } from "../../../ui/data/ListTools";
 import { ResultRow } from "../../../ui/data/ResultRow";
 import { MasterDetailBack, MasterDetailEmpty, useMasterDetailPane } from "../../../ui/layout/MasterDetail";
 import { useCompactLayout } from "../../../ui/foundation/useCompactLayout";
@@ -65,17 +65,17 @@ export function SupplierPage({ role }: { role: Role }) {
     return () => abort.abort();
   }, [selectedId, detailEpoch, reportError]);
 
-  const groups = useMemo<CheckFilterGroup[]>(() => {
+  const sections = useMemo<FilterSection[]>(() => {
     const distinct = (pick: (row: SupplierSummary) => [string, string] | null) => {
       const seen = new Map<string, string>();
       for (const row of rows ?? []) { const option = pick(row); if (option && !seen.has(option[0])) seen.set(option[0], option[1]); }
       return [...seen].sort(([a], [b]) => a.localeCompare(b)).map(([value, label]) => ({ value, label }));
     };
     return [
-      { key: "category", label: "廠商分類", options: distinct(row => ["c:" + (row.category ?? ""), row.category ? codeName(row.category, row.categoryName) : "未分類"]) },
-      { key: "payment", label: "付款條件", options: distinct(row => ["p:" + (row.paymentTerm ?? ""), row.paymentTerm ? codeName(row.paymentTerm, row.paymentTermName) : "未填"]) },
-      { key: "purchaser", label: "採購人員", options: distinct(row => ["u:" + (row.purchaser ?? ""), purchaserLabel(row) || "未指定"]) },
-      { key: "status", label: "狀態", options: [{ value: "s:" + ACTIVE, label: "正常" }, { value: "s:" + DELETED, label: "ERP 已刪除" }] },
+      { key: "category", label: "廠商分類", groups: [{ key: "all", options: distinct(row => ["c:" + (row.category ?? ""), row.category ? codeName(row.category, row.categoryName) : "未分類"]) }] },
+      { key: "payment", label: "付款條件", groups: [{ key: "all", options: distinct(row => ["p:" + (row.paymentTerm ?? ""), row.paymentTerm ? codeName(row.paymentTerm, row.paymentTermName) : "未填"]) }] },
+      { key: "purchaser", label: "採購人員", groups: [{ key: "all", options: distinct(row => ["u:" + (row.purchaser ?? ""), purchaserLabel(row) || "未指定"]) }] },
+      { key: "status", label: "狀態", groups: [{ key: "all", options: [{ value: "s:" + ACTIVE, label: "正常" }, { value: "s:" + DELETED, label: "ERP 已刪除" }] }] },
     ];
   }, [rows]);
 
@@ -136,11 +136,6 @@ export function SupplierPage({ role }: { role: Role }) {
     finally { setBusy(false); }
   }
 
-  const count = rows === null ? "載入中" : `共 ${shown.length} 筆`;
-  const filters = <div className="cy-md-toolbar-row">
-    <CheckFilter label="篩選供應商" allLabel="全部供應商" groups={groups} value={filter} onChange={setFilter} inline={compact} />
-  </div>;
-  const syncButton = admin ? <button type="button" className="cy-op-button" onClick={() => setSyncOpen(true)}>ERP 同步</button> : null;
   const editButtons = <>
     <button type="button" className="cy-op-button" disabled={busy} onClick={() => setEditing(false)}>取消</button>
     <button type="button" className="cy-op-button primary" disabled={busy} aria-busy={busy || undefined} onClick={() => void save()}>儲存修改</button>
@@ -152,18 +147,10 @@ export function SupplierPage({ role }: { role: Role }) {
     <FeedbackBanner message={notice} tone={tone} />
     <div className="cy-md cy-supplier-workspace" data-pane={pane.pane}>
       <section className="cy-op-panel cy-md-list" aria-label="供應商清單">
-        {compact ? <DataViewToolbar searchValue={query} onSearchChange={setQuery} searchLabel="搜尋供應商"
-          searchPlaceholder="搜尋代號、名稱、統編" filters={filters} activeFilterCount={filter.length ? 1 : 0}
-          actions={syncButton} resultSummary={count} />
-        : <div className="cy-md-toolbar">
-          <div className="cy-md-toolbar-lead">
-            <input className="cy-op-input" type="search" aria-label="搜尋供應商" value={query} onChange={event => setQuery(event.target.value)}
-              placeholder="搜尋代號、名稱、統編" />
-            {syncButton}
-          </div>
-          {filters}
-          <div className="cy-md-count">{rows === null ? <Loading inline /> : count}</div>
-        </div>}
+        <ListTools search={{ value: query, onChange: setQuery, label: "搜尋供應商", placeholder: "搜尋代號、名稱、統編" }} count={shown.length} loading={rows === null}>
+          <FilterMenu sections={sections} value={filter} onChange={setFilter} />
+          {admin ? <button type="button" className="cy-op-button" onClick={() => setSyncOpen(true)}>ERP 同步</button> : null}
+        </ListTools>
         <div className="cy-op-list">
           {shown.map(row => <ResultRow key={row.id} lead={row.supplierNo} leadKind="customer" name={row.shortName}
             selected={selectedId === row.id} status={row.erpMissingSince ? <StatusChip>ERP 已刪除</StatusChip> : null}

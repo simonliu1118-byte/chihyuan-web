@@ -1,7 +1,7 @@
 import { ItemPlatformMarginRulesService } from "../item/item-platform-margin-rules";
 import { checkModuleAccess } from "../auth/app-access";
 import type { CustomerSearchQuery } from "../../shared/customer";
-import type { DefectSearchQuery, DefectStatusCode } from "../../shared/defect";
+import type { DefectSearchQuery, DefectListStatus } from "../../shared/defect";
 import type { ItemSearchQuery } from "../../shared/item";
 import { requireModuleAccess, type ModuleGateSuccess } from "../auth/guard";
 import { customerSyncRuns, queueCustomerRefresh, startCustomerSync } from "../customer/customer-erp-sync";
@@ -135,10 +135,10 @@ function itemSearch(url: URL): ItemSearchQuery {
   };
 }
 
-function defectStatus(value: string | null): DefectStatusCode | undefined {
-  if (value == null || value === "") return undefined;
-  if (value === "created" || value === "processing" || value === "resolved") return value;
-  throw new FieldValidationError({ statusCode: "瑕疵狀態無效" });
+function defectStatuses(values: readonly string[]): DefectListStatus[] | undefined {
+  const codes = [...new Set(values.filter(Boolean))];
+  if (codes.some((code) => !["created", "processing", "resolved", "voided"].includes(code))) throw new FieldValidationError({ statusCode: "瑕疵狀態無效" });
+  return codes.length ? codes as DefectListStatus[] : undefined;
 }
 
 function defectSearch(url: URL): DefectSearchQuery {
@@ -152,7 +152,7 @@ function defectSearch(url: URL): DefectSearchQuery {
     customerId: positiveInteger(url.searchParams.get("customerId"), "customerId"),
     itemId: positiveInteger(url.searchParams.get("itemId"), "itemId"),
     ownerEmployeeId: positiveInteger(url.searchParams.get("ownerEmployeeId"), "ownerEmployeeId"),
-    statusCode: defectStatus(url.searchParams.get("statusCode")),
+    statusCodes: defectStatuses(url.searchParams.getAll("statusCode")),
     includeInvalid: booleanQuery(url.searchParams.get("includeInvalid"), "includeInvalid"),
     reportedFrom,
     reportedTo,

@@ -139,9 +139,9 @@ export class WorkLogRepository {
     // Counts cover the same filters except status; only the first page carries them.
     const statusCounts = query.cursor ? undefined
       : await countByStatus<WorkLogStatusCode>(this.db, "FROM work_logs l", "l.status_code", where, params);
-    if (query.statusCode) {
-      where.push("l.status_code = ?");
-      params.push(query.statusCode);
+    if (query.statusCodes?.length) {
+      where.push("l.status_code IN (SELECT value FROM json_each(?))");
+      params.push(JSON.stringify(query.statusCodes));
     }
     const cursor = decodeCursor(query.cursor);
     if (query.cursor && cursor == null) return { items: [], nextCursor: null };

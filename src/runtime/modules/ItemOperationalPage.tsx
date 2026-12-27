@@ -627,7 +627,7 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
                 onPatch={patch}/>
               {canViewDefects || canViewCustomers ? <section className="cy-customer-cards" aria-label="商品相關紀錄">
                 {canViewDefects ? <RelatedCard title="瑕疵紀錄"
-                  count={Object.values(defectCounts).reduce((total, count) => total + (count ?? 0), 0)}
+                  count={(["created", "processing", "resolved"] as const).reduce((total, code) => total + (defectCounts[code] ?? 0), 0)}
                   summary={<small>{(["created", "processing", "resolved"] as const).filter(code => defectCounts[code])
                     .map(code => `${code === "created" ? "建立" : code === "processing" ? "處理中" : "已解決"} ${defectCounts[code]}`).join(" · ")}</small>}
                   empty="尚無瑕疵紀錄。" onAdd={() => setRelatedDialog("defectCreate")} onView={() => setRelatedDialog("defectBrowse")}

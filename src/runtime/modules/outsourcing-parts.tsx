@@ -2,8 +2,6 @@ import {useEffect,useRef,useState,type ReactElement,type ReactNode} from "react"
 import {createPortal} from "react-dom";
 import {EntryTable,EntryHeading} from "../../ui/forms/EntryTable";
 import {Field} from "../../ui/forms/Field";
-import {DataViewToolbar} from "../../ui/data/DataViewToolbar";
-import {OpenOnlyToggle} from "../../ui/data/OpenOnlyToggle";
 import {EntityPicker} from "../../ui/pickers/EntityPicker";
 import {formatItem} from "../../ui/foundation/format";
 import type {OutsourcingItemOption} from "../../../shared/business-lookups";
@@ -25,26 +23,6 @@ export function Cell({label,children}:{label:string;children:ReactElement}){
 export function ItemSelect({value,onChange,disabled=false,label="商品"}:{value:OutsourcingItemOption|null;onChange:(v:OutsourcingItemOption|null)=>void;disabled?:boolean;label?:string}){
  return <EntityPicker label={<span className="cy-visually-hidden">{label}</span>} value={value} onSelect={onChange} search={searchItems}
   getKey={r=>r.id} getLabel={itemLabel} disabled={disabled} minQueryLength={0}/>;
-}
-
-/**
- * List toolbar shared by 代工單／協力廠商／BOM: 新增 + 搜尋 on the first line, the filter (a select or the shared
- * 顯示使用中 toggle) below, and the count. Phones move the same controls into the shared DataViewToolbar.
- */
-export function ListToolbar({compact,search,onSearch,searchLabel,placeholder,createLabel,onCreate,busy,filter,openOnly,count}:{
- compact:boolean;search:string;onSearch:(v:string)=>void;searchLabel:string;placeholder:string;createLabel:string;onCreate:()=>void;busy:boolean;
- filter?:ReactNode;openOnly?:{value:boolean;onChange:(v:boolean)=>void;label:string};count:number;
-}){
- const create=<button type="button" className="cy-op-button primary" disabled={busy} onClick={onCreate}>{createLabel}</button>;
- const toggle=openOnly?<OpenOnlyToggle value={openOnly.value} onChange={openOnly.onChange} openLabel={openOnly.label}/>:null;
- if(compact)return <DataViewToolbar searchValue={search} onSearchChange={onSearch} searchLabel={searchLabel} searchPlaceholder={placeholder}
-  filters={filter} activeFilterCount={0} actions={<>{toggle}{create}</>} resultSummary={"共 "+count+" 筆"}/>;
- return <div className="cy-md-toolbar">
-  <div className="cy-md-toolbar-lead">{create}
-   <input className="cy-op-input" type="search" aria-label={searchLabel} placeholder={placeholder} value={search} onChange={e=>onSearch(e.target.value)}/></div>
-  {toggle||filter?<div className="cy-md-toolbar-row cy-out-filter-row">{toggle}{filter}</div>:null}
-  <div className="cy-md-count">共 {count} 筆</div>
- </div>;
 }
 
 /** A floating list under a table cell (position:fixed so the scrolling table never clips it). */

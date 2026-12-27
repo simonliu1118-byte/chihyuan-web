@@ -35,7 +35,6 @@
 /* ===== V0.32.0 代工單流程：清單進度條、四步驟、收回驗收／入庫表 ===== */
 .cy-out-progress { display: block; height: 6px; border-radius: 3px; background: var(--cy-surface-sunken); overflow: hidden; }
 .cy-out-progress > span { display: block; height: 100%; border-radius: inherit; background: var(--cy-success); }
-.cy-out-filter-select { width: auto; min-width: 140px; max-width: 100%; }
 
 .cy-out-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; margin: 4px 0 8px; border-bottom: 1px solid var(--cy-border); }
 .cy-out-step { appearance: none; display: flex; align-items: flex-start; gap: 10px; min-width: 0; padding: 14px 12px 14px 0; border: 0; background: transparent; color: var(--cy-text); text-align: left; font: inherit; }
@@ -85,7 +84,6 @@
 .cy-out-remain { font-variant-numeric: tabular-nums; }
 
 /* ===== V0.33.18 介面改版：清單單行、單價表、BOM 料件輸入 ===== */
-.cy-out-filter-row { align-items: center; }
 .cy-out-row-buttons { display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
 .cy-out-num { display: block; text-align: right; font-variant-numeric: tabular-nums; }
 .cy-sheet-input.cy-out-num-input { text-align: right; font-variant-numeric: tabular-nums; }

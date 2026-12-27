@@ -1,3 +1,5 @@
+import { CycleButton, ListTools } from "../../ui/data/ListTools";
+import { ACTIVE_SCOPES, inActiveScope, type ActiveScope } from "../../ui/data/StatusMenu";
 import {CompactTable} from "../../ui/data/CompactTable";
 import {Field} from "../../ui/forms/Field";
 import {RecordSheet,RecordRows,type RowColumn} from "../../ui/forms/RecordSheet";
@@ -22,7 +24,7 @@ import {Dialog} from "../../ui/overlays/Dialog";
 import {useConfirmation} from "../../ui/overlays/useConfirmation";
 import {StatusChip} from "../../ui/primitives/StatusChip";
 import {taipeiToday} from "../../../shared/erp-query-history";
-import {Grid,ItemSelect,ItemNoCell,ItemNameCell,UnitDropdownCell,ListToolbar,blankEntry,entryOf,priceText,itemLabel,type ItemEntry} from "./outsourcing-parts";
+import {Grid,ItemSelect,ItemNoCell,ItemNameCell,UnitDropdownCell,blankEntry,entryOf,priceText,itemLabel,type ItemEntry} from "./outsourcing-parts";
 
 export function outsourcingErrorMessage(error: unknown): string {
   if (error instanceof ApiClientError) {
@@ -105,12 +107,12 @@ export function ContractorWorkspace({ contractors, onChanged, onEditingChange, n
   const [history, setHistory] = useState<{ price: ContractorPrice; rows: readonly ContractorPriceHistoryEntry[] } | null>(null);
   const [busy, setBusy] = useState(false);
   const [search, setSearch] = useState("");
-  const [openOnly, setOpenOnly] = useState(true);
+  const [scope, setScope] = useState<ActiveScope>("active");
   const priceFormId = useId();
   const formId = useId();
   const { canLeave, confirm, confirmationDialog } = useEditorGuard(draft, busy, onEditingChange);
 
-  const shown = contractors.filter((row) => (!openOnly || row.isActive)
+  const shown = contractors.filter((row) => inActiveScope(scope, row.isActive)
     && (!search.trim() || [row.displayName, row.legalName, row.phone, row.phone2, row.taxId].some((v) => v?.includes(search.trim()))));
 
   useEffect(() => {
@@ -281,11 +283,12 @@ export function ContractorWorkspace({ contractors, onChanged, onEditingChange, n
     </Dialog> : null}
     <div className="cy-md" data-pane={pane.pane}>
       <section className="cy-op-panel cy-md-list" aria-label="協力廠商清單">
-        <ListToolbar compact={compact} search={search} onSearch={setSearch} searchLabel="搜尋協力廠商" placeholder="搜尋名稱、電話、統編" createLabel="＋ 新增協力廠商" onCreate={() => void startCreate()} busy={busy}
-          openOnly={{ value: openOnly, onChange: setOpenOnly, label: "顯示使用中" }} count={shown.length}/>
+        <ListTools create={{ label: "＋ 新增廠商", disabled: busy, onClick: () => void startCreate() }} search={{ value: search, onChange: setSearch, label: "搜尋協力廠商", placeholder: "名稱、電話、統編" }} count={shown.length}>
+          <CycleButton label="使用狀態" options={ACTIVE_SCOPES} value={scope} onChange={setScope} />
+        </ListTools>
         <div className="cy-op-list">
           {listRows}
-          {shown.length === 0 ? <div className="cy-op-empty">{contractors.length ? "沒有符合條件的協力廠商。" : "尚無協力廠商，請按「＋ 新增協力廠商」。"}</div> : null}
+          {shown.length === 0 ? <div className="cy-op-empty">{contractors.length ? "沒有符合條件的協力廠商。" : "尚無協力廠商，請按「＋ 新增廠商」。"}</div> : null}
         </div>
       </section>
       <section className="cy-op-panel cy-md-detail">
@@ -353,10 +356,10 @@ export function BomWorkspace({ boms, onChanged, onEditingChange, notify, reportE
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState(false);
   const [search, setSearch] = useState("");
-  const [openOnly, setOpenOnly] = useState(true);
+  const [scope, setScope] = useState<ActiveScope>("active");
   const { canLeave, confirm, confirmationDialog } = useEditorGuard(draft, busy, onEditingChange);
 
-  const shown = boms.filter((row) => (!openOnly || row.isActive)
+  const shown = boms.filter((row) => inActiveScope(scope, row.isActive)
     && (!search.trim() || [row.finishedItemNo, row.finishedItemName].some((v) => v.includes(search.trim()))));
 
   useEffect(() => {
@@ -481,8 +484,9 @@ export function BomWorkspace({ boms, onChanged, onEditingChange, notify, reportE
     {confirmationDialog}
     <div className="cy-md" data-pane={pane.pane}>
       <section className="cy-op-panel cy-md-list" aria-label="BOM 清單">
-        <ListToolbar compact={compact} search={search} onSearch={setSearch} searchLabel="搜尋 BOM" placeholder="搜尋品號、品名" createLabel="＋ 新增 BOM" onCreate={() => void startCreate()} busy={busy}
-          openOnly={{ value: openOnly, onChange: setOpenOnly, label: "顯示使用中" }} count={shown.length}/>
+        <ListTools create={{ label: "＋ 新增 BOM", disabled: busy, onClick: () => void startCreate() }} search={{ value: search, onChange: setSearch, label: "搜尋 BOM", placeholder: "品號、品名" }} count={shown.length}>
+          <CycleButton label="使用狀態" options={ACTIVE_SCOPES} value={scope} onChange={setScope} />
+        </ListTools>
         <div className="cy-op-list">
           {listRows}
           {shown.length === 0 ? <div className="cy-op-empty">{boms.length ? "沒有符合條件的 BOM。" : "尚無 BOM，請按「＋ 新增 BOM」。"}</div> : null}

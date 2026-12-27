@@ -10,7 +10,8 @@ const mobile=read("src/ui/mobile/mobile.css","utf8");
 const css=read("src/runtime/modules/hr-operational.css","utf8");
 test("HR phone nav, list and employee editor use shared owners",()=>{
  assert.match(hr,/<ModuleSections label="人事頁籤"/);
- assert.match(hr,/<DataViewToolbar searchValue=\{query\}/);
+ // V0.34.37：人員清單改用電腦、手機同一套的 ListTools；沒勾狀態時只列試用、在職。
+ assert.match(hr,/<ListTools create=\{\{label:"＋ 新增員工"/);assert.match(hr,/picked\("s:"\) \|\| "probation,active"/);
  assert.match(hr,/<ResultRow key=\{row\.id\}/);
  assert.match(hr,/<ActionBar>/);
  assert.match(hr,/<OverflowMenu items=/);

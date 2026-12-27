@@ -43,13 +43,13 @@ const lists={
  "/hr/employees":[person(1,"E001","王小明","active","台中門市"),person(2,"E002","陳大文","active",null),person(3,"E003","歐陽小美","probation","台中門市"),person(4,"E004","林示範","leave","高雄門市"),person(5,"E005","張範例","terminated",null)],
 };
 const plain={"/customers/lookups":{actor:{appMemberId:1,employeeNo:"A001",displayName:"示範"},departments:[],customerCategories:kinds,customerStatuses:statuses,regions,owners:[{id:1,employeeNo:"A001",displayName:"王小明",isActive:true},{id:2,employeeNo:"A002",displayName:"陳大文",isActive:true}],employees:[],salesEmployees:[]},
- "/items/lookups":{itemCategories:[],erpCategories,erpCategoryGroups:{A:"醫療器材",B:"書籍",C:"保健用品",D:"模型掛圖",E:"其他",F:"零配件",G:"維修訂製"},nameTags:tags,nameTagsInUse:Object.keys(tags)},"/items/platforms":[],
+ "/items/lookups":{itemCategories:[],erpCategories,erpCategoryGroups:{A:"醫療器材",B:"書籍",C:"保健用品",D:"模型掛圖",E:"其他",F:"零配件",G:"維修訂製"},nameTags:tags,nameTagsInUse:Object.keys(tags)},"/items/platforms":[],"/ordering/suppliers":[["A001","示範印刷廠","A","印刷","01","月結30天"],["A002",LONG,"A","印刷","02","貨到付款"],["B001","示範包材行","B","包材","01","月結30天"],["B002","示範舊廠商","B","包材",null,null]].map(([supplierNo,shortName,category,categoryName,paymentTerm,paymentTermName],i)=>({id:i+1,supplierNo,shortName,fullName:shortName,taxId:null,category,categoryName,paymentTerm,paymentTermName,purchaser:"E01",purchaserName:"王小明",erpMissingSince:i===3?at:null})),
  "/orders/lookups":{actor:{appMemberId:1},customers:[],items:[],employees:[]},"/defects/lookups":{actor:{appMemberId:1},customers:[],items:[],employees:[]},
  "/worklogs/configuration":{actorId:1,canReview:true,people:[{id:1,name:"王小明",enabled:true}],categories:[],types:[],platforms:[],scoringRows:[]},
  "/outsourcing/lookups":{items:[],contractors:[]},"/outsourcing/stock":{items:[],stockRevision:null},"/outsourcing/stock/groups":{items:[]},
  "/ordering/sources":[],"/ordering/pending":[],"/ordering/drafts/open":{drafts:[],order:null},"/ordering/vendors/status":[],"/ordering/preferences/vendors":[],"/hr/lookups":{stores:[],members:[],jobTitles:[]}};
 const bare=new Set(["/ordering/orders","/store/stocktake"]);
-const shots=[["customer"],["item"],["sales"],["defect"],["worklog"],["ordering",/^叫貨(單|紀錄)/],["stocktake"],["outsourcing"],["outsourcing",/^對帳/,"statements"],["outsourcing",/^協力廠商/,"contractors"],["outsourcing",/^BOM/,"boms"],["hr"]];
+const shots=[["customer"],["item"],["sales"],["defect"],["worklog"],["ordering",/^叫貨(單|紀錄)/],["stocktake"],["outsourcing"],["outsourcing",/^對帳/,"statements"],["outsourcing",/^協力廠商/,"contractors"],["outsourcing",/^BOM/,"boms"],["hr"],["supplier"]];
 const vite=spawn(process.execPath,[root+"node_modules/.bin/vite",root+"scripts/visual","--config",root+"scripts/visual/vite.config.ts","--port",String(port)],{cwd:root,stdio:"ignore"});
 const browser=await chromium.launch();let bad=0;
 try{
@@ -65,7 +65,9 @@ try{
    if(process.env.DEBUG)console.log("未回應",path);});
   await p.goto(origin+"/list-rows.html?page="+page);await p.waitForTimeout(900);
   if(tab){const target=p.getByRole("tab",{name:tab}).or(p.getByRole("button",{name:tab})).filter({visible:true}).first();if(await target.count())await target.click();else{const s=p.locator("select").filter({visible:true}).first();const o=!await s.count()?null:await s.locator("option").evaluateAll((els,re)=>els.find(e=>new RegExp(re).test(e.textContent))?.value,tab.source);if(o)await s.selectOption(o)}await p.waitForTimeout(600)}
-  for(const label of ["顯示全部"]){const b=p.getByRole("button",{name:label}).filter({visible:true});if(name!=="hr"&&await b.count()){await b.first().click();await p.waitForTimeout(400)}}
+  // 讓清單列出全部：叫貨按「顯示全部」，代工單、協力廠商、BOM 把「未結案／使用中」換到「全部」。
+  const all=p.getByRole("button",{name:"顯示全部"}).filter({visible:true});if(await all.count()){await all.first().click();await p.waitForTimeout(400)}
+  if(["outsourcing","contractors","boms"].includes(name))for(let i=0;i<2;i++){const c=p.locator(".cy-cycle-button").filter({visible:true});if((await c.innerText()).trim()==="全部")break;await c.click()}
   const rows=p.locator(".cy-result-row").filter({visible:true});
   if(!await rows.count()){bad++;console.log("沒有清單列",name,width);await p.screenshot({path:`${out}/${name}-${width}-empty.png`});await p.close();continue}
   if(width>820){await rows.first().click();await p.waitForTimeout(300);await p.mouse.move(0,0)}
@@ -84,10 +86,16 @@ try{
    await menu.getByRole("tab",{name:"零配件"}).click();await menu.getByRole("checkbox",{name:"拔罐槍零件"}).check();await check("零配件");
    await p.mouse.click(5,5);await p.locator(".cy-list-tool").nth(1).click();await menu.getByRole("checkbox",{name:"正常"}).check();await check("標籤");await p.mouse.click(5,5);
   }
-  if(name==="sales"&&process.env.TOOLS){
-   await p.locator(".cy-list-tool").first().click();const menu=p.locator(".cy-filter-menu");await menu.getByRole("checkbox",{name:"待 ERP"}).check();await menu.getByRole("checkbox",{name:"待貨"}).check();await p.waitForTimeout(400);
-   const box=await menu.evaluate(e=>({寬:e.offsetWidth,高:e.offsetHeight,出界:e.getBoundingClientRect().right>innerWidth||e.getBoundingClientRect().bottom>innerHeight}));
-   if(box.出界||!asked.some(q=>q.getAll("statusCode").join()==="created,waiting_stock"))bad++;console.log("狀態",width,JSON.stringify(box));await p.screenshot({path:`${out}/open-${width}.png`});await p.mouse.click(5,5);
+  const tools=p.locator(".cy-list-tools").filter({visible:true});
+  if(await tools.count()){const wrong=await tools.evaluate(e=>[...e.querySelectorAll(":scope>button,:scope>select,:scope>input")].filter(x=>x.scrollWidth>x.clientWidth+1||x.offsetHeight!==(innerWidth>820?32:40)).map(x=>`${x.textContent.slice(0,12)||x.placeholder} ${x.scrollWidth}/${x.clientWidth} 高${x.offsetHeight}`));if(wrong.length){bad++;console.log("工具區擠出或高度不同",name,width,wrong.join("；"))}}
+  if(process.env.TOOLS&&!["item","customer"].includes(name)&&await tools.count()&&await tools.locator(".cy-list-tool[aria-haspopup]").count()){
+   const menu=p.locator(".cy-filter-menu"),tabs=menu.getByRole("tab");await tools.locator(".cy-list-tool[aria-haspopup]").click();
+   for(let i=0;i<Math.max(1,await tabs.count());i++){if(await tabs.count())await tabs.nth(i).click();
+    const boxes=menu.locator(".cy-filter-menu-body input");await boxes.nth(0).check();if(await boxes.count()>1)await boxes.nth(1).check();await p.waitForTimeout(400);
+    const box=await menu.evaluate(e=>({寬:e.offsetWidth,高:e.offsetHeight,出界:e.getBoundingClientRect().right>innerWidth||e.getBoundingClientRect().bottom>innerHeight,擠出:[...e.querySelectorAll(".cy-filter-menu-body,.cy-f-check")].filter(x=>x.scrollWidth>x.clientWidth+1).length}));
+    if(box.出界||box.擠出)bad++;console.log("篩選",name,width,JSON.stringify(box));await p.screenshot({path:`${out}/${name}-open${i||""}-${width}.png`})}
+   if(name==="sales"&&!asked.some(q=>q.getAll("statusCode").join()==="created,issued")){bad++;console.log("沒有送出複選狀態")}
+   await p.mouse.click(5,5);
   }
   if(name==="customer"&&process.env.TOOLS){
    const shot=suffix=>p.screenshot({path:`${out}/customer-${width}-${suffix}.png`}),menu=p.locator(".cy-filter-menu");

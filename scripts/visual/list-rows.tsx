@@ -10,6 +10,7 @@ import {OrderingPage} from "../../src/runtime/modules/OrderingPage";
 import {StoreStocktake} from "../../src/runtime/modules/StoreStocktake";
 import {OutsourcingOperationalPage} from "../../src/runtime/modules/OutsourcingOperationalPage";
 import {HrOperationalPage} from "../../src/runtime/modules/HrOperationalPage";
+import {SupplierPage} from "../../src/runtime/modules/supplier/SupplierPage";
 import {FeedbackProvider} from "../../src/ui/feedback/FeedbackProvider";
 import {UnsavedChangesBoundary} from "../../src/ui/foundation/useUnsavedChangesGuard";
 import "../../src/app.css";
@@ -20,6 +21,6 @@ import "../../src/ui/mobile/mobile.css";
 import.meta.glob(["../../src/**/*.css","!../../src/**/print*.css"],{eager:true});
 const pages:Record<string,()=>ReactNode>={customer:()=><CustomerOperationalPage role="ADMIN"/>,item:()=><ItemOperationalPage/>,sales:()=><SalesOrderOperationalPage/>,
  defect:()=><DefectOperationalPage/>,worklog:()=><WorkLogOperationalPage/>,ordering:()=><OrderingPage/>,stocktake:()=><StoreStocktake role="ADMIN"/>,
- outsourcing:()=><OutsourcingOperationalPage/>,hr:()=><HrOperationalPage/>};
+ outsourcing:()=><OutsourcingOperationalPage/>,hr:()=><HrOperationalPage/>,supplier:()=><SupplierPage role="ADMIN"/>};
 createRoot(document.getElementById("root")!).render(<FeedbackProvider><UnsavedChangesBoundary><main className="cy-shell-main" style={{maxWidth:1440,margin:"auto",padding:12}}>
  {pages[new URLSearchParams(location.search).get("page")??"customer"]()}</main></UnsavedChangesBoundary></FeedbackProvider>);

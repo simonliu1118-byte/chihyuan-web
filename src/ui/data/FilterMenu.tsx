@@ -1,11 +1,12 @@
-import { useState, type KeyboardEvent } from "react";
+import { useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { CheckField } from "../forms/Field";
-import type { CheckFilterGroup, CheckFilterOption } from "./CheckFilter";
 import { useFilterPopover } from "./useFilterPopover";
 import "./filter-menu.css";
 
-export interface FilterSection { key: string; label: string; /** 有 label 的組自成一列、可整組勾選（例：北部）。 */ groups: readonly CheckFilterGroup[]; /** 上方多一個「…全選」勾選框。 */ selectAll?: string }
+export interface FilterOption { value: string; label: string; /** 畫面上的樣子（例：彩色標籤）；不給就用 label。 */ view?: ReactNode }
+export interface FilterGroup { key: string; /** 有 label 的組可整組勾選。 */ label?: string; options: readonly FilterOption[] }
+export interface FilterSection { key: string; label: string; /** 有 label 的組自成一列、可整組勾選（例：北部）。 */ groups: readonly FilterGroup[]; /** 上方多一個「…全選」勾選框。 */ selectAll?: string }
 
 const chevron = <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="3.4" aria-hidden="true"><path d="M5 9l7 7 7-7" /></svg>;
 
@@ -23,7 +24,7 @@ export function FilterMenu({ label = "篩選", sections, value, onChange }: {
   const picked = new Set(value);
   const optionsOf = (section: FilterSection) => section.groups.flatMap(group => group.options);
   const all = shown.flatMap(optionsOf);
-  const countOf = (options: readonly CheckFilterOption[]) => options.filter(option => picked.has(option.value)).length;
+  const countOf = (options: readonly FilterOption[]) => options.filter(option => picked.has(option.value)).length;
   const total = countOf(all);
   const set = (values: readonly string[], on: boolean) => {
     const next = new Set(value);
@@ -38,9 +39,9 @@ export function FilterMenu({ label = "篩選", sections, value, onChange }: {
     setActiveKey(shown[next]!.key);
     (event.currentTarget.parentElement?.children[next] as HTMLElement | undefined)?.focus();
   };
-  const check = (option: CheckFilterOption) => <CheckField key={option.value} label={option.view ?? option.label} aria-label={option.label}
+  const check = (option: FilterOption) => <CheckField key={option.value} label={option.view ?? option.label} aria-label={option.label}
     checked={picked.has(option.value)} onChange={event => set([option.value], event.target.checked)} />;
-  const checkAll = (text: string, options: readonly CheckFilterOption[]) => { const count = countOf(options);
+  const checkAll = (text: string, options: readonly FilterOption[]) => { const count = countOf(options);
     return <CheckField label={text} checked={count === options.length} ref={node => { if (node) node.indeterminate = count > 0 && count < options.length; }}
       onChange={event => set(options.map(option => option.value), event.target.checked)} />; };
   const single = shown.length === 1;

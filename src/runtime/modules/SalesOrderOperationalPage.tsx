@@ -3,7 +3,7 @@ import { DateInput } from "../../ui/forms/DateInput";
 import {Field,CheckField,FormSection} from "../../ui/forms/Field";
 import { formatItem } from "../../ui/foundation/format";
 import { formatDate } from "../../ui/foundation/format";
-import { FilterMenu } from "../../ui/data/FilterMenu";
+import { StatusMenu } from "../../ui/data/StatusMenu";
 import { ListTools } from "../../ui/data/ListTools";
 import { orderTone } from "./status-flow";
 import { StatusChip } from "../../ui/primitives/StatusChip";
@@ -531,9 +531,8 @@ export function SalesOrderOperationalPage() {
           <ListTools create={{ label: "＋ 新增工單", disabled: busy, onClick: () => void startCreate() }}
             search={{ value: query, onChange: setQuery, label: "搜尋工單", placeholder: "工單、ERP 單號、客戶" }}
             count={rows.length} hasMore={paging.hasMore} loading={loadingList}>
-            <FilterMenu label="狀態" value={statusFilter} onChange={codes => setStatusFilter(codes as SalesWorkOrderStatusCode[])}
-              sections={[{ key: "status", label: "狀態", groups: [{ key: "all", options: (Object.keys(statusText) as (keyof typeof statusText)[]).map(code => ({
-                value: code, label: statusText[code], view: <><StatusChip tone={orderTone[code]}>{statusText[code]}</StatusChip>{statusCounts ? <span className="cy-filter-menu-count">{statusCounts[code] ?? 0}</span> : null}</> })) }] }]} />
+            <StatusMenu value={statusFilter} onChange={setStatusFilter} counts={statusCounts}
+              options={(Object.keys(statusText) as (keyof typeof statusText)[]).map(code => ({ code, label: statusText[code], tone: orderTone[code] }))} />
           </ListTools>
           <div className="cy-op-list">
             {rows.map(row=><ResultRow key={row.id} lead={formatDate(row.orderDate)} name={row.customerNameSnapshot}

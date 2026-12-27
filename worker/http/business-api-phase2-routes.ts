@@ -203,16 +203,12 @@ function workLogSearch(url: URL): WorkLogSearchQuery {
   const from = dateQuery(url.searchParams.get("dateFrom"), "dateFrom");
   const to = dateQuery(url.searchParams.get("dateTo"), "dateTo");
   assertDateRange(from, to, "dateTo");
-  const statusRaw = url.searchParams.get("statusCode");
-  let statusCode: WorkLogStatusCode | undefined;
-  if (statusRaw) {
-    if (!WORKLOG_STATUSES.has(statusRaw as WorkLogStatusCode)) throw new FieldValidationError({ statusCode: "狀態無效" });
-    statusCode = statusRaw as WorkLogStatusCode;
-  }
+  const statusCodes = [...new Set(url.searchParams.getAll("statusCode").filter(Boolean))] as WorkLogStatusCode[];
+  if (statusCodes.some((code) => !WORKLOG_STATUSES.has(code))) throw new FieldValidationError({ statusCode: "狀態無效" });
   return {
     q: url.searchParams.get("q")?.trim() || undefined,
     employeeId: positiveInteger(url.searchParams.get("employeeId"), "employeeId"),
-    statusCode,
+    statusCodes: statusCodes.length ? statusCodes : undefined,
     typeCode: url.searchParams.get("typeCode")?.trim() || undefined,
     dateFrom: from,
     dateTo: to,

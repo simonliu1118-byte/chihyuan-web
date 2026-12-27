@@ -10,8 +10,8 @@ const modules=[
 test("early modules retain shared phone list, filter, action and desktop list",()=>{
  for(const {code,label} of modules){
   assert.match(code,/const compact\s*=\s*useCompactLayout\(\)/,label);
-  // V0.33.18: 代工單／協力廠商／BOM share ListToolbar (outsourcing-parts.tsx), which renders DataViewToolbar on phones.
-  assert.match(code,/<DataViewToolbar searchValue=\{|<ListToolbar compact=\{compact\}|<ListTools create=\{/,label);
+  // V0.34.37：四個清單的工具區都用 ListTools，電腦與手機同一套。
+  assert.match(code,/<ListTools create=\{/,label);assert.doesNotMatch(code,/DataViewToolbar|cy-md-toolbar/,label);
   assert.match(code,/<OverflowMenu items=/,label);
   if(label==="代工單"){
    assert.match(code,/<ResultRow key=\{row\.id\}/,label);
@@ -19,14 +19,11 @@ test("early modules retain shared phone list, filter, action and desktop list",(
    assert.match(code,/<MasterDetailBack/,label);
    assert.match(code,/cy-md-list/,label);
    assert.match(code,/cy-md-detail/,label);
-   assert.match(code,/cy-md-toolbar/,label);
    assert.match(code,/data-pane=\{orderPane\.pane\}/,label);
    assert.match(code,/data-pane=\{statementPane\.pane\}/,label);
   }else{
    assert.match(code,/<ResultRow key=\{row\.id\}/,label);
    assert.match(code,/<ActionBar/,label);
-   // V0.34.36：銷售工單的工具區改用 ListTools，電腦與手機同一套。
-   assert.match(code,/cy-md-toolbar|<ListTools create=\{/,label);
   }
  }
 });

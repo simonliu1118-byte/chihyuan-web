@@ -22,8 +22,9 @@
 | 選顏色 | `ui/forms/ColorSwatches.tsx` | 小畫家式色塊（無文字）：「無」斜線格、固定色、最後一格「自訂」原生顏色選擇器；`onChange` 只在選定時呼叫。日誌平台用列上「修改顏色」按鈕，在按鈕下方開浮動視窗 `.cy-color-popover`（比照門市訂購選日期，不用置中 `Dialog`），點了立即儲存；點外面、Esc 或再點按鈕關閉；手機限寬換行 |
 | 自訂顏色膠囊 | `StatusChip color=…`（`ui/primitives/chip-tones.ts`） | 一律刷淡：淡底、同色邊框、同色系深字（深色主題淺字），對比至少 4.5:1 |
 | 左側清單的一列 | `ResultRow`（`src/ui/data/ResultRow.tsx`，V0.34.23） | 電腦、手機同一個元件，模組只給內容：`lead` 日期／編號、`name` 名稱、`extra` 補充（兩個值上下疊放）、`status` 標籤或 `category` 灰字、`sub` 第二行（只有瑕疵）。名稱 14 粗體，其餘 12，疊放與擠字標籤 11；日期編號黑字、補充灰字；列高 36／手機 44（兩行 52／56）；右欄固定 62 置中；名稱太長先縮成兩行，再不夠才「…」。名稱前的小標籤只放 ERP 品名自帶的 `<標籤>`，自成一欄、垂直置中，名稱第二行不跑到標籤下（V0.34.28）；分類放不下一行時分兩行，上多下少、優先在「/」後斷開（`category-lines.ts`）；網站自己的「停用」放右欄。不得自己排清單列或覆寫樣式（`scripts/list-row-shared.test.mjs` 會擋）；量測與截圖用 `scripts/visual/list-rows-capture.mjs` |
-| 左側清單上方的工具區 | `ListTools`（`src/ui/data/ListTools.tsx`，V0.34.34） | 固定兩列、三等分，電腦手機同一種排法：第一列新增（一格，可省略）＋搜尋；第二列最多兩顆篩選＋筆數。按鈕高 32／手機 40。目前客戶、商品、銷售工單已用，其他模組逐一談定後改用；新清單一律用它，不再用 `DataViewToolbar`。篩選有作用時按鈕變藍並顯示項數 |
+| 左側清單上方的工具區 | `ListTools`（`src/ui/data/ListTools.tsx`，V0.34.34） | 固定兩列、三等分，電腦手機同一種排法：第一列新增（一格，可省略）＋搜尋；第二列最多兩顆篩選＋筆數。按鈕高 32／手機 40。目前客戶、商品、銷售工單、瑕疵、工作日誌、代工單、對帳單、協力廠商、BOM、人事、供應商已用（叫貨、門市盤點另談），其他模組逐一談定後改用；新清單一律用它，不再用 `DataViewToolbar`。篩選有作用時按鈕變藍並顯示項數 |
 | 選項多的清單篩選 | `FilterMenu`（`src/ui/data/FilterMenu.tsx`，V0.34.34） | 左邊類別、右邊只列那一類；有 `label` 的組自成一列、可整組勾選、組間有線；`selectAll` 在上方多一個全選。只有一個類別時不顯示左邊（例：商品標籤）；該類別又只有一組時一項一列，選項右邊可放筆數（例：工單狀態）。複選、立即生效 |
+| 清單的狀態篩選 | `StatusMenu`（`src/ui/data/StatusMenu.tsx`，V0.34.37） | 包 `FilterMenu`：可複選、狀態保留顏色、右邊筆數；沒勾時列哪些由模組決定（瑕疵不含作廢、人事只列試用與在職）。同檔的 `ACTIVE_SCOPES`／`inActiveScope` 給有停用的主檔搭配 `CycleButton`：使用中 → 已停用 → 全部 |
 | 兩三個選項輪流切換 | `CycleButton`（`src/ui/data/ListTools.tsx`，V0.34.34） | 按一下換下一個，下方小點表示第幾個（例：全部客戶／有客戶代號／無客戶代號） |
 | 狀態燈號 | `StatusLight`（`src/ui/primitives/StatusLight.tsx`，V0.34.34） | 色點＋必填狀態名稱。清單用 `ResultRow` 的 `light`；同一列可用 `box`（方框短字，寬 46）與 `attention`（資料要補，橘字 `--cy-attention`） |
 | 一般資料表 | `.cy-op-table`（app.css） | 項次欄、精簡內距；需要展開時用同表格內展開（見修改紀錄 `ChangeLogList`） |
@@ -167,7 +168,6 @@
 | 寬表格（舊，禁止新用） | **手機不可再用**，改用下方 `CompactTable`；現有 `cy-rt` 只留在桌機分支，`scripts/phone-no-cards.test.mjs` 會擋下新用法。原用法：在 `<table>` 加 `cy-rt`，每個 `td` 加 `data-label`；可選 `data-priority="title"`（卡片標題）、`"wide"`（整列寬）、`"hide"`（只在桌機顯示） | 每列變一張兩欄卡片 | 不變 |
 | 手機緊密表格 | `CompactTable`（`src/ui/data/CompactTable.tsx`）：`columns` 欄名一次、`rows` 一筆一列；`lines` 多品項合併儲存格；`actions` 每筆固定操作列（操作不可放進展開內容）；`details`／`expansion` 按 › 展開；`below` 操作紀錄；`summary` 加減項與合計；`attributes` 每筆的 data-*（拖曳目標）；`head` 欄頭控制項（全選）；`onSelect`「選一筆」的清單點整列 | 多筆同欄位、要上下對照的手機清單用這個，不可再用一筆一張大卡片（V0.34.18）；點進去看的清單維持 `ListRow`，欄位超過一列放得下時把次要欄位移到 `actions` 列或 `details`；頁面以 `useCompactLayout()` 切換，操作與規則和桌機表格共用同一個函式；桌機是圖示的操作，手機也用圖示 | 桌機維持各頁完整表格 |
 | 手機版面選擇 | 依 `PROJECT_RULES.md` §4：禁止一筆一張大卡片，依內容四選一：(1) 多筆同欄位要對照 → `CompactTable`；(2) 整列點進去看的清單 → `ResultRow`（非左側清單用 `ListRow`）；(3) 一筆多個輸入欄 → 格線輸入區塊（例：出勤登打、工作日誌計分）；(4) 只有一筆 → 「名稱／數值」兩欄表格 | 新頁面與改版都先選版面再做；操作固定在列上，不可藏在展開內容（V0.34.20） | 桌機維持各頁完整表格 |
-| 複選篩選 | `CheckFilter`（`src/ui/data/CheckFilter.tsx`）：`groups` 分組選項（有 `label` 的組可整組勾）、`allLabel` 沒勾時的文字、`inline` 給手機篩選面板 | 清單要同時選多個條件時用，勾了立即生效；手機放進 `DataViewToolbar` 的「篩選」面板直接攤開 | 外觀同下拉選單，點開是浮動勾選清單 |
 | 列排序 | `useRowReorder`（`src/ui/actions/useRowReorder.tsx`）：`handle(id,name)` 手把、`rowProps(id)` 桌機列、`target(id)` 手機列的 `attributes` | 可排序的表格一律「項次＋手把」，不用數字排序欄，也不放上移／下移按鈕；滑鼠、觸控、方向鍵都由它處理 | 頁面負責順序與儲存 |
 | 寬表格（清單式） | `cy-rt cy-rt-list`：`data-priority="title"` 第一行左、`data-rt="end"` 第一行右、`data-rt="meta"` 第二行左（手機專用的摘要格，桌機自動隱藏）、`data-rt="action"` 第二行右；其他欄 `data-priority="hide"` | 每列兩行的精簡清單（同一張卡片內以分隔線區隔），適合項目多的明細 | 不變 |
 
@@ -210,7 +210,7 @@
 - `src/runtime/modules/OutsourcingFlowView.tsx`：代工單右側明細（標題列、發料→收回驗收→入庫→計價四步驟、成品表、收回驗收與入庫表、可收合發料紀錄）與清單進度條 `ListProgress`；入庫進度共用 `.cy-out-progress` 條。
 - `src/runtime/modules/OutsourcingFlowDialogs.tsx`：收回驗收（`EntryTable` 列：點收｜單位｜合格｜退回重做｜接收扣款｜扣款方式｜扣款值｜原因｜其中重做回收；合格預設跟著點收算，合計不符時該列下方以紅字提示）、入庫、入庫單明細三個視窗內容。
 - 狀態標籤沿用 `StatusChip` 語氣：待發料／待入庫＝警示（等我們處理）、生產中＝資訊、重做中＝危險、已交齊＝成功、已結案＝中性；清單依旗標篩選，一張單可同時命中多個篩選。
-- 五頁籤（V0.33.18 起）：代工單｜對帳付款｜代工庫存｜協力廠商｜BOM；不再有「基本資料」頁籤與其 `SegmentedControl`。協力廠商與 BOM 在 `OutsourcingMasterData.tsx`。三個左側清單（代工單、協力廠商、BOM）每筆一行；協力廠商與 BOM 預設隱藏停用項目，沿用共用資料工具列的 `openOnly` 切換（標籤「顯示使用中」，與人事員工清單同一做法）；代工單狀態為單一下拉（含筆數），預設「未結案」。協力廠商詳情標題列為「修改」＋（「刪除」或「停用／啟用」），修改模式為「取消／儲存」；主檔為六欄表格。單價欄位為品號｜成品｜單價｜計價單位｜生效日｜操作，含「調價」與「歷史」視窗；BOM 料件表使用品號品名關聯查詢與單位下拉，不顯示庫存。代工單詳情的「結案／重新開啟／刪除」桌面並排按鈕、手機收進「…」選單。
+- 五頁籤（V0.33.18 起）：代工單｜對帳付款｜代工庫存｜協力廠商｜BOM；不再有「基本資料」頁籤與其 `SegmentedControl`。協力廠商與 BOM 在 `OutsourcingMasterData.tsx`。三個左側清單（代工單、協力廠商、BOM）每筆一行；工具區自 V0.34.37 起用 `ListTools`：協力廠商與 BOM 以 `CycleButton` 切換使用中／已停用／全部；代工單以 `CycleButton` 切換未結案／全部，另有可複選的「狀態」，勾了狀態時只看勾的。協力廠商詳情標題列為「修改」＋（「刪除」或「停用／啟用」），修改模式為「取消／儲存」；主檔為六欄表格。單價欄位為品號｜成品｜單價｜計價單位｜生效日｜操作，含「調價」與「歷史」視窗；BOM 料件表使用品號品名關聯查詢與單位下拉，不顯示庫存。代工單詳情的「結案／重新開啟／刪除」桌面並排按鈕、手機收進「…」選單。
 
 ### WO-0.16.0 商品主檔與共用格子內價格表
 - 商品檢視與編輯共用 `RecordSheet` 與 `Field`；基準單位換算及批發多列價格仍由商品表單 owner 管理，不另外建立儲存層。
