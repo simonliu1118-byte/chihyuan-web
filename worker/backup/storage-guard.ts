@@ -6,7 +6,8 @@ export function storageCheck(value: unknown, code: string): asserts value {
 export function objectKey(key: string): void {
   const parts = key.split("/");
   storageCheck(parts.length === 3 && parts[0] === "cyweb" && BACKUP_ID.test(parts[1])
-    && ["data.json", "manifest.json"].includes(parts[2]), "BACKUP_STORAGE_KEY_INVALID");
+    // data.json: one-file backups made before V0.34.32. data-0001.json and on: the files of a split backup.
+    && /^(manifest|data|data-\d{4})\.json$/.test(parts[2]), "BACKUP_STORAGE_KEY_INVALID");
 }
 export function objectPrefix(prefix: string): void {
   storageCheck(prefix === "cyweb/" || (prefix.endsWith("/") && BACKUP_ID.test(prefix.slice(6, -1))

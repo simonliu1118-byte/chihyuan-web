@@ -347,7 +347,7 @@ production shortcut or point the target at the live D1.
 
 After the real provider and isolated recovery evidence is recorded, enable the
 separate backup schedule. Every scheduled job runs inside the single `*/5 * * * *` CY Web cron (V0.9.86):
-the catalog at UTC 19:00 and the opt-in backup at UTC 19:30 (Taiwan 03:30, retried 19:45); the backup adds no cron trigger. The backup schedule was enabled on 2026-11-03. Application retention remains R2 30 days
+the catalog at UTC 19:00 and the opt-in backup in steps from UTC 19:30 to 21:55 except 20:00 (Taiwan 03:30–05:55); the backup adds no cron trigger. The backup schedule was enabled on 2026-11-03. Application retention remains R2 30 days
 and GCS 182 days, with GCS scheduled Wednesday/Sunday Taiwan time. Current rollout
 state and missing inputs belong in root TODO.
 

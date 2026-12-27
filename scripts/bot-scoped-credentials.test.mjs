@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {botCenterFixture as fixture} from './test-support/bot-center-fixture.mjs';
 import {build} from 'esbuild';
-const bundle=await build({entryPoints:['worker/backup/portable-backup.ts'],bundle:true,write:false,platform:'node',format:'esm'});
+const bundle=await build({entryPoints:['scripts/test-support/portable-backup.ts'],bundle:true,write:false,platform:'node',format:'esm'});
 const backup=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].text).toString('base64'));
 
 const ok=result=>{assert.equal(result.status,200,JSON.stringify(result.body));return result.body.data};

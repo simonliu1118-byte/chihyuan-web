@@ -229,7 +229,7 @@ test("single-sheet refresh cannot archive other sheets and archive data survives
    details:[{sheetNo:"990001",rows:[f.row("00001","B1","2")]}],elapsedMs:20,agentVersion:"synthetic"});
   assert.equal(done.status,200,JSON.stringify(done));assert.equal((await f.sheet("990002")).status,200);
   await completeInventory(f);
-  const backup=await build({entryPoints:["worker/backup/portable-backup.ts"],bundle:true,write:false,platform:"node",format:"esm"});
+  const backup=await build({entryPoints:["scripts/test-support/portable-backup.ts"],bundle:true,write:false,platform:"node",format:"esm"});
   const {exportPortableBackup,restoreIntoEmptyDatabase}=await import("data:text/javascript;base64,"+Buffer.from(backup.outputFiles[0].text).toString("base64"));
   const bundle=await exportPortableBackup(f.db,{workspaceScope:"synthetic",appVersion:"0.12.1"});
   // Restore targets must be empty; fixture's member/grant/credential rows are synthetic seeds.

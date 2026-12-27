@@ -11,7 +11,7 @@ const {handleBusinessApiRoute}=await compiled('worker/http/business-api-routes.t
 const {ItemService}=await compiled('worker/item/item-service.ts');
 const {ItemPersistence}=await compiled('worker/item/item-persistence.ts');
 const {normalizeUpdateItemRequest}=await compiled('worker/item/item-validation.ts');
-const backup=await compiled('worker/backup/portable-backup.ts');
+const backup=await compiled('scripts/test-support/portable-backup.ts');
 const input={itemNo:'TEST-MARGIN',name:'合成商品',baseUnit:'個',cost:'100',costTaxMode:'exclusive',storePrice:'210',clinicPrice:'180',
  wholesalePrices:[{condition:'300個以上',unit:'個',price:'160',sortOrder:0},{unit:'盒',price:'1260',sortOrder:1}],onlinePrices:[{platformId:1,price:'220'}],
  unitConversions:[{fromUnit:'盒',quantity:'6',toUnit:'個',sortOrder:0}]};

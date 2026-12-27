@@ -6,7 +6,7 @@ import {compiled} from "./test-support/hr-ui-fixture.mjs";
 const {HrService}=await compiled("worker/hr/hr-service.ts");
 const {handleHrRoute}=await compiled("worker/http/hr-routes.ts");
 const {completedYears}=await compiled("shared/hr-employee-profile.ts");
-const {exportPortableBackup,restoreIntoEmptyDatabase}=await compiled("worker/backup/portable-backup.ts");
+const {exportPortableBackup,restoreIntoEmptyDatabase}=await compiled("scripts/test-support/portable-backup.ts");
 const ctx={actor:1,now:"2026-12-10T03:00:00Z",requestId:"synthetic-hr-profile"};
 const employee={employeeNo:"DEMO9001",name:"示範人員",nationalId:"A123456789",gender:"男",birthDate:"1995-12-11",
   mobile:"0900000000",mailingAddress:"示範地址",registeredAddress:"示範地址",hireDate:"2021-01-01",

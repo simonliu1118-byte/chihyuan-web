@@ -643,7 +643,7 @@ Per BD-044 through BD-050:
 - GCS is the lower-frequency cross-cloud disaster-recovery tier;
 - one logical backup is exported from D1 once and the exact same bytes/manifest/hash are reused across provider copies;
 - `BackupService` / provider boundaries own create/list/verify/restore/retention behavior;
-- backup sets use the portable `CYBackupSet` outer contract with `manifest.json + data.json` and SHA-256/read-back verification;
+- backup sets use the portable `CYBackupSet` outer contract (`manifest.json` plus `data-0001.json` and on; one `data.json` before V0.34.32) and SHA-256/read-back verification;
 - restore is Super Admin-only and double-confirmed;
 - provider credentials and production infrastructure identifiers remain outside Public Git.
 
@@ -809,3 +809,5 @@ V0.33.16（0098）人事月結：`hr_month_closes(store_id,month)`（`closed_at`
 `0117_customer_erp_sync_codes.sql`（V0.34.29）：`regions` 新增 `CYX` 嘉義縣/市（南部）、`NET` 網路與 `INTL` 國際（新區域 `OTHER` 其他），對應 ERP 通路別 CYI／E／INT；`customer_erp_sync_runs` 新增 `codes_json`（成功同步時目前 ERP 客戶的業務人員／型態別／通路別各代號、客戶數與是否對得到網站成員／客戶分類／地區，`json_valid`）。
 
 `0118_supplier_erp_sync.sql`（V0.34.30）：新增 `suppliers`（ERP 供應廠商主檔：`supplier_no` UNIQUE、`short_name`、`full_name`、`tax_id`、`erp_profile_json`（非空 ERP 欄位，`json_valid`）、`erp_synced_at`、`erp_missing_since`（ERP 已刪除）、`site_note`（網站備註，最多 1000 字）、`revision`、`updated_at`、`updated_by`）與索引 `idx_suppliers_erp_sync_range`；新增 `supplier_erp_sync_runs`（全量同步紀錄，`kind='SUPPLIER_SYNC'`）與 `supplier_erp_sync_pages`（暫存，不備份）；重建 `erp_item_queries`：`query_type` 加 `SUPPLIER_SYNC`，7 個索引照舊。供應商只由同步建立，與叫貨的廠商 `ordering_sources` 無關聯。
+
+`0119_backup_parts.sql`（V0.34.32）：新增 `backup_chunks`（備份匯出與隔離還原的暫存 JSON 片段，主鍵 `backup_id, seq`，用完即清）與 `backup_rehearsals`（一次隔離還原驗證的階段、進度、當日寫入筆數與可再繼續的時間；索引 `idx_backup_rehearsals_active`），兩者都不備份；`backup_sets` 新增 `format_version`（2 = 單一 data.json，3 = 分檔）、`part_count`、`manifest_json`（進行中才有）；`backup_copies` 新增 `uploaded_parts`、`verified_parts`。

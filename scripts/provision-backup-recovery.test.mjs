@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { nonSeedRowCondition, MIGRATION_SEEDS } from "../shared/backup-migration-seeds.ts";
-import { provisionBackupRecovery, RECOVERY_ROTATION_CONFIRMATION } from "./provision-backup-recovery.mjs";
+import { provisionBackupRecovery, RECOVERY_LIMITS, RECOVERY_ROTATION_CONFIRMATION } from "./provision-backup-recovery.mjs";
 const primary = "11111111-1111-4111-8111-111111111111";
 const isolated = "22222222-2222-4222-8222-222222222222";
 const candidate = "33333333-3333-4333-8333-333333333333";
@@ -15,7 +15,7 @@ const migrationNames = fs.readdirSync(new URL("../migrations/", import.meta.url)
 const approval = { CF_RECOVERY_ROTATION_GENERATION: generation,
   CF_RECOVERY_ROTATION_CONFIRMATION: RECOVERY_ROTATION_CONFIRMATION, CF_RECOVERY_ROTATION_OPERATION: "rotate-recovery",
   GITHUB_EVENT_NAME: "workflow_dispatch", GITHUB_REF: "refs/heads/main", GITHUB_ENV: "/tmp/synthetic-environment" };
-function fixture({ bound, inventory = [], created = isolated, used = false, tables = [{ name: "customers" }],
+function fixture({ bound, inventory = [], created = isolated, used = false, inProgress = false, tables = [{ name: "customers" }],
   failQuery = false, schemaMismatch = false, candidateDirty = false, createdHasTables = false,
   appliedMigrations = migrationNames } = {}) {
   const calls = [], migrations = [], masks = [];
@@ -44,6 +44,7 @@ function fixture({ bound, inventory = [], created = isolated, used = false, tabl
         success: true, results: databaseId !== primary && schemaMismatch ? [{ type: "table", name: "unexpected" }]
           : [{ type: "table", name: "customers", tbl_name: "customers", sql: "CREATE TABLE customers (...)" }],
       }];
+      else if (sql.includes("AS in_progress")) result = [{ success: true, results: [{ in_progress: inProgress ? 1 : 0 }] }];
       else result = [{ success: true, results: [{
         used_target: databaseId === justCreated && wasMigrated ? (candidateDirty ? 1 : 0) : (used ? 1 : 0),
       }] }];
@@ -215,4 +216,25 @@ test("primary schema migration lag, unexpected additions or ordering abort rotat
     assert.equal(f.migrations.length, 0);
     assert.ok(f.calls.some(x => x.route === `d1/database/${primary}/query` && x.body?.sql?.includes("d1_migrations")));
   }
+});
+
+test("a deployment between two steps of a restore keeps its target bound and does not touch it", async () => {
+  const tables = [{ name: "backup_chunks" }, { name: "customers" }], inventory = [{ uuid: isolated, name: candidateName }];
+  for (const used of [false, true]) {
+    const f = fixture({ bound: isolated, inventory, tables, used, inProgress: true }), result = await f.run();
+    assert.equal(result.CF_RECOVERY_D1_DATABASE_ID, isolated); assert.equal(result.inProgress, true); assert.equal(result.used, false);
+    assert.equal(f.migrations.length, 0);
+    assert.ok(!f.calls.some(c => /DELETE|DROP|UPDATE|INSERT/.test(c.body?.sql ?? "")));
+  }
+  assert.deepEqual(await fixture({ bound: isolated, inventory, tables, used: true }).run(), { detached: true, used: true, rotated: false });
+  const fresh = fixture({ bound: isolated, inventory, tables });
+  assert.equal((await fresh.run()).inProgress, false); assert.equal(fresh.migrations.length, 1);
+});
+test("the real schema stays far below the sanity limits (128 tables blocked every rotation from autumn 2026)", () => {
+  const sql = new DatabaseSync(":memory:");
+  for (const name of migrationNames) sql.exec(fs.readFileSync(new URL("../migrations/" + name, import.meta.url), "utf8"));
+  const count = where => sql.prepare("SELECT count(*) n FROM sqlite_master WHERE " + where).get().n;
+  assert.ok(count("type='table'") * 2 < RECOVERY_LIMITS.tables); assert.ok(count("1") * 2 < RECOVERY_LIMITS.schemaObjects);
+  assert.ok(migrationNames.length * 2 < RECOVERY_LIMITS.migrations);
+  sql.close();
 });

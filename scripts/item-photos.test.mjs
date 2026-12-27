@@ -6,7 +6,7 @@ import {botCenterFixture} from "./test-support/bot-center-fixture.mjs";
 const load=async entry=>{const out=await build({entryPoints:[entry],bundle:true,write:false,platform:"node",format:"esm"});
  return import("data:text/javascript;base64,"+Buffer.from(out.outputFiles[0].text).toString("base64"))};
 const {handleBusinessApiRoute}=await load("worker/http/business-api-routes.ts");
-const {exportPortableBackup,restoreIntoEmptyDatabase}=await load("worker/backup/portable-backup.ts");
+const {exportPortableBackup,restoreIntoEmptyDatabase}=await load("scripts/test-support/portable-backup.ts");
 const photo=await load("shared/item-photo.ts");
 const {itemPhotoInputError,remainingPhotoSlots,takePhotoFiles,movePhoto,photoMetaText}=await load("src/runtime/modules/item/item-photo-image.ts");
 const {describePhotoChange}=await load("worker/item/item-photos.ts");
@@ -117,7 +117,7 @@ test("backup carries photo metadata only and restores it; bytes stay in R2",asyn
  await f.put([],[{upload:"u0"},{upload:"u1"}],{u0:[1080,720],u1:[400,300]});
  const bundle=await exportPortableBackup(f.db,{workspaceScope:"synthetic",appVersion:"0.33.46"});
  const manifest=JSON.parse(new TextDecoder().decode(bundle.manifestBytes));
- assert.equal(manifest.schemaMigration,"0118_supplier_erp_sync");
+ assert.equal(manifest.schemaMigration,"0119_backup_parts");
  const dump=JSON.stringify(manifest)+[...Object.values(bundle)].map(v=>v instanceof Uint8Array?"":JSON.stringify(v)).join("");
  assert.doesNotMatch(dump,/ffd8|JFIF/i);
  const restore=botCenterFixture("SUPER_ADMIN",false,{seedMember:false});t.after(()=>restore.sql.close());

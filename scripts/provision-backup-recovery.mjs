@@ -7,6 +7,8 @@ import { nonSeedRowCondition } from "../shared/backup-migration-seeds.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const NAME = /^[a-z0-9][a-z0-9_-]{1,62}$/i;
+/** Only guards against a nonsense answer; well above the real schema (a test compares), so growth never blocks a rotation. */
+export const RECOVERY_LIMITS = { tables: 1024, migrations: 2048, schemaObjects: 4096 };
 export const RECOVERY_ROTATION_CONFIRMATION = "ROTATE_ISOLATED_RECOVERY_TARGET";
 const SCHEMA_SQL = "SELECT type, name, tbl_name, sql FROM sqlite_master WHERE tbl_name != 'd1_migrations' AND tbl_name != 'program_catalog_state' AND tbl_name NOT GLOB 'sqlite_*' AND tbl_name NOT GLOB '_cf_*' ORDER BY type, name";
 function balancedOr(items) {
@@ -87,7 +89,7 @@ export async function provisionBackupRecovery({ env, fetchImpl = fetch, migrate 
   }
   async function tablesFor(id) {
     const tables = await query(id, "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT GLOB '_cf_*' AND name NOT IN ('d1_migrations','program_catalog_state') ORDER BY name");
-    check(tables.length <= 128 && tables.every(t => /^[a-z][a-z0-9_]*$/.test(t.name)), "RECOVERY_SCHEMA_INVALID");
+    check(tables.length <= RECOVERY_LIMITS.tables && tables.every(t => /^[a-z][a-z0-9_]*$/.test(t.name)), "RECOVERY_SCHEMA_INVALID");
     return tables;
   }
   async function alreadyUsed(id) {
@@ -98,7 +100,14 @@ export async function provisionBackupRecovery({ env, fetchImpl = fetch, migrate 
     check(result.length === 1 && [0, 1].includes(result[0].used_target), "RECOVERY_QUERY_FAILED");
     return result[0].used_target === 1;
   }
-  let target, used = false;
+  /** A restore runs in steps over a day or two; until it ends, its files wait in the target's own backup_chunks. */
+  async function restoreInProgress(id) {
+    if (!(await tablesFor(id)).some(t => t.name === "backup_chunks")) return false;
+    const result = await query(id, "SELECT CASE WHEN EXISTS (SELECT 1 FROM backup_chunks) THEN 1 ELSE 0 END AS in_progress");
+    check(result.length === 1 && [0, 1].includes(result[0].in_progress), "RECOVERY_QUERY_FAILED");
+    return result[0].in_progress === 1;
+  }
+  let target, used = false, inProgress = false;
   if (generation) {
     // Protected manual rotation only. Do not reuse even an empty name collision:
     // it could be an orphan from a prior interrupted run.
@@ -111,7 +120,7 @@ export async function provisionBackupRecovery({ env, fetchImpl = fetch, migrate 
     // the deployment has not yet applied new migrations to the primary DB.
     const repoMigrations = fs.readdirSync(new URL("../migrations/", import.meta.url))
       .filter(filename => filename.endsWith(".sql")).sort();
-    check(repoMigrations.length > 0 && repoMigrations.length <= 128
+    check(repoMigrations.length > 0 && repoMigrations.length <= RECOVERY_LIMITS.migrations
       && repoMigrations.every(filename => /^[0-9]{4}_[a-z0-9_]+\.sql$/.test(filename)),
       "RECOVERY_ROTATION_MIGRATIONS_INVALID");
     const applied = await query(env.CF_D1_DATABASE_ID, "SELECT name FROM d1_migrations ORDER BY name");
@@ -132,7 +141,7 @@ export async function provisionBackupRecovery({ env, fetchImpl = fetch, migrate 
     const [sourceSchema, targetSchema] = await Promise.all([
       query(env.CF_D1_DATABASE_ID, SCHEMA_SQL), query(target.uuid, SCHEMA_SQL),
     ]);
-    check(sourceSchema.length > 0 && sourceSchema.length <= 512 && targetSchema.length <= 512
+    check(sourceSchema.length > 0 && sourceSchema.length <= RECOVERY_LIMITS.schemaObjects && targetSchema.length <= RECOVERY_LIMITS.schemaObjects
       && JSON.stringify(sourceSchema) === JSON.stringify(targetSchema), "RECOVERY_ROTATION_SCHEMA_MISMATCH");
     // Use the same exact canonical row predicates as the Worker restore guard.
     // Mere HR migration fixtures do not mark a fresh target as used.
@@ -141,12 +150,14 @@ export async function provisionBackupRecovery({ env, fetchImpl = fetch, migrate 
     // reviewed Worker deploy may bind the new ID.
   } else if (boundTarget) {
     target = boundTarget;
-    used = await alreadyUsed(target.uuid);
+    // A deployment between two steps of a restore leaves its target bound and as it is.
+    inProgress = await restoreInProgress(target.uuid);
+    used = !inProgress && await alreadyUsed(target.uuid);
     // A used target can never be rehearsed again, so stop binding it: the D1
     // keeps its data untouched and the user may delete it. The next rehearsal
     // needs an approved rotation. A fresh, un-used target receives forward migrations.
     if (used) return { detached: true, used: true, rotated: false };
-    await migrate({ id: target.uuid, name: target.name, env });
+    if (!inProgress) await migrate({ id: target.uuid, name: target.name, env });
   } else {
     // Normal deployments never create a D1; only the approved rotation does.
     return { detached: true, used: false, rotated: false };
@@ -155,7 +166,7 @@ export async function provisionBackupRecovery({ env, fetchImpl = fetch, migrate 
     "RECOVERY_TARGET_NOT_ISOLATED");
   maskOnce(target.uuid); maskOnce(target.name);
 
-  return { CF_RECOVERY_D1_DATABASE_ID: target.uuid, CF_RECOVERY_D1_DATABASE_NAME: target.name, used, rotated: !!generation };
+  return { CF_RECOVERY_D1_DATABASE_ID: target.uuid, CF_RECOVERY_D1_DATABASE_NAME: target.name, used, inProgress, rotated: !!generation };
 }
 
 function migrateTarget({ id, name, env }) {
@@ -176,11 +187,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
     check(!!process.env.GITHUB_ENV, "RECOVERY_PROTECTED_RUNNER_REQUIRED");
     const result = await provisionBackupRecovery({ env: process.env, mask: value => console.log(`::add-mask::${value}`) });
     if (result) {
-      const { used, rotated, detached, ...values } = result;
+      const { used, inProgress, rotated, detached, ...values } = result;
       if (detached) values.CF_RECOVERY_DETACHED = "true";
       fs.appendFileSync(process.env.GITHUB_ENV, Object.entries(values).map(([key, value]) => `${key}=${value}\n`).join(""));
       console.log(rotated ? "RECOVERY_NEW_TARGET_PREPARED_OLD_PRESERVED"
-        : detached ? (used ? "RECOVERY_USED_TARGET_DETACHED" : "RECOVERY_TARGET_NOT_BOUND") : "RECOVERY_EMPTY_TARGET_PREPARED");
+        : detached ? (used ? "RECOVERY_USED_TARGET_DETACHED" : "RECOVERY_TARGET_NOT_BOUND")
+        : inProgress ? "RECOVERY_RESTORE_IN_PROGRESS_KEPT" : "RECOVERY_EMPTY_TARGET_PREPARED");
     }
   } catch (error) {
     console.error(/^RECOVERY_[A-Z_]+$/.test(error?.message ?? "") ? error.message : "RECOVERY_SETUP_FAILED"); process.exitCode = 1;

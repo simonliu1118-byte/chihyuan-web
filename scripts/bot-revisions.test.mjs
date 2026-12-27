@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {botCenterFixture as fixture} from './test-support/bot-center-fixture.mjs';
 import {build} from 'esbuild';
-const packed=await build({entryPoints:['worker/backup/portable-backup.ts'],bundle:true,write:false,platform:'node',format:'esm'});
+const packed=await build({entryPoints:['scripts/test-support/portable-backup.ts'],bundle:true,write:false,platform:'node',format:'esm'});
 const backup=await import('data:text/javascript;base64,'+Buffer.from(packed.outputFiles[0].text).toString('base64'));
 const ok=r=>{assert.equal(r.status,200,JSON.stringify(r.body));return r.body.data};
 async function setup(t){const f=fixture();t.after(()=>f.sql.close());const token=ok(await f.call('/api/bot-center/bots/SOCIAL_EDITOR/credential','POST')).token;const auth={authorization:'Bearer '+token};return {...f,auth,submit:(externalRef,previousDraftId)=>f.call('/api/bot-ingest/drafts','POST',{externalRef,previousDraftId,title:'合成稿',body:'合成內容',kind:'post',items:[{title:'合成貼文',body:'本文'}]},auth)}}

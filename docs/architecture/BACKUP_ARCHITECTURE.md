@@ -33,6 +33,7 @@ The derived public `program_catalog_state` singleton is explicitly excluded from
   - Keep `schema-columns.ts` in step; this is already checked against the migration chain.
   - Add an entry to `UPGRADES` only when the migration changes what existing data means (moves, renames, drops or recomputes values, such as `0036` computing `list_sequence`). New tables, new columns with a default, indexes and wider checks need nothing.
   - No schema fingerprints are pinned any more, and LF/CRLF layouts no longer matter.
+- Since V0.34.32 (0119) packages are `formatVersion 3` (section 4). The migration level and the mapping by name are unchanged. An `UPGRADES` entry after `0119` must also name every table its `apply` reads or writes in `tables`: only those tables are loaded into the Worker, everything else stays inside D1.
 - `formatVersion 1` packages (before V0.9.81) are still restored. `worker/backup/legacy-v1.ts` recognises every deployed v1 fingerprint, applies the historical upgrades to bring the data to the 0045 layout (`v1-columns-0045.ts`), and the name-based restore continues from there. Both files are frozen.
 
 ## 2. Recovery tiers
@@ -48,11 +49,12 @@ Purpose:
 
 Policy:
 
-- schedule: daily via the existing five-minute cron, 03:30–04:25 Taiwan time except 04:00 (reserved for HR);
-- normally upload R2 at 03:30, verify at 03:35, then on replication days upload GCS at 03:40 and verify at 03:45. These are stages, not fixed deadlines. A missing tick, an expired lease, a large snapshot or an older pending copy can shift completion;
-- stage progress is durable in the catalog and audit log. A stored pair alone never authorizes restore. Each verification pass reads the entire pair, checks SHA-256 and catalog metadata, then validates up to 50,000 rows. A second pass is bound to the same provider, backup ID and manifest digest. The 24 MiB and 100,000 record limits still apply;
-- expire unpopulated claims after ten minutes. If no usable copy survives, allow one new same-day export under a distinct retry key. Replication retries always use the original verified R2 pair. During an R2 upload outage, try GCS directly when scheduled;
-- after 04:30 the next Super Admin reminder refresh reports unverified copies for the latest recorded daily and cross-cloud runs in the last week. This is an in-app notice, not an email or a missing-cron monitor;
+- schedule: daily via the existing five-minute cron, 03:30–05:55 Taiwan time except 04:00 (reserved for HR);
+- one tick does one bounded step: about 16 MB of work, where an uploaded byte counts twice and a verified byte once. R2 first, then GCS on replication days. More data means more steps, not a larger step. A tick with nothing left to do is only a few reads;
+- manual and pre-restore backups use the same steps. The page asks for the next step while it is open; the nightly run finishes one whose page was closed;
+- progress is stored per file in the catalog (`uploaded_parts`, `verified_parts`). `manifest.json` is uploaded last, so a copy with a manifest always has every file. A copy is `verified` only after every file and the manifest were read back with the right digest. There is no total size or row limit;
+- a claim expires after ten minutes and the next step goes on from the saved file. A step cut off twice in a row does a single file, and then the copy fails, so it cannot hold up later nights. If no usable copy survives, allow one new same-day export under a distinct retry key. Replication retries use the staged snapshot or the verified R2 copy, never a new export. During an R2 upload outage, try GCS directly when scheduled;
+- after 06:00 the next Super Admin reminder refresh reports unverified copies for the latest recorded daily and cross-cloud runs in the last week. This is an in-app notice, not an email or a missing-cron monitor;
 - application retention: 30 rolling days of verified backup copies;
 - read-back verification required after upload;
 - normal restore selection prefers R2 when an equivalent valid copy exists.
@@ -103,14 +105,18 @@ Shared layout:
 ```text
 <app-scope>/<backup-id>/
 ├─ manifest.json
-└─ data.json
+├─ data-0001.json
+├─ data-0002.json
+└─ …
 ```
+
+CY Web packages before V0.34.32 (and the other application's packages) hold one `data.json` instead.
 
 Shared outer format:
 
 ```text
 format        CYBackupSet
-formatVersion 1
+formatVersion 1 / 2 = one data.json, 3 = many data files
 ```
 
 Required manifest semantics:
@@ -127,10 +133,18 @@ sourceDatabaseEngine
 workspaceScope / tenant scope when applicable
 recordCounts
 totalRecordCount
-dataObjectName
-dataSha256
-dataByteLength
+dataObjectName              (formats 1 and 2)
+dataSha256                  (formats 1 and 2)
+dataByteLength              (formats 1 and 2)
+parts[]                     (format 3: name, SHA-256, byte length and record count of each file)
 ```
+
+### CY Web format 3 (V0.34.32, migration 0119)
+
+- One D1 transaction turns every table into JSON chunks of about 256 KB in `backup_chunks`. That is the only export; the Worker never parses rows, it joins chunks into files of about 1 MB, hashes and uploads them.
+- No file is larger than 1,950,000 bytes, because a restore sends each file back to D1 as one value and D1 refuses values over 2,000,000 bytes. A row larger than a chunk is alone in its chunk.
+- `backup_chunks` and `backup_rehearsals` are working data and are not backed up. Chunks are deleted when both copies are settled; an older verified R2 copy can still feed a missing GCS copy.
+- Each table keeps its record count in the manifest, and each file its own digest, so a damaged file is found without reading the others. The catalog keeps the digest of `manifest.json`, which stands for all of them.
 
 `data.json` remains application-specific. The shared contract is the outer package/integrity contract, not a requirement for identical application schemas.
 
@@ -142,13 +156,13 @@ Required sequence:
 
 ```text
 export application D1 once
-→ serialize data.json once
-→ SHA-256(data.json exact bytes)
+→ serialize the data file(s) once
+→ SHA-256 (exact bytes of each file)
 → build manifest.json once
 → create logical backupId
 → store + read-back verify R2
 → when GCS policy applies:
-     replicate the same data.json + manifest.json bytes
+     replicate the same data + manifest.json bytes
      → read-back verify GCS
 → apply provider-specific retention
 ```
@@ -299,6 +313,20 @@ logical backup list
 → reconciliation + Audit
 ```
 
+CY Web restores in steps, each resumable (`worker/backup/restore.ts`, `rehearsal.ts`):
+
+```text
+safety backup of the live database on R2 and GCS
+→ load: each file, checked against its digest, becomes chunks in the target's own backup_chunks
+→ apply: D1 inserts the chunks, parents before children, foreign keys on
+→ reconcile: D1 compares every row and column with the chunks, then the totals
+→ completed + Audit
+```
+
+- The target must be empty; this is checked again inside the first writing transaction. From then on the target belongs to that backup and cannot be reused, also after a failure.
+- The D1 Free plan stops all writes of the account after 100,000 written rows a day (reset at 08:00 Taiwan time), and every index entry counts. One rehearsal uses at most 60,000 a day, then waits for the next day, so daily work and syncs keep their share. At the size of December 2026 (about 32,000 records) a full restore is estimated at a little over 100,000 written rows, so it spreads over two days. In a real disaster the budget can be raised or a paid plan used for the day; the steps are the same.
+- Old one-file packages are read whole into the Worker, as before, within their old limit of 24 MiB and 100,000 records, and then follow the same steps.
+
 GCS remains the independent recovery source for provider-wide Cloudflare disaster scenarios.
 
 ## 12. Migration / compatibility principles
@@ -329,7 +357,7 @@ A tiered/shared implementation is not complete until the applicable application 
 11. migration rollback remains possible until explicit cutover acceptance;
 12. shared storage orchestration cannot perform application D1 restore writes on its own.
 
-CY Web implements the shared outer `CYBackupSet / formatVersion 1` for new packages. CYAccountingWeb currently preserves its already-accepted app-specific outer format during its governed migration; sharing storage/manifest concepts does not make the two applications' payloads or restore readers interchangeable.
+CY Web writes the shared outer `CYBackupSet` as `formatVersion 3` and reads 1 to 3. CYAccountingWeb currently preserves its already-accepted app-specific outer format during its governed migration; sharing storage/manifest concepts does not make the two applications' payloads or restore readers interchangeable.
 
 Current per-application implementation progress is intentionally excluded from this document. Use each application's current `main`/`TODO` and deployment-private operational records.
 
@@ -372,3 +400,5 @@ V0.34.22（0116）：`CURRENT_MIGRATION` 為 `0116_customer_erp_sync`；`custome
 V0.34.29（0117）：`CURRENT_MIGRATION` 為 `0117_customer_erp_sync_codes`；`regions` 多 3 筆種子（23 `CYX` 嘉義縣/市、24 `NET` 網路、25 `INTL` 國際），`customer_erp_sync_runs` 多可空欄位 `codes_json`。0117 之前的備份還原時補上缺少的 3 個地區；`codes_json` 為 NULL。
 
 V0.34.30（0118）：`CURRENT_MIGRATION` 為 `0118_supplier_erp_sync`；新增納入備份的 `suppliers` 與 `supplier_erp_sync_runs`；`supplier_erp_sync_pages` 為暫存，不備份。0118 之前的備份沒有供應商，還原後由下次同步補齊。
+
+V0.34.32（0119）：`CURRENT_MIGRATION` 為 `0119_backup_parts`；備份改為分檔（`formatVersion 3`，見第 4 節）。新增 `backup_chunks`、`backup_rehearsals` 都是暫存或進度，不備份；`backup_sets`／`backup_copies` 多進度欄位。不需資料升級；舊的單檔備份照舊可還原。

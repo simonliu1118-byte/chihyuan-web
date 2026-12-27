@@ -6,7 +6,7 @@ const {HrService}=await compiled('worker/hr/hr-service.ts');
 const {HrRosterService}=await compiled('worker/hr/hr-roster-service.ts');
 const {emptyHrEmployeeProfile}=await compiled('shared/hr-employee-profile.ts');
 const {HrEmployeeSheet}=await compiled('src/runtime/modules/HrEmployeeSheet.tsx',[plugin]);
-const {exportPortableBackup,restoreIntoEmptyDatabase}=await compiled('worker/backup/portable-backup.ts');
+const {exportPortableBackup,restoreIntoEmptyDatabase}=await compiled('scripts/test-support/portable-backup.ts');
 const ctx={actor:1,now:new Date().toISOString(),requestId:'synthetic-personnel'};
 /** Asia/Taipei calendar date n days from today. */
 const day=n=>new Date(Date.now()+8*3600_000+n*86400_000).toISOString().slice(0,10);

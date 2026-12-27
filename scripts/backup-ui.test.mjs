@@ -7,19 +7,19 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 const directory = mkdtempSync(fileURLToPath(new URL("../node_modules/.cyweb-backup-ui-", import.meta.url)));
-let BackupHistoryView, BackupRehearsalHistoryView, BackupLatestRehearsalResult, shouldShowLatestRehearsalResult;
+let BackupHistoryView, BackupRehearsalHistoryView, RehearsalProgressView, BackupLatestRehearsalResult, shouldShowLatestRehearsalResult;
 try {
   const outfile = join(directory, "view.mjs");
   await build({ entryPoints: [fileURLToPath(new URL("../src/runtime/modules/BackupOperationalPage.tsx", import.meta.url))], outfile,
     bundle: true, platform: "node", format: "esm", jsx: "automatic", packages: "external", loader: { ".css": "empty" } });
-  ({ BackupHistoryView, BackupRehearsalHistoryView, BackupLatestRehearsalResult, shouldShowLatestRehearsalResult } = await import(pathToFileURL(outfile)));
+  ({ BackupHistoryView, BackupRehearsalHistoryView, RehearsalProgressView, BackupLatestRehearsalResult, shouldShowLatestRehearsalResult } = await import(pathToFileURL(outfile)));
 } finally { rmSync(directory, { recursive: true, force: true }); }
 const row = { backupId: "00000000-0000-4000-8000-000000000001", createdAt: "2026-10-01T19:30:00.000Z", appVersion: "0.7.3",
   schemaVersion: "0006_backup_catalog", dataSha256: "a".repeat(64), byteLength: 1200, recordCount: 3, status: "verified", triggerKind: "manual",
-  copies: [{ provider: "r2", status: "verified", verifiedAt: "2026-10-01T19:30:01.000Z", errorCode: null },
-    { provider: "gcs", status: "failed", verifiedAt: null, errorCode: "BACKUP_COPY_FAILED" }], canRetry: true };
+  copies: [{ provider: "r2", status: "verified", verifiedAt: "2026-10-01T19:30:01.000Z", errorCode: null, progress: null },
+    { provider: "gcs", status: "failed", verifiedAt: null, errorCode: "BACKUP_COPY_FAILED", progress: null }], inProgress: false, canRetry: true };
 function render(entry = row, busy = false, configured = true, recoveryConfigured = false) {
-  return renderToStaticMarkup(createElement(BackupHistoryView, { history: { configured, recoveryConfigured, recoveryReady: recoveryConfigured, sets: entry ? [entry] : [] }, busy, retry() {}, rehearse() {} }));
+  return renderToStaticMarkup(createElement(BackupHistoryView, { history: { configured, recoveryConfigured, recoveryReady: recoveryConfigured, sets: entry ? [entry] : [] }, busy, retry() {}, resume() {}, rehearse() {} }));
 }
 test("backup history groups both provider states under one table event and uses Taiwan time", () => {
   const html = render();
@@ -136,4 +136,19 @@ test("V0.9.51 CYInvoice recovery entry sits beside refresh, retaining its single
   assert.match(owner, /title="公司電腦全部遺失或損毀時，寄送復原邀請給新電腦接管 CYInvoice。"/);
   assert.doesNotMatch(owner, /cy-invoice-recovery-panel/);
   assert.match(owner, /<Dialog open=\{open\} title="CYInvoice 裝置災難復原"/);
+});
+test("a backup still being made shows how far each copy is and can be continued, not retried", () => {
+  const html = render({ ...row, status: "creating", inProgress: true, canRetry: false, copies: [
+    { provider: "r2", status: "pending", verifiedAt: null, errorCode: null, progress: 42 }, { provider: "gcs", status: "pending", verifiedAt: null, errorCode: null, progress: 0 }] });
+  assert.match(html, /R2<\/strong>[^<]* 42%/); assert.match(html, /接續備份/); assert.doesNotMatch(html, /重試 GCS/);
+  assert.doesNotMatch(render(), /接續備份/);
+});
+test("an unfinished restore says what to do: leave it open, continue, or come back after the daily limit resets", () => {
+  const view = (extra, running = false) => renderToStaticMarkup(createElement(RehearsalProgressView, { running, busy: running, resume() {},
+    progress: { rehearsalId: "x", backupId: row.backupId, provider: "gcs", phase: "apply", percent: 57, startedAt: row.createdAt, resumeAfter: null, safetyBackupId: null, ...extra } }));
+  assert.match(view({}, true), /寫入隔離資料庫（57%）/); assert.match(view({}, true), /請讓這一頁開著/); assert.doesNotMatch(view({}, true), /<button/);
+  assert.match(view({}), /<button[^>]*>繼續驗證/);
+  const paused = view({ resumeAfter: "2999-01-02T00:00:00.000Z" });
+  assert.match(paused, /今天的部分已完成/); assert.match(paused, /2999\/01\/02\s08:00/); assert.doesNotMatch(paused, /<button/);
+  assert.match(view({ resumeAfter: "2000-01-02T00:00:00.000Z" }), /<button[^>]*>繼續驗證/);
 });

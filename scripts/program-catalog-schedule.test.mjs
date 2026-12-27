@@ -11,7 +11,7 @@ async function compile(entry) {
 }
 const {loadProgramCatalog,updateProgramCatalog}=await compile("worker/programs/release-catalog.ts");
 const {default:worker}=await compile("worker/index.ts");
-const {exportPortableBackup}=await compile("worker/backup/portable-backup.ts");
+const {exportPortableBackup}=await compile("scripts/test-support/portable-backup.ts");
 const {acceptProgramCatalog}=await compile("worker/acceptance/program-catalog-acceptance.ts");
 function database() {
   const sqlite=new DatabaseSync(":memory:");
