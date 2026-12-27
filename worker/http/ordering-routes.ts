@@ -248,7 +248,7 @@ async function orderingRoute(request:Request,env:OrderingEnv,requestId:string,ti
   }
   if(path==="orders"&&method==="GET"){
    const clauses:string[]=[],args:unknown[]=[];
-   if(url.searchParams.has("sourceId")){clauses.push("o.source_id=?");args.push(int(Number(url.searchParams.get("sourceId")),"來源"))}
+   if(url.searchParams.has("sourceId")){clauses.push("o.source_id IN (SELECT value FROM json_each(?))");args.push(JSON.stringify(url.searchParams.getAll("sourceId").map(id=>int(Number(id),"來源"))))}
    if(url.searchParams.has("status")){const status=must(url.searchParams.get("status"),"狀態",20);if(!["DRAFT","SENT","PARTIAL","CLOSED","VOID"].includes(status))throw new Bad("ORDERING_INVALID","狀態錯誤");clauses.push("("+currentStatusSql+")=?");args.push(status)}
    // history=1: the 叫貨紀錄 list, which shows sent and voided orders only (drafts live on the source tabs).
    const history=url.searchParams.get("history")==="1";

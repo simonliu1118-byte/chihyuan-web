@@ -56,7 +56,7 @@ function RecordDetail({record:r}:{record:StocktakeRecord}){
  </table></div>;
 }
 
-export function StocktakeRecordsDialog({onClose}:{onClose:()=>void}){
+export function StocktakeRecordsDialog({onClose,onIgnore}:{onClose:()=>void;/** 有盤點管理權時：開啟忽略底稿管理。 */onIgnore?:()=>void}){
  const compact=useCompactLayout();
  const [data,setData]=useState<StocktakeRecordPage|null>(null);
  const [error,setError]=useState<string|null>(null),[busy,setBusy]=useState(false);
@@ -111,7 +111,7 @@ export function StocktakeRecordsDialog({onClose}:{onClose:()=>void}){
    edit:<textarea className={input} rows={2} maxLength={L.note} value={form.note} disabled={busy} onChange={e=>set({note:e.target.value})}/>}]},
  ]:[];
  return <Dialog open size="large" title="盤點紀錄" showCloseButton={false} onClose={onClose}
-  headerActions={<button type="button" className="cy-op-button compact primary" disabled={busy||!data} onClick={()=>{setFormError(null);setForm(emptyForm())}}>新增紀錄</button>}
+  headerActions={<>{onIgnore?<button type="button" className="cy-op-button compact" onClick={onIgnore}>設定忽略底稿</button>:null}<button type="button" className="cy-op-button compact primary" disabled={busy||!data} onClick={()=>{setFormError(null);setForm(emptyForm())}}>新增紀錄</button></>}
   footer={<div className="cy-dialog-action-row"><button type="button" className="cy-op-button" onClick={onClose}>關閉</button></div>}>
   {error?<p role="alert">{error}</p>:null}
   {!data&&!error?<Loading/>:null}

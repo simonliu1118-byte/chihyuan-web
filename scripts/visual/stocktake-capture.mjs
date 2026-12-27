@@ -74,7 +74,7 @@ try{
  await p.screenshot({path:output+"/09-mobile-records-390.png"});
  await p.close();
  p=await open(390,800);
- await p.getByRole("button",{name:"設定忽略底稿"}).click();await p.waitForTimeout(400);
+ await p.getByRole("button",{name:"盤點紀錄"}).click();await p.waitForTimeout(500);await p.getByRole("button",{name:"設定忽略底稿"}).click();await p.waitForTimeout(400);
  await p.screenshot({path:output+"/10-mobile-ignored-390.png"});await p.close();
  p=await open(390,800);
  await p.locator(".cy-result-row").first().click();await p.waitForTimeout(400);

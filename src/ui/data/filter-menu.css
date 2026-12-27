@@ -43,3 +43,4 @@
 .cy-filter-menu-count { margin-left: auto; color: var(--cy-text-muted); font-variant-numeric: tabular-nums; }
 .cy-filter-menu:not(.is-single) .cy-filter-menu-list { max-width: 200px; }
 .cy-filter-menu-period { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px; padding-top: 4px; }
+.cy-filter-menu-options + .cy-filter-menu-options { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--cy-border); }
