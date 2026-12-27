@@ -12,6 +12,10 @@ import { lawDownloadFailureStatements, retryLawDownloads } from "../hr/hr-offici
 // and the 排程佇列 estimate has its own running averages.
 const RETENTION_DAYS = 7 * 24 * 60 * 60 * 1000;
 const AGENT_TIMEOUT_MESSAGE = "查詢程式逾時，請重新查詢";
+/** Whole past Taiwan days the daily summary looks back on, so a missed run is made up; safely inside RETENTION_DAYS. */
+const SUMMARY_DAYS = 6;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const TAIWAN_MS = 8 * 60 * 60 * 1000;
 type ChangedJob = { id: string; owner_member_id: number; item_no: string; query_type: string; target_code: string | null };
 
 /** A failed/expired stocktake write cannot leave the sheet stuck in WRITING. */
@@ -98,6 +102,40 @@ export async function expireStaleErpQueries(db: D1Database, nowMs: number, onlyI
   }
 }
 
+/**
+ * An automatic query (nobody asked for it) that simply succeeded: a few hundred a day, all alike, so it gets no Audit
+ * row of its own (user 2026-12-27). Failures, 查無資料 and everything a person asked for still do, and so does an
+ * official download, whose row is the evidence of where the file came from.
+ */
+export function isRoutineErpSuccess(ownerMemberId: number | null, queryType: string, status: string): boolean {
+  return ownerMemberId == null && status === "DONE" && queryType !== "OFFICIAL_DOWNLOAD";
+}
+
+/** One Audit row per Taiwan day with the number of routine successes by query type; a day already written is left alone. */
+async function recordDailyErpSummary(db: D1Database, nowMs: number): Promise<void> {
+  const today = Math.floor((nowMs + TAIWAN_MS) / DAY_MS) * DAY_MS - TAIWAN_MS;
+  const rows = (await db.prepare(
+    `SELECT date(completed_at,'+8 hours') AS day,query_type,COUNT(*) AS n FROM erp_item_queries
+     WHERE completed_at>=?1 AND completed_at<?2 AND owner_member_id IS NULL AND status='DONE' AND query_type<>'OFFICIAL_DOWNLOAD'
+     GROUP BY day,query_type ORDER BY day,query_type`
+  ).bind(new Date(today - SUMMARY_DAYS * DAY_MS).toISOString(), new Date(today).toISOString())
+    .all<{ day: string; query_type: string; n: number }>()).results ?? [];
+  const days = new Map<string, Record<string, number>>();
+  for (const row of rows) days.set(row.day, { ...days.get(row.day), [row.query_type]: row.n });
+  const audit = new AuditService(db);
+  for (const [day, counts] of days) {
+    await audit.prepareRecord({
+      entityType: "erp_item_query", entityKey: day, action: "erp_item_query.daily_summary", actorEmployeeId: null,
+      // Dated at the end of the day it describes, so the Audit list shows it under that day.
+      occurredAt: new Date(Date.parse(day + "T00:00:00.000Z") - TAIWAN_MS + DAY_MS - 1000).toISOString(),
+      metadata: { date: day, total: Object.values(counts).reduce((sum, n) => sum + n, 0), counts },
+    }, {
+      sql: "NOT EXISTS (SELECT 1 FROM audit_events WHERE entity_type='erp_item_query' AND entity_key=? AND action='erp_item_query.daily_summary')",
+      values: [day],
+    }).run();
+  }
+}
+
 /** Scheduled-only maintenance (the single CY Web cron). No HTTP request can invoke this function. */
 export async function runErpHousekeeping(db: D1Database, scheduledTime: number, transport: typeof fetch = fetch): Promise<void> {
   const phases = erpHousekeepingPhases(scheduledTime);
@@ -118,6 +156,8 @@ export async function runErpHousekeeping(db: D1Database, scheduledTime: number, 
     ).bind(ago(300), phases.retention ? "" : ago(3600)).run();
   }
   if (phases.retention) {
+    // A summary that fails today is made up by the next daily run; the retention below goes on either way.
+    await recordDailyErpSummary(db, scheduledTime).catch(() => console.error("[erp_daily_summary_failed]"));
     await db.prepare("DELETE FROM erp_item_queries WHERE completed_at<?1")
       .bind(new Date(now.getTime() - RETENTION_DAYS).toISOString()).run();
   }

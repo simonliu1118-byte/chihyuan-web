@@ -416,14 +416,23 @@
 /* 門市訂購 → 加入叫貨單 dialog (V0.34.3) */
 .cy-ordering-grid.cy-store-ordering-link-table{table-layout:fixed;width:100%;min-width:0}
 .cy-store-link-col-select{width:34px}.cy-store-link-col-quantity{width:48px}.cy-store-link-col-state{width:34%}
-.cy-store-ordering-link-table .cy-store-link-num{text-align:right}
+.cy-ordering-grid.cy-store-ordering-link-table .cy-store-link-num{text-align:right}
 .cy-store-link-state{display:flex;align-items:center;justify-content:space-between;gap:4px}
-.cy-store-ordering-link-table td{padding:6px 8px;overflow-wrap:anywhere;vertical-align:middle}
+/* 兩個 class：要蓋過 .cy-ordering-grid td 的 padding:0、vertical-align:top（使用者 2026-12-27：列高不對）。 */
+.cy-ordering-grid.cy-store-ordering-link-table td{padding:4px 8px;overflow-wrap:anywhere;vertical-align:middle}
+.cy-ordering-grid.cy-store-ordering-link-table :is(th,td).is-center{padding:0;text-align:center}
+/* 整格都能點；勾選框不再撐高列。 */
+.cy-store-ordering-link-table .cy-f-check{justify-content:center;gap:0;margin:0;min-height:32px;cursor:pointer}
 .cy-store-ordering-link-table td.cy-num{text-align:right;font-variant-numeric:tabular-nums}
 .cy-store-link-state>span{min-width:0}
-@media (max-width:640px){.cy-store-link-col-state{width:38%}}
-.cy-store-ordering-link-table th{padding:4px 8px;vertical-align:middle}
-.cy-store-ordering-link-table th .cy-f-check{margin:0;min-height:0;align-items:center}
+.cy-ordering-grid.cy-store-ordering-link-table th{padding:4px 8px;vertical-align:middle}
+@media (max-width:820px){
+ .cy-ordering-grid.cy-store-ordering-link-table td{padding:2px 6px}
+ .cy-ordering-grid.cy-store-ordering-link-table th{padding:0 6px}
+ .cy-store-link-col-select{width:40px}.cy-store-link-col-quantity{width:42px}
+ .cy-store-ordering-link-table .cy-f-check{min-height:40px}
+}
+@media (max-width:640px){.cy-store-link-col-state{width:36%}}
 
 /* 手機緊密表格（CompactTable）裡的登記鈕與日期視窗；規則與桌機同一份內容。 */
 @media(max-width:820px){

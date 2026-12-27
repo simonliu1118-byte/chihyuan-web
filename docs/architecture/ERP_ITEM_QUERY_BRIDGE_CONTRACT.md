@@ -337,4 +337,8 @@ CYapps `apps/CYERPAutoQuery/ItemFieldCatalog.cs`：
 
 **時限與狀態：** 工作 24 小時內沒有 Agent 領取就 `EXPIRED`（不套用 ERP 查詢「Agent 已離線 2 分鐘就逾時」的規則），一般健保更新狀態寫「公司電腦未在線，健保表尚未下載」；領取後 3 分鐘沒回報為 `AGENT_TIMEOUT`，狀態寫「公司電腦下載逾時，健保表尚未下載」。等待期間 `GET /settings/payroll-rules` 的 health 狀態帶 `waiting:1`，法定級距畫面顯示「等待公司電腦下載健保表」。失敗或逾時都不阻擋薪資、不刪除既有版本。**每日重試：** 每天臺灣時間 03:15 的維護（`runErpHousekeeping` 的每日階段）檢查一般健保狀態；只要仍有未解決的錯誤（離線、逾時、`DOWNLOAD_FAILED`、傳輸驗證失敗、內容無法解析）且沒有待處理的下載，就重新到 data.gov.tw 找最新網址並排入（同一網址一次一筆）；內容解析失敗（blocking）也每天重試，每次排入記一筆稽核。該網址已有匯入版本就停止重試。管理員也可隨時按「立即更新」。
 
-**稽核：** 排入與回報分別記 `erp_item_query.created`／`erp_item_query.completed`（後者帶 `purpose`、`finalUrl`、`sha256`、`byteLength`、`agentVersion`，不含檔案內容）。
+**稽核：** （自動查詢成功不逐筆記的規則不適用官方下載。）排入與回報分別記 `erp_item_query.created`／`erp_item_query.completed`（後者帶 `purpose`、`finalUrl`、`sha256`、`byteLength`、`agentVersion`，不含檔案內容）。
+
+## 自動查詢的稽核（V0.34.33）
+
+`owner_member_id` 為空的工作（排程自動查詢，以及全量同步的接續頁）結果為 `DONE` 時，不再寫 `erp_item_query.completed`；每日維護（臺灣 03:15，刪除 7 天前的佇列列之前）依佇列列彙總，每個臺灣日期寫一筆 `erp_item_query.daily_summary`：`entityKey` 為日期，`metadata` 為 `{date,total,counts}`，`counts` 以工作類型為鍵。已寫過的日期不重寫，漏跑時補最近 6 天。`FAILED`、`NOT_FOUND`、`expired`、有人送出的工作與 `OFFICIAL_DOWNLOAD` 照舊逐筆記。

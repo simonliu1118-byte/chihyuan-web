@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { build } from "esbuild";
 const root=new URL("../",import.meta.url);
 const source=readFileSync(new URL("../src/runtime/modules/change-log-labels.ts",import.meta.url),"utf8");
 // Several labels share a line in the map, so match every quoted key, not only the first per line.
@@ -59,4 +60,11 @@ test("ERP query display is server-gated and every Audit row is a single-line sen
 test("the scoring change on a work log reads in Chinese, action and field",()=>{
  assert.match(source,/"work_log\.scoring\.changed":"計分設定變更"/);
  assert.match(source,/scoringEnabled:"計分"/);
+});
+test("the daily summary of automatic ERP queries reads as one sentence with a count per query type",async()=>{
+ const output=await build({entryPoints:["src/runtime/modules/change-log-labels.ts"],bundle:true,write:false,platform:"node",format:"esm"});
+ const {auditSentence}=await import("data:text/javascript;base64,"+Buffer.from(output.outputFiles[0].text).toString("base64"));
+ const event={id:1,action:"erp_item_query.daily_summary",entityType:"erp_item_query",entityKey:"2026-12-28",actor:null,occurredAt:"2026-12-28T15:59:59.000Z",
+  before:null,after:null,statusFrom:null,statusTo:null,metadata:{date:"2026-12-28",total:308,counts:{ITEM_NO:300,ITEM_SYNC:8}}};
+ assert.equal(auditSentence(event,{}),"ERP 自動同步成功 308 次：商品 300、ERP 商品全量同步 8");
 });

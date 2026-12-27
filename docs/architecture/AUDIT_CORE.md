@@ -24,6 +24,8 @@ Structured Audit is for meaningful actions such as:
 - important Settings/scoring/configuration changes;
 - backup/restore high-risk actions.
 
+Automatic ERP queries (no person asked for them, `owner_member_id IS NULL`) that simply succeed get no row of their own since V0.34.33: the daily maintenance (Taiwan 03:15) writes one `erp_item_query.daily_summary` row per Taiwan day with the total and the count per query type, and makes up the last 6 days if a run was missed. Failed, not-found and expired queries, every query a person started, and official downloads keep their own `erp_item_query.*` row.
+
 ## 3. One event, two presentations
 
 The same `audit_events` row supports:
@@ -151,6 +153,8 @@ The calling API must enforce Admin / Super Admin authorization before exposing t
 Numeric entity keys must not be reused by a later entity after hard deletion. The canonical create path now uses `worker/persistence/entity-id.ts` and migration `0007_retired_entity_ids.sql` for the nine deletable standalone business entities listed in the Final Data Dictionary. The watermark is durable independently of Audit retention and is restored with business data. This prevents new history from being grouped with a deleted entity's history; existing IDs/events are not rewritten, and ambiguous historical events cannot be repaired without additional evidence.
 
 The Audit Core is designed so a retention/pruning operation can be added later, but no arbitrary production retention period is set now.
+
+One approved exception (user 2026-12-27): the automatic successful ERP query rows written before V0.34.33 may be removed once, by hand, following `docs/development/ERP_AUDIT_CLEANUP.md`. Nothing in the App or the migrations does this by itself.
 
 A future policy must be based on observed event volume, D1 growth, backup-size impact and operational investigation needs, while respecting any Business Decision that explicitly requires particular evidence to remain available.
 

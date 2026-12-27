@@ -96,6 +96,7 @@ export const actionLabels: Record<string,string> = {
   "module_access_group.deleted":"刪除權限群組","application_order.updated":"調整系統排序",
   "erp_item_query.created":"送出 ERP 查詢","erp_item_query.completed":"完成 ERP 查詢",
   "erp_item_query.failed":"ERP 查詢失敗","erp_item_query.expired":"ERP 查詢逾時",
+  "erp_item_query.daily_summary":"ERP 自動同步每日摘要",
   "erp_item_agent.credential_rotated":"更新 ERP 連線密鑰",
   "erp_item_agent.credential_revoked":"撤銷 ERP 連線密鑰",
   "bot_draft.approved":"通過審稿","bot_draft.rejected":"退回審稿","bot_draft.item_approved":"通過審稿（單則）","bot_draft.item_rejected":"退回審稿（單則）",
@@ -206,6 +207,12 @@ export function recordName(event: AuditEvent): string {
 }
 function erpQuerySentence(event: AuditEvent): string {
   const meta = event.metadata ?? event.after ?? event.before ?? {};
+  if (event.action === "erp_item_query.daily_summary") {
+    const counts = meta.counts && typeof meta.counts === "object" ? meta.counts as Record<string, unknown> : {};
+    const parts = ERP_QUERY_TYPES.filter(type => typeof counts[type] === "number")
+      .map(type => `${ERP_QUERY_TYPE_LABELS[type]} ${String(counts[type])}`);
+    return `ERP 自動同步成功 ${String(meta.total ?? 0)} 次：${parts.join("、")}`;
+  }
   const code = meta.queryType;
   const kind = typeof code === "string" && ERP_QUERY_TYPES.some(type => type === code)
     ? ERP_QUERY_TYPE_LABELS[code as ErpQueryType] : "資料";

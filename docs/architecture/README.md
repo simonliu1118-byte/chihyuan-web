@@ -116,6 +116,7 @@ Module contract 與適用的最新 Business Decisions 共同定義業務語意�
 - `BACKUP_ARCHITECTURE.md` — provider-neutral tiered backup/recovery architecture。
 - `CLOUDFLARE_PUBLIC_DEPLOYMENT_PRINCIPLES.md` — Public source 與 production infrastructure boundary。
 - `../DOMAIN_STRATEGY.md` — Chihyuan parent-domain namespace、security boundary、rollout sequence。
+- `../development/ERP_AUDIT_CLEANUP.md` — 清除 V0.34.33 之前 ERP 自動查詢成功紀錄的一次性手動步驟（刪除前需當天備份已驗證）。
 - `../development/LOCAL_DEVELOPMENT.md` — local development workflow。
 - `../development/IDENTITY_DEPLOYMENT.md` — CYCloud Identity development deployment and browser acceptance path；也是 CY Web 發布（從 main 執行 `deploy-development`）的操作文件。
 - `../development/work-orders/` — 版本工作單（格式見該目錄 `README.md`）。

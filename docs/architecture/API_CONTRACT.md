@@ -654,7 +654,7 @@ Each customer's latest quote for the Item is selected by `quote_date DESC, id DE
 
 ## WO-0.9.16 — ERP 查詢稽核顯示
 
-異動紀錄查詢接受選填 `includeErpQueries`，預設 `false`，不回傳 `entity_type = 'erp_item_query'`。僅 `SUPER_ADMIN` 可要求 `true`；其他角色傳入 `true` 仍視為 `false`。啟用後 ERP 查詢僅顯示完成／失敗／逾時事件，不顯示送出（`created`）事件。`erp_item_agent.*` 管理事件維持顯示；此篩選不修改稽核資料寫入或資料表。
+異動紀錄查詢接受選填 `includeErpQueries`，預設 `false`，不回傳 `entity_type = 'erp_item_query'`。僅 `SUPER_ADMIN` 可要求 `true`；其他角色傳入 `true` 仍視為 `false`。啟用後 ERP 查詢僅顯示完成／失敗／逾時事件，不顯示送出（`created`）事件；V0.34.33 起自動查詢成功改顯示每日一筆 `erp_item_query.daily_summary`。`erp_item_agent.*` 管理事件維持顯示；此篩選不修改稽核資料寫入或資料表。
 
 
 ## WO-0.9.20 人事模組第一期 API

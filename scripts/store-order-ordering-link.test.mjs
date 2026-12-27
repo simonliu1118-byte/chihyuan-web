@@ -236,3 +236,10 @@ test("UI: the 操作 column offers 加入叫貨單 only with the 叫貨 grant, a
  assert.match(dialog,/>取消<\/button>[\s\S]*?>加入<\/button>/);
  assert.match(dialog,/icon=\{Icons\.remove\} tone="danger"/);assert.match(dialog,/useConfirmation/);
 });
+test("UI: the dialog's table keeps its own row padding and centring whichever stylesheet loads last",()=>{
+ // .cy-ordering-grid td (padding:0, vertical-align:top) lives in another lazily loaded file, so these rules need two classes.
+ const css=read("src/runtime/modules/store.css");
+ assert.match(css,/\.cy-ordering-grid\.cy-store-ordering-link-table td\{padding:4px 8px;[^}]*vertical-align:middle\}/);
+ assert.match(css,/\.cy-store-ordering-link-table \.cy-f-check\{[^}]*min-height:32px/);
+ assert.doesNotMatch(css,/^\s*\.cy-store-ordering-link-table (?:td|th)\{/m);
+});
