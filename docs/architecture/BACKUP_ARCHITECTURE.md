@@ -50,7 +50,8 @@ Purpose:
 Policy:
 
 - schedule: daily via the existing five-minute cron, 03:30–05:55 Taiwan time except 04:00 (reserved for HR);
-- one tick does one bounded step: about 16 MB of work, where an uploaded byte counts twice and a verified byte once. R2 first, then GCS on replication days. More data means more steps, not a larger step. A tick with nothing left to do is only a few reads;
+- one tick does one bounded step: about 8 MB of work, where an uploaded byte counts twice and a verified byte once. R2 first, then GCS on replication days. More data means more steps, not a larger step. A tick with nothing left to do is only a few reads;
+- the step size is set by the Worker's CPU time on the free plan. At 18 MB a night takes 7 ticks, or 14 with GCS, out of 29 (simulated 2026-12-27). About 40 MB still finishes in one GCS night; a copy that does not finish goes on the next night;
 - manual and pre-restore backups use the same steps. The page asks for the next step while it is open; the nightly run finishes one whose page was closed;
 - progress is stored per file in the catalog (`uploaded_parts`, `verified_parts`). `manifest.json` is uploaded last, so a copy with a manifest always has every file. A copy is `verified` only after every file and the manifest were read back with the right digest. There is no total size or row limit;
 - a claim expires after ten minutes and the next step goes on from the saved file. A step cut off twice in a row does a single file, and then the copy fails, so it cannot hold up later nights. If no usable copy survives, allow one new same-day export under a distinct retry key. Replication retries use the staged snapshot or the verified R2 copy, never a new export. During an R2 upload outage, try GCS directly when scheduled;

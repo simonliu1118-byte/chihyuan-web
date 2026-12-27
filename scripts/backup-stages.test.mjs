@@ -9,7 +9,7 @@ function fixture(t) {
   const at = time => "2026-12-15T" + time + ":00.000Z"; // Wednesday in Taiwan
   return { ...f, at, night: time => f.tick(at(time)), notice: time => loadQuarterlyRehearsalReminder(f.db, "test", at(time)),
     staged: () => f.live.prepare("SELECT count(*) n FROM backup_chunks").get().n,
-    // More data than one step moves (16 MB of work), so a night needs several ticks.
+    // More data than one step moves (8 MB of work), so a night needs several ticks.
     grow(megabytes) {
       const insert = f.live.prepare("INSERT INTO audit_events(entity_type,entity_key,action,occurred_at,metadata_json) VALUES('synthetic',?,'synthetic.test','2026-10-01T00:00:00Z',?)");
       f.live.exec("BEGIN");
@@ -17,6 +17,9 @@ function fixture(t) {
       f.live.exec("COMMIT");
     } };
 }
+// Every slot of one night: 03:30-05:55 in Taiwan without 04:00.
+const SLOTS = Array.from({ length: 30 }, (_, i) => new Date(Date.UTC(2026, 11, 15, 19, 30 + i * 5)).toISOString().slice(11, 16)).filter(time => time !== "20:00");
+const after = time => SLOTS.filter(slot => slot > time);
 const audits = (f, action) => f.live.prepare("SELECT count(*) n FROM audit_events WHERE action=?").get(action).n;
 
 test("a small Wednesday night finishes one cloud per tick from one immutable snapshot", async t => {
@@ -42,23 +45,22 @@ test("a small Wednesday night finishes one cloud per tick from one immutable sna
 });
 test("a large night moves a bounded amount per tick and shows progress", async t => {
   const f = fixture(t); f.grow(20);
-  const ticks = ["19:30", "19:35", "19:40", "19:45", "19:50", "19:55", "20:05", "20:10", "20:15", "20:20", "20:25", "20:30"];
   let used = 0, before = 0, put = 0, got = 0, progress = -1;
   for (const provider of [f.r2, f.gcs]) {
     const { putObject, getObject } = provider;
     provider.putObject = async (key, bytes) => { put += bytes.length; return putObject(key, bytes); };
     provider.getObject = async key => { const bytes = await getObject(key); got += bytes?.length ?? 0; return bytes; };
   }
-  for (const time of ticks) {
+  for (const time of SLOTS) {
     put = got = 0; await f.night(time); used++;
-    assert.ok(2 * put + got <= 18 * 1024 * 1024, `one tick moved ${put} up and ${got} back`);
+    assert.ok(2 * put + got <= 10.5 * 1024 * 1024, `one tick moved ${put} up and ${got} back`);
     const [set] = (await loadBackupHistory(f.db, "test", true)).sets;
     before = set.copies.reduce((sum, copy) => sum + (copy.status === "verified" ? 100 : copy.progress), 0);
     assert.ok(before > progress); progress = before;
     if (!set.inProgress) break;
   }
   assert.deepEqual(f.copies(), ["verified", "verified"]);
-  assert.ok(used >= 6 && used <= 10, `${used} ticks`);
+  assert.ok(used >= 12 && used <= 16, `${used} of ${SLOTS.length} ticks`);
 });
 test("a live claim waits; an expired one continues where the files stopped, without a new export", async t => {
   const f = fixture(t); f.grow(12);
@@ -70,7 +72,7 @@ test("a live claim waits; an expired one continues where the files stopped, with
   assert.equal(f.live.prepare("SELECT uploaded_parts n FROM backup_copies WHERE provider_code='r2'").get().n, uploaded);
   await f.night("19:40"); // after an interruption: a single file
   assert.equal(f.live.prepare("SELECT uploaded_parts n FROM backup_copies WHERE provider_code='r2'").get().n, uploaded + 1);
-  for (const time of ["19:45", "19:50", "19:55"]) await f.night(time);
+  for (const time of after("19:40")) await f.night(time);
   assert.equal(f.copies()[0], "verified");
   assert.equal(f.live.prepare("SELECT count(*) n FROM backup_sets").get().n, 1);
 });
@@ -80,7 +82,7 @@ test("two interruptions in a row release the night: the other cloud is still mad
   f.live.exec("UPDATE backup_copies SET lease_until='2026-12-15T19:40:00.000Z',last_error_code='BACKUP_RETRY_INTERRUPTED' WHERE provider_code='r2'");
   await f.night("19:40");
   assert.deepEqual(f.copies(), ["failed", "pending"]);
-  for (const time of ["19:45", "19:50", "19:55"]) await f.night(time);
+  for (const time of after("19:40")) await f.night(time);
   assert.deepEqual(f.copies(), ["failed", "verified"]);
   assert.equal(f.live.prepare("SELECT status_code s FROM backup_sets").get().s, "verified");
 });
@@ -103,7 +105,7 @@ test("a crash before the copies are listed releases the daily retry, and an R2 o
   await f.night("19:40");
   assert.equal(f.staged(), 0);
   f.r2.putObject = async () => { throw Error("outage"); };
-  for (const time of ["19:45", "19:50", "19:55", "20:05"]) await f.night(time);
+  for (const time of after("19:40")) await f.night(time);
   assert.deepEqual(f.copies(), ["failed", "verified"]);
 });
 test("a failed GCS copy is made again later from the verified R2 files, not from new data", async t => {
@@ -128,7 +130,7 @@ test("a manual backup left halfway is finished by the night, and its button only
   let set = (await f.service.list()).sets[0];
   assert.equal(set.inProgress, true); assert.equal(set.canRetry, false);
   await f.night("19:30");
-  for (const time of ["19:35", "19:40", "19:45", "19:50", "19:55", "20:05", "20:10", "20:15", "20:20", "20:25", "20:30", "20:35", "20:40", "20:45", "20:50", "20:55", "21:00"]) await f.night(time);
+  for (const time of after("19:30")) await f.night(time);
   set = (await f.service.list()).sets.find(item => item.backupId === id);
   assert.equal(set.inProgress, false);
   assert.deepEqual(set.copies.map(copy => copy.status), ["verified", "verified"]);
@@ -144,10 +146,10 @@ test("staging left by a stuck backup is cleared by the next one after a day", as
 });
 test("retention removes every file of an expired backup and nothing else", async t => {
   const f = fixture(t); f.grow(3);
-  await f.night("19:30"); await f.night("19:35");
+  for (const time of SLOTS) await f.night(time);
   const [old] = f.live.prepare("SELECT backup_id FROM backup_sets").all();
   assert.ok([...f.r2.objects.keys()].length > 3);
-  await f.tick("2027-01-15T19:30:00.000Z");
+  for (const time of SLOTS) await f.tick(`2027-01-15T${time}:00.000Z`);
   assert.equal([...f.r2.objects.keys()].filter(key => key.includes(old.backup_id)).length, 0);
   assert.ok(f.r2.objects.size > 0 && f.gcs.objects.size > 3, "the 182-day GCS copy stays");
 });

@@ -10,7 +10,7 @@ import { storageCheck } from "./storage-guard";
  * A rehearsal uses at most this many a day and goes on the next day, so daily work and syncs are never blocked by it.
  */
 export const DAILY_WRITE_BUDGET = 60_000;
-const STEP_WRITES = 12_000, STEP_LOAD_BYTES = 8 * 1024 * 1024, LEASE_MS = 2 * 60 * 1000, MAX_FAILURES = 5;
+const STEP_WRITES = 12_000, STEP_LOAD_BYTES = 4 * 1024 * 1024, LEASE_MS = 2 * 60 * 1000, MAX_FAILURES = 5;
 interface Row {
   id: string; backup_id: string; provider_code: ProviderCode; target_generation: string; safety_backup_id: string | null;
   phase: RehearsalPhase; parts_done: number; failures: number; write_day: string | null; rows_written: number; resume_after: string | null;

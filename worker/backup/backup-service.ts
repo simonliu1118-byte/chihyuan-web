@@ -10,7 +10,7 @@ const COPY_ERROR_CODES = new Set(["BACKUP_GCS_AUTH_FAILED", "BACKUP_GCS_REQUEST_
   "BACKUP_GCS_UPLOAD_BILLING_REQUIRED", "BACKUP_GCS_BUCKET_UNAVAILABLE", "BACKUP_GCS_UPLOAD_FAILED", "BACKUP_GCS_READ_FAILED",
   "BACKUP_READBACK_MISSING", "BACKUP_COPY_BYTES_CHANGED", "BACKUP_STORAGE_COLLISION", "BACKUP_STORAGE_CAPACITY_EXCEEDED"]);
 /** Work of one invocation: an uploaded byte counts twice (D1 read, digest, upload), a verified byte once. */
-const STEP_BYTES = 16 * 1024 * 1024;
+const STEP_BYTES = 8 * 1024 * 1024;
 const LEASE_MS = 10 * 60 * 1000;
 export interface BackupContext { now: string; actorMemberId: number | null; requestId: string }
 type Context = BackupContext;
