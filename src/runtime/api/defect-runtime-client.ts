@@ -16,7 +16,7 @@ function searchPath(query: DefectSearchQuery): string {
   if (query.customerId != null) params.set("customerId", String(query.customerId));
   if (query.itemId != null) params.set("itemId", String(query.itemId));
   if (query.ownerEmployeeId != null) params.set("ownerEmployeeId", String(query.ownerEmployeeId));
-  if (query.statusCode) params.set("statusCode", query.statusCode);
+  for (const code of query.statusCodes ?? []) params.append("statusCode", code);
   if (query.includeInvalid === true) params.set("includeInvalid", "true");
   if (query.reportedFrom) params.set("reportedFrom", query.reportedFrom);
   if (query.reportedTo) params.set("reportedTo", query.reportedTo);

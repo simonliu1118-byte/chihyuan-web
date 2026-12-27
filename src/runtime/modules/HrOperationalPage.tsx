@@ -1,5 +1,4 @@
 import {CompactTable} from "../../ui/data/CompactTable";
-import {OpenOnlyToggle} from "../../ui/data/OpenOnlyToggle";
 import {salaryDiffs,salaryHeadline,salaryContent,lockText,type SalaryRecordFull} from './hr-salary-diff';
 import {HrSalaryDialog} from './HrSalaryDialog';
 import {StatusChip as NetChip} from '../../ui/primitives/StatusChip';
@@ -21,7 +20,8 @@ import { useCompactLayout } from "../../ui/foundation/useCompactLayout";
 import { ModuleSections } from "../../ui/mobile/ModuleSections";
 import { ActionBar } from "../../ui/mobile/ActionBar";
 import { OverflowMenu } from "../../ui/mobile/OverflowMenu";
-import { DataViewToolbar } from "../../ui/data/DataViewToolbar";
+import { FilterMenu } from "../../ui/data/FilterMenu";
+import { ListTools } from "../../ui/data/ListTools";
 import { ResultRow } from "../../ui/data/ResultRow";
 import { Dialog } from "../../ui/overlays/Dialog";
 import { IconButton } from "../../ui/actions/IconButton";
@@ -155,10 +155,10 @@ export function HrOperationalPage() {
   const [nextCursor, setNextCursor] = useState<number | null>(null);
   const [loadingList, setLoadingList] = useState(true);
   const [query, setQuery] = useState("");
-  // 人員 defaults to current staff (試用、在職); 顯示全部 adds 留職停薪 and 離職.
-  const [showAll, setShowAll] = useState(false);
-  const statusFilter = showAll ? "" : "probation,active";
-  const [storeFilter, setStoreFilter] = useState(""), [typeFilter, setTypeFilter] = useState("");
+  // 沒勾狀態時只列試用、在職；留職停薪與離職要勾了才列。門市、僱用型態由伺服器依今天的有效值比對。
+  const [filter, setFilter] = useState<string[]>([]);
+  const picked = (prefix: string) => filter.filter(value => value.startsWith(prefix)).map(value => value.slice(2)).join(",");
+  const statusFilter = picked("s:") || "probation,active", storeFilter = picked("t:"), typeFilter = picked("e:");
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [detail, setDetail] = useState<EmployeeDetail | null>(null);
   const [leave, setLeave] = useState<AnnualLeavePeriod[]>([]);
@@ -232,25 +232,11 @@ export function HrOperationalPage() {
   useEffect(() => {
     const timer = window.setTimeout(() => void loadList(), 200);
     return () => window.clearTimeout(timer);
-  }, [query, showAll, storeFilter, typeFilter]);
+  }, [query, statusFilter, storeFilter, typeFilter]);
   useEffect(() => { if (selectedId) void loadDetail(selectedId); }, [selectedId]);
   useEffect(() => {
     void apiRequest<MemberOption[]>(`${ROOT}/members`).then(setMembers).catch(error => reportError(errorText(error)));
   }, []);
-
-  /** 門市、僱用型態 are matched against today's effective values on the server; 人事狀態 follows the 顯示全部 toggle. */
-  function filterControls(){
-    return <>
-      <select className="cy-op-input" aria-label="門市" value={storeFilter} onChange={event=>setStoreFilter(event.target.value)}>
-        <option value="">全部門市</option>
-        {stores.filter(x=>x.is_active!==0).map(x=><option key={x.id} value={String(x.id)}>{x.name}</option>)}
-      </select>
-      <select className="cy-op-input" aria-label="僱用型態" value={typeFilter} onChange={event=>setTypeFilter(event.target.value)}>
-        <option value="">全部型態</option>
-        {(["full","half","casual"] as const).map(code=><option key={code} value={code}>{TYPE_LABELS[code]}</option>)}
-      </select>
-    </>;
-  }
 
   async function select(id: number) {
     if (id === selectedId && !editing) { pane.open(); return; }
@@ -506,26 +492,20 @@ export function HrOperationalPage() {
       <button type="button" className={tab==="attendance"?"active":""} onClick={()=>void switchTab("attendance")}>出勤</button>
       <button type="button" className={tab==="leave"?"active":""} onClick={()=>void switchTab("leave")}>請假</button>
       <button type="button" className={tab==="salary"?"active":""} onClick={()=>void switchTab("salary")}>薪資</button>
-      {tab==="people"?<button type="button" className="cy-op-button primary cy-hr-tab-action" disabled={busy} onClick={()=>void startCreate()}>＋ 新增員工</button>:null}
     </nav>}
     {tab==="people"?<div className="cy-op-module">
     {confirmationDialog}
     <FeedbackBanner message={message} tone={messageTone} />
     <div className="cy-md cy-hr-workspace" data-pane={pane.pane}>
       <section className="cy-op-panel cy-md-list" aria-label="人事清單">
-        {compact?<DataViewToolbar searchValue={query} onSearchChange={setQuery} searchLabel="搜尋員工"
-          searchPlaceholder="搜尋員工編號、姓名"
-          filters={filterControls()}
-          activeFilterCount={[storeFilter,typeFilter].filter(Boolean).length}
-          actions={<><OpenOnlyToggle value={!showAll} onChange={open=>setShowAll(!open)} openLabel="顯示在職"/><button type="button" className="cy-op-button primary" disabled={busy} onClick={()=>void startCreate()}>＋ 新增員工</button></>}
-          resultSummary={loadingList?"載入中":nextCursor?`已載入 ${rows.length} 筆，還有更多`:`共 ${rows.length} 筆`}/>
-        :        <div className="cy-md-toolbar">
-          <div className="cy-md-toolbar-lead">
-            <input className="cy-op-input" type="search" aria-label="搜尋員工" placeholder="搜尋員工編號、姓名" value={query} onChange={event => setQuery(event.target.value)} />
-          </div>
-          <div className="cy-md-toolbar-row cy-hr-filter-row"><OpenOnlyToggle value={!showAll} onChange={open=>setShowAll(!open)} openLabel="顯示在職"/>{filterControls()}</div>
-          <div className="cy-md-count">{loadingList ? <Loading inline /> : nextCursor ? `已載入 ${rows.length} 筆，還有更多` : `共 ${rows.length} 筆`}</div>
-        </div>}
+        <ListTools create={{label:"＋ 新增員工",disabled:busy,onClick:()=>void startCreate()}} search={{value:query,onChange:setQuery,label:"搜尋員工",placeholder:"員工編號、姓名"}}
+          count={rows.length} hasMore={nextCursor!==null} loading={loadingList}>
+          <FilterMenu value={filter} onChange={setFilter} sections={[
+            {key:"status",label:"狀態",groups:[{key:"all",options:(Object.keys(statusLabels) as HrStatus[]).map(code=>({value:"s:"+code,label:statusLabels[code],view:<StatusChip tone={statusTone(code)}>{statusLabels[code]}</StatusChip>}))}]},
+            {key:"store",label:"門市",groups:[{key:"all",options:stores.filter(x=>x.is_active!==0).map(x=>({value:"t:"+x.id,label:x.name}))}]},
+            {key:"type",label:"僱用型態",groups:[{key:"all",options:(["full","half","casual"] as const).map(code=>({value:"e:"+code,label:TYPE_LABELS[code]}))}]},
+          ]}/>
+        </ListTools>
         <div className="cy-op-list">
           {rows.map(row=><ResultRow key={row.id} lead={row.employee_no} leadKind="employee" name={row.name} person extra={row.store_name??undefined} extraTitle={row.store_name??undefined}
               status={<StatusChip tone={statusTone(row.status)}>{statusLabels[row.status]}</StatusChip>}

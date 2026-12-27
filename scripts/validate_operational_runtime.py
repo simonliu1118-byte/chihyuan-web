@@ -147,7 +147,8 @@ def main() -> int:
         "reopenDefect",
         "invalidateDefect",
         "deleteDefect",
-        "顯示作廢",
+        "statusCodes: statusFilter",
+        "已作廢",
     ]:
         if token not in (defect + defect_form):
             raise AssertionError(f"missing D1 Defect operational behavior: {token}")

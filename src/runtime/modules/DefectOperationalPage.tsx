@@ -1,7 +1,9 @@
 import { recordIdFromHash, replaceRouteParams } from "../navigation/route-params";
 import { DefectForm } from "./defect/DefectForm";
 import { formatItem } from "../../ui/foundation/format";
-import { StatusFilter } from "../../ui/data/StatusFilter";
+import { statusSection } from "../../ui/data/list-filters";
+import { FilterMenu, NO_PERIOD } from "../../ui/data/FilterMenu";
+import { ListTools } from "../../ui/data/ListTools";
 import { defectTone } from "./status-flow";
 import { StatusChip } from "../../ui/primitives/StatusChip";
 import { usePendingAction } from "../../ui/feedback/usePendingAction";
@@ -13,7 +15,6 @@ import { useConfirmation } from "../../ui/overlays/useConfirmation";
 import { useFormPrompt } from "../../ui/overlays/useFormPrompt";
 import { MasterDetailBack, MasterDetailEmpty, useMasterDetailPane } from "../../ui/layout/MasterDetail";
 import { useCompactLayout } from "../../ui/foundation/useCompactLayout";
-import { DataViewToolbar } from "../../ui/data/DataViewToolbar";
 import { ResultRow } from "../../ui/data/ResultRow";
 import { ActionBar } from "../../ui/mobile/ActionBar";
 import { OverflowMenu } from "../../ui/mobile/OverflowMenu";
@@ -23,6 +24,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { DefectModuleLookups } from "../../../shared/business-lookups";
 import type {
   DefectDetail,
+  DefectListStatus,
   DefectStatusCode,
   DefectSummary,
 } from "../../../shared/defect";
@@ -54,6 +56,7 @@ const statusText: Record<DefectStatusCode, string> = {
   processing: "處理中",
   resolved: "已處理",
 };
+const listStatusText: Record<DefectListStatus, string> = { ...statusText, voided: "已作廢" };
 
 /** Business dates follow Taiwan time; toISOString() would give yesterday before 08:00. */
 function today(): string {
@@ -120,9 +123,9 @@ export function DefectOperationalPage() {
   const [selected, setSelected] = useState<DefectDetail | null>(null);
   const [lookups, setLookups] = useState<DefectModuleLookups | null>(null);
   const [query, setQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState("");
+  const [period, setPeriod] = useState(NO_PERIOD);
+  const [statusFilter, setStatusFilter] = useState<readonly DefectListStatus[]>([]);
   const [statusCounts, setStatusCounts] = useState<Partial<Record<string, number>> | null>(null);
-  const [includeInvalid, setIncludeInvalid] = useState(false);
   const [editing, setEditing] = useState(false);
   const [creating, setCreating] = useState(false);
   const [draft, setDraft] = useState<DefectDraft | null>(null);
@@ -161,8 +164,8 @@ export function DefectOperationalPage() {
       setLoadingList(true);
       const listQuery = {
         q: query.trim() || undefined,
-        statusCode: statusFilter ? statusFilter as DefectStatusCode : undefined,
-        includeInvalid,
+        statusCodes: statusFilter.length ? statusFilter : undefined,
+        reportedFrom: period.from || undefined, reportedTo: period.to || undefined,
         limit: 100,
       };
       void searchDefects(listQuery)
@@ -190,7 +193,7 @@ export function DefectOperationalPage() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [query, statusFilter, includeInvalid, refreshEpoch, editing, creating]);
+  }, [query, statusFilter, period, refreshEpoch, editing, creating]);
 
   useEffect(() => {
     if (selectedId == null || creating) {
@@ -401,24 +404,12 @@ export function DefectOperationalPage() {
 
       <div className="cy-md cy-defect-workspace" data-pane={pane.pane}>
         <section className="cy-op-panel cy-md-list" aria-label="瑕疵清單">
-          {compact?<DataViewToolbar searchValue={query} onSearchChange={setQuery} searchLabel="搜尋瑕疵"
-            searchPlaceholder="搜尋客戶、商品、內容"
-            filters={<><StatusFilter label="瑕疵狀態" value={statusFilter} onChange={setStatusFilter} counts={statusCounts}
-              options={(Object.keys(statusText) as (keyof typeof statusText)[]).map(code=>({code,label:statusText[code],tone:defectTone[code]}))}/>
-              <label className="cy-defect-check"><input type="checkbox" checked={includeInvalid} onChange={e=>setIncludeInvalid(e.target.checked)}/> 顯示作廢</label></>}
-            activeFilterCount={[statusFilter,includeInvalid].filter(Boolean).length}
-            actions={<button type="button" className="cy-op-button primary" disabled={busy} onClick={()=>void startCreate()}>＋ 新增瑕疵</button>}/>
-          :<div className="cy-md-toolbar">
-            <div className="cy-md-toolbar-lead">
-              <button type="button" className="cy-op-button primary" disabled={busy} onClick={()=>void startCreate()}>＋ 新增瑕疵</button>
-              <input className="cy-op-input" type="search" aria-label="搜尋瑕疵" value={query} onChange={e=>setQuery(e.target.value)} placeholder="搜尋客戶、商品、內容"/>
-            </div>
-            <div className="cy-md-toolbar-row cy-defect-filters">
-              <StatusFilter label="瑕疵狀態" value={statusFilter} onChange={setStatusFilter} counts={statusCounts}
-                options={(Object.keys(statusText) as (keyof typeof statusText)[]).map(code=>({code,label:statusText[code],tone:defectTone[code]}))}/>
-              <label className="cy-defect-check"><input type="checkbox" checked={includeInvalid} onChange={e=>setIncludeInvalid(e.target.checked)}/> 顯示作廢</label>
-            </div>
-          </div>}
+          <ListTools create={{ label: "＋ 新增瑕疵", disabled: busy, onClick: () => void startCreate() }}
+            search={{ value: query, onChange: setQuery, label: "搜尋瑕疵", placeholder: "客戶、商品、內容、處理" }}
+            count={rows.length} hasMore={paging.hasMore} loading={loadingList}>
+            <FilterMenu value={statusFilter} onChange={value => setStatusFilter(value as DefectListStatus[])} period={{ value: period, onChange: setPeriod }}
+              sections={[statusSection((Object.keys(listStatusText) as DefectListStatus[]).map(code => ({ code, label: listStatusText[code], tone: defectTone[code] })), statusCounts)]} />
+          </ListTools>
           <div className="cy-op-list">
             {rows.map(row=><ResultRow key={row.id} lead={formatDate(row.reportedDate)} name={row.customerNameSnapshot} sub={[row.itemNoSnapshot,row.itemNameSnapshot]}
               status={<StatusChip tone={defectTone[row.invalidatedAt?"voided":row.statusCode]}>{row.invalidatedAt?"已作廢":statusText[row.statusCode]}</StatusChip>}

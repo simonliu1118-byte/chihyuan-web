@@ -5,6 +5,7 @@
 .cy-list-tools > .cy-list-search.is-full { grid-column: 1 / -1; }
 .cy-list-tools > .cy-list-count { grid-column: 3; color: var(--cy-text-muted); font-size: var(--cy-fs-sm); text-align: right; white-space: nowrap; }
 .cy-list-tool { display: flex; align-items: center; justify-content: space-between; gap: 4px; width: 100%; height: var(--cy-control-h); padding: 0 8px; white-space: nowrap; text-align: left; cursor: pointer; }
+select.cy-list-tool { padding: 0 2px 0 4px; }
 .cy-list-tool > svg { flex: none; }
 .cy-list-tool.is-on { border-color: var(--cy-accent); background: var(--cy-accent-soft); color: var(--cy-accent); font-weight: 600; }
 .cy-cycle-button { position: relative; justify-content: center; padding: 0 2px 5px; }
@@ -17,3 +18,5 @@
   .cy-list-tools > .cy-list-tool { font-size: var(--cy-fs-md); }
   .cy-cycle-dots { bottom: 5px; }
 }
+/* 手機輸入字 16（避免放大畫面），提示字維持 14 才放得下可搜尋的項目。 */
+.cy-list-search::placeholder { font-size: var(--cy-fs-md); }

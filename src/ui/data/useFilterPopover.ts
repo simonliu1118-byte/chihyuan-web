@@ -7,11 +7,13 @@ export function useFilterPopover() {
   const open = box !== null;
   useEffect(() => {
     if (!open) return;
-    const close = () => setBox(null);
+    const close = () => setBox(null), width = window.innerWidth;
+    // 手機跳出鍵盤只會改變高度，不關閉。
+    const resized = () => { if (window.innerWidth !== width) close(); };
     const outside = (event: PointerEvent) => { const at = event.target as Node; if (!panel.current?.contains(at) && !button.current?.contains(at)) close(); };
-    const escape = (event: KeyboardEvent) => { if (event.key !== "Escape") return; event.stopPropagation(); event.preventDefault(); close(); button.current?.focus(); };
-    document.addEventListener("pointerdown", outside); document.addEventListener("keydown", escape, true); window.addEventListener("resize", close);
-    return () => { document.removeEventListener("pointerdown", outside); document.removeEventListener("keydown", escape, true); window.removeEventListener("resize", close); };
+    const escape = (event: KeyboardEvent) => { if (event.key !== "Escape" || panel.current?.querySelector(".cy-date-calendar")) return; event.stopPropagation(); event.preventDefault(); close(); button.current?.focus(); };
+    document.addEventListener("pointerdown", outside); document.addEventListener("keydown", escape, true); window.addEventListener("resize", resized);
+    return () => { document.removeEventListener("pointerdown", outside); document.removeEventListener("keydown", escape, true); window.removeEventListener("resize", resized); };
   }, [open]);
   // 開啟後把鍵盤焦點移進清單，並把超出右邊的部分往左推。
   useLayoutEffect(() => {

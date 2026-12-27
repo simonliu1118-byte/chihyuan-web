@@ -227,21 +227,23 @@ test('employee list filters by current store and employment type, validates them
  await f.service.statusChange(second,{effectiveDate:day(-1),reason:'合成',storeId:f.store,employmentType:'casual',scheduleMode:'hours'},ctx);
  await f.service.statusChange(third,{effectiveDate:day(1),reason:'合成',storeId:f.store},ctx);
  const names=async(filters,q='SYNTH')=>(await f.service.list(q,undefined,0,40,filters)).items.map(x=>x.employee_no).sort();
- assert.deepEqual(await names({storeId:f.store}),['SYNTH-B'],'a future store move does not count yet');
- assert.deepEqual(await names({storeId:1}),['SYNTHETIC-PERSONNEL','SYNTH-C'].sort());
- assert.deepEqual(await names({employmentType:'casual'}),['SYNTH-B']);
- assert.deepEqual(await names({storeId:f.store,employmentType:'full'}),[],'filters combine');
- assert.deepEqual(await names({storeId:f.store,employmentType:'casual'}),['SYNTH-B']);
+ assert.deepEqual(await names({storeIds:[f.store]}),['SYNTH-B'],'a future store move does not count yet');
+ assert.deepEqual(await names({storeIds:[1]}),['SYNTHETIC-PERSONNEL','SYNTH-C'].sort());
+ assert.deepEqual(await names({employmentTypes:['casual']}),['SYNTH-B']);
+ assert.deepEqual(await names({storeIds:[f.store],employmentTypes:['full']}),[],'filters combine');
+ assert.deepEqual(await names({storeIds:[f.store],employmentTypes:['casual']}),['SYNTH-B']);
+ assert.equal((await names({storeIds:[1,f.store]})).length,3,'several stores: any match');
+ assert.deepEqual(await names({storeIds:[1,f.store],employmentTypes:['casual','half']}),['SYNTH-B']);
  const shown=(await f.service.list('SYNTH-B',undefined,0)).items[0];
  assert.equal(shown.store_name,'合成調任門市');
  assert.equal((await f.service.list('SYNTHETIC',undefined,0)).items[0].store_name!==undefined,true);
  // Invalid values are rejected, never turned into SQL.
- await assert.rejects(f.service.list('',undefined,0,40,{storeId:0}),/整數/);
- await assert.rejects(f.service.list('',undefined,0,40,{employmentType:"full' OR '1'='1"}),/僱用型態錯誤/);
+ await assert.rejects(f.service.list('',undefined,0,40,{storeIds:[0]}),/整數/);
+ await assert.rejects(f.service.list('',undefined,0,40,{employmentTypes:["full' OR '1'='1"]}),/僱用型態錯誤/);
  // Paging keeps the filter: two pages of one row each cover exactly the matching employees in id order.
- const page1=await f.service.list('',undefined,0,1,{storeId:1});
+ const page1=await f.service.list('',undefined,0,1,{storeIds:[1]});
  assert.equal(page1.items.length,1);assert.ok(page1.nextCursor);
- const page2=await f.service.list('',undefined,page1.nextCursor,1,{storeId:1});
+ const page2=await f.service.list('',undefined,page1.nextCursor,1,{storeIds:[1]});
  assert.equal(page2.items.length,1);assert.equal(page2.nextCursor,null);
  assert.deepEqual([page1.items[0].employee_no,page2.items[0].employee_no],['SYNTHETIC-PERSONNEL','SYNTH-C']);
 });

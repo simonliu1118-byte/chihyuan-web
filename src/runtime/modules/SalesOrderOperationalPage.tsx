@@ -3,7 +3,8 @@ import { DateInput } from "../../ui/forms/DateInput";
 import {Field,CheckField,FormSection} from "../../ui/forms/Field";
 import { formatItem } from "../../ui/foundation/format";
 import { formatDate } from "../../ui/foundation/format";
-import { FilterMenu } from "../../ui/data/FilterMenu";
+import { statusSection } from "../../ui/data/list-filters";
+import { FilterMenu, NO_PERIOD } from "../../ui/data/FilterMenu";
 import { ListTools } from "../../ui/data/ListTools";
 import { orderTone } from "./status-flow";
 import { StatusChip } from "../../ui/primitives/StatusChip";
@@ -174,6 +175,7 @@ export function SalesOrderOperationalPage() {
   const [selected, setSelected] = useState<SalesWorkOrderDetail | null>(null);
   const [lookups, setLookups] = useState<SalesWorkOrderModuleLookups | null>(null);
   const [query, setQuery] = useState("");
+  const [period, setPeriod] = useState(NO_PERIOD);
   const [statusFilter, setStatusFilter] = useState<readonly SalesWorkOrderStatusCode[]>([]);
   const [statusCounts, setStatusCounts] = useState<Partial<Record<string, number>> | null>(null);
   const [pickedCustomer, setPickedCustomer] = useState<SalesWorkOrderCustomerOption | null>(null);
@@ -206,6 +208,7 @@ export function SalesOrderOperationalPage() {
       const listQuery = {
         q: query.trim() || undefined,
         statusCodes: statusFilter.length ? statusFilter : undefined,
+        orderDateFrom: period.from || undefined, orderDateTo: period.to || undefined,
         limit: 100,
       };
       void searchSalesOrders(listQuery)
@@ -233,7 +236,7 @@ export function SalesOrderOperationalPage() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [query, statusFilter, refreshEpoch, editing, creating]);
+  }, [query, statusFilter, period, refreshEpoch, editing, creating]);
 
   useEffect(() => {
     if (selectedId == null || creating) {
@@ -529,11 +532,10 @@ export function SalesOrderOperationalPage() {
       <div className="cy-md cy-order-workspace" data-pane={pane.pane}>
         <section className="cy-op-panel cy-md-list" aria-label="工單清單">
           <ListTools create={{ label: "＋ 新增工單", disabled: busy, onClick: () => void startCreate() }}
-            search={{ value: query, onChange: setQuery, label: "搜尋工單", placeholder: "工單、ERP 單號、客戶" }}
+            search={{ value: query, onChange: setQuery, label: "搜尋工單", placeholder: "工單號、ERP單號、客戶" }}
             count={rows.length} hasMore={paging.hasMore} loading={loadingList}>
-            <FilterMenu label="狀態" value={statusFilter} onChange={codes => setStatusFilter(codes as SalesWorkOrderStatusCode[])}
-              sections={[{ key: "status", label: "狀態", groups: [{ key: "all", options: (Object.keys(statusText) as (keyof typeof statusText)[]).map(code => ({
-                value: code, label: statusText[code], view: <><StatusChip tone={orderTone[code]}>{statusText[code]}</StatusChip>{statusCounts ? <span className="cy-filter-menu-count">{statusCounts[code] ?? 0}</span> : null}</> })) }] }]} />
+            <FilterMenu value={statusFilter} onChange={value => setStatusFilter(value as SalesWorkOrderStatusCode[])} period={{ value: period, onChange: setPeriod }}
+              sections={[statusSection((Object.keys(statusText) as (keyof typeof statusText)[]).map(code => ({ code, label: statusText[code], tone: orderTone[code] })), statusCounts)]} />
           </ListTools>
           <div className="cy-op-list">
             {rows.map(row=><ResultRow key={row.id} lead={formatDate(row.orderDate)} name={row.customerNameSnapshot}

@@ -257,7 +257,7 @@ export function normalizeReviewWorkLogRequest(raw: unknown): NormalizedReviewWor
 
 export function normalizeWorkLogSearchQuery(query: WorkLogSearchQuery): WorkLogSearchQuery {
   const errors: Record<string, string> = {};
-  if (query.statusCode && !STATUS_CODES.has(query.statusCode)) errors.statusCode = "狀態無效";
+  if (query.statusCodes?.some((code) => !STATUS_CODES.has(code))) errors.statusCode = "狀態無效";
   if (query.dateFrom && !validDate(query.dateFrom)) errors.dateFrom = "日期格式必須為 YYYY-MM-DD";
   if (query.dateTo && !validDate(query.dateTo)) errors.dateTo = "日期格式必須為 YYYY-MM-DD";
   if (query.dateFrom && query.dateTo && query.dateTo < query.dateFrom) errors.dateTo = "結束日期不可早於開始日期";

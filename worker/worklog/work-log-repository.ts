@@ -128,6 +128,11 @@ export class WorkLogRepository {
       where.push("l.type_code = ?");
       params.push(query.typeCode.trim());
     }
+    // 與上面的 employeeId（本人限制）同時成立，不會放寬讀取範圍。
+    if (query.employeeIds?.length) {
+      where.push("l.employee_id IN (SELECT value FROM json_each(?))");
+      params.push(JSON.stringify(query.employeeIds));
+    }
     if (query.dateFrom) {
       where.push("l.log_date >= ?");
       params.push(query.dateFrom);
@@ -139,9 +144,9 @@ export class WorkLogRepository {
     // Counts cover the same filters except status; only the first page carries them.
     const statusCounts = query.cursor ? undefined
       : await countByStatus<WorkLogStatusCode>(this.db, "FROM work_logs l", "l.status_code", where, params);
-    if (query.statusCode) {
-      where.push("l.status_code = ?");
-      params.push(query.statusCode);
+    if (query.statusCodes?.length) {
+      where.push("l.status_code IN (SELECT value FROM json_each(?))");
+      params.push(JSON.stringify(query.statusCodes));
     }
     const cursor = decodeCursor(query.cursor);
     if (query.cursor && cursor == null) return { items: [], nextCursor: null };

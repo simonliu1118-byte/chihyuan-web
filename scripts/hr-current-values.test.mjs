@@ -206,7 +206,7 @@ test('the payroll month list and the HR list read the current store, also after 
  f.sql.prepare("INSERT INTO hr_salary_records(employee_id,effective_date,payment_type,base_amount,reason,created_at,created_by) VALUES(?,?,?,?,?,?,1)").run(id,'2025-03-01','monthly',30000,'合成',ctx.now);
  const month=day(0).slice(0,7),payroll=new HrPayrollService(f.db);
  assert.equal((await payroll.monthOverview(month)).rows.find(r=>r.employeeId===id).storeId,store2);
- assert.equal((await service.list('',undefined,0,40,{storeId:store2})).items.length,1);assert.equal((await service.list('',undefined,0,40,{storeId:1})).items.length,0);
+ assert.equal((await service.list('',undefined,0,40,{storeIds:[store2]})).items.length,1);assert.equal((await service.list('',undefined,0,40,{storeIds:[1]})).items.length,0);
  assert.equal(f.sql.prepare('SELECT store_id FROM hr_employees WHERE id=?').get(id).store_id,store2);
  await service.statusChange(id,{reason:'合成',effectiveDate:day(2),storeId:1},ctx);
  await runCron(f,midnight(day(2)));assert.equal(master(f,id).store_id,1,'the master follows when the record reaches its date');

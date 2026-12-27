@@ -108,17 +108,17 @@ export class HrService {
   constructor(private db:D1Database) {}
   private employeeRow(id:number) { return this.db.prepare("SELECT e.*,p.profile_details FROM hr_employee_current e JOIN hr_employees p ON p.id=e.id WHERE e.id=?").bind(id).first<Record<string,unknown>>(); }
   /** Filters match the current projection (today's effective status, store and employment type). */
-  async list(q:string,statusFilter:string|undefined,cursor:number,limit=40,filters:{storeId?:number;employmentType?:string}={}) {
+  async list(q:string,statusFilter:string|undefined,cursor:number,limit=40,filters:{storeIds?:readonly number[];employmentTypes?:readonly string[]}={}) {
     const terms=["e.id>?"],values:(string|number)[]=[cursor];
     if(q){terms.push("(e.employee_no LIKE ? OR e.name LIKE ?)");values.push("%"+q.slice(0,80)+"%","%"+q.slice(0,80)+"%");}
     if(statusFilter){
       const codes=[...new Set(statusFilter.split(",").map(code=>status(code.trim())))];
       terms.push(codes.length===1?"e.status=?":"e.status IN ("+codes.map(()=>"?").join(",")+")");values.push(...codes);
     }
-    if(filters.storeId!==undefined){terms.push("e.store_id=?");values.push(integer(filters.storeId,"storeId",true));}
-    if(filters.employmentType!==undefined){
-      if(!["full","half","casual"].includes(filters.employmentType))throw new HrValidationError("employmentType","僱用型態錯誤");
-      terms.push("e.employment_type=?");values.push(filters.employmentType);
+    if(filters.storeIds?.length){terms.push("e.store_id IN (SELECT value FROM json_each(?))");values.push(JSON.stringify(filters.storeIds.map(id=>integer(id,"storeId",true))));}
+    if(filters.employmentTypes?.length){
+      if(filters.employmentTypes.some(code=>!["full","half","casual"].includes(code)))throw new HrValidationError("employmentType","僱用型態錯誤");
+      terms.push("e.employment_type IN (SELECT value FROM json_each(?))");values.push(JSON.stringify(filters.employmentTypes));
     }
     const found=await this.db.prepare("SELECT e.*,s.name AS store_name FROM hr_employee_current e LEFT JOIN hr_stores s ON s.id=e.store_id WHERE "+terms.join(" AND ")+" ORDER BY e.id LIMIT ?").bind(...values,Math.min(limit,100)+1).all<Record<string,unknown>>();
     const all=found.results??[];return {items:all.slice(0,limit).map(sanitized),nextCursor:all.length>limit?Number(all[limit-1].id):null};

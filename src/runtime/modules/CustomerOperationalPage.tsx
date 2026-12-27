@@ -928,7 +928,7 @@ export function CustomerOperationalPage({ role }: {role:"ADMIN"|"SUPER_ADMIN"|"U
       <div className="cy-md cy-customer-workspace" data-pane={pane.pane}>
         <section className="cy-op-panel cy-md-list" aria-label="客戶清單">
           <ListTools create={{ label: "＋ 新增客戶", disabled: busy, onClick: () => void startCreate() }}
-            search={{ value: query, onChange: setQuery, label: "搜尋客戶", placeholder: "搜尋編號、名稱、統編" }}
+            search={{ value: query, onChange: setQuery, label: "搜尋客戶", placeholder: "客戶編號、名稱、統編" }}
             count={rows.length} hasMore={paging.hasMore} loading={loadingList}>
             <FilterMenu sections={filterSections} value={filterValue} onChange={setFilterValue} />
             <CycleButton<"all" | "yes" | "no"> label="客戶代號" value={codeFilter} onChange={setCodeFilter}

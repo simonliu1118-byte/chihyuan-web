@@ -97,6 +97,8 @@ test('order status: 已交齊 when stocked >= planned, 重做中 > 待入庫 > �
  o=await inspect(f,o,{counted:'20',passed:'10',rework:'10'}); // 10 of this batch wait for stock-in AND 10 more go back
  assert.equal(o.statusCode,'reworking');assert.ok(o.flags.includes('pending_stock_in'));
  const list=(await f.svc.listOrders()).items.find(x=>x.id===o.id);
+ const day=o.order_date;assert.ok(day);
+ for(const [range,n] of [[{dateFrom:day,dateTo:day},1],[{dateFrom:'2999-01-01'},0],[{dateTo:'2000-01-01'},0]])assert.equal((await f.svc.listOrders(range)).items.filter(x=>x.id===o.id).length,n,'期間含起訖當日');
  assert.equal(list.statusCode,'reworking');assert.equal(list.products[0].rework_quantity,400000);
  // rework comes back: 40 returned, 36 passed, 4 deducted
  o=await f.svc.createInspection(o.id,{expectedRevision:o.revision,date:'2026-12-05',items:[line(o,{counted:'40',passed:'36',deducted:'4',deductionMode:'lump',deductionValue:'20',reworkReturned:'40'})]},actor);
@@ -216,6 +218,10 @@ test('statements pick stock-in items: monthly by stock-in date, no double use, d
  assert.equal(s.lines.length,1);assert.equal(s.adjustments.length,0);
  await rejects(f.svc.createStatement({contractorId:1,date:'2026-12-10',stockInItemIds:[s.lines[0].stock_in_item_id]},actor),'stockInItemIds');
  let t2=await f.svc.createStatement({contractorId:1,date:'2026-12-11',stockInItemIds:[un[0].stock_in_item_id]},actor);
+ const found=async range=>(await f.svc.listStatements(range)).items.map(x=>x.id).sort();
+ assert.deepEqual(await found({}),[s.id,t2.id].sort());
+ assert.deepEqual(await found({dateFrom:'2026-12-11',dateTo:'2026-12-11'}),[s.id,t2.id].sort(),'月結看月份、單次看日期');
+ assert.deepEqual(await found({dateFrom:'2026-12-12',dateTo:'2026-12-31'}),[s.id]);assert.deepEqual(await found({dateTo:'2026-11-30'}),[]);
  const auto=t2.adjustments[0],L=t2.lines.map(l=>({id:l.id,unitPrice:'10'}));
  assert.equal(auto.amount,-yuan(60));assert.match(auto.description,/扣款/);
  // edit the amount (a waiver) and add a manual row; omitting the automatic row keeps it

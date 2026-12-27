@@ -562,7 +562,7 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
 
     <div className="cy-md cy-item-workspace" data-pane={pane.pane}>
       <section className="cy-op-panel cy-md-list" aria-label="商品清單">
-        <ListTools search={{ value: query, onChange: setQuery, label: "搜尋商品", placeholder: "搜尋現行／歷史品號、名稱、規格" }}
+        <ListTools search={{ value: query, onChange: setQuery, label: "搜尋商品", placeholder: "品號(含舊品號)、品名、規格、分類、條碼" }}
           count={rows.length} hasMore={paging.hasMore} loading={loadingList}>
           <FilterMenu label="分類" sections={categorySections} value={categoryFilter} onChange={setCategoryFilter}/>
           <FilterMenu label="標籤" sections={tagSections} value={tagFilter} onChange={setTagFilter}/>
@@ -627,7 +627,7 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
                 onPatch={patch}/>
               {canViewDefects || canViewCustomers ? <section className="cy-customer-cards" aria-label="商品相關紀錄">
                 {canViewDefects ? <RelatedCard title="瑕疵紀錄"
-                  count={Object.values(defectCounts).reduce((total, count) => total + (count ?? 0), 0)}
+                  count={(["created", "processing", "resolved"] as const).reduce((total, code) => total + (defectCounts[code] ?? 0), 0)}
                   summary={<small>{(["created", "processing", "resolved"] as const).filter(code => defectCounts[code])
                     .map(code => `${code === "created" ? "建立" : code === "processing" ? "處理中" : "已解決"} ${defectCounts[code]}`).join(" · ")}</small>}
                   empty="尚無瑕疵紀錄。" onAdd={() => setRelatedDialog("defectCreate")} onView={() => setRelatedDialog("defectBrowse")}

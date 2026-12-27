@@ -52,11 +52,11 @@ try{
     assert.equal(await page.getByText("張小華").count(),0,"預設不顯示離職");
     assert.equal(await page.getByRole("button",{name:/新增員工/}).count(),1);
     await shot("list-current");
-    await page.getByRole("button",{name:"顯示全部",exact:true}).click();
+    await page.locator(".cy-list-tool").click();const menu=page.locator(".cy-filter-menu");for(const name of ["試用","在職","留職停薪","離職"])await menu.getByRole("checkbox",{name,exact:true}).check();
     await page.getByText("張小華").first().waitFor();
-    assert.equal(listCalls.at(-1),null);
+    assert.equal(listCalls.at(-1),"probation,active,leave,terminated");
     await shot("list-all");
-    await page.getByRole("button",{name:"顯示在職",exact:true}).click();
+    await menu.getByRole("button",{name:"清除全部"}).click();await page.keyboard.press("Escape");
     await page.getByText("張小華").first().waitFor({state:"detached"});
     assert.equal(listCalls.at(-1),"probation,active");
     await page.getByText("林小安").first().click();

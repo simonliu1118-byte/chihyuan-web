@@ -12,10 +12,11 @@ import type {
 } from "../../../shared/work-log";
 import { apiRequest } from "../../api/client";
 
-function queryString(values: Record<string, string | number | boolean | undefined>): string {
+function queryString(values: Record<string, string | number | boolean | readonly (string | number)[] | undefined>): string {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(values)) {
     if (value == null || value === "") continue;
+    if (typeof value === "object") { for (const item of value) params.append(key, String(item)); continue; }
     params.set(key, String(value));
   }
   const encoded = params.toString();
@@ -33,8 +34,8 @@ export function searchWorkLogs(query: WorkLogSearchQuery = {}): Promise<WorkLogL
   return apiRequest<WorkLogListResult>(
     `/api/business/worklogs${queryString({
       q: query.q?.trim() || undefined,
-      employeeId: query.employeeId,
-      statusCode: query.statusCode,
+      employeeId: query.employeeIds ?? query.employeeId,
+      statusCode: query.statusCodes,
       typeCode: query.typeCode?.trim() || undefined,
       dateFrom: query.dateFrom,
       dateTo: query.dateTo,

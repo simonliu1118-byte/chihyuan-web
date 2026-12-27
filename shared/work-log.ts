@@ -172,7 +172,10 @@ export interface ReviewWorkLogRequest {
 export interface WorkLogSearchQuery {
   q?: string;
   employeeId?: number;
-  statusCode?: WorkLogStatusCode;
+  /** 清單可複選員工；與 employeeId 同時成立。 */
+  employeeIds?: readonly number[];
+  /** 任一狀態符合即列出；空白＝全部。 */
+  statusCodes?: readonly WorkLogStatusCode[];
   typeCode?: string;
   dateFrom?: string;
   dateTo?: string;

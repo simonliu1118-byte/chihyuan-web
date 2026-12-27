@@ -217,7 +217,7 @@ Workflow lists (Defect, Sales Work Order, WorkLog) return optional `statusCounts
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/api/business/defects` | bounded search/list; first page adds `statusCounts` |
+| GET | `/api/business/defects` | bounded search/list; `statusCode` may repeat, `voided`＝已作廢 (V0.34.37), without it voided records are hidden unless `includeInvalid=true`; first page adds `statusCounts` including `voided` |
 | GET | `/api/business/defects/lookups` | bounded Customer / Item / owner picker data under DEFECTS authority |
 | POST | `/api/business/defects` | create Defect report |
 | GET | `/api/business/defects/:defectId` | detail |
@@ -308,7 +308,7 @@ Outsourcing order（發料、收回驗收、入庫）:
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/api/business/outsourcing/orders` | search/list（`q`、`contractorId`），最多 100 筆、無游標、不回 `statusCounts`；每筆帶即時算出的 `statusCode`、`flags` 與各成品入庫進度，狀態篩選與筆數由前端依旗標計算 |
+| GET | `/api/business/outsourcing/orders` | search/list（`q`、`contractorId`、`dateFrom`、`dateTo` 工單日期，V0.34.37），最多 100 筆、無游標、不回 `statusCounts`；每筆帶即時算出的 `statusCode`、`flags` 與各成品入庫進度，狀態篩選與筆數由前端依旗標計算 |
 | POST | `/api/business/outsourcing/orders` | 建立代工單（成品的 BOM 自動帶入） |
 | GET | `/api/business/outsourcing/orders/:orderId` | detail（成品、發料、收回驗收、入庫單） |
 | PATCH | `/api/business/outsourcing/orders/:orderId` | 修改（尚無發料與驗收時） |
@@ -326,7 +326,7 @@ Statement（對帳付款）:
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET／POST | `/api/business/outsourcing/statements?contractorId=...` | 對帳單列表／建立（選入庫明細，月結依入庫日） |
+| GET／POST | `/api/business/outsourcing/statements?contractorId=...` | 對帳單列表（`dateFrom`、`dateTo` V0.34.37：月結比對對帳月份、單次比對對帳日期）／建立（選入庫明細，月結依入庫日） |
 | GET | `/api/business/outsourcing/statements/unbilled?contractorId=...[&month=YYYY-MM]` | 尚未對帳的入庫明細 |
 | GET／PATCH／DELETE | `/api/business/outsourcing/statements/:statementId` | 明細／草稿修改（單價、其他費用、折讓、自動扣款列說明與金額）／刪除草稿 |
 | POST | `/api/business/outsourcing/statements/:statementId/(confirm\|unconfirm\|payments)` | 確認、取消確認（尚無付款時）、新增付款 |
@@ -336,7 +336,7 @@ Statement（對帳付款）:
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/api/business/worklogs` | bounded search/list; ordinary users are scoped to self; first page adds `statusCounts` |
+| GET | `/api/business/worklogs` | bounded search/list; ordinary users are scoped to self; `statusCode` and `employeeId` may repeat (V0.34.37); first page adds `statusCounts` |
 | POST | `/api/business/worklogs` | create own WorkLog |
 | GET | `/api/business/worklogs/:workLogId` | detail under current access context |
 | PATCH | `/api/business/worklogs/:workLogId` | update own created WorkLog |

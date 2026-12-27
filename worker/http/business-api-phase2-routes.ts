@@ -199,20 +199,24 @@ function bomSearch(url: URL) {
   };
 }
 
+/** 代工單、對帳單清單的期間。 */
+function listPeriod(url: URL) {
+  const dateFrom = dateQuery(url.searchParams.get("dateFrom"), "dateFrom"), dateTo = dateQuery(url.searchParams.get("dateTo"), "dateTo");
+  assertDateRange(dateFrom, dateTo, "dateTo");
+  return { dateFrom, dateTo };
+}
+
 function workLogSearch(url: URL): WorkLogSearchQuery {
   const from = dateQuery(url.searchParams.get("dateFrom"), "dateFrom");
   const to = dateQuery(url.searchParams.get("dateTo"), "dateTo");
   assertDateRange(from, to, "dateTo");
-  const statusRaw = url.searchParams.get("statusCode");
-  let statusCode: WorkLogStatusCode | undefined;
-  if (statusRaw) {
-    if (!WORKLOG_STATUSES.has(statusRaw as WorkLogStatusCode)) throw new FieldValidationError({ statusCode: "狀態無效" });
-    statusCode = statusRaw as WorkLogStatusCode;
-  }
+  const statusCodes = [...new Set(url.searchParams.getAll("statusCode").filter(Boolean))] as WorkLogStatusCode[];
+  if (statusCodes.some((code) => !WORKLOG_STATUSES.has(code))) throw new FieldValidationError({ statusCode: "狀態無效" });
+  const employeeIds = [...new Set(url.searchParams.getAll("employeeId").filter(Boolean).map((id) => positiveInteger(id, "employeeId")!))];
   return {
     q: url.searchParams.get("q")?.trim() || undefined,
-    employeeId: positiveInteger(url.searchParams.get("employeeId"), "employeeId"),
-    statusCode,
+    employeeIds: employeeIds.length ? employeeIds : undefined,
+    statusCodes: statusCodes.length ? statusCodes : undefined,
     typeCode: url.searchParams.get("typeCode")?.trim() || undefined,
     dateFrom: from,
     dateTo: to,
@@ -425,7 +429,7 @@ async function handleOutsourcing(request: Request, env: IdentityRuntimeEnv, requ
   if(insightMatch&&request.method==="POST")
     return success(await flow.previewConsumption(routeId(insightMatch[1],"orderId"),await jsonBody(request)),requestId);
   if (url.pathname === "/api/business/outsourcing/statements") {
-    if (request.method === "GET") return success(await flow.listStatements(positiveInteger(url.searchParams.get("contractorId"), "contractorId")), requestId);
+    if (request.method === "GET") return success(await flow.listStatements({contractorId:positiveInteger(url.searchParams.get("contractorId"), "contractorId"),...listPeriod(url)}), requestId);
     if (request.method === "POST") return success(await flow.createStatement(await jsonBody(request),mutation),requestId,{status:201});
   }
   if (url.pathname === "/api/business/outsourcing/statements/unbilled" && request.method === "GET") {
@@ -452,7 +456,7 @@ async function handleOutsourcing(request: Request, env: IdentityRuntimeEnv, requ
   }
   if (url.pathname === "/api/business/outsourcing/orders") {
     if (request.method === "GET") return success(await flow.listOrders({q:url.searchParams.get("q")??undefined,
-      contractorId:positiveInteger(url.searchParams.get("contractorId"),"contractorId")}), requestId);
+      contractorId:positiveInteger(url.searchParams.get("contractorId"),"contractorId"),...listPeriod(url)}), requestId);
     if (request.method === "POST") return success(await flow.createOrder(await jsonBody(request),mutation), requestId,{status:201});
   }
   let orderMatch=/^\/api\/business\/outsourcing\/orders\/(\d+)\/(issues|inspections|stock-ins|close|reopen)$/.exec(url.pathname);

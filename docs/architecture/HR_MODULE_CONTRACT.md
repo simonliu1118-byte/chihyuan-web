@@ -61,7 +61,7 @@
 
 ## V0.27.0 人員清單與人事設定介面
 
-- `GET /employees` 新增選填 `storeId`（正整數）與 `employmentType`（`full`／`half`／`casual`），無效值回 422；與 `q`、`status`、`cursor`、`limit` 並用，皆比對 `hr_employee_current` 的今日有效值（門市與僱用型態依各自紀錄投影，未來生效的調任尚不計）。每列另回傳 `store_name`（左連 `hr_stores`，沒有門市則為 null）。排序仍為 `e.id`，不變。
+- `GET /employees` 新增選填 `storeId`（正整數）與 `employmentType`（`full`／`half`／`casual`），V0.34.37 起兩者都可用逗號帶多個、任一符合即列出，無效值回 422；與 `q`、`status`、`cursor`、`limit` 並用，皆比對 `hr_employee_current` 的今日有效值（門市與僱用型態依各自紀錄投影，未來生效的調任尚不計）。每列另回傳 `store_name`（左連 `hr_stores`，沒有門市則為 null）。排序仍為 `e.id`，不變。
 - 介面：清單列單行「編號 姓名 門市 狀態」（共用 `ResultRow`），門市為灰字；三個篩選為人事狀態、門市（啟用中門市）、僱用型態。
 - 人事設定視窗為左側分類＋右側單表；新增與修改各開獨立視窗。僅介面重排，設定 API 與驗證不變。
 

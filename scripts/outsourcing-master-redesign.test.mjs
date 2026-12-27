@@ -196,12 +196,12 @@ test('order list: default filter is 未結案; 全部 and each status filter; sa
  const rows=[row({}),row({outsourcing_ref:'M2',products:[{item_name:'艾灸盒'}],statusCode:'pending_issue',flags:['pending_issue']}),
   row({outsourcing_ref:'M3',contractor_id:2,contractor_name_snapshot:'林師傅',order_date:'2026-11-01',statusCode:'closed',flags:['closed']}),
   row({outsourcing_ref:'M4',contractor_id:2,contractor_name_snapshot:'林師傅',order_date:'2026-12-02',statusCode:'reworking',flags:['in_production','reworking']})];
- assert.equal(list.DEFAULT_ORDER_FILTER,'open');
- assert.deepEqual(rows.filter(r=>list.orderMatchesFilter(r,list.DEFAULT_ORDER_FILTER)).map(r=>r.outsourcing_ref),['M1','M2','M4']);
+ assert.deepEqual(rows.filter(r=>list.orderMatchesFilter(r,'open')).map(r=>r.outsourcing_ref),['M1','M2','M4']);
  assert.equal(rows.filter(r=>list.orderMatchesFilter(r,'all')).length,4);
- assert.deepEqual(rows.filter(r=>list.orderMatchesFilter(r,'closed')).map(r=>r.outsourcing_ref),['M3']);
- assert.deepEqual(rows.filter(r=>list.orderMatchesFilter(r,'reworking')).map(r=>r.outsourcing_ref),['M4']);
- assert.deepEqual(list.orderFilterCounts(rows),{open:3,all:4,in_production:2,pending_issue:1,closed:1,reworking:1});
+ assert.deepEqual(rows.filter(r=>list.orderMatchesFilter(r,'open',['closed'])).map(r=>r.outsourcing_ref),['M3']);
+ assert.deepEqual(rows.filter(r=>list.orderMatchesFilter(r,'all',['reworking'])).map(r=>r.outsourcing_ref),['M4']);
+ assert.deepEqual(rows.filter(r=>list.orderMatchesFilter(r,'open',['closed','reworking'])).map(r=>r.outsourcing_ref).sort(),['M3','M4']);
+ assert.deepEqual(list.orderFilterCounts(rows),{in_production:2,pending_issue:1,closed:1,reworking:1});
  assert.equal(list.orderRowName(rows,rows[0]),'王小姐(拔罐杯組（大）)');assert.equal(list.orderRowName(rows,rows[1]),'王小姐(艾灸盒)');
  assert.equal(list.orderRowName(rows,rows[3]),'林師傅','a unique date+contractor shows only the contractor');
  assert.ok(list.orderMatchesSearch(rows[0],'M1'),'the order number is still searchable');assert.ok(!list.orderMatchesSearch(rows[0],'M9'));

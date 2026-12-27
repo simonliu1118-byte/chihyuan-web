@@ -31,12 +31,16 @@ export interface DefectDetail extends DefectSummary {
   createdByEmployeeId: number | null;
 }
 
+/** 清單上看到的狀態：已作廢的一律算作廢，不看作廢前的進度。 */
+export type DefectListStatus = DefectStatusCode | "voided";
+
 export interface DefectSearchQuery {
   q?: string;
   customerId?: number;
   itemId?: number;
   ownerEmployeeId?: number;
-  statusCode?: DefectStatusCode;
+  /** 任一狀態符合即列出，voided＝已作廢；空白＝全部未作廢（includeInvalid 時含作廢）。 */
+  statusCodes?: readonly DefectListStatus[];
   includeInvalid?: boolean;
   reportedFrom?: string;
   reportedTo?: string;
@@ -47,8 +51,8 @@ export interface DefectSearchQuery {
 export interface DefectListResult {
   items: readonly DefectSummary[];
   nextCursor: string | null;
-  /** Per-status totals for the same filters, on the first page only. */
-  statusCounts?: Partial<Record<DefectStatusCode, number>>;
+  /** 同一組條件（不看狀態）下各狀態的筆數，含作廢；只有第一頁有。 */
+  statusCounts?: Partial<Record<DefectListStatus, number>>;
 }
 
 export interface DefectProfileInput {

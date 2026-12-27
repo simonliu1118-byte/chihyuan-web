@@ -9,14 +9,11 @@ export interface OrderListRow {
   products: readonly { item_name: string }[];
 }
 
-/** 預設只看未結案。 */
-export const DEFAULT_ORDER_FILTER = "open";
-
-/** 篩選值：open＝未結案、all＝全部，其餘是流程狀態碼（待發料、生產中…已結案）。 */
-export function orderMatchesFilter(row: OrderListRow, filter: string): boolean {
-  if (filter === "all") return true;
-  if (filter === "open") return row.statusCode !== "closed";
-  return row.flags.includes(filter);
+/** 未結案／全部；勾了流程狀態（待發料、生產中…已結案）時只看勾的，任一符合即列出。 */
+export type OrderScope = "open" | "all";
+export function orderMatchesFilter(row: OrderListRow, scope: OrderScope, statuses: readonly string[] = []): boolean {
+  if (statuses.length) return statuses.some((code) => row.flags.includes(code));
+  return scope === "all" || row.statusCode !== "closed";
 }
 
 export function orderMatchesSearch(row: OrderListRow, search: string): boolean {
@@ -24,7 +21,7 @@ export function orderMatchesSearch(row: OrderListRow, search: string): boolean {
 }
 
 export function orderFilterCounts(rows: readonly OrderListRow[]): Record<string, number> {
-  const counts: Record<string, number> = { open: rows.filter((row) => orderMatchesFilter(row, "open")).length, all: rows.length };
+  const counts: Record<string, number> = {};
   for (const row of rows) for (const flag of row.flags) counts[flag] = (counts[flag] ?? 0) + 1;
   return counts;
 }
