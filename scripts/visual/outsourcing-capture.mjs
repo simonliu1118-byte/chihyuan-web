@@ -194,7 +194,7 @@ const tab=name=>wide.getByRole("tab",{name,exact:true}).first().click();
  await wide.locator(".cy-result-row").filter({hasText:"艾灸盒"}).first().click();await delay(600);
  await wide.screenshot({path:out+"/25-bom-unused-delete.png"});
  await tab("代工單");await delay(500);
- await wide.locator(".cy-op-list select, .cy-md-toolbar select").first().selectOption("all");await delay(400);
+ await wide.getByRole("button",{name:/^代工單範圍：未結案/}).click();await delay(400);
  await wide.screenshot({path:out+"/26-orders-filter-all.png"});
  await wide.close();
  const phone=await open(390,844);
