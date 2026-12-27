@@ -58,8 +58,9 @@ try{
   if(process.env.ONLY&&!process.env.ONLY.split(",").includes(name))continue;
   const p=await browser.newPage({viewport:{width,height:width>820?760:844},deviceScaleFactor:Number(process.env.SCALE??1)});
   p.on("pageerror",e=>{bad++;console.log("頁面錯誤",name,e.message.slice(0,300))});
-  await p.route(origin+"/api/**",r=>{const path=new URL(r.request().url()).pathname.replace("/api/business","");
-   if(lists[path])return r.fulfill({json:{ok:true,requestId:"v",data:bare.has(path)?lists[path]:{items:lists[path],nextCursor:null}}});
+  const asked=[];
+  await p.route(origin+"/api/**",r=>{const url=new URL(r.request().url()),path=url.pathname.replace("/api/business","");if(path==="/orders")asked.push(url.searchParams);
+   if(lists[path])return r.fulfill({json:{ok:true,requestId:"v",data:bare.has(path)?lists[path]:{items:lists[path],nextCursor:null,...(path==="/orders"?{statusCounts:{created:2,issued:14,waiting_stock:3,picked:5,shipped:128,voided:4}}:{})}}});
    if(plain[path])return r.fulfill({json:{ok:true,requestId:"v",data:plain[path]}});
    if(process.env.DEBUG)console.log("未回應",path);});
   await p.goto(origin+"/list-rows.html?page="+page);await p.waitForTimeout(900);
@@ -82,6 +83,11 @@ try{
    await p.locator(".cy-list-tool").first().click();await menu.getByRole("checkbox",{name:"針灸針"}).check();await menu.getByRole("checkbox",{name:"一般耗材"}).check();await check("醫療器材");
    await menu.getByRole("tab",{name:"零配件"}).click();await menu.getByRole("checkbox",{name:"拔罐槍零件"}).check();await check("零配件");
    await p.mouse.click(5,5);await p.locator(".cy-list-tool").nth(1).click();await menu.getByRole("checkbox",{name:"正常"}).check();await check("標籤");await p.mouse.click(5,5);
+  }
+  if(name==="sales"&&process.env.TOOLS){
+   await p.locator(".cy-list-tool").first().click();const menu=p.locator(".cy-filter-menu");await menu.getByRole("checkbox",{name:"待 ERP"}).check();await menu.getByRole("checkbox",{name:"待貨"}).check();await p.waitForTimeout(400);
+   const box=await menu.evaluate(e=>({寬:e.offsetWidth,高:e.offsetHeight,出界:e.getBoundingClientRect().right>innerWidth||e.getBoundingClientRect().bottom>innerHeight}));
+   if(box.出界||!asked.some(q=>q.getAll("statusCode").join()==="created,waiting_stock"))bad++;console.log("狀態",width,JSON.stringify(box));await p.screenshot({path:`${out}/open-${width}.png`});await p.mouse.click(5,5);
   }
   if(name==="customer"&&process.env.TOOLS){
    const shot=suffix=>p.screenshot({path:`${out}/customer-${width}-${suffix}.png`}),menu=p.locator(".cy-filter-menu");

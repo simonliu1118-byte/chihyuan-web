@@ -159,15 +159,11 @@ function salesSearch(url: URL): SalesWorkOrderSearchQuery {
   const from = dateQuery(url.searchParams.get("orderDateFrom"), "orderDateFrom");
   const to = dateQuery(url.searchParams.get("orderDateTo"), "orderDateTo");
   assertDateRange(from, to, "orderDateTo");
-  const statusRaw = url.searchParams.get("statusCode");
-  let statusCode: SalesWorkOrderStatusCode | undefined;
-  if (statusRaw) {
-    if (!SALES_STATUSES.has(statusRaw as SalesWorkOrderStatusCode)) throw new FieldValidationError({ statusCode: "狀態無效" });
-    statusCode = statusRaw as SalesWorkOrderStatusCode;
-  }
+  const statusCodes = [...new Set(url.searchParams.getAll("statusCode").filter(Boolean))] as SalesWorkOrderStatusCode[];
+  if (statusCodes.some((code) => !SALES_STATUSES.has(code))) throw new FieldValidationError({ statusCode: "狀態無效" });
   return {
     q: url.searchParams.get("q")?.trim() || undefined,
-    statusCode,
+    statusCodes: statusCodes.length ? statusCodes : undefined,
     customerId: positiveInteger(url.searchParams.get("customerId"), "customerId"),
     operatorEmployeeId: positiveInteger(url.searchParams.get("operatorEmployeeId"), "operatorEmployeeId"),
     orderDateFrom: from,

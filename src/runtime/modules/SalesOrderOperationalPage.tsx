@@ -19,7 +19,6 @@ import type { SalesWorkOrderCustomerOption, SalesWorkOrderItemOption as LineItem
 import "./sales-order-operational.css";
 import { MasterDetailBack, MasterDetailEmpty, useMasterDetailPane } from "../../ui/layout/MasterDetail";
 import { useCompactLayout } from "../../ui/foundation/useCompactLayout";
-import { DataViewToolbar } from "../../ui/data/DataViewToolbar";
 import { ResultRow } from "../../ui/data/ResultRow";
 import { ActionBar } from "../../ui/mobile/ActionBar";
 import { OverflowMenu } from "../../ui/mobile/OverflowMenu";
@@ -175,7 +174,7 @@ export function SalesOrderOperationalPage() {
   const [selected, setSelected] = useState<SalesWorkOrderDetail | null>(null);
   const [lookups, setLookups] = useState<SalesWorkOrderModuleLookups | null>(null);
   const [query, setQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState<readonly SalesWorkOrderStatusCode[]>([]);
   const [statusCounts, setStatusCounts] = useState<Partial<Record<string, number>> | null>(null);
   const [pickedCustomer, setPickedCustomer] = useState<SalesWorkOrderCustomerOption | null>(null);
   const [pickedItems, setPickedItems] = useState<Record<string, LineItemOption>>({});
@@ -206,7 +205,7 @@ export function SalesOrderOperationalPage() {
       setLoadingList(true);
       const listQuery = {
         q: query.trim() || undefined,
-        statusCode: statusFilter ? statusFilter as SalesWorkOrderStatusCode : undefined,
+        statusCodes: statusFilter.length ? statusFilter : undefined,
         limit: 100,
       };
       void searchSalesOrders(listQuery)
@@ -532,9 +531,9 @@ export function SalesOrderOperationalPage() {
           <ListTools create={{ label: "＋ 新增工單", disabled: busy, onClick: () => void startCreate() }}
             search={{ value: query, onChange: setQuery, label: "搜尋工單", placeholder: "工單、ERP 單號、客戶" }}
             count={rows.length} hasMore={paging.hasMore} loading={loadingList}>
-            <FilterMenu label="狀態" value={statusFilter ? statusFilter.split(",") : []} onChange={codes => setStatusFilter(codes.join(","))}
+            <FilterMenu label="狀態" value={statusFilter} onChange={codes => setStatusFilter(codes as SalesWorkOrderStatusCode[])}
               sections={[{ key: "status", label: "狀態", groups: [{ key: "all", options: (Object.keys(statusText) as (keyof typeof statusText)[]).map(code => ({
-                value: code, label: statusText[code], view: <><StatusChip tone={orderTone[code]}>{statusText[code]}</StatusChip><span className="cy-filter-menu-count">{statusCounts?.[code] ?? 0}</span></> })) }] }]} />
+                value: code, label: statusText[code], view: <><StatusChip tone={orderTone[code]}>{statusText[code]}</StatusChip>{statusCounts ? <span className="cy-filter-menu-count">{statusCounts[code] ?? 0}</span> : null}</> })) }] }]} />
           </ListTools>
           <div className="cy-op-list">
             {rows.map(row=><ResultRow key={row.id} lead={formatDate(row.orderDate)} name={row.customerNameSnapshot}

@@ -85,7 +85,7 @@ function validIsoDate(value: string | undefined): boolean {
 
 function normalizeSearchQuery(query: SalesWorkOrderSearchQuery): SalesWorkOrderSearchQuery {
   const errors: Record<string, string> = {};
-  if (query.statusCode && !STATUS_CODES.includes(query.statusCode)) errors.statusCode = "狀態無效";
+  if (query.statusCodes?.some((code) => !STATUS_CODES.includes(code))) errors.statusCode = "狀態無效";
   if (!validIsoDate(query.orderDateFrom)) errors.orderDateFrom = "日期格式必須為 YYYY-MM-DD";
   if (!validIsoDate(query.orderDateTo)) errors.orderDateTo = "日期格式必須為 YYYY-MM-DD";
   if (query.orderDateFrom && query.orderDateTo && query.orderDateFrom > query.orderDateTo) {
