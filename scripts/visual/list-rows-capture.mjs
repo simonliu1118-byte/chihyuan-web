@@ -8,6 +8,9 @@ const named=(id,name,more={})=>({id,code:"X"+id,name,sortOrder:id,isActive:true,
 const regions=["NORTH 基隆市 臺北市 新北市 桃園市 新竹市 新竹縣 宜蘭縣","CENTRAL 苗栗縣 臺中市 彰化縣 南投縣 雲林縣","SOUTH 嘉義市 嘉義縣 嘉義縣/市 臺南市 高雄市 屏東縣","EAST 花蓮縣 臺東縣","ISLANDS 澎湖縣 金門縣 連江縣","OTHER 網路 國際"]
  .flatMap(line=>{const [groupCode,...names]=line.split(" ");return names.map(name=>({name,groupCode}))}).map((r,i)=>named(i+1,r.name,{groupCode:r.groupCode}));
 const kinds=["中醫診所","中醫醫院","西醫診所","獸醫診所","治療所","藥局","藥廠","器材同行","書局","學校/教學單位","民俗整復美容","網路客戶","一般客戶","其他"].map((n,i)=>named(i+1,n));
+const erpCategories=Object.entries({A:"醫療儀器 醫療器材 針灸針 其他針具 拔罐器材 放血器材 其他器材 一般耗材 埋線耗材 傷科耗材 電極線/貼片 藥膏 藥布 床/椅 枕頭 護具",B:"本版書 外版書 簡體書",C:"艾條 艾絨 溫灸器",D:"身體部位穴位模型 掛圖",E:"文具 清潔用品",
+ F:"拔罐槍零件 拔罐杯零件 銅人配件 噴霧架/腳架零件 整脊床/摺疊床零配件 魔可舒配件 封口機配件 薰蒸機零配件 電療機配件 粉碎機零件 其他",G:"維修 訂製"}).flatMap(([p,names])=>names.split(" ").map((name,i)=>({code:p+String(i+1).padStart(2,"0"),name})));
+const tags=Object.fromEntries(Object.entries({ended:"絕版 停售 停產 無生產 無代理 無經銷",outOfStock:"缺書 缺貨 無貨 再版中 未出版",lastFew:"最後1本 最後1個 最後1片 最後2片 最後2尊 最後一批 舊價最後1本 最後1支/暫缺",changed:"改版 改款 升級8冊版 改艾功夫",special:"特訂 需確認"}).flatMap(([kind,names])=>names.split(" ").map(n=>[n,kind])));
 const pick=(rows,name)=>{const row=rows.find(r=>r.name===name);return row?{id:row.id,code:row.code,name}:null};
 const customer=(id,customerNo,shortName,s,region,category,more={})=>({id,customerNo,shortName,fullName:shortName,taxId:null,category:pick(kinds,category),region:pick(regions,region),ownerDepartment:null,ownerEmployee:null,erpSalesperson:"888",erpSyncedAt:at,erpMissingSince:null,status:statuses[s],revision:1,updatedAt:at,...more});
 const item=(id,itemNo,name,erpCategoryName,isActive=true,plannedItemNo=null)=>({id,itemNo,name,spec:null,baseUnit:"個",category:null,erpCategoryName,cost:null,costTaxMode:null,storePrice:null,clinicPrice:null,isActive,revision:1,updatedAt:at,plannedItemNo});
@@ -40,7 +43,7 @@ const lists={
  "/hr/employees":[person(1,"E001","王小明","active","台中門市"),person(2,"E002","陳大文","active",null),person(3,"E003","歐陽小美","probation","台中門市"),person(4,"E004","林示範","leave","高雄門市"),person(5,"E005","張範例","terminated",null)],
 };
 const plain={"/customers/lookups":{actor:{appMemberId:1,employeeNo:"A001",displayName:"示範"},departments:[],customerCategories:kinds,customerStatuses:statuses,regions,owners:[{id:1,employeeNo:"A001",displayName:"王小明",isActive:true},{id:2,employeeNo:"A002",displayName:"陳大文",isActive:true}],employees:[],salesEmployees:[]},
- "/items/lookups":{itemCategories:[],erpCategories:[],nameTags:{停售:"ended"},nameTagsInUse:["停售"]},"/items/platforms":[],
+ "/items/lookups":{itemCategories:[],erpCategories,erpCategoryGroups:{A:"醫療器材",B:"書籍",C:"保健用品",D:"模型掛圖",E:"其他",F:"零配件",G:"維修訂製"},nameTags:tags,nameTagsInUse:Object.keys(tags)},"/items/platforms":[],
  "/orders/lookups":{actor:{appMemberId:1},customers:[],items:[],employees:[]},"/defects/lookups":{actor:{appMemberId:1},customers:[],items:[],employees:[]},
  "/worklogs/configuration":{actorId:1,canReview:true,people:[{id:1,name:"王小明",enabled:true}],categories:[],types:[],platforms:[],scoringRows:[]},
  "/outsourcing/lookups":{items:[],contractors:[]},"/outsourcing/stock":{items:[],stockRevision:null},"/outsourcing/stock/groups":{items:[]},
@@ -73,6 +76,13 @@ try{
   if(m.列高.length!==1||m.列高[0]!==want||m.右欄[0]!==(name==="customer"?50:62)||m.溢出.length){bad++}
   console.log(name,width,JSON.stringify(m));
   await p.locator(".cy-md-list").filter({visible:true}).first().screenshot({path:`${out}/${name}-${width}.png`});
+  if(name==="item"&&process.env.TOOLS){
+   const menu=p.locator(".cy-filter-menu"),check=async s=>{const box=await menu.evaluate(e=>({寬:e.offsetWidth,高:e.offsetHeight,出界:e.getBoundingClientRect().right>innerWidth||e.getBoundingClientRect().bottom>innerHeight,擠出:[...e.querySelectorAll(".cy-filter-menu-body,.cy-f-check,.cy-filter-menu-tabs button")].filter(x=>x.scrollWidth>x.clientWidth+1).map(x=>x.textContent)}));
+    if(box.出界||box.擠出.length)bad++;console.log("篩選",s,width,JSON.stringify(box));await p.screenshot({path:`${out}/item-${width}-${s}.png`})};
+   await p.locator(".cy-list-tool").first().click();await menu.getByRole("checkbox",{name:"針灸針"}).check();await menu.getByRole("checkbox",{name:"一般耗材"}).check();await check("醫療器材");
+   await menu.getByRole("tab",{name:"零配件"}).click();await menu.getByRole("checkbox",{name:"拔罐槍零件"}).check();await check("零配件");
+   await p.mouse.click(5,5);await p.locator(".cy-list-tool").nth(1).click();await menu.getByRole("checkbox",{name:"正常"}).check();await check("標籤");await p.mouse.click(5,5);
+  }
   if(name==="customer"&&process.env.TOOLS){
    const shot=suffix=>p.screenshot({path:`${out}/customer-${width}-${suffix}.png`}),menu=p.locator(".cy-filter-menu");
    for(let i=1;i<3;i++){await p.locator(".cy-cycle-button").click();await p.waitForTimeout(300);await shot("cycle"+i)}

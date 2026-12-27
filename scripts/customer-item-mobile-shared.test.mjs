@@ -28,15 +28,15 @@ test("list tools keep one fixed layout: three equal cells, equal heights",()=>{
 });
 test("item phone list and actions share owners without changing desktop behavior",()=>{
  assert.match(item,/const compact = useCompactLayout\(\)/);
- assert.match(item,/\{compact\?<DataViewToolbar searchValue=\{query\}/);
- assert.match(item,/activeFilterCount=\{\[categoryFilter,tagFilter\.length\].filter\(Boolean\).length\}/);
+ // V0.34.35：商品清單也用共用兩列工具區；商品由 ERP 建立，沒有新增按鈕。
+ assert.match(item,/<ListTools search=/);assert.doesNotMatch(item,/DataViewToolbar|cy-md-toolbar|CheckFilter/);
+ assert.match(item,/<FilterMenu label="分類"/);assert.match(item,/<FilterMenu label="標籤"/);
  assert.match(item,/<ResultRow key=\{row\.id\}/);
  assert.match(item,/\{compact\?<OverflowMenu items=/);
  assert.match(item,/修改網站欄位/);
  assert.match(item,/立即更新/);
  assert.doesNotMatch(item,/toggleActive|changeItemNumberRequest|新增商品/);
  assert.match(item,/<ActionBar><button type="button" className="cy-op-button primary"/);
- assert.match(item,/:<div className="cy-md-toolbar">/);
 });
 test("conversion row uses one shared breakpoint, not the old 560px item stylesheet",()=>{
  assert.match(sheet,/cy-item-conversion-mini-row/);

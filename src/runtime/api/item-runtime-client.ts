@@ -15,7 +15,7 @@ function itemSearchPath(query: ItemSearchQuery): string {
   const params = new URLSearchParams();
   if (query.q?.trim()) params.set("q", query.q.trim());
   if (query.itemCategoryId != null) params.set("itemCategoryId", String(query.itemCategoryId));
-  if (query.erpCategory) params.set("erpCategory", query.erpCategory);
+  for (const code of query.erpCategories ?? []) params.append("erpCategory", code);
   if (query.isActive != null) params.set("isActive", query.isActive ? "true" : "false");
   for (const tag of query.nameTags ?? []) params.append("nameTag", tag);
   if (query.limit != null) params.set("limit", String(query.limit));

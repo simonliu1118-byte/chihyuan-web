@@ -15,7 +15,7 @@ createRoot(document.getElementById("root")!).render(
   <FeedbackProvider><UnsavedChangesBoundary>
     <main style={{maxWidth:"1440px",margin:"auto",padding:"12px"}}>
       <div style={{display:"flex",justifyContent:"flex-end",gap:8}}><NotificationBell onNavigate={() => undefined} /></div>
-      <ModuleSettingsButton role="SUPER_ADMIN" label="商品" only={["item_erp_sync","item_name_tag","item_platform","item_margin"]} />
+      <ModuleSettingsButton role="SUPER_ADMIN" label="商品" only={["item_erp_sync","item_name_tag","item_category_group","item_platform","item_margin"]} />
       <ItemOperationalPage canViewCost canViewErpCost canAdminSync />
     </main>
   </UnsavedChangesBoundary></FeedbackProvider>,

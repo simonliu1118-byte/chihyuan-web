@@ -58,6 +58,7 @@ EXPECTED_MIGRATIONS = {
     "0117_customer_erp_sync_codes.sql",
     "0118_supplier_erp_sync.sql",
     "0119_backup_parts.sql",
+    "0120_item_category_groups.sql",
 }
 
 

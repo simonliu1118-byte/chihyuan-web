@@ -3,6 +3,7 @@ import {createPortal} from "react-dom";
 import { PlatformMarginSettings } from "./item/PlatformMarginSettings";
 import { ItemErpSyncPanel } from "./item/ItemErpSyncPanel";
 import { CustomerErpSyncPanel } from "./customer/CustomerErpSyncPanel";
+import { ItemCategoryGroupSettings } from "./item/ItemCategoryGroupSettings";
 import { ItemNameTagSettings } from "./item/ItemNameTagSettings";
 import { ModuleSettingsGear } from "../../ui/shell/ModuleSettingsGear";
 import {Field,FormSection} from "../../ui/forms/Field";
@@ -28,7 +29,7 @@ import { deleteSetting, loadSettings, saveSetting } from "../api/settings-audit-
  * A module's own settings (BD-043 authority unchanged): structural lookups are Super Admin-only,
  * WorkLog configuration is Admin or Super Admin. Each module opens only its own sections.
  */
-export type SettingsSection = "department" | "customer_category" | "customer_status" | "customer_erp_sync" | "item_category" | "item_erp_sync" | "item_name_tag" | "item_platform" | "item_margin" | "worklog-types" | "worklog-categories" | "worklog-platforms" | "scoring";
+export type SettingsSection = "department" | "customer_category" | "customer_status" | "customer_erp_sync" | "item_category" | "item_erp_sync" | "item_name_tag" | "item_category_group" | "item_platform" | "item_margin" | "worklog-types" | "worklog-categories" | "worklog-platforms" | "scoring";
 type Section = SettingsSection;
 const allSections: { key: Section; label: string; structural?: boolean }[] = [
   { key: "customer_category", label: "客戶分類", structural: true }, { key: "customer_status", label: "客戶狀態", structural: true },
@@ -36,6 +37,7 @@ const allSections: { key: Section; label: string; structural?: boolean }[] = [
   { key: "department", label: "負責部門", structural: true }, { key: "item_category", label: "商品分類", structural: true },
   { key: "item_erp_sync", label: "ERP 同步" },
   { key: "item_name_tag", label: "品名標籤" },
+  { key: "item_category_group", label: "商品大類" },
   { key: "item_platform", label: "網路平台", structural: true },
   { key: "item_margin", label: "平台費用與優惠", structural: true },
   { key: "worklog-types", label: "日誌類型" }, { key: "worklog-categories", label: "工作類型" }, { key: "worklog-platforms", label: "日誌平台" },
@@ -191,7 +193,7 @@ export function ModuleSettingsPanel({ role, only, onDirtyChange, footerHost, ini
   const rows = snapshot ? rowsFor(snapshot, section) : [];
   const sectionLabel = sections.find(row => row.key === section)?.label ?? "";
   const colorRow: LookupRow | undefined = snapshot?.workLogPlatforms.find(row => row.id === colorId);
-  const hasAdd = !!snapshot && editable && !["item_erp_sync", "customer_erp_sync", "item_name_tag", "item_margin"].includes(section);
+  const hasAdd = !!snapshot && editable && !["item_erp_sync", "customer_erp_sync", "item_name_tag", "item_category_group", "item_margin"].includes(section);
   return <>
     {error ? <div className="cy-op-notice danger" role="alert">{error}<button className="cy-op-button" disabled={busy} onClick={() => loadSettings().then(install).then(() => setError("")).catch(e => setError(message(e)))}>重新讀取</button></div> : null}
     {notice ? <div className="cy-op-notice" role="status">{notice}</div> : null}
@@ -206,6 +208,7 @@ export function ModuleSettingsPanel({ role, only, onDirtyChange, footerHost, ini
     {!snapshot ? <section className="cy-op-panel"><Loading /></section> : section === "item_erp_sync" ? <ItemErpSyncPanel footerHost={footerHost} onDirtyChange={setSyncDirty} />
       : section === "customer_erp_sync" ? <CustomerErpSyncPanel />
       : section === "item_name_tag" ? <ItemNameTagSettings />
+      : section === "item_category_group" ? <ItemCategoryGroupSettings />
       : section === "item_margin" ? <PlatformMarginSettings onDirtyChange={setMarginDirty}footerHost={footerHost} /> : section === "scoring" ? <>
       <WorkLogPeople/>
       <form id={formId+"-scoring-config"} onKeyDown={enterAdvancesFields} className="cy-op-panel cy-op-form-card" onSubmit={event => { event.preventDefault(); void save("worklog-scoring-config", "PUT", { targetAverageDailyScore: target || null, minimumAverageDailyScore: minimum || null, expectedRevision: snapshot.workLogScoringConfig?.revision ?? null }); }}>

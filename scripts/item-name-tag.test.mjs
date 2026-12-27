@@ -210,7 +210,7 @@ test('立即更新 refreshes the item detail in the background without blanking'
 });
 
 test('the 品名標籤 settings section and the sub-permission are wired in the UI',()=>{
- assert.match(readFileSync("src/App.tsx","utf8"),/\["item_erp_sync","item_name_tag","item_platform"/);
+ assert.match(readFileSync("src/App.tsx","utf8"),/\["item_erp_sync","item_name_tag","item_category_group","item_platform"/);
  assert.match(readFileSync('src/runtime/modules/ModuleSettingsPanel.tsx','utf8'),/key: "item_name_tag", label: "品名標籤"/);
  assert.match(readFileSync('shared/modules.ts','utf8'),/ITEMS_NAME_TAG_NOTICE: \["ITEMS"\]/);
  assert.match(readFileSync('src/App.tsx','utf8'),/allowUser=\{allowedModules\.has\("ITEMS_NAME_TAG_NOTICE"\)\}/);
@@ -276,6 +276,9 @@ test('標籤篩選：複選標籤、正常（沒有顯示標籤）、兩者合�
   assert.deepEqual((await q([''])).nos,['T4','T5','T6','T7']);
   assert.deepEqual((await q(['','絕版'])).nos,['T2','T4','T5','T6','T7']);
   assert.deepEqual((await q(['','絕版'],'&erpCategory=B')).nos,['T2','T5']);
+  // 分類可複選（V0.34.35）
+  const both=(await get('erpCategory=A&erpCategory=B')).nos,a=(await get('erpCategory=A')).nos,b=(await get('erpCategory=B')).nos;
+  assert.ok(a.length&&b.length);assert.deepEqual(both,[...a,...b].sort());
   const first=await q([''],'&limit=2');assert.deepEqual(first.nos,['T4','T5']);
   assert.deepEqual((await q([''],'&limit=2&cursor='+encodeURIComponent(first.next))).nos,['T6','T7']);
   assert.deepEqual((await q(['沒有這個'])).nos,[]);
@@ -290,6 +293,6 @@ test('標籤篩選：複選標籤、正常（沒有顯示標籤）、兩者合�
 
 test('商品清單用標籤篩選，不再有「使用中／已停用」狀態下拉',()=>{
  const s=readFileSync('src/runtime/modules/ItemOperationalPage.tsx','utf8');
- assert.match(s,/<CheckFilter label="商品標籤" allLabel="全部標籤"/);
+ assert.match(s,/<FilterMenu label="標籤"/);
  assert.doesNotMatch(s,/全部狀態|已停用|activeFilter\b/);
 });

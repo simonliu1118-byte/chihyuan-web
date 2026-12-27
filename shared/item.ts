@@ -69,11 +69,15 @@ export interface ItemErpWarehouse {
   read_at: string;
 }
 
+/** 商品大類（V0.34.35）：ERP 商品分類代號第一碼的名稱；name 為 null＝還沒命名。 */
+export interface ItemCategoryGroupRow { prefix: string; name: string | null; /** 底下的 ERP 分類名稱，依代號排序。 */ categories: readonly string[] }
+export const ITEM_CATEGORY_GROUP_NAME_LIMIT = 10;
+
 export interface ItemSearchQuery {
   q?: string;
   itemCategoryId?: number;
-  /** ERP 商品分類代碼（V0.33.1：清單篩選改用 ERP 分類）. */
-  erpCategory?: string;
+  /** ERP 商品分類代碼，可複選（V0.34.35）；空＝全部。 */
+  erpCategories?: readonly string[];
   isActive?: boolean;
   /** 品名標籤複選（V0.34.21）：標籤文字；ITEM_NAME_TAG_NONE＝正常（沒有顯示任何標籤）。空＝全部。 */
   nameTags?: readonly string[];
