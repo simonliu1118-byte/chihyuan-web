@@ -234,6 +234,7 @@ ERP 品名開頭可有 `<停售>勤達 PVC無粉手套(M)` 這種標籤（只在
 - 讀取只經 Service Binding 到具名 entrypoint `PriceDeskReader`（`worker/index.ts`，實作 `worker/item/item-price-desk-reader.ts`），沒有 HTTP 路由：
   - `getItemByNo(itemNo)` → `{itemNo,name,spec,unit,active,prices:{"1","2","3"}}` 或 `null`；`getItemsByNos(itemNos)` 一次最多 100 個，找不到的不回。
   - `getPriceChanges(itemNo)` → `[{platformId,at,before,after,actorName}]`，時間由舊到新，最多 500 筆，只含平台 1–3 的網路價。
+  - V0.34.40 起商品另帶 `photoId`（封面照 `item_photos.position=1` 的 `file_id`，沒有照片為 `null`；每次上傳都是新代號，代號不同就是封面換了）。`getPhotoThumb(itemNo, photoId)` → `{photoId,contentType:"image/jpeg",bytes}` 或 `null`：只給該品號目前封面的 320px 縮圖，第 2、3 張、別的商品、已換掉的封面與未綁定 `ITEM_FILES` 都回 `null`。CY Web 不提供公開或簽章的照片網址，要給外部看圖由價格觀測室自己負責。
   - 欄位清單寫死（`PRICE_DESK_ITEM_COLUMNS`／`PRICE_DESK_ITEM_KEYS`）；成本、毛利、批發價、門市價、診所價不讀不回，由 `scripts/price-desk-reader.test.mjs` 把關。平台以 id 對應，不用名稱。價格由 scaled4 轉為一般數字。
 - 網路價 Audit 帶 `metadata.onlinePlatformId`；舊紀錄以 `網路價/平台N`（新增）或 `網路價/<平台名稱>`（修改，依目前名稱）對應。
 - 商品詳情「網路價」卡片的「價格觀測室」按鈕開 `<價格觀測室>/?cyweb=<品號>`（新分頁）；網址取自已驗證程式目錄 `price-desk`，App 權限依 `/api/sso/applications`。沒有權限時停用並顯示「沒有價格觀測室權限」。修改網站欄位時不顯示。
