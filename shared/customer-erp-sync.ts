@@ -83,6 +83,12 @@ export const ERP_SALESPERSON_ALIASES: Readonly<Record<string, string>> = { CY000
 export const ERP_CHANNEL_REGION: Readonly<Record<string, string>> = {
   KEL: "KEE", TPC: "TPE", NTPC: "NWT", TYN: "TAO", ILA: "ILA", ZMI: "MIA", TCC: "TXG", CHW: "CHA", NTO: "NAN",
   YUN: "YUN", CYI: "CYX", TNN: "TNN", KHH: "KHH", PIF: "PIF", HUN: "HUA", TTT: "TTT", E: "NET", INT: "INTL",
+  // 新的數字代號（使用者 2026-12-27）：第一碼是區域，22 縣市各一碼。ERP 換號期間新舊代號都認得；
+  // 舊代號全部停用後，上面兩列與 CYX「嘉義縣/市」再一起移除。
+  11: "KEE", 12: "TPE", 13: "NWT", 14: "TAO", 15: "HSZ", 16: "HSQ", 17: "ILA",
+  21: "MIA", 22: "TXG", 23: "CHA", 24: "NAN", 25: "YUN",
+  31: "CYI", 32: "CYQ", 33: "TNN", 34: "KHH", 35: "PIF",
+  41: "HUA", 42: "TTT", 51: "PEN", 52: "KIN", 53: "LIE", 91: "NET", 92: "INTL",
 };
 
 export function customerRegionCode(profile: ErpCustomerProfile): string | null {

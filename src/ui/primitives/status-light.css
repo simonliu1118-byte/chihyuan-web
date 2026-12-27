@@ -1,0 +1,9 @@
+.cy-status-light { flex: none; display: inline-block; width: 11px; height: 11px; border-radius: 50%; background: var(--light); font-size: 12px; font-weight: 700; line-height: 11px; text-align: center; }
+.cy-status-light.green { --light: #22a45d; }
+.cy-status-light.blue { --light: #2f6fde; }
+.cy-status-light.yellow { --light: #f2c012; }
+.cy-status-light.orange { --light: #f07f16; }
+.cy-status-light.red { --light: #d93a3a; }
+.cy-status-light.purple { --light: #8a4fd6; }
+.cy-status-light.black { --light: #2b2d33; box-shadow: 0 0 0 1px color-mix(in srgb, #fff 45%, transparent); }
+.cy-status-light.closed { background: none; color: var(--cy-text-muted); }

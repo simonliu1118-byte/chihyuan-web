@@ -5,8 +5,9 @@ import { phoneEntryColumns, phoneEntryText } from "../../ui/forms/PhoneInput";
 import { Icons } from "../../ui/actions/icons";
 import { SidePanel } from "../../ui/overlays/SidePanel";
 import { SegmentedControl } from "../../ui/primitives/SegmentedControl";
+import { StatusLight, type StatusLightTone } from "../../ui/primitives/StatusLight";
 import { postalCodeForAddress } from "../../../shared/taiwan-postal";
-import { REGION_GROUPS } from "../../../shared/taiwan-regions";
+import { REGION_GROUPS, shortRegionName } from "../../../shared/taiwan-regions";
 import { StatusPicker, StatusPill } from "./customer/StatusName";
 import { useSettingsSaved } from "./settings-events";
 import { joinPhoneEntry, parsePhoneEntry } from "../../../shared/phone";
@@ -19,8 +20,8 @@ import { LoadMoreRow, useLoadMore } from "../../ui/data/useLoadMore";
 import { taipeiToday } from "../../../shared/erp-query-history";
 import { MasterDetailBack, MasterDetailEmpty, useMasterDetailPane } from "../../ui/layout/MasterDetail";
 import { useCompactLayout } from "../../ui/foundation/useCompactLayout";
-import { DataViewToolbar } from "../../ui/data/DataViewToolbar";
-import { CheckFilter } from "../../ui/data/CheckFilter";
+import { CycleButton, ListTools } from "../../ui/data/ListTools";
+import { FilterMenu, type FilterSection } from "../../ui/data/FilterMenu";
 import { StatusChip } from "../../ui/primitives/StatusChip";
 import { ERP_CUSTOMER_ADDRESS_KINDS, ERP_CUSTOMER_LABELS, ERP_CUSTOMER_SYNC_FIELDS, customerAddressKey, customerPhoneKey, 
   erpCustomerAddress, erpCustomerContactKeys, type ErpCustomerFieldName, type ErpCustomerProfile } from "../../../shared/customer-erp-sync";
@@ -862,16 +863,19 @@ export function CustomerOperationalPage({ role }: {role:"ADMIN"|"SUPER_ADMIN"|"U
   const regionGroups = REGION_GROUPS.map(group => ({ key: group.code, label: group.label,
     options: lookupOptions(regions.filter(row => row.groupCode === group.code)) }));
   const otherRegions = regions.filter(row => !REGION_GROUPS.some(group => group.code === row.groupCode));
-  // 分類、地區、狀態、負責人員合成一個篩選（使用者 2026-12-27：「四個合成一個」）；各組勾選值加前綴區分。
+  const lightOf = (light?: string) => (light ?? "GREEN").toLowerCase() as StatusLightTone;
+  // 分類、地區、狀態、負責人員合成一個篩選（使用者 2026-12-27：「四個合成一個」）；各類勾選值加前綴區分。
   const tagged = (prefix: string, options: readonly { value: string; label: string }[]) =>
     options.map(option => ({ ...option, value: prefix + option.value }));
-  const filterGroups = [
-    { key: "category", label: "分類", options: tagged("c:", lookupOptions(categories)) },
-    ...regionGroups.map(group => ({ ...group, label: "地區・" + group.label, options: tagged("r:", group.options) })),
-    { key: "region-other", label: "地區・未分組", options: tagged("r:", lookupOptions(otherRegions)) },
-    { key: "status", label: "狀態", options: tagged("s:", [...lookupOptions(statuses), { value: CUSTOMER_ERP_DELETED, label: "ERP 已刪除" }]) },
-    { key: "owner", label: "負責人員", options: tagged("o:", (lookups?.owners ?? []).map(row => ({
-      value: String(row.id), label: (row.displayName || row.employeeNo || "未命名") + (row.isActive ? "" : "（已停用）") }))) },
+  const filterSections: FilterSection[] = [
+    { key: "category", label: "分類", groups: [{ key: "all", options: tagged("c:", lookupOptions(categories)) }] },
+    { key: "region", label: "地區", groups: [...regionGroups.map(group => ({ ...group, options: tagged("r:", group.options) })),
+      { key: "region-other", label: "未分區", options: tagged("r:", lookupOptions(otherRegions)) }] },
+    { key: "status", label: "狀態", groups: [{ key: "all", options: [...statuses.map(row => { const label = row.isActive ? row.name : `${row.name}（已停用）`;
+      return { value: "s:" + row.id, label, view: <><StatusLight tone={lightOf(row.light)} label={row.name} />{label}</> }; }),
+      { value: "s:" + CUSTOMER_ERP_DELETED, label: "ERP 已刪除" }] }] },
+    { key: "owner", label: "負責人員", groups: [{ key: "all", options: tagged("o:", (lookups?.owners ?? []).map(row => ({
+      value: String(row.id), label: (row.displayName || row.employeeNo || "未命名") + (row.isActive ? "" : "（已停用）") }))) }] },
   ];
   const filterValue = [...categoryFilter.map(v => "c:" + v), ...regionFilter.map(v => "r:" + v),
     ...statusFilter.map(v => "s:" + v), ...ownerFilter.map(v => "o:" + v)];
@@ -879,13 +883,6 @@ export function CustomerOperationalPage({ role }: {role:"ADMIN"|"SUPER_ADMIN"|"U
     const pick = (prefix: string) => values.filter(v => v.startsWith(prefix)).map(v => v.slice(prefix.length));
     setCategoryFilter(pick("c:")); setRegionFilter(pick("r:")); setStatusFilter(pick("s:")); setOwnerFilter(pick("o:"));
   };
-  const customerFilters = <div className="cy-md-toolbar-row">
-    <SegmentedControl<"all" | "yes" | "no"> label="客戶代號" compact value={codeFilter} onChange={setCodeFilter}
-      options={[{ value: "all", label: "顯示全部" }, { value: "yes", label: "有客戶代號" }, { value: "no", label: "無客戶代號" }]} />
-    <CheckFilter label="篩選客戶" allLabel="全部客戶" groups={filterGroups} value={filterValue} onChange={setFilterValue} inline={compact} />
-  </div>;
-
-
   return (
     <div className="cy-customer-op">
       {confirmationDialog}
@@ -930,25 +927,22 @@ export function CustomerOperationalPage({ role }: {role:"ADMIN"|"SUPER_ADMIN"|"U
 
       <div className="cy-md cy-customer-workspace" data-pane={pane.pane}>
         <section className="cy-op-panel cy-md-list" aria-label="客戶清單">
-          {compact?<DataViewToolbar searchValue={query} onSearchChange={setQuery} searchLabel="搜尋客戶"
-             searchPlaceholder="搜尋編號、名稱、統編"
-             filters={customerFilters}
-             activeFilterCount={(filterValue.length?1:0)+(codeFilter==='all'?0:1)}
-             actions={<button type="button" className="cy-op-button primary" disabled={busy} onClick={() => void startCreate()}>＋ 新增客戶</button>}
-             resultSummary={loadingList?"載入中":paging.hasMore?`已載入 ${rows.length} 筆，還有更多`:`共 ${rows.length} 筆`}/>
-          :<div className="cy-md-toolbar">
-            <div className="cy-md-toolbar-lead">
-              <button type="button" className="cy-op-button primary" disabled={busy} onClick={() => void startCreate()}>＋ 新增客戶</button>
-              <input className="cy-op-input" type="search" aria-label="搜尋客戶" value={query} onChange={event => setQuery(event.target.value)} placeholder="搜尋編號、名稱、統編"/>
-            </div>
-            {customerFilters}
-            <div className="cy-md-count">{loadingList ? <Loading inline /> : (paging.hasMore ? `已載入 ${rows.length} 筆，還有更多` : `共 ${rows.length} 筆`)}</div>
-          </div>}
+          <ListTools create={{ label: "＋ 新增客戶", disabled: busy, onClick: () => void startCreate() }}
+            search={{ value: query, onChange: setQuery, label: "搜尋客戶", placeholder: "搜尋編號、名稱、統編" }}
+            count={rows.length} hasMore={paging.hasMore} loading={loadingList}>
+            <FilterMenu sections={filterSections} value={filterValue} onChange={setFilterValue} />
+            <CycleButton<"all" | "yes" | "no"> label="客戶代號" value={codeFilter} onChange={setCodeFilter}
+              options={[{ value: "all", label: "全部客戶" }, { value: "yes", label: "有客戶代號" }, { value: "no", label: "無客戶代號" }]} />
+          </ListTools>
           <div className="cy-op-list cy-customer-result-list">
-            {rows.map(customer => <ResultRow key={customer.id} lead={customer.customerNo ?? ""} leadKind="customer" name={customer.shortName} selected={selectedId===customer.id}
-                nameTag={customerNeedsFix(customer) ? <StatusChip tone="warning">待補</StatusChip> : null}
-                status={customer.erpMissingSince?<StatusChip>ERP 已刪除</StatusChip>:customer.status?<StatusPill status={lookups?.customerStatuses.find(row=>row.id===customer.status?.id)??customer.status}/>:null}
-                onClick={()=>void selectCustomer(customer.id)}/>)}
+            {rows.map(customer => {
+              const status = lookups?.customerStatuses.find(row => row.id === customer.status?.id);
+              return <ResultRow key={customer.id} lead={customer.customerNo ?? ""} leadKind="customer" name={customer.shortName} selected={selectedId === customer.id}
+                light={status ? { tone: lightOf(status.light), label: status.name } : null} attention={customerNeedsFix(customer)}
+                box={customer.region ? shortRegionName(customer.region.name) : null} boxTitle={customer.region?.name}
+                status={customer.erpMissingSince ? <StatusChip>已刪除</StatusChip> : undefined} category={customer.category?.name}
+                onClick={() => void selectCustomer(customer.id)} />;
+            })}
             {loadingList && rows.length === 0 ? <Loading /> : null}
             {!loadingList && rows.length === 0 ? <div className="cy-op-empty">沒有符合條件的客戶。</div> : null}
             <LoadMoreRow hasMore={paging.hasMore} loading={paging.loading} onMore={() => void paging.more()} />

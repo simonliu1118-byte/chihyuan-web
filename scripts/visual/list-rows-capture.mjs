@@ -3,8 +3,13 @@ import {createRequire} from "node:module";import {spawn} from "node:child_proces
 const {chromium}=createRequire(import.meta.url)(process.env.PW??"playwright"),out=process.argv[2]??"artifacts/list-rows";mkdirSync(out,{recursive:true});
 const root=new URL("../../",import.meta.url).pathname,port=Number(process.env.PORT??4431),origin="http://127.0.0.1:"+port,at="2026-12-24T02:00:00.000Z",Q=n=>n*10000;
 const status=(id,name,light)=>({id,code:"S"+id,name,light,sortOrder:id,isActive:true,updatedAt:at});
-const statuses=[status(1,"正常","GREEN"),status(2,"需預收款","ORANGE"),status(3,"已歇業","CLOSED")];
-const customer=(id,customerNo,shortName,s)=>({id,customerNo,shortName,fullName:shortName,taxId:null,category:null,region:null,ownerDepartment:null,ownerEmployee:null,status:statuses[s],revision:1,updatedAt:at});
+const statuses=[status(1,"正常往來","GREEN"),status(2,"需預收款","ORANGE"),status(3,"已歇業","CLOSED"),status(4,"已拜訪","BLUE"),status(5,"少量叫貨","YELLOW"),status(6,"不再往來","RED"),status(7,"未拜訪","BLACK")];
+const named=(id,name,more={})=>({id,code:"X"+id,name,sortOrder:id,isActive:true,updatedAt:at,...more});
+const regions=["NORTH 基隆市 臺北市 新北市 桃園市 新竹市 新竹縣 宜蘭縣","CENTRAL 苗栗縣 臺中市 彰化縣 南投縣 雲林縣","SOUTH 嘉義市 嘉義縣 嘉義縣/市 臺南市 高雄市 屏東縣","EAST 花蓮縣 臺東縣","ISLANDS 澎湖縣 金門縣 連江縣","OTHER 網路 國際"]
+ .flatMap(line=>{const [groupCode,...names]=line.split(" ");return names.map(name=>({name,groupCode}))}).map((r,i)=>named(i+1,r.name,{groupCode:r.groupCode}));
+const kinds=["中醫診所","中醫醫院","西醫診所","獸醫診所","治療所","藥局","藥廠","器材同行","書局","學校/教學單位","民俗整復美容","網路客戶","一般客戶","其他"].map((n,i)=>named(i+1,n));
+const pick=(rows,name)=>{const row=rows.find(r=>r.name===name);return row?{id:row.id,code:row.code,name}:null};
+const customer=(id,customerNo,shortName,s,region,category,more={})=>({id,customerNo,shortName,fullName:shortName,taxId:null,category:pick(kinds,category),region:pick(regions,region),ownerDepartment:null,ownerEmployee:null,erpSalesperson:"888",erpSyncedAt:at,erpMissingSince:null,status:statuses[s],revision:1,updatedAt:at,...more});
 const item=(id,itemNo,name,erpCategoryName,isActive=true,plannedItemNo=null)=>({id,itemNo,name,spec:null,baseUnit:"個",category:null,erpCategoryName,cost:null,costTaxMode:null,storePrice:null,clinicPrice:null,isActive,revision:1,updatedAt:at,plannedItemNo});
 const sale=(id,customerNameSnapshot,statusCode,d)=>({id,workOrderRef:"O202612"+d+"001",erpNo:null,orderDate:"2026-12-"+d,customerNameSnapshot,statusCode,revision:1,updatedAt:at});
 const defect=(id,d,customerNameSnapshot,itemNoSnapshot,itemNameSnapshot,statusCode,invalidatedAt=null)=>({id,reportedDate:"2026-12-"+d,customerNameSnapshot,itemNoSnapshot,itemNameSnapshot,statusCode,invalidatedAt,ownerEmployee:{id:1,displayName:"王小明"},defectDescription:"示範",revision:1,updatedAt:at});
@@ -19,7 +24,9 @@ const bom=(id,finishedItemNo,finishedItemName,isActive=true)=>({id,finishedItemI
 const person=(id,employee_no,name,s,store_name)=>({id,employee_no,name,status:s,store_name});
 const LONG="示範醫療器材加工股份有限公司台中分公司";
 const lists={
- "/customers":[customer(1,"AC0001","高美中醫",0),customer(2,"AC0002","示範中醫聯合診所",0),customer(3,"BC0012",LONG,1),customer(4,"DC0100","示範中醫診所",2),customer(5,null,"尚未有編號的客戶",0)],
+ "/customers":[customer(1,"AC0001","高美中醫",0,"臺中市","中醫診所"),customer(2,"AC0002","示範中醫聯合診所",3,"臺北市","中醫診所"),customer(3,"BC0012",LONG,1,"高雄市","器材同行"),customer(4,"BC0031","示範整復推拿",4,"嘉義縣/市","民俗整復美容"),
+  customer(5,"CC0007","示範科技大學",3,"新北市","學校/教學單位"),customer(6,"DC0100","示範中醫診所",2,"花蓮縣","中醫診所"),customer(7,"DC0123","示範動物醫院",5,"桃園市","獸醫診所"),customer(8,"EC0009","示範診所",6,"臺南市","西醫診所",{erpMissingSince:at}),
+  customer(9,"EC0010","示範治療所",0,null,"治療所"),customer(10,null,"尚未有編號的客戶",3,"網路",null)],
  "/items":[item(1,"A00001","志遠拔罐杯#1","拔罐器材"),item(2,"B012345","<停售>示範手套無粉(M)100入","一般耗材"),item(3,"C012346","示範人體骨骼模型真人比例(含支架與底座)","身體部位穴位模型"),item(4,"D012347","示範品名非常非常長一直寫到兩行都放不下的商品名稱用來檢查刪節號有沒有正常顯示","整脊床/摺疊床零配件"),item(5,"E0123456","示範已刪除商品","針灸針",false),item(6,"A00050","有預定新品號的商品","針灸針",true,"A000501")],
  "/orders":[sale(1,"高美中醫","created","24"),sale(2,LONG,"created","23")],
  "/defects":[defect(1,"24","高美中醫","A00001","志遠拔罐杯#1","created"),defect(2,"20",LONG,"C012346","示範人體骨骼模型真人比例(含支架與底座)加長版","processing"),defect(3,"18","示範中醫診所","B012345","示範手套無粉(M)100入","resolved"),defect(4,"12","示範聯合診所","D01234","示範針灸針","created",at)],
@@ -32,7 +39,7 @@ const lists={
  "/outsourcing/boms":[bom(1,"A00001","示範拔罐杯組"),bom(2,"D012347","示範人體骨骼模型真人比例(含支架與底座)"),bom(3,"C012345","示範零件組",false)],
  "/hr/employees":[person(1,"E001","王小明","active","台中門市"),person(2,"E002","陳大文","active",null),person(3,"E003","歐陽小美","probation","台中門市"),person(4,"E004","林示範","leave","高雄門市"),person(5,"E005","張範例","terminated",null)],
 };
-const plain={"/customers/lookups":{actor:{appMemberId:1,employeeNo:"A001",displayName:"示範"},departments:[],customerCategories:[],customerStatuses:statuses,regions:[],employees:[],salesEmployees:[]},
+const plain={"/customers/lookups":{actor:{appMemberId:1,employeeNo:"A001",displayName:"示範"},departments:[],customerCategories:kinds,customerStatuses:statuses,regions,owners:[{id:1,employeeNo:"A001",displayName:"王小明",isActive:true},{id:2,employeeNo:"A002",displayName:"陳大文",isActive:true}],employees:[],salesEmployees:[]},
  "/items/lookups":{itemCategories:[],erpCategories:[],nameTags:{停售:"ended"},nameTagsInUse:["停售"]},"/items/platforms":[],
  "/orders/lookups":{actor:{appMemberId:1},customers:[],items:[],employees:[]},"/defects/lookups":{actor:{appMemberId:1},customers:[],items:[],employees:[]},
  "/worklogs/configuration":{actorId:1,canReview:true,people:[{id:1,name:"王小明",enabled:true}],categories:[],types:[],platforms:[],scoringRows:[]},
@@ -63,9 +70,20 @@ try{
    溢出:els.flatMap(e=>[e,...e.querySelectorAll(".cy-result-lead,.cy-result-extra,.cy-result-extra>span,.cy-status-chip,.cy-status-pill")]).filter(e=>e.scrollWidth>e.clientWidth||e.scrollHeight>e.clientHeight+1).map(e=>e.className+"："+e.textContent),
    標籤:[...new Set(els.map(e=>e.querySelector(".cy-result-side>*")).filter(Boolean).map(e=>e.className.split(" ")[0]+" "+e.offsetWidth+"x"+e.offsetHeight))]}));
   const want=name==="defect"?(width>820?52:56):(width>820?36:44);
-  if(m.列高.length!==1||m.列高[0]!==want||m.右欄[0]!==62||m.溢出.length){bad++}
+  if(m.列高.length!==1||m.列高[0]!==want||m.右欄[0]!==(name==="customer"?50:62)||m.溢出.length){bad++}
   console.log(name,width,JSON.stringify(m));
   await p.locator(".cy-md-list").filter({visible:true}).first().screenshot({path:`${out}/${name}-${width}.png`});
+  if(name==="customer"&&process.env.TOOLS){
+   const shot=suffix=>p.screenshot({path:`${out}/customer-${width}-${suffix}.png`}),menu=p.locator(".cy-filter-menu");
+   for(let i=1;i<3;i++){await p.locator(".cy-cycle-button").click();await p.waitForTimeout(300);await shot("cycle"+i)}
+   await p.locator(".cy-cycle-button").click();
+   await p.locator(".cy-list-tool").first().click();
+   for(const tab of ["分類","地區","狀態","負責人員"]){await menu.getByRole("tab",{name:tab}).click();
+    if(tab==="地區")await menu.getByRole("checkbox",{name:"南部",exact:true}).check();
+    const box=await menu.evaluate(e=>({寬:e.offsetWidth,高:e.offsetHeight,出界:e.getBoundingClientRect().right>innerWidth||e.getBoundingClientRect().bottom>innerHeight,擠出:[...e.querySelectorAll(".cy-filter-menu-body,.cy-f-check")].filter(x=>x.scrollWidth>x.clientWidth+1).map(x=>x.textContent)}));
+    if(box.出界||box.擠出.length)bad++;console.log("篩選",tab,width,JSON.stringify(box));await shot("filter-"+tab)}
+   await p.mouse.click(5,5);
+  }
   if(process.env.FULL)await p.screenshot({path:`${out}/${name}-${width}-full.png`});
   await p.close();
  }

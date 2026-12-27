@@ -8,18 +8,23 @@ const itemCss=readFileSync("src/runtime/modules/item-operational.css","utf8");
 const sheet=readFileSync("src/runtime/modules/item/ItemConversionDialog.tsx","utf8");
 const sheetCss=readFileSync("src/runtime/modules/item/item-sheet.css","utf8");
 const mobileCss=readFileSync("src/ui/mobile/mobile.css","utf8");
-test("customer phone list shares DataViewToolbar filters and ResultRow, desktop toolbar remains",()=>{
- assert.match(customer,/const compact = useCompactLayout\(\)/);
- assert.match(customer,/const customerFilters = <div className="cy-md-toolbar-row"/);
- assert.match(customer,/\{compact\?<DataViewToolbar searchValue=\{query\}/);
- // V0.34.29：分類、地區、狀態、負責人員合成一個 CheckFilter，另有 顯示全部／有客戶代號／無客戶代號。
- assert.match(customer,/activeFilterCount=\{\(filterValue\.length\?1:0\)\+\(codeFilter==='all'\?0:1\)\}/);
- assert.match(customer,/rows\.map\(customer => <ResultRow key=\{customer\.id\}/);
- assert.match(customer,/:<div className="cy-md-toolbar">/);
- assert.equal(customer.match(/<CheckFilter /g).length,1);
- assert.match(customer,/<CheckFilter label="篩選客戶" allLabel="全部客戶"/);
- assert.match(customer,/label: "有客戶代號"/);
+test("customer list uses the shared two-row tools on desktop and phone alike",()=>{
+ assert.match(customer,/<ListTools create=\{\{ label: "＋ 新增客戶"/);
+ assert.doesNotMatch(customer,/DataViewToolbar|cy-md-toolbar|<CheckFilter/);
+ // 分類、地區、狀態、負責人員合成一個篩選；客戶代號是按一下換下一個的三相按鈕（使用者 2026-12-27）。
+ assert.equal(customer.match(/<FilterMenu /g).length,1);
+ for(const label of ["分類","地區","狀態","負責人員"])assert.match(customer,new RegExp(`label: "${label}", groups:`));
+ assert.match(customer,/<CycleButton/);
+ for(const label of ["全部客戶","有客戶代號","無客戶代號"])assert.match(customer,new RegExp(`label: "${label}"`));
+ assert.match(customer,/<ResultRow key=\{customer\.id\}/);
+ assert.match(customer,/light=\{status \?/);assert.match(customer,/attention=\{customerNeedsFix\(customer\)\}/);
+ assert.doesNotMatch(customer,/>待補</);
  assert.doesNotMatch(customerCss,/cy-customer-result-row \{ padding: 10px 12px;/);
+});
+test("list tools keep one fixed layout: three equal cells, equal heights",()=>{
+ const css=readFileSync("src/ui/data/list-tools.css","utf8");
+ assert.match(css,/\.cy-list-tools \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/);
+ assert.match(css,/\.cy-list-tools > :is\(\.cy-op-button, \.cy-op-input\) \{ height: 40px; min-height: 40px; \}/);
 });
 test("item phone list and actions share owners without changing desktop behavior",()=>{
  assert.match(item,/const compact = useCompactLayout\(\)/);
