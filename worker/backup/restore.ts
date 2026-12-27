@@ -121,12 +121,14 @@ export async function finishLoading(db: D1Database, manifest: PartsManifest | nu
   if (manifest?.schemaMigration === CURRENT_MIGRATION) check(same(carried.results.map(row => row.table_name).sort(), [...BACKUP_TABLES].sort()), "BACKUP_TABLE_COVERAGE_MISMATCH");
 }
 
+/** D1 refuses to describe its own `_cf_` tables, so schema queries always name the tables. */
+const TABLE_NAMES = BACKUP_TABLES.map(table => `'${table}'`).join(",");
+
 /** Parents before children. Tables that point at themselves (or in a circle) must be inserted whole in one transaction. */
 async function insertionOrder(db: D1Database): Promise<{ order: Map<string, number>; whole: Set<string>; indexes: Map<string, number> }> {
-  const names = BACKUP_TABLES.map(table => `'${table}'`).join(",");
   const [links, indexRows] = await db.batch([
     db.prepare(`SELECT DISTINCT sm.name AS child, fk."table" AS parent FROM sqlite_master sm JOIN pragma_foreign_key_list(sm.name) fk
-      WHERE sm.type='table' AND sm.name IN (${names})`),
+      WHERE sm.type='table' AND sm.name IN (${TABLE_NAMES})`),
     db.prepare("SELECT tbl_name AS name, count(*) AS n FROM sqlite_master WHERE type='index' GROUP BY tbl_name"),
   ]);
   const edges = links.results as { child: string; parent: string }[];
@@ -200,7 +202,7 @@ export async function reconcileChunks(db: D1Database, backupId: string, progress
   const keys = new Map<string, string[]>();
   if (waiting.length) {
     const rows = await db.prepare(`SELECT sm.name AS table_name, col.name AS name FROM sqlite_master sm JOIN pragma_table_info(sm.name) col
-      WHERE sm.type='table' AND col.pk>0 ORDER BY sm.name, col.pk`).all<{ table_name: string; name: string }>();
+      WHERE sm.type='table' AND sm.name IN (${TABLE_NAMES}) AND col.pk>0 ORDER BY sm.name, col.pk`).all<{ table_name: string; name: string }>();
     for (const row of rows.results) keys.set(row.table_name, [...keys.get(row.table_name) ?? [], row.name]);
   }
   let bytes = 0;
