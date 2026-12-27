@@ -1,9 +1,7 @@
-import {OpenOnlyToggle} from "../../ui/data/OpenOnlyToggle";
 import {Fragment,useCallback,useEffect,useRef,useState,type FormEvent} from "react";
 import {apiRequest} from "../../api/client";
 import {Loading} from "../../ui/feedback/Loading";
 import {FeedbackBanner,useFeedbackMessage} from "../../ui/feedback/FeedbackProvider";
-import {DataViewToolbar} from "../../ui/data/DataViewToolbar";
 import {CompactTable} from "../../ui/data/CompactTable";
 import {useCompactLayout} from "../../ui/foundation/useCompactLayout";
 import {StatusFilter} from "../../ui/data/StatusFilter";
@@ -29,6 +27,10 @@ import {IconButton} from "../../ui/actions/IconButton";
 import {printHtml,repairCardHtml,repairSlipHtml} from "./store-repair-print";
 import {StoreRepairPrintSettingsDialog} from "./StoreRepairPrintSettings";
 import "./store.css";
+import {periodQuery,STORE_LIST_SCOPES} from "./store-list-scopes";
+import {CycleButton,ListTools} from "../../ui/data/ListTools";
+import {FilterMenu,NO_PERIOD} from "../../ui/data/FilterMenu";
+import {statusSection} from "../../ui/data/list-filters";
 const ROOT="/api/business/store/repairs";
 const request=<T,>(path:string,method="GET",json?:unknown)=>apiRequest<T>(ROOT+path,{method,json});
 const today=()=>new Date(Date.now()+8*3600000).toISOString().slice(0,10);
@@ -48,7 +50,7 @@ const inspection=(r:StoreRepair)=>r.inspectResult==="GOOD"?"無異常":r.inspect
 export function StoreRepairs(){
  const compact=useCompactLayout();
  const [rows,setRows]=useState<StoreRepair[]>([]),[loaded,setLoaded]=useState(false),[loading,setLoading]=useState(false),[busy,setBusy]=useState(false);
- const [search,setSearch]=useState(""),[filter,setFilter]=useState(""),[openOnly,setOpenOnly]=useState(false);
+ const [search,setSearch]=useState(""),[picked,setPicked]=useState<readonly string[]>([]),[period,setPeriod]=useState(NO_PERIOD),[openOnly,setOpenOnly]=useState(false);
  const [form,setForm]=useState<Draft|null>(null),[work,setWork]=useState<Work|null>(null),[action,setAction]=useState<Action|null>(null),[history,setHistory]=useState<number|null>(null);
  const [printMenu,setPrintMenu]=useState<number|null>(null);
  // The print menu closes on any click outside it or on Escape (user 2026-11-04).
@@ -62,9 +64,9 @@ export function StoreRepairs(){
  const [revision,setRevision]=useState(0),[message,setMessage,reportError,feedbackTone]=useFeedbackMessage<string|null>(null);
  const serial=useRef(0),mutating=useRef(false);
  const load=useCallback(async(q:string,initial=false)=>{const current=++serial.current;if(!initial)setLoading(true);try{
-  const data=await request<StoreRepair[]>("?q="+encodeURIComponent(q));
+  const data=await request<StoreRepair[]>("?q="+encodeURIComponent(q)+periodQuery(period));
   if(serial.current===current)setRows(data);
- }catch(e){if(serial.current===current)reportError(e instanceof Error?e.message:"售後維修載入失敗")}finally{if(serial.current===current){setLoaded(true);setLoading(false)}}},[reportError]);
+ }catch(e){if(serial.current===current)reportError(e instanceof Error?e.message:"售後維修載入失敗")}finally{if(serial.current===current){setLoaded(true);setLoading(false)}}},[period,reportError]);
  useEffect(()=>{const timer=setTimeout(()=>{void load(search,!loaded)},search?250:0);return()=>{clearTimeout(timer);serial.current++}},[load,search]);
  function apply(r:StoreRepair){setRows(old=>{const found=old.some(x=>x.id===r.id);return found?old.map(x=>x.id===r.id&&x.version<=r.version?r:x):[r,...old]});setRevision(v=>v+1)}
  async function run(task:()=>Promise<void>){if(mutating.current)return;mutating.current=true;setBusy(true);try{await task()}catch(e){reportError(e instanceof Error?e.message:"維修操作失敗")}finally{mutating.current=false;setBusy(false)}}
@@ -94,7 +96,8 @@ export function StoreRepairs(){
   await run(async()=>{const result=await request<StoreRepair>("/"+a.repair.id+"/status","POST",{action:a.kind,reasonKind:a.reasonKind,reason:a.reason,requestKey:a.requestKey,expectedVersion:a.repair.version});
    apply(result);setAction(null);setMessage(a.kind==="cancel"?"維修已標記取消；仍需通知並歸還機器":a.kind==="undoClose"?"結案已撤回":a.kind==="undoCancel"?"取消已撤回":"已退回上一階段")});
  }
- const matching=rows.filter(r=>!openOnly||r.status!=="RETURNED"),visible=matching.filter(r=>!filter||status(r).code===filter);
+ const matching=rows.filter(r=>!openOnly||r.status!=="RETURNED"),visible=matching.filter(r=>!picked.length||picked.includes(status(r).code));
+ const statusOptions=[...STORE_REPAIR_STATUSES.map(code=>({code:code as string,label:STORE_REPAIR_STATUS_LABELS[code],tone:tone[code]})),{code:"CANCELLED",label:"取消維修",tone:"neutral" as const},{code:"OVERDUE",label:"逾期",tone:"danger" as const}];
  const counts:Record<string,number>={};matching.forEach(r=>{const code=status(r).code;counts[code]=(counts[code]??0)+1});
  /** 桌機表格與手機緊密表格共用同一份內容；規則只寫一次。 */
  function milestone(r:StoreRepair,step:StoreRepairStep){const applicable=repairStepApplicable(r,step),reached=STORE_REPAIR_STEPS.indexOf(r.status as StoreRepairStep)>=STORE_REPAIR_STEPS.indexOf(step),isNext=step===nextRepairStep(r)&&r.status!=="RETURNED",dateValue=r.dates[step];
@@ -117,11 +120,12 @@ export function StoreRepairs(){
       <button type="button" role="menuitem" className="cy-op-button compact" onClick={()=>{setPrintMenu(null);void print(r,"card")}}>資訊卡</button></div>:null}</>};
  if(!loaded)return <Loading/>;
  return <div className="cy-store-orders cy-store-repairs"><FeedbackBanner message={message} tone={feedbackTone}/>
-  <DataViewToolbar searchValue={search} onSearchChange={setSearch} searchLabel="搜尋售後維修" searchPlaceholder="搜尋客戶編號、姓名、電話、LINE、型號、機號、故障、寄送編號"
-   beforeSearch={<OpenOnlyToggle value={openOnly} onChange={setOpenOnly}/>}
-   actions={<><button type="button" className="cy-op-button" disabled={busy} onClick={()=>void run(async()=>setPrintSettings(await request<StoreRepairPrintSettings>("/print-settings")))}>{Icons.settings} 列印設定</button>
-    <button type="button" className="cy-op-button primary" onClick={()=>setForm(draft())}>＋ 新增維修</button></>}/>
-  <div className="cy-store-filters"><StatusFilter label="維修處理狀態" counts={counts} value={filter} onChange={setFilter} options={[...STORE_REPAIR_STATUSES.map(code=>({code,label:STORE_REPAIR_STATUS_LABELS[code],tone:tone[code]})),{code:"CANCELLED",label:"取消維修",tone:"neutral"},{code:"OVERDUE",label:"逾期",tone:"danger"}]}/></div>
+  <ListTools wide create={{label:"新增維修",onClick:()=>setForm(draft())}} search={{value:search,onChange:setSearch,label:"搜尋售後維修",placeholder:compact?"客戶、電話、型號、機號":"客戶、電話、LINE、型號、機號、故障、寄送編號"}} count={visible.length}
+   extra={<button type="button" className="cy-op-button" aria-label="列印設定" title="列印設定" disabled={busy} onClick={()=>void run(async()=>setPrintSettings(await request<StoreRepairPrintSettings>("/print-settings")))}>{Icons.settings}{compact?null:" 列印設定"}</button>}>
+   <FilterMenu value={picked} onChange={next=>{if(compact)setPicked(next)}} period={{value:period,onChange:setPeriod}} sections={compact?[statusSection(statusOptions,counts)]:[]}/>
+   <CycleButton label="維修單範圍" options={STORE_LIST_SCOPES} value={openOnly?"open":"all"} onChange={value=>{setOpenOnly(value==="open");setPicked([])}}/>
+  </ListTools>
+  {!compact?<div className="cy-store-filters"><StatusFilter label="維修處理狀態" counts={counts} value={picked[0]??""} onChange={v=>setPicked(v?[v]:[])} options={statusOptions}/></div>:null}
   {loading?<Loading inline/>:null}
   {compact?<CompactTable label="售後維修" empty="沒有符合條件的維修單。"
    columns={[{key:"no",label:"#",width:26,align:"center"},{key:"name",label:"客戶",width:88},{key:"product",label:"產品"},{key:"state",label:"狀態",width:72,align:"center"}]}

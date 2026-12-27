@@ -23,6 +23,7 @@ function fixture(role='ADMIN',grant=true){
 const ok=r=>{assert.equal(r.status,200,JSON.stringify(r.body));return r.body.data};
 const base={receivedDate:'2026-10-15',customerCode:'C-001',customerName:'合成顧客',honorific:'MS',mobile:'0912345678',phone:'',lineName:'',productKind:'LOW_FREQUENCY',productText:'HC-0502',serialNo:'SN-1',fault:'無法啟動',purchaseDate:null,accessories:'充電器'};
 const key=()=>crypto.randomUUID();
+test('list period filters by received date on the server; future ends are allowed',async()=>{const f=fixture();ok(await create(f));const count=async q=>ok(await f.call('?q='+q)).length;assert.equal(await count('&from=2026-10-15&to=2026-10-15'),1);assert.equal(await count('&from=2026-10-16'),0);assert.equal(await count('&to=2026-10-14'),0);assert.equal(await count('&to=2999-12-31'),1);assert.equal((await f.call('?q=&from=abc')).status,422)});
 const create=f=>f.call('','POST',{...base,requestKey:key()});
 const advance=(f,r,step,more={})=>f.call('/'+r.id+'/status','POST',{action:'advance',step,milestoneDate:'2026-10-16',requestKey:key(),expectedVersion:r.version,...more});
 const action=(f,r,kind,more={})=>f.call('/'+r.id+'/status','POST',{action:kind,requestKey:key(),expectedVersion:r.version,...more});

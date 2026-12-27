@@ -59,7 +59,7 @@ export function FilterMenu({ label = "篩選", sections, value, onChange, period
   return <>
     <button ref={button} type="button" className={"cy-op-input cy-list-tool" + (total ? " is-on" : "")} aria-haspopup="dialog" aria-expanded={open}
       aria-label={total ? `${label}：已選 ${total} 項` : label} onClick={toggle}><span>{label}{total ? <b> {total}</b> : null}</span>{chevron}</button>
-    {box && active ? createPortal(<div ref={panel} className={"cy-filter-menu" + (single ? " is-single" + (active.groups.length === 1 ? " is-list" : "") : "")} role="dialog" aria-label={label} style={box}>
+    {box && active ? createPortal(<div ref={panel} className={"cy-filter-menu" + (single ? " is-single" + (active.key === PERIOD ? " is-period" : active.groups.length === 1 ? " is-list" : "") : "")} role="dialog" aria-label={label} style={box}>
       {single ? null : <div className="cy-filter-menu-tabs" role="tablist" aria-orientation="vertical" aria-label={label + "類別"}>
         {shown.map((section, at) => { const count = section.key === PERIOD ? periodOn : countOf(optionsOf(section));
           return <button key={section.key} type="button" role="tab" aria-selected={section === active} tabIndex={section === active ? 0 : -1}

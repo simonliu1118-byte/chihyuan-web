@@ -7,17 +7,19 @@ import "./list-tools.css";
  * 第一列 新增（一格）＋搜尋（兩格）；沒有新增時搜尋佔滿。第二列最多兩顆篩選（`children`，各一格）＋筆數。
  * 要放哪些篩選由各模組決定，超過兩顆就收進 `FilterMenu`；位置、大小、字級只由 list-tools.css 決定。
  */
-export function ListTools({ create, search, children, count, hasMore = false, loading = false }: {
+export function ListTools({ create, search, children, count, hasMore = false, loading = false, wide = false, extra }: {
   create?: { label: string; onClick: () => void; disabled?: boolean };
   search: { value: string; onChange: (value: string) => void; label: string; placeholder: string };
   children?: ReactNode; count: number; hasMore?: boolean; loading?: boolean;
+  /** 整頁寬的表格：電腦排成一列；手機仍是兩列。 */ wide?: boolean;
+  /** 跟在筆數旁的次要操作（例：列印設定）。 */ extra?: ReactNode;
 }) {
-  return <div className="cy-list-tools">
+  return <div className={"cy-list-tools" + (wide ? " is-wide" : "")}>
     {create ? <button type="button" className="cy-op-button primary" disabled={create.disabled} onClick={create.onClick}>{create.label}</button> : null}
     <input className={"cy-op-input cy-list-search" + (create ? "" : " is-full")} type="search" aria-label={search.label} placeholder={search.placeholder}
       value={search.value} onChange={event => search.onChange(event.target.value)} />
     {children}
-    <div className="cy-list-count" title={hasMore ? `已載入 ${count} 筆，往下捲會繼續載入` : undefined}>{loading ? <Loading inline /> : `共 ${count.toLocaleString("en-US")}${hasMore ? "+" : ""} 筆`}</div>
+    <div className="cy-list-count" data-extra={extra ? true : undefined} title={hasMore ? `已載入 ${count} 筆，往下捲會繼續載入` : undefined}>{loading ? <Loading inline /> : `共 ${count.toLocaleString("en-US")}${hasMore ? "+" : ""} 筆`}{extra}</div>
   </div>;
 }
 

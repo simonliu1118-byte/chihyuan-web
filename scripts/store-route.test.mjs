@@ -68,7 +68,9 @@ test("module permission protects lists, history and mutation",async()=>{
 test("new REGISTERED order, totals, contact normalization and search including mobile/note",async()=>{
  const {call,sql}=fixture();try{const o=ok(await call("/orders","POST",payload({mobile:"0988-888-888",note:"測試備註"})));assert.equal(o.status,"REGISTERED");assert.equal(o.mobile,"0988888888");assert.equal(o.total,399);assert.equal(o.hasEverOrdered,false);
  for(const q of ["345678","888888","測試備註","測試品名乙"])assert.equal(ok(await call("/orders?q="+encodeURIComponent(q))).length,1);
- assert.equal(ok(await call("/orders?q=nomatch")).length,0);assert.equal(sql.prepare("SELECT count(*) n FROM store_customer_order_lines").get().n,2);
+ assert.equal(ok(await call("/orders?q=nomatch")).length,0);
+ {const all=ok(await call("/orders?q=")),day=all[0].orderDate,count=async q=>ok(await call("/orders?q="+q)).length,same=all.filter(o=>o.orderDate===day).length;
+  assert.equal(await count(`&from=${day}&to=${day}`),same);assert.equal(await count("&from=2999-01-01"),0,"迄日、起日可以晚於今天");assert.equal(await count("&to=2999-12-31"),all.length);assert.equal((await call("/orders?q=&from=abc")).status,422)}assert.equal(sql.prepare("SELECT count(*) n FROM store_customer_order_lines").get().n,2);
  }finally{sql.close()}
 });
 test("three contact alternatives accept any one and reject blanks, malformed numbers and overpayment",async()=>{
