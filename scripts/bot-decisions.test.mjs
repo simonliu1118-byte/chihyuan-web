@@ -217,7 +217,7 @@ test('sessionRef must be an existing session of the same BOT on the same Taipei 
 });
 
 test('migration 0079: backup carries the decision table and the new columns; older snapshots restore with defaults',async t=>{
- const compiled=await build({entryPoints:['worker/backup/portable-backup.ts'],bundle:true,write:false,platform:'node',format:'esm'});
+ const compiled=await build({entryPoints:['scripts/test-support/portable-backup.ts'],bundle:true,write:false,platform:'node',format:'esm'});
  const backup=await import('data:text/javascript;base64,'+Buffer.from(compiled.outputFiles[0].text).toString('base64'));
  const f=await setup(t),target=fixture('SUPER_ADMIN',false,{seedMember:false}),older=fixture('SUPER_ADMIN',false,{seedMember:false});t.after(()=>{target.sql.close();older.sql.close()});
  const latest=readdirSync(new URL('../migrations/',import.meta.url)).filter(name=>name.endsWith('.sql')).sort().at(-1).replace(/\.sql$/,'');

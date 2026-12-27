@@ -4,7 +4,7 @@ import {closeAllHrMonths} from './test-support/hr-month-close.mjs';
 import {compiled} from './test-support/hr-ui-fixture.mjs';
 const {HrBonusService}=await compiled('worker/hr/hr-bonus-service.ts');
 const {HrPayrollService}=await compiled('worker/hr/hr-payroll-service.ts');
-const {exportPortableBackup,restoreIntoEmptyDatabase}=await compiled('worker/backup/portable-backup.ts');
+const {exportPortableBackup,restoreIntoEmptyDatabase}=await compiled('scripts/test-support/portable-backup.ts');
 const ctx={actor:1,now:'2026-11-24T00:00:00Z',requestId:'synthetic-bonus'};
 const settings={laborEnabled:false,employmentInsurance:false,laborBasis:0,healthEnabled:false,healthBasis:30300,dependents:0,healthAtMonthEnd:false,pensionEnabled:false,pensionBasis:0,pensionEmployerRate:6,pensionSelfRate:0,insuredFrom:null,insuredTo:null,occupationalBasis:0,occupationalRate:0,taxResidence:'resident',taxMethod:'table',taxDependents:0,taxSalaryKind:'primary',nhiSupplementCategory:'own',nhiUnitKey:'synthetic-unit',bonusOpeningYear:2026,bonusOpeningThrough:'2025-12-31',bonusOpeningAmount:0,bonusOpeningReference:'synthetic-opening'};
 function fixture(t){const f=botCenterFixture();closeAllHrMonths(f);t.after(()=>f.sql.close());const payroll=new HrPayrollService(f.db);

@@ -8,7 +8,7 @@ import {build} from "esbuild";
 const load=async f=>import("data:text/javascript;base64,"+Buffer.from((await build({entryPoints:[f],bundle:true,write:false,platform:"node",format:"esm"})).outputFiles[0].text).toString("base64"));
 const {handleBusinessApiPhase2Route}=await load("worker/http/business-api-phase2-routes.ts");
 const {handleSettingsAuditRoute}=await load("worker/http/settings-audit-routes.ts");
-const {exportPortableBackup,restoreIntoEmptyDatabase}=await load("worker/backup/portable-backup.ts");
+const {exportPortableBackup,restoreIntoEmptyDatabase}=await load("scripts/test-support/portable-backup.ts");
 const read=f=>readFileSync(new URL("../"+f,import.meta.url),"utf8");
 const migrations=readdirSync(new URL("../migrations/",import.meta.url)).filter(f=>f.endsWith(".sql")).sort();
 const MIGRATION="0115_worklog_platform_multi_color";
@@ -136,9 +136,9 @@ test("0115 backup round trip, and a 0114 backup restores its single platforms as
 });
 
 test("0115 wiring and UI source: toggle pills, coloured pills in view and review, colour swatches",()=>{
- assert.equal(migrations.at(-1),"0118_supplier_erp_sync.sql");
+ assert.equal(migrations.at(-1),"0119_backup_parts.sql");
  assert.doesNotMatch(read("migrations/"+MIGRATION+".sql"),/^UPDATE|INSERT INTO work_log_platforms/m);
- assert.match(read("worker/backup/portable-backup.ts"),/CURRENT_MIGRATION = "0118_supplier_erp_sync"/);
+ assert.match(read("worker/backup/portable-backup.ts"),/CURRENT_MIGRATION = "0119_backup_parts"/);
  assert.match(read("scripts/validate_d1_local.py"),/0115_worklog_platform_multi_color\.sql/);
  for(const doc of ["BACKUP_ARCHITECTURE","CANONICAL_DATA_MODEL","FINAL_DATA_DICTIONARY","API_CONTRACT","WORK_LOG_MODULE_CONTRACT"])assert.match(read("docs/architecture/"+doc+".md"),/work_log_entry_platforms/);
  assert.match(read("CHANGELOG.md"),/## CY Web V0\.34\.13 /);

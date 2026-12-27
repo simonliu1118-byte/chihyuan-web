@@ -68,3 +68,8 @@
 .cy-backup-table .cy-backup-copies{gap:3px}
 .cy-backup-table tbody tr:hover>td{background:var(--cy-surface-muted)}
 .cy-backup-more{margin-top:8px}
+
+/* V0.34.32: the isolated restore runs in steps; this shows how far it is. */
+.cy-backup-rehearsal-progress{display:grid;gap:.5rem}
+.cy-backup-rehearsal-progress h3,.cy-backup-rehearsal-progress p{margin:0;overflow-wrap:anywhere}
+.cy-backup-rehearsal-progress progress{width:100%;height:.6rem;accent-color:var(--cy-accent)}

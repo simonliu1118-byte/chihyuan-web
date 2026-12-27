@@ -1,6 +1,7 @@
 import { nonSeedRowCondition } from "../../shared/backup-migration-seeds";
 import { ERP_EXTRA_REGIONS, TAIWAN_REGIONS } from "../../shared/taiwan-regions";
-// App-owned portable snapshot foundation. Guarded isolated rehearsal only; no live overwrite.
+// Shared backup rules: tables, schema checks, data upgrades, and the reader for the older one-file
+// backups (formatVersion 1 and 2). New backups are written by snapshot.ts (formatVersion 3).
 import {upgradeV1,v1Columns,v1Tables,V1_LEVEL} from "./legacy-v1";
 import { BACKUP_COLUMNS } from "./schema-columns";
 import { MAX_OBJECT_BYTES } from "./storage-guard";
@@ -9,7 +10,7 @@ export const BACKUP_TABLES = Object.keys(BACKUP_COLUMNS).sort();
  * The latest migration in migrations/ (file name without .sql). Bump it with every migration; a test
  * keeps it in step. A backup records it, and a restore maps its data by table and column name.
  */
-export const CURRENT_MIGRATION = "0118_supplier_erp_sync";
+export const CURRENT_MIGRATION = "0119_backup_parts";
 /**
  * Only for a migration that changes what existing data means (moves, renames, drops or recomputes
  * values). New tables, new columns with a default, new indexes and wider checks need nothing here:
@@ -122,7 +123,13 @@ function upgradeHrCurrentValues(data: Data): void {
     if (row[iStatus] !== "terminated" && !pending) { if (iTermDate >= 0) row[iTermDate] = null; if (iTermReason >= 0) row[iTermReason] = null; }
   }
 }
-const UPGRADES: { migration: string; apply: (data: Data) => void }[] = [
+export interface BackupUpgrade {
+  migration: string;
+  /** Every table `apply` reads or writes. Required after 0119: only these tables are loaded into the Worker. */
+  tables?: readonly string[];
+  apply: (data: Data) => void;
+}
+export const UPGRADES: BackupUpgrade[] = [
   // 0046: the single customers.fax column becomes customer_phones rows of kind FAX.
   { migration: "0046_customer_fax_rows_visit_subject", apply: data => {
     const customers = data.tables.customers, phones = data.tables.customer_phones;
@@ -304,31 +311,31 @@ const UPGRADES: { migration: string; apply: (data: Data) => void }[] = [
 // 價格觀測室通知 (price_desk_alerts) is resent whole by 價格觀測室 every 10 minutes; who has seen which alert is only a convenience.
 const EPHEMERAL_TABLES = ["erp_item_queries", "item_erp_sync_pages", "customer_erp_sync_pages", "supplier_erp_sync_pages", "erp_query_duration_stats", "erp_item_agent_status", "erp_item_agent_credentials", "erp_item_agent_control",
   "erp_sales_daily", "erp_sales_days", "erp_sales_items", "bot_ingest_credentials", "bot_review_push_settings", "bot_review_push_outbox", "bot_review_image_deletions", "bot_review_images", "bot_delivery_images",
-  "price_desk_alerts", "price_desk_alert_reads", "hr_bank_directory"] as const;
+  "price_desk_alerts", "price_desk_alert_reads", "hr_bank_directory",
+  "backup_chunks", "backup_rehearsals"] as const;
 const ALL_TABLES = [...BACKUP_TABLES, "backup_copies", "backup_sets", ...EPHEMERAL_TABLES].sort();
-function balancedAnd(items:string[]):string {
+export function balancedAnd(items:string[]):string {
   if(items.length===0)return "1=1";
   if(items.length===1)return items[0];
   const mid=Math.floor(items.length/2);
   return "("+balancedAnd(items.slice(0,mid))+" AND "+balancedAnd(items.slice(mid))+")";
 }
-function emptyTargetGuard() {
-  return balancedAnd(ALL_TABLES.map(table => "NOT (" + nonSeedRowCondition(table) + ")"));
+/** backup_chunks is the restore's own staging area, so its rows never mean the target was used. */
+export function emptyTargetGuard() {
+  return balancedAnd(ALL_TABLES.filter(table => table !== "backup_chunks").map(table => "NOT (" + nonSeedRowCondition(table) + ")"));
 }
 
-// One SELECT reads every table (a single consistent snapshot); restore inserts in
-// bounded JSON chunks inside one batch, so the limits are memory, not statement count.
+// Limits of the older one-file format only: it was read into memory whole.
 const MAX_ROWS = 100_000;
 const MAX_BYTES = MAX_OBJECT_BYTES;
-const RESTORE_CHUNK_BYTES = 512 * 1024;
-const SCHEMA_VERSION = "0007_retired_entity_ids";
-const encoder = new TextEncoder();
-const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
-type Cell = string | number | null;
-interface TableData { columns: string[]; rows: Cell[][] }
-interface Data { tables: Record<string, TableData> }
-interface Scope { workspaceScope: string; appVersion: string }
-interface Manifest {
+export const SCHEMA_VERSION = "0007_retired_entity_ids";
+export const encoder = new TextEncoder();
+export const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+export type Cell = string | number | null;
+export interface TableData { columns: string[]; rows: Cell[][] }
+export interface Data { tables: Record<string, TableData> }
+export interface Scope { workspaceScope: string; appVersion: string }
+export interface Manifest {
   format: "CYBackupSet"; formatVersion: 1 | 2; backupId: string; appId: "cyweb"; appVersion: string;
   schemaVersion: string; schemaSha256: string; createdAtUtc: string; sourceDatabaseEngine: "d1";
   /** formatVersion 2: the last migration the source database had (formatVersion 1: identified by schemaSha256). */
@@ -343,18 +350,15 @@ export interface BackupStorageProvider {
   listObjects(prefix: string): Promise<{ key: string; byteSize: number; versionToken?: string }[]>;
   deleteObject(key: string, versionToken?: string): Promise<void>;
 }
-function check(value: unknown, code: string): asserts value {
+export function check(value: unknown, code: string): asserts value {
   if (!value) throw new Error(code);
 }
-function identifier(value: string): string {
+export function identifier(value: string): string {
   check(/^[a-z][a-z0-9_]*$/.test(value), "BACKUP_IDENTIFIER_INVALID");
   return `"${value}"`;
 }
-function same(a: unknown, b: unknown): boolean { return JSON.stringify(a) === JSON.stringify(b); }
-function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
-  return a.byteLength === b.byteLength && a.every((byte, index) => byte === b[index]);
-}
-function validScope(scope: Scope): void {
+export function same(a: unknown, b: unknown): boolean { return JSON.stringify(a) === JSON.stringify(b); }
+export function validScope(scope: Scope): void {
   check(typeof scope.workspaceScope === "string" && scope.workspaceScope.trim().length > 0, "BACKUP_SCOPE_REQUIRED");
   check(/^\d+\.\d+\.\d+$/.test(scope.appVersion), "BACKUP_APP_VERSION_INVALID");
 }
@@ -362,10 +366,10 @@ export async function sha256(bytes: Uint8Array): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   return [...new Uint8Array(digest)].map(value => value.toString(16).padStart(2, "0")).join("");
 }
-const SCHEMA_SQL = `SELECT type, name, tbl_name, sql FROM sqlite_master
+export const SCHEMA_SQL = `SELECT type, name, tbl_name, sql FROM sqlite_master
   WHERE tbl_name != 'd1_migrations' AND tbl_name != 'program_catalog_state'
     AND tbl_name NOT GLOB 'sqlite_*' AND tbl_name NOT GLOB '_cf_*' ORDER BY type, name`;
-async function layout(db: D1Database): Promise<{ schema: string; columns: Record<string, string[]> }> {
+export async function layout(db: D1Database): Promise<{ schema: string; columns: Record<string, string[]> }> {
   const result = await db.prepare(SCHEMA_SQL).all<{ type: string; name: string }>();
   const tables = result.results.filter(row => row.type === "table").map(row => row.name).sort();
   check(same(tables, ALL_TABLES), "BACKUP_TABLE_COVERAGE_MISMATCH");
@@ -376,70 +380,14 @@ async function layout(db: D1Database): Promise<{ schema: string; columns: Record
   for (const table of BACKUP_TABLES) check(same(columns.filter(row => row.table_name === table).map(row => row.name).sort(), BACKUP_COLUMNS[table]), "BACKUP_COLUMNS_MISMATCH");
   return { schema: JSON.stringify(result.results), columns: BACKUP_COLUMNS };
 }
-// One statement per table, one row per record: no table-sized JSON cell (D1 caps a value
-// at 2 MB) and no compound SELECT (D1 caps its terms). The batch is a single transaction.
-const DATA_SQL = BACKUP_TABLES.map(table =>
-  `SELECT json_array(${BACKUP_COLUMNS[table].map(identifier).join(",")}) AS row_json FROM ${identifier(table)} LIMIT ${MAX_ROWS + 1}`);
 function validCell(cell: unknown): boolean {
   return cell === null || typeof cell === "string" || (typeof cell === "number" && Number.isFinite(cell)
     && (Number.isInteger(cell) ? Number.isSafeInteger(cell) : true));
 }
-function canonicalData(data: Data): Uint8Array {
-  // Preserve JSON lexical order without serializing each row on every comparison.
-  for (const table of BACKUP_TABLES) {
-    const keyed = data.tables[table].rows.map(row => ({ row, key: JSON.stringify(row) }));
-    keyed.sort((a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
-    data.tables[table].rows = keyed.map(entry => entry.row);
-  }
-  return encoder.encode(JSON.stringify(data));
-}
-export async function exportPortableBackup(db: D1Database, scope: Scope, event?: { backupId: string; createdAtUtc: string }): Promise<PortableBackup & { manifest: Manifest }> {
-  validScope(scope);
-  const target = await layout(db);
-  // Every data table is read in one D1 transaction; no provider-specific re-export.
-  const results = await db.batch([
-    db.prepare(SCHEMA_SQL),
-    ...DATA_SQL.map(sql => db.prepare(sql)),
-  ]);
-  check(JSON.stringify(results[0].results) === target.schema, "BACKUP_SCHEMA_CHANGED");
-  const data: Data = { tables: {} }, recordCounts: Record<string, number> = {};
-  check(results.length === BACKUP_TABLES.length + 1, "BACKUP_TABLE_COVERAGE_MISMATCH");
-  let totalRecordCount = 0;
-  BACKUP_TABLES.forEach((table, index) => {
-    const columns = target.columns[table], records = results[index + 1].results as { row_json: string }[];
-    totalRecordCount += records.length;
-    check(totalRecordCount <= MAX_ROWS, "BACKUP_CAPACITY_EXCEEDED");
-    const rows = records.map(record => JSON.parse(record.row_json) as Cell[]);
-    check(rows.every(row => Array.isArray(row) && row.length === columns.length && row.every(validCell)), "BACKUP_UNSUPPORTED_CELL");
-    data.tables[table] = { columns, rows };
-    recordCounts[table] = rows.length;
-  });
-  const dataBytes = canonicalData(data);
-  check(dataBytes.byteLength <= MAX_BYTES, "BACKUP_CAPACITY_EXCEEDED");
-  const manifest: Manifest = {
-    format: "CYBackupSet", formatVersion: 2, backupId: event?.backupId ?? crypto.randomUUID(), appId: "cyweb", appVersion: scope.appVersion,
-    schemaVersion: SCHEMA_VERSION, schemaSha256: await sha256(encoder.encode(target.schema)), schemaMigration: CURRENT_MIGRATION,
-    createdAtUtc: event?.createdAtUtc ?? new Date().toISOString(), sourceDatabaseEngine: "d1", workspaceScope: scope.workspaceScope,
-    recordCounts, totalRecordCount, dataObjectName: "data.json", dataSha256: await sha256(dataBytes), dataByteLength: dataBytes.byteLength,
-  };
-  return { manifest, manifestBytes: encoder.encode(JSON.stringify(manifest)), dataBytes };
-}
-const MIGRATION_NAME = /^\d{4}_[a-z0-9_]+$/;
+export const MIGRATION_NAME = /^\d{4}_[a-z0-9_]+$/;
 /** The migration a backup's data is at: recorded (v2), or the 0045 layout v1 backups are brought to. */
-const backupLevel = (manifest: Manifest) => manifest.formatVersion === 1 ? V1_LEVEL : manifest.schemaMigration!;
+export const backupLevel = (manifest: Manifest) => manifest.formatVersion === 1 ? V1_LEVEL : manifest.schemaMigration!;
 export async function verifyPortableBackup(bundle: PortableBackup, workspaceScope: string): Promise<{ manifest: Manifest; data: Data }> {
-  return verifyRange(bundle, workspaceScope, 0, MAX_ROWS);
-}
-// A checkpoint never exposes data as restorable. Each pass still checks the complete
-// content digest, manifest, table inventory and counts before accepting any row range.
-export async function verifyBackupBatch(bundle: PortableBackup, workspaceScope: string, start: number) {
-  const size = 50000;
-  check(start === 0 || start === size, "BACKUP_COUNTS_INVALID");
-  const { manifest } = await verifyRange(bundle, workspaceScope, start, start + size);
-  check(start === 0 || start < manifest.totalRecordCount, "BACKUP_COUNTS_INVALID");
-  return { manifest, next: manifest.totalRecordCount > start + size ? start + size : null };
-}
-async function verifyRange(bundle: PortableBackup, workspaceScope: string, start: number, end: number) {
   check(bundle.manifestBytes.byteLength <= 65536 && bundle.dataBytes.byteLength <= MAX_BYTES, "BACKUP_CAPACITY_EXCEEDED");
   const manifest = JSON.parse(decoder.decode(bundle.manifestBytes)) as Manifest;
   check(manifest?.format === "CYBackupSet" && (manifest.formatVersion === 1 || manifest.formatVersion === 2) && manifest.appId === "cyweb"
@@ -472,9 +420,7 @@ async function verifyRange(bundle: PortableBackup, workspaceScope: string, start
     check(manifest.recordCounts[table] === value.rows.length, "BACKUP_COUNTS_INVALID");
     count += value.rows.length;
     check(count <= MAX_ROWS, "BACKUP_CAPACITY_EXCEEDED");
-    const offset = count - value.rows.length;
-    for (let i = Math.max(0, start - offset); i < Math.min(value.rows.length, end - offset); i++) {
-      const row = value.rows[i];
+    for (const row of value.rows) {
       check(Array.isArray(row) && row.length === value.columns.length, "BACKUP_ROW_INVALID");
       check(row.every(validCell), "BACKUP_UNSUPPORTED_CELL");
     }
@@ -482,23 +428,6 @@ async function verifyRange(bundle: PortableBackup, workspaceScope: string, start
   check(count === manifest.totalRecordCount, "BACKUP_COUNTS_INVALID");
   return { manifest, data };
 }
-export async function uploadBackup(provider: BackupStorageProvider, id: string, bundle: PortableBackup): Promise<void> {
-  const prefix = `cyweb/${id}/`;
-  await provider.putObject(prefix + "data.json", bundle.dataBytes.slice());
-  // Manifest last: an interrupted upload is not a complete pair.
-  await provider.putObject(prefix + "manifest.json", bundle.manifestBytes.slice());
-}
-export async function storeVerifiedCopy(provider: BackupStorageProvider, bundle: PortableBackup, workspaceScope: string): Promise<void> {
-  const { manifest } = await verifyPortableBackup(bundle, workspaceScope);
-  const prefix = `cyweb/${manifest.backupId}/`;
-  await uploadBackup(provider, manifest.backupId, bundle);
-  const dataBytes = await provider.getObject(prefix + "data.json"), manifestBytes = await provider.getObject(prefix + "manifest.json");
-  check(dataBytes && manifestBytes, "BACKUP_READBACK_MISSING");
-  check(sameBytes(manifestBytes, bundle.manifestBytes) && sameBytes(dataBytes, bundle.dataBytes), "BACKUP_COPY_BYTES_CHANGED");
-  await verifyPortableBackup({ manifestBytes, dataBytes }, workspaceScope);
-}
-// Internal fresh-database recovery primitive. Caller owns authorization, target isolation
-// and confirmation. Production access is through the guarded backup rehearsal route.
 /** Read-only preflight for the management UI; fail closed for missing/old schema
  * or any historical restored data. This never performs restore operations. */
 export async function isEmptyRecoveryTarget(db: D1Database): Promise<boolean> {
@@ -509,71 +438,11 @@ export async function isEmptyRecoveryTarget(db: D1Database): Promise<boolean> {
     return row?.empty_target === 1;
   } catch { return false; }
 }
-export async function validateEmptyBackupTarget(db: D1Database, bundle: PortableBackup, workspaceScope: string): Promise<{ manifest: Manifest; data: Data }> {
+/** The data of an older one-file backup, brought to this code's schema. */
+export async function upgradedLegacyData(bundle: PortableBackup, workspaceScope: string): Promise<Data> {
   const { manifest, data } = await verifyPortableBackup(bundle, workspaceScope);
-  // The target must be exactly this code's schema (every table, every column).
-  const target = await layout(db);
   const level = backupLevel(manifest);
   if (manifest.formatVersion === 1) upgradeV1(manifest.schemaSha256, data);
   for (const step of UPGRADES) if (step.migration > level) step.apply(data);
-  // Map by name: a table the backup lacks restores empty; a column it lacks takes the database default.
-  // Anything the target does not have is refused, never dropped silently.
-  const tables = Object.keys(data.tables);
-  check(tables.every(table => BACKUP_TABLES.includes(table)), "BACKUP_TABLE_COVERAGE_MISMATCH");
-  for (const table of tables) check(data.tables[table].columns.every(column => target.columns[table].includes(column)), "BACKUP_COLUMNS_MISMATCH");
-  if (level === CURRENT_MIGRATION) for (const table of BACKUP_TABLES) check(same(data.tables[table]?.columns, target.columns[table]), "BACKUP_COLUMNS_MISMATCH");
-  const guard = emptyTargetGuard();
-  const empty = await db.prepare(`SELECT CASE WHEN ${guard} THEN 1 ELSE 0 END AS empty_target`).first<{ empty_target: number }>();
-  check(empty?.empty_target === 1, "BACKUP_TARGET_NOT_EMPTY");
-  return { manifest, data };
-}
-/** Rows as a sorted list of JSON strings, over the given columns only. */
-function projected(value: TableData, columns: string[]): string[] {
-  const index = columns.map(column => value.columns.indexOf(column));
-  check(index.every(i => i >= 0), "BACKUP_RECONCILIATION_FAILED");
-  return value.rows.map(row => JSON.stringify(index.map(i => row[i]))).sort();
-}
-export async function restoreIntoEmptyDatabase(db: D1Database, bundle: PortableBackup, workspaceScope: string): Promise<void> {
-  const { manifest, data } = await validateEmptyBackupTarget(db, bundle, workspaceScope);
-  // Recheck emptiness inside the same transaction as all inserts to close the race.
-  // Malformed JSON makes a failed guard abort the entire batch without deleting data.
-  const emptyGuard = emptyTargetGuard();
-  const statements = [db.prepare(`SELECT CASE WHEN ${emptyGuard} THEN 1 ELSE json('') END AS empty_target`),
-    db.prepare("PRAGMA defer_foreign_keys = ON")];
-  for(const table of ["hr_leave_types","hr_shift_types","hr_job_titles","hr_stores","regions","customer_statuses"])
-    statements.push(db.prepare(`DELETE FROM ${identifier(table)}`));
-  // 0061 seeds six online platforms. Replace those seeds only when a backup actually
-  // carries the table; older snapshots retain the migration's default platforms.
-  if(data.tables.item_web_platforms?.rows.length)
-    statements.push(db.prepare("DELETE FROM item_web_platforms"));
-  // 0101 seeds the confirmed 品名標籤; a backup that carries the table replaces them, an older one keeps them.
-  if(data.tables.item_name_tags?.rows.length)
-    statements.push(db.prepare("DELETE FROM item_name_tags"));
-  // 0108 seeds the pending 性平法 schedule with no date; a backup that carries the table replaces it, an older one keeps it.
-  if(data.tables.hr_legal_schedules?.rows.length)
-    statements.push(db.prepare("DELETE FROM hr_legal_schedules"));
-  for (const table of BACKUP_TABLES) {
-    const value = data.tables[table];
-    if (!value?.rows.length) continue;
-    // Only the backup's own columns: the database fills any newer column with its default.
-    // json_extract keeps each cell's JSON type (text, integer, real, null); json_each keeps row order.
-    const insert = db.prepare(`INSERT INTO ${identifier(table)} (${value.columns.map(identifier).join(",")})
-      SELECT ${value.columns.map((_, i) => `json_extract(value,'$[${i}]')`).join(",")} FROM json_each(?)`);
-    let chunk: string[] = [], size = 0;
-    const flush = () => { if (chunk.length) statements.push(insert.bind("[" + chunk.join(",") + "]")); chunk = []; size = 0; };
-    for (const row of value.rows) {
-      const json = JSON.stringify(row), bytes = encoder.encode(json).byteLength;
-      if (size + bytes > RESTORE_CHUNK_BYTES) flush();
-      chunk.push(json); size += bytes + 1;
-    }
-    flush();
-  }
-  await db.batch(statements);
-  // Read everything back: each table the backup had must hold exactly its rows over its columns.
-  const restored = JSON.parse(decoder.decode((await exportPortableBackup(db, { workspaceScope, appVersion: manifest.appVersion })).dataBytes)) as Data;
-  for (const table of BACKUP_TABLES) {
-    const value = data.tables[table];
-    if (!value) continue;
-    check(same(projected(restored.tables[table], value.columns), projected(value, value.columns)), "BACKUP_RECONCILIATION_FAILED");
-  }
+  return data;
 }

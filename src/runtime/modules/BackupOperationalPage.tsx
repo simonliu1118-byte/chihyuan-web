@@ -6,9 +6,10 @@ import { Loading } from "../../ui/feedback/Loading";
 import { useFeedbackMessage } from "../../ui/feedback/FeedbackProvider";
 import { useUnsavedChangesGuard } from "../../ui/foundation/useUnsavedChangesGuard";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { BACKUP_REHEARSAL_CONFIRMATION, BACKUP_REHEARSAL_ERROR_MESSAGES, type BackupHistory, type BackupHistoryEntry, type BackupProvider, type BackupRehearsalHistoryEntry } from "../../../shared/backups";
+import { BACKUP_REHEARSAL_CONFIRMATION, BACKUP_REHEARSAL_ERROR_MESSAGES, type BackupHistory, type BackupHistoryEntry, type BackupProvider, type BackupRehearsalHistoryEntry, type RehearsalProgress } from "../../../shared/backups";
 import { ApiClientError } from "../../api/client";
-import { createBackup, loadBackups, retryBackup, rehearseBackup } from "../api/backup-client";
+import { continueBackup, createBackup, loadBackups, retryBackup, startRehearsal, stepRehearsal } from "../api/backup-client";
+import { continueRehearsal, finishBackup } from "./backup-steps";
 import { Dialog } from "../../ui/overlays/Dialog";
 import { CyInvoiceRecoveryAdminPanel } from "../../identity/CyInvoiceRecoveryAdminPanel";
 import type { AuthSession } from "../../auth/auth-client";
@@ -27,7 +28,7 @@ function providerStatus(row: BackupHistoryEntry) {
   return <div className="cy-backup-copies">{(["r2", "gcs"] as const).map(provider => {
     const copy = row.copies.find(value => value.provider === provider);
     return <span key={provider} className="cy-backup-copy" data-status={copy?.status ?? "unknown"}>
-      <strong>{provider.toUpperCase()}</strong> {copy ? label(copy.status) : "尚無紀錄"}
+      <strong>{provider.toUpperCase()}</strong> {copy ? label(copy.status) : "尚無紀錄"}{copy?.status === "pending" && copy.progress ? ` ${copy.progress}%` : ""}
     </span>;
   })}</div>;
 }
@@ -35,22 +36,25 @@ function completion(row: BackupHistoryEntry | undefined): string {
   if (!row) return "操作結果尚未確認，請更新備份紀錄。";
   const r2 = row.copies.find(copy => copy.provider === "r2")?.status;
   const gcs = row.copies.find(copy => copy.provider === "gcs")?.status;
+  if (row.inProgress) return "備份還沒做完，進度已保留；可按「接續備份」，或等下一次排程自動接續。";
   if (r2 === "verified" && gcs === "verified") return "R2 與 GCS 備份皆已驗證。";
   if (r2 === "verified") return "R2 備份已驗證，GCS 副本尚未完成；可依紀錄狀態重試。";
   if (gcs === "verified") return "GCS 備份已驗證，R2 副本尚未完成；請確認 R2 儲存服務狀態。";
   return "備份尚未成功，請查看紀錄並確認儲存服務狀態。";
 }
-export function BackupHistoryView({ history, busy, retry, rehearse }: { history: BackupHistory; busy: boolean; retry: (id: string) => void;
+export function BackupHistoryView({ history, busy, retry, resume, rehearse }: { history: BackupHistory; busy: boolean; retry: (id: string) => void;
+  resume?: (id: string) => void;
   rehearse?: (row: BackupHistoryEntry) => void }) {
   // Compact icon buttons side by side, so the one-line table still fits (user 2026-11-04); the name shows on hover.
   const action = (row: BackupHistoryEntry) => <RowActions>
-    {row.canRetry ? <IconButton variant="table" icon={Icons.retry} label="重試 GCS" disabled={busy} onClick={() => retry(row.backupId)} /> : <RowActionSlot />}
+    {row.inProgress && resume ? <IconButton variant="table" icon={Icons.retry} label="接續備份" disabled={busy} onClick={() => resume(row.backupId)} />
+      : row.canRetry ? <IconButton variant="table" icon={Icons.retry} label="重試 GCS" disabled={busy} onClick={() => retry(row.backupId)} /> : <RowActionSlot />}
     {history.recoveryReady && rehearse && row.copies.some(copy => copy.status === "verified")
       ? <IconButton variant="table" icon={Icons.verify} label="驗證隔離還原" disabled={busy} onClick={() => rehearse(row)} /> : <RowActionSlot />}
   </RowActions>;
   // One line per backup (user 2026-11-04); 備份編號 and 資料摘要 open under the row on click, like 修改紀錄.
   const kind = (row: BackupHistoryEntry) => row.triggerKind === "scheduled" ? "排程備份" : row.triggerKind === "pre_restore" ? "還原前安全備份" : "手動備份";
-  const hasAction = (row: BackupHistoryEntry) => row.canRetry || !!(history.recoveryReady && rehearse && row.copies.some(copy => copy.status === "verified"));
+  const hasAction = (row: BackupHistoryEntry) => row.canRetry || (row.inProgress && !!resume) || !!(history.recoveryReady && rehearse && row.copies.some(copy => copy.status === "verified"));
   return <BackupRows history={history} action={action} kind={kind} hasAction={hasAction} />;
 }
 
@@ -98,7 +102,7 @@ function BackupRows({ history, action, kind, hasAction }: { history: BackupHisto
   </>;
 }
 const rehearsalPhaseLabels: Record<string, string> = {
-  completed: "完成", target_lock: "隔離目標使用狀態", source_read: "來源備份核對", target_validation: "隔離目標檢查",
+  completed: "完成", load: "載入備份檔案", apply: "寫入隔離資料庫", reconcile: "逐筆核對資料", target_lock: "隔離目標使用狀態", source_read: "來源備份核對", target_validation: "隔離目標檢查",
   safety_backup: "還原前安全備份", audit_start: "演練啟動紀錄",
   restore_reconcile: "隔離還原／資料核對", result_record: "結果紀錄",
 };
@@ -120,6 +124,19 @@ export function BackupRehearsalHistoryView({ items }: { items: readonly BackupRe
       { header: "來源備份", code: true, render: row => row.backupId, full: row => row.backupId },
       { header: "請求編號", code: true, render: row => row.requestId ?? "未記錄", full: row => row.requestId ?? "" }]} />;
 }
+/** The unfinished restore: which part, how far, and what the person does next. */
+export function RehearsalProgressView({ progress, running, busy, resume }: { progress: RehearsalProgress; running: boolean; busy: boolean; resume: () => void }) {
+  const waiting = !running && progress.resumeAfter && Date.parse(progress.resumeAfter) > Date.now() ? progress.resumeAfter : null;
+  const phase = rehearsalPhaseLabels[progress.phase] ?? "處理中";
+  return <div className="cy-backup-rehearsal-progress" role="status" aria-label="進行中的隔離還原驗證">
+    <h3>隔離還原驗證：{waiting ? "今天的部分已完成" : running ? "進行中" : "尚未完成"}</h3>
+    <p>{phase}（{progress.percent}%） · 來源副本 {progress.provider.toUpperCase()} · {time(progress.startedAt)} 開始</p>
+    <progress max={100} value={progress.percent} aria-label={phase} />
+    <p>{waiting ? `為了不影響每天的作業，還原每天只使用一部分免費寫入額度。請在 ${time(waiting)}（台灣）之後回到這一頁，按「繼續驗證」。`
+      : running ? "請讓這一頁開著。中途離開也不會遺失進度，回來後可按「繼續驗證」。" : "進度已保留，按「繼續驗證」會從停下的地方接著做。"}</p>
+    {running || waiting ? null : <p><button type="button" className="cy-op-button primary" disabled={busy} onClick={resume}>繼續驗證</button></p>}
+  </div>;
+}
 /** Prevent an old successful rehearsal from appearing as the status of a fresh
  * recovery target after the next quarter's approved rotation. */
 export function shouldShowLatestRehearsalResult(history: BackupHistory | null): boolean {
@@ -140,7 +157,10 @@ export function BackupOperationalPage({ session }: { session: AuthSession }) {
   const [history, setHistory] = useState<BackupHistory | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-  useUnsavedChangesGuard({ active: false, blocked: busy });
+  // Steps may be left at any time and continued later; only the request that starts something must be waited for.
+  const [stepping, setStepping] = useState(false);
+  const [active, setActive] = useState<RehearsalProgress | null>(null);
+  useUnsavedChangesGuard({ active: false, blocked: busy && !stepping });
   const [error, , setError] = useFeedbackMessage<string>("");
   const [notice, setNotice] = useState("");
   const [selected, setSelected] = useState<BackupHistoryEntry | null>(null);
@@ -151,26 +171,35 @@ export function BackupOperationalPage({ session }: { session: AuthSession }) {
     let active = true;
     mounted.current = true;
     const controller = new AbortController();
-    loadBackups(controller.signal).then(data => { if (active) setHistory(data); })
+    loadBackups(controller.signal).then(data => { if (active) { setHistory(data); setActive(data.activeRehearsal ?? null); } })
       .catch(e => { if (active) setError(e instanceof Error ? e.message : "備份紀錄無法讀取"); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; mounted.current = false; controller.abort(); operation.current?.abort(); };
   }, []);
-  async function run(kind: "refresh" | "create" | "retry", id?: string) {
+  // create/retry/continue return the list only; a refresh also carries the runtime capability.
+  const merge = (result: BackupHistory) => { if (mounted.current) setHistory(previous => ({ ...result, recoveryConfigured: result.recoveryConfigured ?? previous?.recoveryConfigured,
+    recoveryReady: result.recoveryReady ?? previous?.recoveryReady, recoveryBlockedReason: result.recoveryBlockedReason ?? previous?.recoveryBlockedReason,
+    scheduleEnabled: result.scheduleEnabled ?? previous?.scheduleEnabled,
+    rehearsals: result.rehearsals ?? previous?.rehearsals,
+    rehearsalHistoryAvailable: result.rehearsalHistoryAvailable ?? previous?.rehearsalHistoryAvailable })); };
+  async function run(kind: "refresh" | "create" | "retry" | "continue", id?: string) {
     if (lock.current) return;
     lock.current = true; setBusy(true); setError(""); setNotice("");
     const controller = new AbortController(); operation.current = controller;
     try {
-      const result = kind === "create" ? await createBackup(controller.signal)
-        : kind === "retry" ? await retryBackup(id!, controller.signal) : await loadBackups(controller.signal);
+      let result: BackupHistory = kind === "create" ? await createBackup(controller.signal) : kind === "retry" ? await retryBackup(id!, controller.signal)
+        : kind === "continue" ? await continueBackup(id!, controller.signal) : await loadBackups(controller.signal);
       if (!mounted.current) return;
-      // create/retry return history from the service; refresh also carries the runtime capability.
-      setHistory(previous => ({ ...result, recoveryConfigured: result.recoveryConfigured ?? previous?.recoveryConfigured,
-        scheduleEnabled: result.scheduleEnabled ?? previous?.scheduleEnabled,
-        rehearsals: result.rehearsals ?? previous?.rehearsals,
-        rehearsalHistoryAvailable: result.rehearsalHistoryAvailable ?? previous?.rehearsalHistoryAvailable }));
+      merge(result);
+      if (kind === "refresh") setActive(result.activeRehearsal ?? null);
+      const backupId = "backupId" in result ? String(result.backupId) : id;
+      if (kind !== "refresh" && backupId) {
+        setStepping(true);
+        result = await finishBackup(result, backupId, () => continueBackup(backupId, controller.signal), merge, { signal: controller.signal });
+        if (!mounted.current) return;
+      }
       if (kind !== "refresh") {
-        const row = result.sets.find(row => row.backupId === ("backupId" in result ? result.backupId : id));
+        const row = result.sets.find(row => row.backupId === backupId);
         const message = completion(row);
         if (row?.copies.some(copy => copy.provider === "r2" && copy.status === "verified")
           && row.copies.some(copy => copy.provider === "gcs" && copy.status === "verified")) setNotice(message);
@@ -179,28 +208,36 @@ export function BackupOperationalPage({ session }: { session: AuthSession }) {
     } catch (e) {
       if (mounted.current) setError(e instanceof ApiClientError ? e.message
         : kind === "refresh" ? "備份紀錄無法讀取，請稍後重新整理。" : "操作結果未能確認，請先更新紀錄後再決定是否重試。");
-    } finally { lock.current = false; if (mounted.current) { setBusy(false); setLoading(false); } }
+    } finally { lock.current = false; if (mounted.current) { setBusy(false); setStepping(false); setLoading(false); } }
   }
   function selectRehearsal(row: BackupHistoryEntry) {
     if (!history?.recoveryReady) { setError(history?.recoveryBlockedReason ?? "隔離目標不可再次驗證。"); return; }
     setSelected(row); setProvider(row.copies.some(copy => copy.provider === "gcs" && copy.status === "verified") ? "gcs" : "r2");
     setReviewed(false); setConfirmation("");
   }
-  async function rehearse() {
-    if (lock.current || !selected || !reviewed || confirmation !== BACKUP_REHEARSAL_CONFIRMATION) return;
+  async function rehearse(from: RehearsalProgress | null) {
+    if (lock.current || (!from && (!selected || !reviewed || confirmation !== BACKUP_REHEARSAL_CONFIRMATION))) return;
     lock.current = true; setBusy(true); setError(""); setNotice("");
     const controller = new AbortController(); operation.current = controller;
+    let begun = !!from;
     try {
-      const result = await rehearseBackup(selected.backupId, provider, controller.signal);
+      const first = from ?? await startRehearsal(selected!.backupId, provider, controller.signal);
       if (!mounted.current) return;
-      setSelected(null); setNotice(`✓ 隔離還原驗證完成（${result.provider.toUpperCase()}），還原前安全備份與資料核對皆已成功。本隔離目標不可再用。`);
+      begun = true; setSelected(null); setActive(first); setStepping(true);
+      const result = await continueRehearsal(first, () => stepRehearsal(first, controller.signal), value => { if (mounted.current) setActive(value); }, { signal: controller.signal });
+      if (!mounted.current || result.phase !== "completed") return;
+      setActive(null); setNotice(`✓ 隔離還原驗證完成（${result.provider.toUpperCase()}），還原前安全備份與資料核對皆已成功。本隔離目標不可再用。`);
       setHistory(previous => previous ? { ...previous, recoveryReady: false, recoveryBlockedReason: "本隔離目標已成功驗證，後端已禁止再次使用。" } : previous);
       window.dispatchEvent(new Event("cyweb:rehearsal-verified"));
       try { const refreshed = await loadBackups(controller.signal); if (mounted.current) setHistory(refreshed); }
       catch { if (mounted.current) setError("隔離還原已驗證，紀錄更新失敗；請使用更新紀錄核對，無須重做還原。"); }
     } catch (e) {
-      if (mounted.current) { setSelected(null); setError(e instanceof ApiClientError ? e.message : "驗證結果未能確認，請先更新紀錄並核對操作紀錄，不要直接重送。"); }
-    } finally { lock.current = false; if (mounted.current) setBusy(false); }
+      if (!mounted.current) return;
+      setSelected(null);
+      setError(e instanceof ApiClientError ? e.message : begun ? "驗證暫時停下，進度已保留。請稍後按「繼續驗證」。" : "驗證結果未能確認，請先更新紀錄並核對操作紀錄，不要直接重送。");
+      // Whether it can go on is the server's answer.
+      try { const refreshed = await loadBackups(controller.signal); if (mounted.current) { setHistory(refreshed); setActive(refreshed.activeRehearsal ?? null); } } catch { /* the message above stays */ }
+    } finally { lock.current = false; if (mounted.current) { setBusy(false); setStepping(false); } }
   }
   const enabled = !loading && !busy && history?.configured === true;
   return <><div className="cy-page-toolbar">
@@ -213,14 +250,15 @@ export function BackupOperationalPage({ session }: { session: AuthSession }) {
     {history?.configured && history.scheduleEnabled === false ? <div className="cy-op-notice" role="status">目前僅啟用手動備份；上述排程尚未開啟。</div> : null}
     {error ? <div className="cy-op-notice danger" role="alert">{error}</div> : null}
     {notice ? <div className="cy-op-notice" role="status">{notice}</div> : null}
-    {history && history.recoveryReady === false
+    {active ? <section className="cy-op-panel cy-backup-history"><RehearsalProgressView progress={active} running={stepping && busy} busy={busy} resume={() => void rehearse(active)} /></section> : null}
+    {history && history.recoveryReady === false && !active
       ? <div className="cy-op-notice" role="status">{history.recoveryBlockedReason ?? "隔離目標已使用或尚未準備，驗證按鈕已停用。"}</div> : null}
     <section className="cy-op-panel cy-backup-history" aria-busy={loading || busy}>{loading ? <Loading />
-      : history ? <><BackupHistoryView history={history} busy={busy} retry={id => void run("retry", id)} rehearse={selectRehearsal} /></>
+      : history ? <><BackupHistoryView history={history} busy={busy} retry={id => void run("retry", id)} resume={id => void run("continue", id)} rehearse={active ? undefined : selectRehearsal} /></>
         : <p>尚未取得備份紀錄，請使用「更新紀錄」。</p>}</section>
     <section className="cy-op-panel cy-backup-history">
       <h3>隔離還原驗證紀錄</h3>
-      {shouldShowLatestRehearsalResult(history)
+      {!active && shouldShowLatestRehearsalResult(history)
         ? <BackupLatestRehearsalResult items={history?.rehearsals ?? []} /> : null}
       {loading ? <Loading /> : history?.rehearsalHistoryAvailable === false
         ? <div className="cy-op-notice danger" role="alert">隔離演練紀錄暫時無法讀取；不能據此判定演練成功或失敗。請稍後再更新紀錄，不要直接重送。</div>
@@ -229,10 +267,11 @@ export function BackupOperationalPage({ session }: { session: AuthSession }) {
     <Dialog size="medium" showCloseButton={false} open={selected !== null} title="驗證隔離還原" dismissible={!busy} onClose={() => { if (!busy) setSelected(null); }}
       footer={<><button className="cy-op-button" type="button" disabled={busy} onClick={() => setSelected(null)}>取消</button>
         <button className="cy-op-button primary" type="button" disabled={busy || !reviewed || confirmation !== BACKUP_REHEARSAL_CONFIRMATION}
-          aria-busy={busy || undefined} onClick={() => void rehearse()}>開始驗證</button></>}>
+          aria-busy={busy || undefined} onClick={() => void rehearse(null)}>開始驗證</button></>}>
       {selected ? <div className="cy-backup-rehearsal">
         <p>將所選備份還原至獨立的空白驗證副本，並核對資料。正式系統繼續使用目前資料。</p>
         <p>驗證前會另建 R2、GCS 安全備份；兩端皆驗證成功才繼續。驗證副本成功使用後會保留，重做須另行準備核准的空白副本。</p>
+        <p>資料量大時會分兩天左右做完：每天只使用一部分免費寫入額度，隔天早上 8 點後回來按「繼續驗證」。</p>
         <p><strong>{time(selected.createdAt)}</strong> · V{selected.appVersion} · {selected.recordCount.toLocaleString()} 筆 · {size(selected.byteLength)}</p>
         <label>來源副本<select disabled={busy} value={provider} onChange={event => setProvider(event.target.value as BackupProvider)}>
           {selected.copies.filter(copy => copy.status === "verified").map(copy => <option key={copy.provider} value={copy.provider}>{copy.provider.toUpperCase()}</option>)}

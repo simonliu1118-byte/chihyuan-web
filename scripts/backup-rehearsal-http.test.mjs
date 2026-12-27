@@ -11,13 +11,14 @@ try {
   const outfile = join(directory, "route.mjs");
   await build({ entryPoints: [fileURLToPath(new URL("../worker/http/backup-routes.ts", import.meta.url))], outfile,
     bundle: true, platform: "node", format: "esm", plugins: [{ name: "inject-storage-service-only", setup(builder) {
-      builder.onLoad({ filter: /worker[\\/]backup[\\/]runtime\.ts$/ }, () => ({ contents: "export const backupService = env => env.testService;", loader: "js" }));
+      builder.onLoad({ filter: /worker[\\/]backup[\\/]runtime\.ts$/ }, () => ({ contents: "export const backupService = env => env.testService; export const backupRehearsals = env => env.testRehearsals;", loader: "js" }));
     } }] });
   ({ handleBackupRoute } = await import(pathToFileURL(outfile)));
 } finally { rmSync(directory, { recursive: true, force: true }); }
 const id = "00000000-0000-4000-8000-000000000001";
+const rehearsalId = "00000000-0000-4000-8000-000000000003";
 const valid = { selectionConfirmation: id, reviewed: true, confirmation: "驗證隔離還原", provider: "gcs" };
-function fixture({ role = "SUPER_ADMIN", active = true, authenticated = true, bound = true, failure, auditRows = [], auditUnavailable = false, latestVerifiedAt = null } = {}) {
+function fixture({ role = "SUPER_ADMIN", active = true, authenticated = true, bound = true, failure, auditRows = [], auditUnavailable = false, latestVerifiedAt = null, running = null } = {}) {
   const calls = [], queries = [], target = {};
   const env = { RECOVERY_DB: bound ? target : undefined, IDENTITY_APPLICATION_ID: "APP_TEST", IDENTITY_WORKSPACE_ID: "workspace-test",
     DB: {
@@ -37,10 +38,14 @@ function fixture({ role = "SUPER_ADMIN", active = true, authenticated = true, bo
         workspaceRole: role, isIdentityAdmin: false, emailVerified: true, isWorkspaceSuperAdmin: role === "SUPER_ADMIN", credentialVersion: 1, employeeRevision: 1 },
         session: { expiresAt: "2999-01-01T00:00:00.000Z" } });
     } },
-    testService: { async isolatedRecovery(...args) { calls.push(args); if (failure) throw Error(failure);
-      return { safetyBackupId: "00000000-0000-4000-8000-000000000002", provider: "gcs" }; } },
+    testService: { async list() { return { configured: true, sets: [] }; }, async advance(...args) { calls.push(["continue", ...args]); return false; } },
+    testRehearsals: {
+      async active() { return running; },
+      async start(...args) { calls.push(args); if (failure) throw Error(failure); return { rehearsalId, backupId: id, provider: "gcs", phase: "load", percent: 0 }; },
+      async advance(...args) { calls.push(args); if (failure) throw Error(failure); return { rehearsalId, backupId: id, provider: "gcs", phase: "completed", percent: 100 }; },
+    },
   };
-  const run = (body = valid, origin = "https://synthetic.test", headers = {}) => handleBackupRoute(new Request(`https://synthetic.test/api/admin/backups/${id}/rehearse`, {
+  const run = (body = valid, origin = "https://synthetic.test", headers = {}, action = "rehearse") => handleBackupRoute(new Request(`https://synthetic.test/api/admin/backups/${id}/${action}`, {
     method: "POST", headers: { cookie: "cyweb_identity_session=cyid_" + "a".repeat(64), "content-type": "application/json", ...(origin ? { origin } : {}), ...headers },
     body: body instanceof ReadableStream ? body : typeof body === "string" ? body : JSON.stringify(body),
     ...(body instanceof ReadableStream ? { duplex: "half" } : {}),
@@ -55,7 +60,7 @@ function fixture({ role = "SUPER_ADMIN", active = true, authenticated = true, bo
 }
 test("rehearsal uses CYID authority, active app member, exact server binding and forced GCS", async () => {
   const f = fixture(), response = await f.run(); assert.equal(response.status, 200);
-  const body = await response.json(); assert.equal(body.data.verified, true); assert.equal(body.data.provider, "gcs");
+  const body = await response.json(); assert.equal(body.data.phase, "load"); assert.equal(body.data.provider, "gcs");
   assert.equal(f.calls.length, 1); assert.equal(f.calls[0][0], f.target);
   assert.equal(f.calls[0][1].role, "SUPER_ADMIN"); assert.equal(f.calls[0][1].provider, "gcs");
   assert.equal(f.calls[0][2].actorMemberId, 7); assert.equal(f.calls[0][2].requestId, "synthetic-request");
@@ -145,4 +150,26 @@ test("rehearsal lock error is safe and distinct from transient provider failure"
   assert.equal(response.status, 409);
   assert.equal(body.error.code, "BACKUP_TARGET_ALREADY_REHEARSED");
   assert.match(body.error.message, /鎖定/);
+});
+test("a step goes on only with the rehearsal in progress, under the same authority and origin", async () => {
+  const running = { rehearsalId, backupId: id, requestId: "first" };
+  const step = (f, body = { rehearsalId }, origin) => f.run(body, origin, {}, "rehearsal-step");
+  const f = fixture({ running }), response = await step(f);
+  assert.equal(response.status, 200); assert.equal((await response.json()).data.phase, "completed");
+  assert.equal(f.calls[0][0], f.target); assert.equal(f.calls[0][1], rehearsalId);
+  for (const [options, body, origin, status] of [
+    [{ running, role: "ADMIN" }, { rehearsalId }, undefined, 403], [{ running, active: false }, { rehearsalId }, undefined, 403],
+    [{ running, bound: false }, { rehearsalId }, undefined, 503], [{ running }, { rehearsalId }, "https://foreign.test", 403],
+    [{ running }, {}, undefined, 409], [{ running }, { rehearsalId, provider: "r2" }, undefined, 409], [{ running }, { rehearsalId: id }, undefined, 409],
+    [{ running: { ...running, backupId: "other" } }, { rehearsalId }, undefined, 409],
+  ]) {
+    const g = fixture(options); assert.equal((await step(g, body, origin)).status, status); assert.equal(g.calls.length, 0);
+  }
+  const interrupted = await step(fixture({ running, failure: "BACKUP_REHEARSAL_STEP_INTERRUPTED" }));
+  assert.equal(interrupted.status, 409); assert.equal((await interrupted.json()).error.code, "BACKUP_REHEARSAL_STEP_INTERRUPTED");
+});
+test("continuing a backup is one step for a Super Admin only", async () => {
+  const f = fixture(), response = await f.run({}, undefined, {}, "continue");
+  assert.equal(response.status, 200); assert.deepEqual(f.calls.map(call => call.slice(0, 2)), [["continue", id]]);
+  const g = fixture({ role: "ADMIN" }); assert.equal((await g.run({}, undefined, {}, "continue")).status, 403); assert.equal(g.calls.length, 0);
 });

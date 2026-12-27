@@ -6,7 +6,7 @@ import {compiled} from './test-support/hr-ui-fixture.mjs';
 const {HrService}=await compiled('worker/hr/hr-service.ts');
 const {HrPayrollService}=await compiled('worker/hr/hr-payroll-service.ts');
 const {rollHrCurrentValues,ROLL_BATCH}=await compiled('worker/hr/hr-current-values.ts');
-const {exportPortableBackup,restoreIntoEmptyDatabase}=await compiled('worker/backup/portable-backup.ts');
+const {exportPortableBackup,restoreIntoEmptyDatabase}=await compiled('scripts/test-support/portable-backup.ts');
 const {CYWEB_CRON,cywebCronTasks}=await import('../shared/cyweb-cron.ts');
 let worker;{const dir=mkdtempSync(join(tmpdir(),'cyweb-hrcv-'));try{const outfile=join(dir,'worker.mjs');await build({entryPoints:['worker/index.ts'],outfile,bundle:true,platform:'node',format:'esm',logLevel:'silent',alias:{"cloudflare:workers":"./scripts/test-support/cloudflare-workers-shim.mjs"}});worker=(await import(pathToFileURL(outfile))).default;}finally{rmSync(dir,{recursive:true,force:true});}}
 const ctx={actor:1,now:new Date().toISOString(),requestId:'synthetic-current-values'};
@@ -217,7 +217,7 @@ test('backup and restore keep records and master columns; a pre-0083 backup rest
  await service.statusChange(id,{reason:'合成',effectiveDate:day(-4),storeId:store2,nextStatus:'leave'},ctx);
  await service.statusChange(id,{reason:'合成',effectiveDate:day(6),employmentType:'casual',scheduleMode:'none'},ctx);
  const bundle=await exportPortableBackup(f.db,{workspaceScope:'synthetic',appVersion:'0.29.0'});
- assert.equal(JSON.parse(new TextDecoder().decode(bundle.manifestBytes)).schemaMigration,'0118_supplier_erp_sync');
+ assert.equal(JSON.parse(new TextDecoder().decode(bundle.manifestBytes)).schemaMigration,'0119_backup_parts');
  await restoreIntoEmptyDatabase(target.db,bundle,'synthetic');
  for(const table of ['hr_employees','hr_status_changes','hr_assignment_changes'])assert.deepEqual(target.sql.prepare('SELECT * FROM '+table+' ORDER BY id').all(),f.sql.prepare('SELECT * FROM '+table+' ORDER BY id').all(),table);
  // A pre-0083 backup: master columns still hold the baseline (as the 0081 layout did), no 建檔 assignment records.

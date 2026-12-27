@@ -6,7 +6,7 @@ const {emptyHrEmployeeProfile}=await compiled('shared/hr-employee-profile.ts');
 const {HrService}=await compiled('worker/hr/hr-service.ts');
 const {HrSelfService}=await compiled('worker/hr/hr-self-service.ts');
 const {HrEmployeeSheet}=await compiled('src/runtime/modules/HrEmployeeSheet.tsx',[plugin]);
-const {exportPortableBackup,restoreIntoEmptyDatabase,CURRENT_MIGRATION}=await compiled('worker/backup/portable-backup.ts');
+const {exportPortableBackup,restoreIntoEmptyDatabase,CURRENT_MIGRATION}=await compiled('scripts/test-support/portable-backup.ts');
 const ctx={actor:1,now:new Date().toISOString(),requestId:'synthetic-ui-fixes'};
 const day=n=>new Date(Date.now()+8*3600_000+n*86400_000).toISOString().slice(0,10);
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
@@ -59,7 +59,7 @@ test('RecordRows honours the shared grid and column spans',()=>{
 test('education 備註: migration 0084, saved and returned, 200-character limit, optional',async t=>{
  const names=readdirSync(new URL('../migrations/',import.meta.url));assert.ok(names.includes('0084_hr_education_note.sql'));
  assert.match(read('migrations/0084_hr_education_note.sql'),/ALTER TABLE hr_education ADD COLUMN note TEXT;/);
- assert.equal(CURRENT_MIGRATION,'0118_supplier_erp_sync');
+ assert.equal(CURRENT_MIGRATION,'0119_backup_parts');
  const f=botCenterFixture();t.after(()=>f.sql.close());
  assert.ok(f.sql.prepare('PRAGMA table_info(hr_education)').all().some(c=>c.name==='note'&&c.notnull===0));
  const edu=[{school:'合成大學',department:'合成系',startMonth:'2010/09',endMonth:'2014/06',note:'學士，輔系'},{school:'合成高中',department:'',startMonth:'',endMonth:''}];
@@ -75,7 +75,7 @@ test('education 備註 survives backup and restore; a pre-0084 backup (no note c
  const f=botCenterFixture(),target=botCenterFixture('SUPER_ADMIN',false,{seedMember:false}),older=botCenterFixture('SUPER_ADMIN',false,{seedMember:false});t.after(()=>{f.sql.close();target.sql.close();older.sql.close()});
  const {id}=await created(f,{education:[{school:'合成大學',department:'合成系',startMonth:'2010/09',endMonth:'2014/06',note:'學士'}]});
  const bundle=await exportPortableBackup(f.db,{workspaceScope:'synthetic',appVersion:'0.29.2'});
- assert.equal(JSON.parse(new TextDecoder().decode(bundle.manifestBytes)).schemaMigration,'0118_supplier_erp_sync');
+ assert.equal(JSON.parse(new TextDecoder().decode(bundle.manifestBytes)).schemaMigration,'0119_backup_parts');
  await restoreIntoEmptyDatabase(target.db,bundle,'synthetic');
  assert.deepEqual(target.sql.prepare('SELECT * FROM hr_education').all(),f.sql.prepare('SELECT * FROM hr_education').all());
  assert.equal(target.sql.prepare('SELECT note FROM hr_education WHERE employee_id=?').get(id).note,'學士');

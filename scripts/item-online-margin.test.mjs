@@ -8,7 +8,7 @@ const {onlineMargins,couponRatio,deliveryCost}=await compiled('worker/item/item-
 const {normalizePlatformMarginRules,ItemPlatformMarginRulesService}=await compiled('worker/item/item-platform-margin-rules.ts');
 const {handleBusinessApiRoute}=await compiled('worker/http/business-api-routes.ts');
 const {ItemService}=await compiled('worker/item/item-service.ts');
-const backup=await compiled('worker/backup/portable-backup.ts');
+const backup=await compiled('scripts/test-support/portable-backup.ts');
 const ctx={actorMemberId:1,now:'2026-11-14T08:00:00Z'};
 const input={itemNo:'ONLINE-TEST',name:'合成網路商品',baseUnit:'個',cost:'100',costTaxMode:'exclusive',storePrice:'210',clinicPrice:'180',onlinePrices:[{platformId:1,price:'300'}],wholesalePrices:[],unitConversions:[]};
 const config=()=>({platformId:1,revision:0,categoryFees:[{id:'default-category',name:'合成品類',method:'percent',value:'0',minimum:null,maximum:null}],basicFees:[{name:'基本A',method:'percent',value:'5',minimum:null,maximum:null}],activityFees:[{name:'活動B',method:'percent',value:'2',minimum:null,maximum:null}],shipping:{enabled:true,carrier:'合成貨運',amount:'10'},tiers:[{quantity:2,discount:'9.9'},{quantity:3,discount:'9.8'},{quantity:5,discount:'9.7'}],coupons:[{name:'600折20',method:'fixed',value:'20',threshold:'600',cap:null},{name:'800折25',method:'fixed',value:'25',threshold:'800',cap:null},{name:'9折封頂20',method:'percent',value:'9',threshold:'1200',cap:'20'}]});

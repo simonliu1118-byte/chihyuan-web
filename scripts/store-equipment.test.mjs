@@ -6,7 +6,7 @@ import {build} from 'esbuild';
 async function compiled(path){const b=await build({entryPoints:[path],bundle:true,write:false,platform:'node',format:'esm'});return import('data:text/javascript;base64,'+Buffer.from(b.outputFiles[0].text).toString('base64'))}
 const {handleStoreEquipmentRoute}=await compiled('worker/http/store-equipment-routes.ts');
 const {halfYearMonths,equipmentWarrantyEnd,equipmentWarrantyMonths,shiftEquipmentMonth,validManufacturedDate}=await compiled('shared/store-equipment.ts');
-const backup=await compiled('worker/backup/portable-backup.ts');
+const backup=await compiled('scripts/test-support/portable-backup.ts');
 const now='2027-07-06T03:00:00.000Z',key=()=>crypto.randomUUID();
 function fixture({grant=true,seed=true}={}){
  const sql=new DatabaseSync(':memory:');sql.exec('PRAGMA foreign_keys=ON');for(const f of readdirSync('migrations').filter(x=>x.endsWith('.sql')).sort())sql.exec(readFileSync('migrations/'+f,'utf8'));

@@ -28,7 +28,7 @@ test('legacy sent can be linked to a named session without increasing the count'
  const state=ok(await f.call('/api/bot-center'));assert.equal(state.workSummary.patrols.sentToday,before);assert.deepEqual(state.workSummary.patrols.sessions.map(x=>[x.label,x.sent]),[['午巡',1]]);
 });
 test('portable restore retains receipts and sessions; an older snapshot rebuilds sent-item receipts',async t=>{
- const compiled=await build({entryPoints:['worker/backup/portable-backup.ts'],bundle:true,write:false,platform:'node',format:'esm'});
+ const compiled=await build({entryPoints:['scripts/test-support/portable-backup.ts'],bundle:true,write:false,platform:'node',format:'esm'});
  const backup=await import('data:text/javascript;base64,'+Buffer.from(compiled.outputFiles[0].text).toString('base64'));
  const f=await setup(t),target=fixture('SUPER_ADMIN',false,{seedMember:false}),older=fixture('SUPER_ADMIN',false,{seedMember:false});t.after(()=>{target.sql.close();older.sql.close()});
  const d=ok(await f.call('/api/bot-ingest/drafts','POST',{title:'合成貼文',body:'說明',kind:'post',items:[{title:'合成',body:'全文'}]},f.auth));
