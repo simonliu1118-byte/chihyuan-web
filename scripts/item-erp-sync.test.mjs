@@ -170,6 +170,7 @@ test("停用確認失敗時整次同步失敗，不停用任何商品",async()=>
     const verify=await f.claim();
     await f.complete(verify,{outcome:"FAILED",errorCode:"EXPORT_FAILED",fields:[],warehouses:[]});
     assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM items WHERE is_active=1").get().n,2);
+    assert.deepEqual({...f.sql.prepare("SELECT actor_employee_id actor,status_to FROM audit_events WHERE action='erp_item_query.completed' AND entity_key=?").get(verify.id)},{actor:null,status_to:"FAILED"});
     assert.equal(f.sql.prepare("SELECT status FROM item_erp_sync_runs ORDER BY started_at DESC LIMIT 1").get().status,"failed");
   }finally{f.sql.close()}
 });
@@ -224,6 +225,11 @@ test("單筆回寫、庫別輪替、排程不重複，使用者查詢優先",asy
     await f.complete(second,{outcome:"NOT_FOUND",fields:[],warehouses:[]});
     assert.equal(f.sql.prepare("SELECT status FROM item_erp_sync_runs WHERE kind='ITEM_DETAIL_SYNC'").get().status,"failed");
     assert.equal(f.sql.prepare("SELECT is_active FROM items WHERE id=2").get().is_active,1);
+    // A person's query and an automatic 查無資料 keep their own Audit row; an automatic success goes into the daily summary (user 2026-12-27).
+    const completed=id=>f.sql.prepare("SELECT actor_employee_id actor,status_to FROM audit_events WHERE action='erp_item_query.completed' AND entity_key=?").all(id).map(r=>({...r}));
+    assert.deepEqual(completed(one.id),[{actor:1,status_to:"DONE"}]);
+    assert.deepEqual(completed(rotated.id),[]);
+    assert.deepEqual(completed(second.id),[{actor:null,status_to:"NOT_FOUND"}]);
   }finally{f.sql.close()}
 });
 

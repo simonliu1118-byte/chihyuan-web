@@ -6,7 +6,7 @@ import {
   type ErpReceivableScope, type ErpSalesOrder, type ErpSalesLine, type ErpPurchaseOrder, type ErpPurchaseLine, type ErpReceivableBill, type ErpReceivableVoucher,
   type ErpAgentControl, type ErpControlRequest, type ErpControlResult,
 } from "../../shared/erp-item-query";
-import { expireStaleErpQueries } from "./erp-housekeeping";
+import { expireStaleErpQueries, isRoutineErpSuccess } from "./erp-housekeeping";
 import { completeItemSyncRun, singleItemSyncStatements } from "../item/item-erp-sync";
 import { completeCustomerRefresh, completeCustomerSyncRun } from "../customer/customer-erp-sync";
 import { parseCustomerSyncTarget } from "../../shared/customer-erp-sync";
@@ -1163,7 +1163,10 @@ async function agentRoutes(request: Request, env: ErpBridgeEnv, requestId: strin
       ).bind(result.status, completedAt, result.elapsedMs,
         result.fieldsJson, result.warehousesJson,result.batchManaged,result.batchesJson,result.historyJson,result.itemsJson,result.resultJson,
         result.errorCode, result.errorMessage, row.id, auth.digest),
-      new AuditService(env.DB).prepareRecord({
+    ];
+    // 自動排程查成功的不逐筆記，由每日維護寫一筆摘要（erp-housekeeping.ts）；失敗、查無、有人按的照舊逐筆。
+    if (!isRoutineErpSuccess(row.owner_member_id, row.query_type, result.status))
+      statements.push(new AuditService(env.DB).prepareRecord({
         entityType: "erp_item_query", entityKey: row.id, action: "erp_item_query.completed",
         actorEmployeeId: row.owner_member_id, requestId, statusFrom: "RUNNING", statusTo: result.status,
         metadata: { queryType:row.query_type, itemNo:row.query_type === "ITEM_NO" ? row.item_no : null,
@@ -1177,8 +1180,7 @@ async function agentRoutes(request: Request, env: ErpBridgeEnv, requestId: strin
       }, {
         sql: "EXISTS (SELECT 1 FROM erp_item_queries WHERE id=? AND status=? AND completed_at=?)",
         values: [row.id, result.status, completedAt],
-      }),
-    ];
+      }));
     // 排程佇列 estimate: fold this run into its type's running average, weighting the last ~20
     // runs, only if the completion above was applied.
     const tookSeconds = row.started_at ? (Date.parse(completedAt) - Date.parse(row.started_at)) / 1000 : NaN;

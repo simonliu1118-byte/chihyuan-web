@@ -10,7 +10,7 @@ async function compile(path){
   const output=await build({entryPoints:[path],bundle:true,write:false,platform:"node",format:"esm",alias:{"cloudflare:workers":"./scripts/test-support/cloudflare-workers-shim.mjs"}});
   return import("data:text/javascript;base64,"+Buffer.from(output.outputFiles[0].text).toString("base64"));
 }
-const {runErpHousekeeping,expireStaleErpQueries}=await compile("worker/http/erp-housekeeping.ts");
+const {runErpHousekeeping,expireStaleErpQueries,isRoutineErpSuccess}=await compile("worker/http/erp-housekeeping.ts");
 const {default:worker}=await compile("worker/index.ts");
 const at=Date.parse("2026-10-29T19:15:00Z");
 const stamp=(offset)=>new Date(at+offset*60000).toISOString();
@@ -153,5 +153,42 @@ test("reading one's own query times out only that query, once, with the same rul
     const status=id=>f.sql.prepare("SELECT status FROM erp_item_queries WHERE id=?").get(id).status;
     assert.equal(status("mine"),"FAILED");assert.equal(status("other"),"RUNNING","left to the cron");assert.equal(status("fresh"),"RUNNING");
     assert.equal(f.sql.prepare("SELECT count(*) n FROM audit_events WHERE entity_type='erp_item_query'").get().n,1,"recorded once");
+  }finally{f.sql.close()}
+});
+test("only an automatic success is routine: failures, 查無資料, a person's query and an official download keep their row",()=>{
+  assert.equal(isRoutineErpSuccess(null,"ITEM_SYNC","DONE"),true);
+  for(const status of ["FAILED","NOT_FOUND"])assert.equal(isRoutineErpSuccess(null,"ITEM_SYNC",status),false,status);
+  assert.equal(isRoutineErpSuccess(1,"ITEM_SYNC","DONE"),false);
+  assert.equal(isRoutineErpSuccess(null,"OFFICIAL_DOWNLOAD","DONE"),false);
+});
+test("the daily pass writes one summary per past Taiwan day, once, makes up a missed day and leaves quiet days out",async()=>{
+  const f=fixture();
+  try{
+    const done=(id,completedAt,{owner=null,status="DONE",kind="ITEM_NO"}={})=>
+      f.sql.prepare("INSERT INTO erp_item_queries(id,owner_member_id,item_no,status,query_type,created_at,expires_at,started_at,completed_at) VALUES(?,?,'X0001',?,?,?,?,?,?)")
+        .run(id,owner,status,kind,completedAt,stamp(60),completedAt,completedAt);
+    // Taiwan 10/29 runs from 10/28 16:00Z up to, not including, 10/29 16:00Z.
+    done("d29-first","2026-10-28T16:00:00.000Z");done("d29-last","2026-10-29T15:59:59.999Z");
+    done("d29-batch","2026-10-29T01:00:00.000Z",{kind:"ITEM_SYNC"});
+    done("d28","2026-10-28T15:59:59.999Z");
+    done("today","2026-10-29T16:00:00.000Z");
+    done("person","2026-10-29T02:00:00.000Z",{owner:1});
+    done("failed","2026-10-29T02:00:00.000Z",{status:"FAILED"});
+    done("missing","2026-10-29T02:00:00.000Z",{status:"NOT_FOUND"});
+    done("official","2026-10-29T02:00:00.000Z",{kind:"OFFICIAL_DOWNLOAD"});
+    const rows=()=>f.sql.prepare("SELECT entity_key,actor_employee_id,occurred_at,metadata_json FROM audit_events WHERE action='erp_item_query.daily_summary' ORDER BY entity_key").all()
+      .map(r=>({day:r.entity_key,actor:r.actor_employee_id,at:r.occurred_at,meta:JSON.parse(r.metadata_json)}));
+    await runErpHousekeeping(f.db,at-5*60000);
+    assert.deepEqual(rows(),[],"only the daily retention tick writes it");
+    await runErpHousekeeping(f.db,at);
+    const expected=[
+      {day:"2026-10-28",actor:null,at:"2026-10-28T15:59:59.000Z",meta:{date:"2026-10-28",total:1,counts:{ITEM_NO:1}}},
+      {day:"2026-10-29",actor:null,at:"2026-10-29T15:59:59.000Z",meta:{date:"2026-10-29",total:3,counts:{ITEM_NO:2,ITEM_SYNC:1}}},
+    ];
+    assert.deepEqual(rows(),expected);
+    await runErpHousekeeping(f.db,at);
+    assert.deepEqual(rows(),expected,"a second run adds nothing");
+    await runErpHousekeeping(f.db,at+24*60*60000);
+    assert.deepEqual(rows().map(r=>[r.day,r.meta.total]),[["2026-10-28",1],["2026-10-29",3],["2026-10-30",1]]);
   }finally{f.sql.close()}
 });
