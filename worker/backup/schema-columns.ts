@@ -6,6 +6,7 @@ export const BACKUP_COLUMNS: Record<string, string[]> = {
   "customer_erp_sync_runs": ["added_count","codes_json","completed_at","error_message","failed_count","id","kind","read_count","restored_count","retired_count","scheduled_day","started_at","status","trigger_type","updated_count"],
   "item_erp_sync_runs": ["added_count","completed_at","error_message","failed_count","id","kind","read_count","restored_count","retired_count","scheduled_day","started_at","status","trigger_type","updated_count","work_json"],
   "item_erp_sync_settings": ["detail_limit","detail_time","id"],
+  "item_category_groups": ["name","prefix","updated_at","updated_by"],
   "item_name_tags": ["confirmed_at","confirmed_by","first_seen_at","kind","status","suggested_kind","tag","updated_at"],
   "item_erp_warehouses": ["economic_quantity","item_id","location","read_at","reorder_point","safety_stock","warehouse_code","warehouse_kind","warehouse_name"],
   "hr_bonus_batches": ["attribution_year","category","created_at","created_by","id","paid_at","pay_date","request_key","revision","status","updated_at","updated_by","void_reason"],

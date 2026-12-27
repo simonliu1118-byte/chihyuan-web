@@ -811,3 +811,5 @@ V0.33.16（0098）人事月結：`hr_month_closes(store_id,month)`（`closed_at`
 `0118_supplier_erp_sync.sql`（V0.34.30）：新增 `suppliers`（ERP 供應廠商主檔：`supplier_no` UNIQUE、`short_name`、`full_name`、`tax_id`、`erp_profile_json`（非空 ERP 欄位，`json_valid`）、`erp_synced_at`、`erp_missing_since`（ERP 已刪除）、`site_note`（網站備註，最多 1000 字）、`revision`、`updated_at`、`updated_by`）與索引 `idx_suppliers_erp_sync_range`；新增 `supplier_erp_sync_runs`（全量同步紀錄，`kind='SUPPLIER_SYNC'`）與 `supplier_erp_sync_pages`（暫存，不備份）；重建 `erp_item_queries`：`query_type` 加 `SUPPLIER_SYNC`，7 個索引照舊。供應商只由同步建立，與叫貨的廠商 `ordering_sources` 無關聯。
 
 `0119_backup_parts.sql`（V0.34.32）：新增 `backup_chunks`（備份匯出與隔離還原的暫存 JSON 片段，主鍵 `backup_id, seq`，用完即清）與 `backup_rehearsals`（一次隔離還原驗證的階段、進度、當日寫入筆數與可再繼續的時間；索引 `idx_backup_rehearsals_active`），兩者都不備份；`backup_sets` 新增 `format_version`（2 = 單一 data.json，3 = 分檔）、`part_count`、`manifest_json`（進行中才有）；`backup_copies` 新增 `uploaded_parts`、`verified_parts`。
+
+`0120_item_category_groups.sql`（V0.34.35）：新增 `item_category_groups(prefix PK 一碼, name 1–10 字, updated_at, updated_by→app_members ON DELETE SET NULL)`，種子 7 筆（A–G）。商品大類只影響商品清單篩選的分組，不改商品資料；ERP 有但表內沒有的開頭，畫面先顯示代號。

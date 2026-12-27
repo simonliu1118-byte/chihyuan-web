@@ -199,9 +199,9 @@ export class ItemRepository {
       params.push(categoryId);
     }
 
-    if (query.erpCategory) {
-      where.push("i.erp_category_code = ?");
-      params.push(query.erpCategory);
+    if (query.erpCategories?.length) {
+      where.push("i.erp_category_code IN (SELECT value FROM json_each(?))");
+      params.push(JSON.stringify(query.erpCategories));
     }
 
     if (typeof query.isActive === "boolean") {

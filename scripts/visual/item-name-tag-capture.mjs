@@ -55,6 +55,7 @@ try{
         case "/api/admin/settings": data={departments:[],customerCategories:[],customerStatuses:[],regions:[],itemCategories:[],itemPlatforms:[],appTags:[],
           workLogCategories:[],workLogPlatforms:[],workLogScoringRows:[],workLogScoringConfig:null}; break;
         case "/api/business/items/erp-sync": data={settings:{detailLimit:300,detailTime:"03:30"},oldestCheckedAt:"2026-12-04",latestFull:null,runs:[]}; break;
+        case "/api/business/items/category-groups": data={groups:[["A","醫療器材",16],["B","書籍",3],["C","保健用品",9],["D","模型掛圖",9],["E","其他",7],["F","零配件",11],["G","維修訂製",2],["H",null,1]].map(([prefix,name,categoryCount])=>({prefix,name,categoryCount}))}; break;
         case "/api/business/items/name-tags":
           if(request.method()==="PUT"){const body=request.postDataJSON();tags=tags.map(row=>row.tag===body.tag?{...row,kind:body.kind,status:"confirmed"}:row);}
           data={tags}; break;
@@ -84,26 +85,26 @@ try{
     assert.ok(await page.getByText("<缺書特價>針灸經絡圖").count()>0);
     assert.ok(await page.getByText("<輔行訣五臟用藥法要>解讀").count()>0);
     await snap("list");
-    // 標籤篩選：桌機浮動清單、手機在「篩選」面板直接攤開。
+    // 標籤篩選：電腦與手機都是同一個浮動視窗。
     if(width===390){ // 手機明細標題：完整顯示、換行，不截斷。
       await page.getByRole("button",{name:/A00007-LONG/}).click();const title=page.locator(".cy-item-title-text");await title.waitFor();await delay(300);
       const size=await title.evaluate(el=>({cut:el.scrollWidth>el.clientWidth+1&&getComputedStyle(el).overflow==="hidden",lines:Math.round(el.getBoundingClientRect().height/parseFloat(getComputedStyle(el).lineHeight))}));
       assert.equal(size.cut,false);assert.ok(size.lines>=2);await snap("title");await page.getByRole("button",{name:"商品清單"}).click();
     }
-    if(width===390)await page.getByRole("button",{name:/^篩選/}).click();else await page.getByRole("button",{name:/^商品標籤/}).click();
-    const filter=page.getByRole(width===390?"group":"dialog",{name:"商品標籤"}).first();
+    await page.getByRole("button",{name:/^標籤/}).click();
+    const filter=page.getByRole("dialog",{name:"標籤"});
     assert.equal(await filter.getByRole("checkbox",{name:"已不用的標籤"}).count(),0);
-    await filter.getByRole("checkbox",{name:"ERP 已刪除"}).check();await delay(400);assert.deepEqual(listCalls.at(-1),["<ERP已刪除>"]);await filter.getByRole("button",{name:"清除"}).click();
+    await filter.getByRole("checkbox",{name:"ERP 已刪除"}).check();await delay(400);assert.deepEqual(listCalls.at(-1),["<ERP已刪除>"]);await filter.getByRole("button",{name:"清除全部"}).click();
     await filter.getByRole("checkbox",{name:"正常"}).check();await filter.getByRole("checkbox",{name:"停售"}).check();await delay(500);
     assert.deepEqual(listCalls.at(-1),["","停售"]);
     await snap("filter");
     await filter.getByRole("checkbox",{name:"已結束"}).check();await delay(400);assert.equal(listCalls.at(-1).length,7);
-    await filter.getByRole("button",{name:"清除"}).click();await delay(400);assert.deepEqual(listCalls.at(-1),[]);
+    await filter.getByRole("button",{name:"清除全部"}).click();await delay(400);assert.deepEqual(listCalls.at(-1),[]);
     await filter.getByRole("checkbox",{name:"停售"}).check();await delay(400);
-    if(width===390)await page.getByRole("button",{name:"完成"}).click();else await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
     await delay(300);await snap("filtered");
-    if(width===390)await page.getByRole("button",{name:/^篩選/}).click();else await page.getByRole("button",{name:/^商品標籤/}).click();
-    await filter.getByRole("button",{name:"清除"}).click();if(width===390)await page.getByRole("button",{name:"完成"}).click();else await page.keyboard.press("Escape");await delay(400);
+    await page.getByRole("button",{name:/^標籤/}).click();
+    await filter.getByRole("button",{name:"清除全部"}).click();await page.keyboard.press("Escape");await delay(400);
     await page.getByRole("button",{name:"通知提醒，2 件待處理"}).click();
     await page.getByText("商品 · <缺書特價>、<新品>").first().waitFor();
     await snap("bell");
@@ -119,6 +120,9 @@ try{
     assert.equal(await dialog.getByText("待確認",{exact:true}).count(),1);
     await dialog.getByRole("button",{name:"修改「停售」分類"}).click();
     await snap("settings-editing");
+    await dialog.getByRole("button",{name:"取消"}).click();
+    await dialog.getByRole("radio",{name:"商品大類"}).click().catch(()=>dialog.getByText("商品大類",{exact:true}).click());
+    await dialog.getByRole("button",{name:"修改「保健用品」"}).click();await snap("groups");
     await page.close();
   }
   await browser.close();

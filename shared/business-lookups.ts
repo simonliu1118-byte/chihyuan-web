@@ -22,6 +22,8 @@ export interface ItemModuleLookups {
   itemCategories: readonly LookupSetting[];
   /** Distinct ERP 商品分類 on synced items, for the list filter. */
   erpCategories: readonly { code: string; name: string | null }[];
+  /** 商品大類名稱：分類代號第一碼 → 名稱；沒有的開頭還沒命名，畫面先顯示代號。 */
+  erpCategoryGroups: Readonly<Record<string, string>>;
   /** 已確認要顯示成標籤的品名開頭標籤（標籤文字 → 分類），一次送出，畫面不逐列查詢。 */
   nameTags: ItemNameTagMap;
   /** 目前商品清單真的有在用的已確認標籤；篩選只列這些，ERP 拿掉後自動消失。 */

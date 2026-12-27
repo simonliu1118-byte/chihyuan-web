@@ -5,13 +5,13 @@ import type { CheckFilterGroup, CheckFilterOption } from "./CheckFilter";
 import { useFilterPopover } from "./useFilterPopover";
 import "./filter-menu.css";
 
-export interface FilterSection { key: string; label: string; /** 有 label 的組自成一列、可整組勾選（例：北部）。 */ groups: readonly CheckFilterGroup[] }
+export interface FilterSection { key: string; label: string; /** 有 label 的組自成一列、可整組勾選（例：北部）。 */ groups: readonly CheckFilterGroup[]; /** 上方多一個「…全選」勾選框。 */ selectAll?: string }
 
 const chevron = <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="3.4" aria-hidden="true"><path d="M5 9l7 7 7-7" /></svg>;
 
 /**
  * 選項多的清單篩選（使用者 2026-12-27）：一顆按鈕，點開左邊選類別、右邊只列那一類的選項，視窗不會太高。
- * 可複選，勾了立即生效，沒有勾＝全部；按鈕與左邊類別都顯示已勾幾項。電腦與手機共用。
+ * 只有一個類別時不顯示左邊，各組直接往下排（例：商品標籤）。可複選，勾了立即生效，沒有勾＝全部；按鈕與左邊類別都顯示已勾幾項。電腦與手機共用。
  */
 export function FilterMenu({ label = "篩選", sections, value, onChange }: {
   label?: string; sections: readonly FilterSection[]; value: readonly string[]; onChange: (value: string[]) => void;
@@ -40,26 +40,27 @@ export function FilterMenu({ label = "篩選", sections, value, onChange }: {
   };
   const check = (option: CheckFilterOption) => <CheckField key={option.value} label={option.view ?? option.label} aria-label={option.label}
     checked={picked.has(option.value)} onChange={event => set([option.value], event.target.checked)} />;
+  const checkAll = (text: string, options: readonly CheckFilterOption[]) => { const count = countOf(options);
+    return <CheckField label={text} checked={count === options.length} ref={node => { if (node) node.indeterminate = count > 0 && count < options.length; }}
+      onChange={event => set(options.map(option => option.value), event.target.checked)} />; };
+  const single = shown.length === 1;
   const longest = active ? Math.max(...optionsOf(active).map(option => Array.from(option.label).length + (option.view ? 1 : 0))) : 0;
   return <>
     <button ref={button} type="button" className={"cy-op-input cy-list-tool" + (total ? " is-on" : "")} aria-haspopup="dialog" aria-expanded={open}
       aria-label={total ? `${label}：已選 ${total} 項` : label} onClick={toggle}><span>{label}{total ? <b> {total}</b> : null}</span>{chevron}</button>
-    {box && active ? createPortal(<div ref={panel} className="cy-filter-menu" role="dialog" aria-label={label} style={box}>
-      <div className="cy-filter-menu-tabs" role="tablist" aria-orientation="vertical" aria-label={label + "類別"}>
+    {box && active ? createPortal(<div ref={panel} className={"cy-filter-menu" + (single ? " is-single" : "")} role="dialog" aria-label={label} style={box}>
+      {single ? null : <div className="cy-filter-menu-tabs" role="tablist" aria-orientation="vertical" aria-label={label + "類別"}>
         {shown.map((section, at) => { const count = countOf(optionsOf(section));
           return <button key={section.key} type="button" role="tab" aria-selected={section === active} tabIndex={section === active ? 0 : -1}
             onClick={() => setActiveKey(section.key)} onKeyDown={event => move(event, at)}>{section.label}{count ? <b aria-label={`已選 ${count} 項`}>{count}</b> : null}</button>; })}
-      </div>
-      <div className="cy-filter-menu-body" role="tabpanel" aria-label={active.label}>
-        {active.groups.filter(group => group.options.length).map(group => {
-          const values = group.options.map(option => option.value), count = countOf(group.options);
-          return group.label
-            ? <div key={group.key} className="cy-filter-menu-group" role="group" aria-label={group.label}>
-              <CheckField label={group.label} checked={count === values.length} ref={node => { if (node) node.indeterminate = count > 0 && count < values.length; }}
-                onChange={event => set(values, event.target.checked)} />
-              <div>{group.options.map(check)}</div></div>
-            : <div key={group.key} className="cy-filter-menu-options" data-long={longest > 7 || undefined}>{group.options.map(check)}</div>;
-        })}
+      </div>}
+      <div className="cy-filter-menu-body" role={single ? "group" : "tabpanel"} aria-label={active.label}>
+        {active.selectAll ? <div className="cy-filter-menu-all">{checkAll(active.selectAll, optionsOf(active))}</div> : null}
+        {active.groups.filter(group => group.options.length).map(group => group.label || single
+          ? <div key={group.key} className="cy-filter-menu-group" role="group" aria-label={group.label}>
+            {group.label ? checkAll(group.label, group.options) : <span />}
+            <div>{group.options.map(check)}</div></div>
+          : <div key={group.key} className="cy-filter-menu-options" data-long={longest > 7 || undefined}>{group.options.map(check)}</div>)}
       </div>
       <div className="cy-filter-menu-foot"><button type="button" className="cy-op-button mini soft" disabled={!total} onClick={() => onChange([])}>清除全部</button></div>
     </div>, document.body) : null}

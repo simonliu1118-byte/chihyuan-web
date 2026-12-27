@@ -33,8 +33,8 @@ import { formatDateTime } from "../../ui/foundation/format";
 import { useConfirmation } from "../../ui/overlays/useConfirmation";
 import { MasterDetailBack, MasterDetailEmpty, useMasterDetailPane } from "../../ui/layout/MasterDetail";
 import { useCompactLayout } from "../../ui/foundation/useCompactLayout";
-import { DataViewToolbar } from "../../ui/data/DataViewToolbar";
-import { CheckFilter } from "../../ui/data/CheckFilter";
+import { FilterMenu, type FilterSection } from "../../ui/data/FilterMenu";
+import { ListTools } from "../../ui/data/ListTools";
 import { ResultRow } from "../../ui/data/ResultRow";
 import { ActionBar } from "../../ui/mobile/ActionBar";
 import { OverflowMenu } from "../../ui/mobile/OverflowMenu";
@@ -147,7 +147,7 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
   const [historyOpen,setHistoryOpen]=useState(false);
   const [platforms,setPlatforms]=useState<Awaited<ReturnType<typeof loadItemPlatforms>>>([]);
   const [query, setQuery] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState<string[]>([]);
   const [tagFilter, setTagFilter] = useState<string[]>([]);
   const [editing, setEditing] = useState(false);
   const [refreshing,setRefreshing] = useState(false);
@@ -264,7 +264,7 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
       setLoadingList(true);
       const listQuery = {
         q: query.trim() || undefined,
-        erpCategory: categoryFilter || undefined,
+        erpCategories: categoryFilter.length ? categoryFilter : undefined,
         nameTags: tagFilter.length ? tagFilter : undefined,
         limit: 100,
       };
@@ -338,14 +338,25 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
   },[historyOpen,selectedId,refreshEpoch,reportError]);
 
   // 清單分類篩選用 ERP 商品分類 (V0.33.1): items come from ERP, the website's own categories are unused.
-  const categories = useMemo(() => lookups?.erpCategories ?? [], [lookups]);
+  // 依代號第一碼分成大類（使用者 2026-12-28）；大類名稱在 商品設定 › 商品大類 改，沒有名稱的先顯示代號。
+  const categorySections = useMemo<FilterSection[]>(() => {
+    const names = lookups?.erpCategoryGroups ?? {}, byPrefix = new Map<string, { value: string; label: string }[]>();
+    for (const row of lookups?.erpCategories ?? []) {
+      const prefix = row.code.slice(0, 1), options = byPrefix.get(prefix) ?? [];
+      byPrefix.set(prefix, [...options, { value: row.code, label: row.name || row.code }]);
+    }
+    return [...byPrefix].sort(([a], [b]) => a.localeCompare(b)).map(([prefix, options]) => {
+      const label = names[prefix] ?? prefix;
+      return { key: prefix, label, selectAll: label + " 全選", groups: [{ key: "all", options }] };
+    });
+  }, [lookups]);
   /** 標籤篩選：正常（沒有標籤）＋已確認的品名標籤，依分類分組；只列目前有商品在用的，ERP 拿掉就自動消失。 */
-  const tagGroups = useMemo(() => {
+  const tagSections = useMemo<FilterSection[]>(() => {
     const used = new Set(lookups?.nameTagsInUse);
     const tags = Object.entries(lookups?.nameTags ?? {}).filter(([tag]) => used.has(tag)).sort(([a], [b]) => a.localeCompare(b, "zh-TW", { numeric: true }));
-    return [{ key: "none", options: [{ value: ITEM_NAME_TAG_NONE, label: "正常" }, { value: ITEM_ERP_DELETED, label: "ERP 已刪除" }] },
+    return [{ key: "tags", label: "標籤", groups: [{ key: "none", options: [{ value: ITEM_NAME_TAG_NONE, label: "正常" }, { value: ITEM_ERP_DELETED, label: "ERP 已刪除" }] },
       ...ITEM_NAME_TAG_KINDS.map(kind => ({ key: kind, label: ITEM_NAME_TAG_KIND_LABELS[kind],
-        options: tags.filter(([, of]) => of === kind).map(([tag]) => ({ value: tag, label: tag, view: <ItemNameTagChip tag={tag} kind={kind}/> })) }))];
+        options: tags.filter(([, of]) => of === kind).map(([tag]) => ({ value: tag, label: tag, view: <ItemNameTagChip tag={tag} kind={kind}/> })) }))] }];
   }, [lookups]);
 
   async function selectItem(id: number) {
@@ -465,15 +476,6 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
 
   if (!listReady) return <Loading />;
   const syncedAt = selected ? [selected.erpLatestSuccessfulSyncAt,selected.erpSyncedAt,selected.erpSingleCheckedAt].filter(Boolean).sort().at(-1) : undefined;
-  const itemFilters = <div className="cy-md-toolbar-row">
-    <select className="cy-op-input" aria-label="商品分類" value={categoryFilter} onChange={event=>setCategoryFilter(event.target.value)}>
-      <option value="">全部分類</option>
-      {categories.map(row=><option key={row.code} value={row.code}>{row.name||row.code}</option>)}
-    </select>
-    <CheckFilter label="商品標籤" allLabel="全部標籤" groups={tagGroups} value={tagFilter} onChange={setTagFilter} inline={compact}/>
-  </div>;
-
-
   return <ItemNameTagsContext.Provider value={lookups?.nameTags ?? null}><div className="cy-item-op">
     {confirmationDialog}
     {selected && relatedDialog === "defectCreate" && canViewDefects ? <DefectForm key={selected.id} mode="create"
@@ -560,17 +562,11 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
 
     <div className="cy-md cy-item-workspace" data-pane={pane.pane}>
       <section className="cy-op-panel cy-md-list" aria-label="商品清單">
-        {compact?<DataViewToolbar searchValue={query} onSearchChange={setQuery} searchLabel="搜尋商品"
-          searchPlaceholder="搜尋現行／歷史品號、名稱、規格"
-          filters={itemFilters} activeFilterCount={[categoryFilter,tagFilter.length].filter(Boolean).length}
-          resultSummary={loadingList?"載入中":paging.hasMore?`已載入 ${rows.length} 筆，還有更多`:`共 ${rows.length} 筆`}/>
-        :<div className="cy-md-toolbar">
-          <div className="cy-md-toolbar-lead">
-            <input className="cy-op-input" type="search" aria-label="搜尋商品" value={query} onChange={event=>setQuery(event.target.value)} placeholder="搜尋現行／歷史品號、名稱、規格"/>
-          </div>
-          {itemFilters}
-          <div className="cy-md-count">{loadingList?<Loading inline/>:paging.hasMore?`已載入 ${rows.length} 筆，還有更多`:`共 ${rows.length} 筆`}</div>
-        </div>}
+        <ListTools search={{ value: query, onChange: setQuery, label: "搜尋商品", placeholder: "搜尋現行／歷史品號、名稱、規格" }}
+          count={rows.length} hasMore={paging.hasMore} loading={loadingList}>
+          <FilterMenu label="分類" sections={categorySections} value={categoryFilter} onChange={setCategoryFilter}/>
+          <FilterMenu label="標籤" sections={tagSections} value={tagFilter} onChange={setTagFilter}/>
+        </ListTools>
         <div className="cy-op-list">
           {rows.map(row=>{const {tag,kind,rest}=splitItemNameTag(row.name,lookups?.nameTags);
             return <ResultRow key={row.id} lead={row.itemNo??""} leadKind="item" name={tag&&kind?rest:row.name} nameTag={tag&&kind?<ItemNameTagChip tag={tag} kind={kind}/>:null}

@@ -8,6 +8,7 @@ import type {
   SalesWorkOrderModuleLookups,
 } from "../../shared/business-lookups";
 import type { LookupSetting, RegionSetting } from "../../shared/settings";
+import { categoryGroupNames } from "../item/item-category-groups";
 import { confirmedNameTagMap, nameTagsInUse } from "../item/item-name-tags";
 import { unitDisplayLabel, type UnitConversionEdge } from "../../shared/unit-conversion";
 
@@ -358,6 +359,7 @@ export class BusinessLookupService {
       actor,
       itemCategories: (result.results ?? []).map(toLookup),
       erpCategories: erp.results ?? [],
+      erpCategoryGroups: await categoryGroupNames(this.db),
       nameTags: await confirmedNameTagMap(this.db),
       nameTagsInUse: await nameTagsInUse(this.db),
     };

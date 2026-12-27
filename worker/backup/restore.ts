@@ -12,8 +12,8 @@ import { CHUNK_BYTES, type PartsManifest } from "./snapshot";
 const MAX_BIND_BYTES = 1_000_000;
 /** Seeded by the migrations and always replaced by the backup's rows. */
 const REPLACED_SEEDS = ["hr_leave_types", "hr_shift_types", "hr_job_titles", "hr_stores", "regions", "customer_statuses"];
-/** Later seeds (0061 platforms, 0101 name tags, 0108 pending law): kept when the backup is older than the table. */
-const OPTIONAL_SEEDS = ["item_web_platforms", "item_name_tags", "hr_legal_schedules"];
+/** Later seeds (0061 platforms, 0101 name tags, 0108 pending law, 0120 item category groups): kept when the backup is older than the table. */
+const OPTIONAL_SEEDS = ["item_web_platforms", "item_name_tags", "hr_legal_schedules", "item_category_groups"];
 /** No primary key; this pair is unique. */
 const NATURAL_KEYS: Record<string, string[]> = { work_log_entry_platforms: ["work_log_entry_id", "work_log_platform_id"] };
 

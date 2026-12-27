@@ -833,6 +833,10 @@ V0.32.0：migration `0091_outsourcing_flow_v2.sql` 委外代工改版（收回�
 
 `app_member_module_access.module_code` CHECK 新增 `ITEMS_NAME_TAG_NOTICE`（商品－品名標籤通知）。
 
+## V0.34.35 商品大類（0120）
+
+`item_category_groups`：`prefix` TEXT 主鍵（ERP 商品分類代號第一碼）、`name` TEXT NOT NULL（1～10 字）、`updated_at` TEXT NOT NULL、`updated_by` INTEGER FK `app_members(id)` ON DELETE SET NULL。
+
 ## V0.33.24 班表確認（0102）
 
 `hr_roster_confirmations`：`(store_id,month)` 複合主鍵（`store_id` FK `hr_stores`、`month` 長度 7）、`confirmed_at`、`confirmed_by`（`app_members.id`）。有一列即該門市該月班表已確認；沒有取消確認，也不刪除。

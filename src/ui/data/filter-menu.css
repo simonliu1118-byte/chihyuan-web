@@ -15,6 +15,12 @@
 .cy-filter-menu-group + .cy-filter-menu-group { border-top: 1px solid var(--cy-border); }
 .cy-filter-menu-group > .cy-f-check { font-weight: 600; }
 .cy-filter-menu-group > div { display: grid; grid-template-columns: 78px 78px minmax(0, 1fr); }
+.cy-filter-menu-all { margin-bottom: 4px; padding-bottom: 4px; border-bottom: 1px solid var(--cy-border); }
+/* 只有一個類別：沒有左邊，組名一欄、選項接著排。 */
+.cy-filter-menu.is-single { grid-template-columns: minmax(0, 1fr); width: 400px; }
+.is-single .cy-filter-menu-group { grid-template-columns: 104px minmax(0, 1fr); }
+.is-single .cy-filter-menu-group > div { display: flex; flex-wrap: wrap; gap: 0 12px; }
+.is-single .cy-item-name-tag { margin: 0; }
 .cy-filter-menu-foot { grid-column: 1 / -1; display: flex; justify-content: flex-end; padding: 6px 12px; border-top: 1px solid var(--cy-border); }
 @media (max-width: 820px) {
   .cy-filter-menu { left: 8px !important; right: 8px; width: auto; grid-template-columns: 90px minmax(0, 1fr); }
@@ -24,4 +30,9 @@
   .cy-filter-menu-options { grid-template-columns: repeat(2, auto); }
   .cy-filter-menu-group { grid-template-columns: 52px minmax(0, 1fr); }
   .cy-filter-menu-group > div { grid-template-columns: 66px 66px minmax(0, 1fr); }
+  /* 名稱長的分類（例：整脊床/摺疊床零配件）兩欄等寬、可折行。 */
+  .cy-filter-menu-options[data-long] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cy-filter-menu-options[data-long] .cy-f-check { white-space: normal; line-height: 1.25; }
+  .cy-filter-menu.is-single { width: auto; grid-template-columns: minmax(0, 1fr); }
+  .is-single .cy-filter-menu-group { grid-template-columns: 98px minmax(0, 1fr); }
 }

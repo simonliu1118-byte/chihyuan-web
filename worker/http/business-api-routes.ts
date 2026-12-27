@@ -11,6 +11,7 @@ import { DefectService, DefectServiceError } from "../defect/defect-service";
 import { handleItemPhotos } from "../item/item-photos";
 import { ItemService, ItemServiceError } from "../item/item-service";
 import { itemSyncSettings, startItemSync } from "../item/item-erp-sync";
+import { listCategoryGroups, saveCategoryGroup } from "../item/item-category-groups";
 import { ItemNameTagError, listNameTags, saveNameTag } from "../item/item-name-tags";
 import { publicErpProfile, type ItemSyncRun } from "../../shared/item-erp-sync";
 import { BusinessLookupService } from "../reference/business-lookup-service";
@@ -121,11 +122,13 @@ function customerSearch(url: URL): CustomerSearchQuery {
 function itemSearch(url: URL): ItemSearchQuery {
   const nameTags = [...new Set(url.searchParams.getAll("nameTag"))];
   if (nameTags.length > 200 || nameTags.some((tag) => tag.length > 20)) throw new FieldValidationError({ nameTag: "標籤篩選無效" });
+  const erpCategories = [...new Set(url.searchParams.getAll("erpCategory").map((code) => code.trim()).filter(Boolean))];
+  if (erpCategories.length > 300 || erpCategories.some((code) => code.length > 40)) throw new FieldValidationError({ erpCategory: "分類篩選無效" });
   return {
     nameTags: nameTags.length ? nameTags : undefined,
     q: url.searchParams.get("q")?.trim() || undefined,
     itemCategoryId: positiveInteger(url.searchParams.get("itemCategoryId"), "itemCategoryId"),
-    erpCategory: url.searchParams.get("erpCategory")?.trim().slice(0, 40) || undefined,
+    erpCategories: erpCategories.length ? erpCategories : undefined,
     isActive: booleanQuery(url.searchParams.get("isActive"), "isActive"),
     limit: boundedLimit(url.searchParams.get("limit")),
     cursor: url.searchParams.get("cursor")?.trim() || undefined,
@@ -449,6 +452,12 @@ async function handleItems(
         throw error;
       }
     }
+  }
+  if (url.pathname === "/api/business/items/category-groups") {
+    // 商品設定 › 商品大類：管理員以上（user 2026-12-28）。
+    if (guarded.gate.principal.workspaceRole === "USER") return failure({code:"ACCESS_DENIED",message:"沒有管理商品大類的權限"},requestId,403);
+    if (request.method === "GET") return success({groups:await listCategoryGroups(env.DB)},requestId);
+    if (request.method === "PUT") return success({groups:await saveCategoryGroup(env.DB,await jsonBody(request),context.actorMemberId,context.now,requestId)},requestId);
   }
   const platformRules = /^\/api\/business\/items\/platform-margin-rules\/(\d+)$/.exec(url.pathname);
   if (platformRules) {
