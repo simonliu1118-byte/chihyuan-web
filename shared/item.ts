@@ -70,7 +70,7 @@ export interface ItemErpWarehouse {
 }
 
 /** 商品大類（V0.34.35）：ERP 商品分類代號第一碼的名稱；name 為 null＝還沒命名。 */
-export interface ItemCategoryGroupRow { prefix: string; name: string | null; categoryCount: number }
+export interface ItemCategoryGroupRow { prefix: string; name: string | null; /** 底下的 ERP 分類名稱，依代號排序。 */ categories: readonly string[] }
 export const ITEM_CATEGORY_GROUP_NAME_LIMIT = 10;
 
 export interface ItemSearchQuery {

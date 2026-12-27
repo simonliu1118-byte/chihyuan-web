@@ -55,7 +55,7 @@ try{
         case "/api/admin/settings": data={departments:[],customerCategories:[],customerStatuses:[],regions:[],itemCategories:[],itemPlatforms:[],appTags:[],
           workLogCategories:[],workLogPlatforms:[],workLogScoringRows:[],workLogScoringConfig:null}; break;
         case "/api/business/items/erp-sync": data={settings:{detailLimit:300,detailTime:"03:30"},oldestCheckedAt:"2026-12-04",latestFull:null,runs:[]}; break;
-        case "/api/business/items/category-groups": data={groups:[["A","醫療器材",16],["B","書籍",3],["C","保健用品",9],["D","模型掛圖",9],["E","其他",7],["F","零配件",11],["G","維修訂製",2],["H",null,1]].map(([prefix,name,categoryCount])=>({prefix,name,categoryCount}))}; break;
+        case "/api/business/items/category-groups": data={groups:[["A","醫療器材","醫療儀器 醫療器材 針灸針 其他針具 拔罐器材 放血器材 其他器材 一般耗材 埋線耗材 傷科耗材 電極線/貼片 藥膏 藥布 床/椅 枕頭 護具"],["B","書籍","本版書 外版書 簡體書"],["C","保健用品","艾條 艾絨 溫灸器"],["D","模型掛圖","穴位模型 掛圖"],["E","其他","文具 清潔用品"],["F","零配件","拔罐槍零件 拔罐杯零件 銅人配件 噴霧架/腳架零件 整脊床/摺疊床零配件 魔可舒配件 封口機配件 薰蒸機零配件 電療機配件 粉碎機零件 其他"],["G","維修訂製","維修 訂製"],["H",null,"新分類"]].map(([prefix,name,list])=>({prefix,name,categories:list.split(" ")}))}; break;
         case "/api/business/items/name-tags":
           if(request.method()==="PUT"){const body=request.postDataJSON();tags=tags.map(row=>row.tag===body.tag?{...row,kind:body.kind,status:"confirmed"}:row);}
           data={tags}; break;

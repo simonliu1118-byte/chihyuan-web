@@ -9,12 +9,18 @@ export async function categoryGroupNames(db: D1Database): Promise<Record<string,
 
 /** 商品設定 › 商品大類：ERP 目前用到的開頭加上已命名的，未命名的 name 為 null。 */
 export async function listCategoryGroups(db: D1Database): Promise<ItemCategoryGroupRow[]> {
-  const rows = await db.prepare(`WITH used AS (SELECT substr(erp_category_code,1,1) AS prefix,COUNT(DISTINCT erp_category_code) AS n FROM items
-      WHERE erp_category_code IS NOT NULL AND erp_category_code<>'' AND erp_missing_since IS NULL GROUP BY 1)
-    SELECT p.prefix,g.name,COALESCE(u.n,0) AS n FROM (SELECT prefix FROM used UNION SELECT prefix FROM item_category_groups) p
-    LEFT JOIN used u ON u.prefix=p.prefix LEFT JOIN item_category_groups g ON g.prefix=p.prefix ORDER BY p.prefix`)
-    .all<{ prefix: string; name: string | null; n: number }>();
-  return (rows.results ?? []).map(row => ({ prefix: row.prefix, name: row.name, categoryCount: row.n }));
+  const [used, names] = await Promise.all([
+    db.prepare(`SELECT erp_category_code AS code,MAX(erp_category_name) AS name FROM items
+      WHERE erp_category_code IS NOT NULL AND erp_category_code<>'' AND erp_missing_since IS NULL GROUP BY erp_category_code ORDER BY erp_category_code`)
+      .all<{ code: string; name: string | null }>(),
+    categoryGroupNames(db),
+  ]);
+  const byPrefix = new Map<string, string[]>(Object.keys(names).map(prefix => [prefix, []]));
+  for (const row of used.results ?? []) {
+    const prefix = row.code.slice(0, 1);
+    byPrefix.set(prefix, [...(byPrefix.get(prefix) ?? []), row.name || row.code]);
+  }
+  return [...byPrefix].sort(([a], [b]) => a < b ? -1 : 1).map(([prefix, categories]) => ({ prefix, name: names[prefix] ?? null, categories }));
 }
 
 export async function saveCategoryGroup(db: D1Database, input: unknown, actorMemberId: number, now: string, requestId: string | null): Promise<ItemCategoryGroupRow[]> {

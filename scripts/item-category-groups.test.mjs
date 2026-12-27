@@ -24,7 +24,7 @@ test('a new ERP prefix shows up unnamed; naming and renaming are audited; bad na
   const member=f.sql.prepare("SELECT id FROM app_members LIMIT 1").get().id;
   const row=(rows,prefix)=>rows.find(r=>r.prefix===prefix);
   let rows=await code.listCategoryGroups(f.env.DB);
-  assert.deepEqual(row(rows,'A'),{prefix:'A',name:'醫療器材',categoryCount:2});assert.deepEqual(row(rows,'H'),{prefix:'H',name:null,categoryCount:1});
+  assert.deepEqual(row(rows,'A'),{prefix:'A',name:'醫療器材',categories:['分類A01','分類A02']});assert.deepEqual(row(rows,'H'),{prefix:'H',name:null,categories:['分類H01']});
   const save=input=>code.saveCategoryGroup(f.env.DB,input,member,at,null);
   rows=await save({prefix:'H',name:' 新大類 '});assert.equal(row(rows,'H').name,'新大類');
   rows=await save({prefix:'C',name:'保健'});assert.equal(row(rows,'C').name,'保健');

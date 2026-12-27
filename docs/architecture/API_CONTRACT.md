@@ -740,7 +740,7 @@ V0.21.0 Build2：超管新增GET／POST `/payroll/legal-cases/:employeeId`（exp
 - 鈴鐺：對 `checkModuleAccess(ITEMS_NAME_TAG_NOTICE)` 通過的人（含 SUPER_ADMIN）即時多一行「品名標籤待確認 N 個」（`kind:"nameTag"`，`counts.nameTags`），不寫 `hub_notices`，見 HOME_HUB.md。
 - `GET /api/business/items/lookups` 新增 `nameTags`：已確認且非「不是標籤」的標籤 → 分類。
 - `GET /api/business/items/name-tags`（需 `ITEMS`；角色 ADMIN 以上，或有 `ITEMS_NAME_TAG_NOTICE` 的人；其他 USER 回 403）：`{tags:[{tag,kind,status,suggestedKind,itemCount}...]}`，待確認排最前面。`PUT` 同一路徑，body `{tag,kind}`：待確認→確認，或修改已確認標籤的分類；`kind` 不合法 422 `ITEM_NAME_TAG_INVALID`、標籤不存在 404 `ITEM_NAME_TAG_NOT_FOUND`；寫 Audit `item_name_tag.confirmed`／`item_name_tag.kind_changed`。
-- 商品大類（V0.34.35）：`GET /api/business/items/category-groups`（需 `ITEMS`、角色 ADMIN 以上）回 `{groups:[{prefix,name|null,categoryCount}]}`；`PUT` 同一路徑 body `{prefix,name}`，名稱 1～10 字且不可重複，否則 422；寫 Audit `item_category_group.renamed`。`lookups` 多 `erpCategoryGroups`（代號第一碼 → 名稱）；`GET /api/business/items` 的 `erpCategory` 可重複（最多 300 個，任一符合）。
+- 商品大類（V0.34.35）：`GET /api/business/items/category-groups`（需 `ITEMS`、角色 ADMIN 以上）回 `{groups:[{prefix,name|null,categories:[分類名稱…]}]}`；`PUT` 同一路徑 body `{prefix,name}`，名稱 1～10 字且不可重複，否則 422；寫 Audit `item_category_group.renamed`。`lookups` 多 `erpCategoryGroups`（代號第一碼 → 名稱）；`GET /api/business/items` 的 `erpCategory` 可重複（最多 300 個，任一符合）。
 
 ## V0.33.29 價格觀測室通知
 
