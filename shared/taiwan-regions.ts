@@ -49,6 +49,9 @@ export const ERP_EXTRA_REGIONS: readonly { id: number; code: string; name: strin
   { id: 25, code: "INTL", name: "國際", group: "OTHER", sortOrder: 25 },
 ];
 
+/** 清單方框用的地區名，最多三個字：「嘉義縣/市」寫「嘉義」；完整名稱在明細與篩選照常顯示。 */
+export const shortRegionName = (name: string) => Array.from(name.replace(/縣[/／]市$/, "")).slice(0, 3).join("");
+
 /**
  * Customer status lights (user 2026-11-03, after the legacy sheet): each status shows one light.
  * `emoji` is used inside native selects, where an option cannot draw a coloured dot.

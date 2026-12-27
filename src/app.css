@@ -26,6 +26,7 @@
   --cy-success: #1f7a4d;
   --cy-success-soft: #e8f5ee;
   --cy-warning: #8a5300;
+  --cy-attention: #c8560a;
   --cy-warning-indicator: #eab308;
   --cy-warning-soft: #fff4e0;
   --cy-danger: #b42318;
@@ -87,6 +88,7 @@
     --cy-success: #6fd3a0;
     --cy-success-soft: #1e3a2e;
     --cy-warning: #f2b866;
+    --cy-attention: #ff9f5a;
     --cy-warning-soft: #3d2f17;
     --cy-danger: #ff8a80;
     --cy-danger-soft: #44211f;
@@ -124,6 +126,7 @@
   --cy-success: #6fd3a0;
   --cy-success-soft: #1e3a2e;
   --cy-warning: #f2b866;
+  --cy-attention: #ff9f5a;
   --cy-warning-soft: #3d2f17;
   --cy-danger: #ff8a80;
   --cy-danger-soft: #44211f;

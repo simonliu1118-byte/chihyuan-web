@@ -1,5 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { useFilterPopover } from "./useFilterPopover";
 import { CheckField } from "../forms/Field";
 import "./check-filter.css";
 
@@ -13,30 +14,7 @@ export interface CheckFilterGroup { key: string; /** 有 label 的組可整組�
 export function CheckFilter({ label, allLabel, groups, value, onChange, inline = false }: {
   label: string; allLabel: string; groups: readonly CheckFilterGroup[]; value: readonly string[]; onChange: (value: string[]) => void; inline?: boolean;
 }) {
-  const [box, setBox] = useState<{ left: number; top: number; maxHeight: number } | null>(null);
-  const button = useRef<HTMLButtonElement>(null), panel = useRef<HTMLDivElement>(null);
-  const open = box !== null;
-  useEffect(() => {
-    if (!open) return;
-    const close = () => setBox(null);
-    const outside = (event: PointerEvent) => { const at = event.target as Node; if (!panel.current?.contains(at) && !button.current?.contains(at)) close(); };
-    const escape = (event: KeyboardEvent) => { if (event.key !== "Escape") return; event.stopPropagation(); event.preventDefault(); close(); button.current?.focus(); };
-    document.addEventListener("pointerdown", outside); document.addEventListener("keydown", escape, true); window.addEventListener("resize", close);
-    return () => { document.removeEventListener("pointerdown", outside); document.removeEventListener("keydown", escape, true); window.removeEventListener("resize", close); };
-  }, [open]);
-  // 開啟後把鍵盤焦點移進清單，並把超出右邊的部分往左推。
-  useLayoutEffect(() => {
-    const node = panel.current;
-    if (!open || !node) return;
-    const over = node.getBoundingClientRect().right - (document.documentElement.clientWidth - 8);
-    if (over > 0) node.style.left = Math.max(8, box.left - over) + "px";
-    node.querySelector<HTMLInputElement>("input")?.focus({ preventScroll: true });
-  }, [open]);
-  const toggle = () => {
-    if (open || !button.current) { setBox(null); return; }
-    const at = button.current.getBoundingClientRect(), top = at.bottom + 4;
-    setBox({ left: at.left, top, maxHeight: Math.max(200, window.innerHeight - top - 12) });
-  };
+  const { box, open, button, panel, toggle } = useFilterPopover();
   const picked = new Set(value), options = groups.flatMap(group => group.options);
   const set = (values: readonly string[], on: boolean) => {
     const next = new Set(value);

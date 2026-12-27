@@ -56,6 +56,11 @@ test("欄位解析：103 欄全到、空值不存、客戶描述保留換行；�
   assert.equal(code.customerRegionCode({version:1,fields:{通路別:"E"}}),"NET");
   assert.equal(code.customerRegionCode({version:1,fields:{通路別:"int"}}),"INTL");
   assert.equal(code.customerRegionCode({version:1,fields:{通路別:"ZZZ"}}),null);
+  // 數字代號（2026-12-27）：22 縣市各一碼，加網路、國際；嘉義市與嘉義縣分開。
+  const numeric=Object.entries(code.ERP_CHANNEL_REGION).filter(([erp])=>/^\d\d$/.test(erp));
+  assert.equal(numeric.length,24);assert.equal(new Set(numeric.map(([,site])=>site)).size,24);
+  for(const [erp,site] of [["15","HSZ"],["16","HSQ"],["17","ILA"],["31","CYI"],["32","CYQ"],["33","TNN"],["34","KHH"],["35","PIF"],["91","NET"],["92","INTL"]])
+    assert.equal(code.customerRegionCode({version:1,fields:{通路別:erp}}),site,erp);
   assert.throws(()=>code.parseErpCustomerProfile(customer("T00001").slice(1)));
   assert.throws(()=>code.parseErpCustomerProfile([...customer("T00001"),{name:"版次",value:"1"}]));
   assert.throws(()=>code.parseErpCustomerProfile(customer("T 01")));
@@ -157,7 +162,8 @@ test("中途失敗或格式不符：整次失敗，不標任何客戶為已刪�
 test("舊版 query 程式不會領到客戶同步；排程：公司電腦更新後才自動開始，沒成功過就補跑，不重複開",async()=>{
   const f=setup();
   try{
-    const noon=Date.parse("2026-12-27T04:00:00.000Z");
+    // 明天台灣中午：工作的期限用真實時間判斷，寫死日期過了那天就會失敗。
+    const noon=Date.parse(new Date(Date.now()+86400000).toISOString().slice(0,10)+"T04:00:00.000Z");
     const agent=v=>f.sql.prepare("INSERT INTO erp_item_agent_status(id,last_seen_at,agent_version,erp_state) VALUES(1,?,?,?) ON CONFLICT(id) DO UPDATE SET agent_version=excluded.agent_version").run(at,v,"READY");
     await code.scheduleCustomerSync(f.env.DB,noon);
     agent("V1.4.7");
@@ -288,6 +294,10 @@ test("V0.34.29 地區另加的三筆與 migration 0117、備份種子一致；SQ
     assert.ok(r.MIGRATION_SEEDS.regions.predicate.includes(`id=${x.id} AND code='${x.code}' AND name='${x.name}' AND group_code='${x.group}' AND sort_order=${x.sortOrder}`),x.code);
   }
   assert.equal(r.MIGRATION_SEEDS.regions.count,22+r.ERP_EXTRA_REGIONS.length);
+  // 每個縣市都有數字代號，且第一碼和網站的分區一致。
+  const first={NORTH:"1",CENTRAL:"2",SOUTH:"3",EAST:"4",ISLANDS:"5"};
+  for(const x of r.TAIWAN_REGIONS)assert.ok(Object.entries(code.ERP_CHANNEL_REGION).some(([erp,site])=>site===x.code&&erp.length===2&&erp[0]===first[x.group]),x.name+x.group);
+  assert.equal(r.shortRegionName("嘉義縣/市"),"嘉義");assert.equal(r.shortRegionName("臺北市"),"臺北市");
   for(const site of Object.values(code.ERP_CHANNEL_REGION))
     assert.ok([...r.TAIWAN_REGIONS,...r.ERP_EXTRA_REGIONS].some(x=>x.code===site),site);
 });
