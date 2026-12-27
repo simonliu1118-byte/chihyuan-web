@@ -1,9 +1,10 @@
 // Read-only view of CY Web items for 價格觀測室 (CYPriceDesk), reached only through a
 // Cloudflare Service Binding to the named entrypoint `PriceDeskReader` (worker/index.ts);
 // there is no public URL. The returned fields are a fixed list: 品號、品名、規格、單位、停用
-// and the 網路售價 of 蝦皮(1)、MO店+(2)、酷澎(3). Cost, margin, wholesale, store and clinic
+// the 網路售價 of 蝦皮(1)、MO店+(2)、酷澎(3), and the id of the 封面 photo (第 1 張). Cost, margin, wholesale, store and clinic
 // prices are never selected, so they cannot leak (scripts/price-desk-reader.test.mjs).
 import { formatScaled4 } from "../../shared/fixed-point";
+import { itemPhotoKey } from "../../shared/item-photo";
 
 /** Platform ids that 價格觀測室 compares (item_web_platforms 1 蝦, 2 MO, 3 酷). Mapped by id, never by name. */
 export const PRICE_DESK_PLATFORM_IDS = [1, 2, 3] as const;
@@ -17,7 +18,11 @@ export interface PriceDeskItem {
   unit: string;
   active: boolean;
   prices: PriceDeskPrices;
+  /** Id of the 封面 photo, or null without photos. A new upload always gets a new id, so a changed id means a changed cover. */
+  photoId: string | null;
 }
+
+export interface PriceDeskPhoto { photoId: string; contentType: "image/jpeg"; bytes: ArrayBuffer }
 
 export interface PriceDeskPriceChange {
   platformId: PriceDeskPlatformId;
@@ -30,11 +35,12 @@ export interface PriceDeskPriceChange {
 const MAX_ITEMS_PER_CALL = 100;
 const MAX_CHANGES = 500;
 const ITEM_NO_PATTERN = /^[\x21-\x7e]{1,64}$/u;
+const PHOTO_ID_PATTERN = /^[0-9a-f-]{36}$/u;
 
 /** The only columns ever read from `items`. Keep cost / price columns out of this list. */
 export const PRICE_DESK_ITEM_COLUMNS = ["id", "item_no", "name", "spec", "base_unit", "is_active"] as const;
 /** Keys a PriceDeskItem may carry; the test asserts nothing else appears. */
-export const PRICE_DESK_ITEM_KEYS = ["itemNo", "name", "spec", "unit", "active", "prices"] as const;
+export const PRICE_DESK_ITEM_KEYS = ["itemNo", "name", "spec", "unit", "active", "prices", "photoId"] as const;
 
 export function normalizePriceDeskItemNo(value: unknown): string | null {
   if (typeof value !== "string") return null;
@@ -63,6 +69,9 @@ export async function readPriceDeskItems(db: D1Database, rawItemNos: readonly un
     entry[String(row.platform_id) as `${PriceDeskPlatformId}`] = toNumber(row.price);
     byItem.set(row.item_id, entry);
   }
+  const covers = new Map(((await db.prepare(
+    `SELECT item_id, file_id FROM item_photos WHERE item_id IN (${ids.map(() => "?").join(",")}) AND position = 1`,
+  ).bind(...ids).all<{ item_id: number; file_id: string }>()).results ?? []).map(row => [row.item_id, row.file_id]));
   return rows.map(row => ({
     itemNo: row.item_no,
     name: row.name,
@@ -70,7 +79,22 @@ export async function readPriceDeskItems(db: D1Database, rawItemNos: readonly un
     unit: row.base_unit,
     active: row.is_active === 1,
     prices: byItem.get(row.id) ?? emptyPrices(),
+    photoId: covers.get(row.id) ?? null,
   }));
+}
+
+/**
+ * The 320px thumbnail of an item's current 封面, for the side-by-side comparison in 價格觀測室. The bytes go over the
+ * Service Binding only; CY Web still has no public photo address. The caller names both 品號 and photoId, so another
+ * item's photo, the 2nd/3rd photo and a replaced cover all answer null.
+ */
+export async function readPriceDeskPhotoThumb(db: D1Database, bucket: R2Bucket | undefined, rawItemNo: unknown, rawPhotoId: unknown): Promise<PriceDeskPhoto | null> {
+  const itemNo = normalizePriceDeskItemNo(rawItemNo);
+  if (!bucket || !itemNo || typeof rawPhotoId !== "string" || !PHOTO_ID_PATTERN.test(rawPhotoId)) return null;
+  const row = await db.prepare("SELECT p.item_id, p.file_id FROM items i JOIN item_photos p ON p.item_id = i.id AND p.position = 1 WHERE i.item_no = ? AND p.file_id = ?")
+    .bind(itemNo, rawPhotoId).first<{ item_id: number; file_id: string }>();
+  const blob = row ? await bucket.get(itemPhotoKey(row.item_id, row.file_id, true)) : null;
+  return row && blob ? { photoId: row.file_id, contentType: "image/jpeg", bytes: await blob.arrayBuffer() } : null;
 }
 
 const PLATFORM_KEY = /^網路價\/平台(\d+)$/u;

@@ -22,7 +22,7 @@ test('getItemByNo returns only the fixed field list, platforms 1-3 as plain numb
  try{
   await new ItemService(f.db).create(input,context);
   const item=await reader(f).getItemByNo(' PD-001 ');
-  assert.deepEqual(item,{itemNo:'PD-001',name:'合成手套',spec:'M 號',unit:'盒',active:true,prices:{'1':220.5,'2':null,'3':null}});
+  assert.deepEqual(item,{itemNo:'PD-001',name:'合成手套',spec:'M 號',unit:'盒',active:true,prices:{'1':220.5,'2':null,'3':null},photoId:null});
   assert.equal(await reader(f).getItemByNo('NOPE'),null);
   assert.equal(await reader(f).getItemByNo('bad no with spaces'),null);
   assert.equal(await reader(f).getItemByNo(123),null);
@@ -46,6 +46,31 @@ test('no cost, margin, wholesale, store or clinic price ever leaves CY Web',asyn
   const itemQueries=f.queries.filter(q=>/FROM items/.test(q)&&/item_no IN/.test(q));
   assert.ok(itemQueries.length);for(const q of itemQueries)assert.ok(!/cost|store_price|clinic_price|wholesale/.test(q),q);
   assert.deepEqual(await reader(f).getItemsByNos('PD-001'),[]);
+ }finally{f.sql.close()}
+});
+
+test('封面縮圖: only this item\'s current cover, only the thumbnail, bytes over the binding',async()=>{
+ const f=botCenterFixture(),asked=[];
+ try{
+  const {id}=await new ItemService(f.db).create(input,context);
+  const {id:otherId}=await new ItemService(f.db).create({...input,itemNo:'PD-002'},context);
+  const photo=n=>String(n).repeat(8)+'-0000-4000-8000-000000000000',[cover,second,other]=[photo(1),photo(2),photo(3)];
+  const add=(itemId,position,fileId)=>f.sql.prepare("INSERT INTO item_photos VALUES(?,?,?,10,10,9,3,'t',1,'')").run(itemId,position,fileId);
+  add(id,1,cover);add(id,2,second);add(otherId,1,other);
+  const files={async get(key){asked.push(key);return {arrayBuffer:async()=>Uint8Array.of(255,216,255).buffer}}};
+  const desk=new PriceDeskReader({},{DB:f.db,ITEM_FILES:files});
+  assert.deepEqual((await desk.getItemsByNos(['PD-001','PD-002'])).map(i=>[i.itemNo,i.photoId]).sort(),[['PD-001',cover],['PD-002',other]]);
+  const thumb=await desk.getPhotoThumb(' PD-001 ',cover);
+  assert.deepEqual([thumb.photoId,thumb.contentType,[...new Uint8Array(thumb.bytes)]],[cover,'image/jpeg',[255,216,255]]);
+  assert.deepEqual(asked,['items/'+id+'/'+cover+'-thumb.jpg']);
+  // Another item's photo, the 2nd photo, a replaced cover and malformed ids never reach the bucket.
+  for(const [no,p] of [['PD-001',other],['PD-001',second],['PD-001',photo(9)],['PD-001','../x'],['PD-001',null],['MISSING',cover],[null,cover]])assert.equal(await desk.getPhotoThumb(no,p),null);
+  assert.equal(asked.length,1);
+  assert.equal(await reader(f).getPhotoThumb('PD-001',cover),null,'no bucket bound');
+  // Replacing the cover changes the id, which is how 價格觀測室 knows to look again.
+  f.sql.prepare('UPDATE item_photos SET file_id=? WHERE file_id=?').run(photo(4),cover);
+  assert.equal((await desk.getItemByNo('PD-001')).photoId,photo(4));
+  assert.equal(await desk.getPhotoThumb('PD-001',cover),null);
  }finally{f.sql.close()}
 });
 

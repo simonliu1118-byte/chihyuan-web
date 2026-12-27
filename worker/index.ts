@@ -35,7 +35,7 @@ import {deliverReviewPushes,cleanupReviewPushes,type BotPushEnv} from "./bot/rev
 import { runErpHousekeeping } from "./http/erp-housekeeping";
 import { failure, success } from "./http/response";
 import { updateProgramCatalog } from "./programs/release-catalog";
-import { readPriceDeskItems, readPriceDeskPriceChanges, type PriceDeskItem, type PriceDeskPriceChange } from "./item/item-price-desk-reader";
+import { readPriceDeskItems, readPriceDeskPhotoThumb, readPriceDeskPriceChanges, type PriceDeskItem, type PriceDeskPhoto, type PriceDeskPriceChange } from "./item/item-price-desk-reader";
 import { replacePriceDeskAlerts, type PriceDeskAlertResult } from "./item/item-price-desk-alerts";
 
 interface Env extends IdentityRuntimeEnv, BackupRuntimeEnv, ErpBridgeEnv, CyInvoiceRecoveryEnv, BotPushEnv {
@@ -154,7 +154,7 @@ async function routeRequest(request: Request, env: Env, url: URL,ctx?:ExecutionC
 
 /**
  * 價格觀測室 reads items through a Service Binding to this named entrypoint (RPC only, no
- * public route). Read-only, fixed field list without cost / margin / wholesale prices.
+ * public route). Read-only, fixed field list without cost / margin / wholesale prices, plus the 封面 thumbnail.
  */
 export class PriceDeskReader extends WorkerEntrypoint<Env> {
   async getItemByNo(itemNo: string): Promise<PriceDeskItem | null> {
@@ -165,6 +165,10 @@ export class PriceDeskReader extends WorkerEntrypoint<Env> {
   }
   async getPriceChanges(itemNo: string): Promise<PriceDeskPriceChange[]> {
     return readPriceDeskPriceChanges(this.env.DB, itemNo);
+  }
+  /** 封面縮圖（V0.34.40）: the bytes of one thumbnail, or null when it is not this item's current cover. */
+  async getPhotoThumb(itemNo: string, photoId: string): Promise<PriceDeskPhoto | null> {
+    return readPriceDeskPhotoThumb(this.env.DB, this.env.ITEM_FILES, itemNo, photoId);
   }
 }
 
