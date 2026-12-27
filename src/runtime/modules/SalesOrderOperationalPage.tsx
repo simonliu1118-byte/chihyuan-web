@@ -3,7 +3,8 @@ import { DateInput } from "../../ui/forms/DateInput";
 import {Field,CheckField,FormSection} from "../../ui/forms/Field";
 import { formatItem } from "../../ui/foundation/format";
 import { formatDate } from "../../ui/foundation/format";
-import { StatusFilter } from "../../ui/data/StatusFilter";
+import { FilterMenu } from "../../ui/data/FilterMenu";
+import { ListTools } from "../../ui/data/ListTools";
 import { orderTone } from "./status-flow";
 import { StatusChip } from "../../ui/primitives/StatusChip";
 import { usePendingAction } from "../../ui/feedback/usePendingAction";
@@ -528,22 +529,13 @@ export function SalesOrderOperationalPage() {
 
       <div className="cy-md cy-order-workspace" data-pane={pane.pane}>
         <section className="cy-op-panel cy-md-list" aria-label="工單清單">
-          {compact?<DataViewToolbar searchValue={query} onSearchChange={setQuery} searchLabel="搜尋工單"
-           searchPlaceholder="搜尋工單、ERP 單號、客戶"
-           filters={<StatusFilter label="工單狀態" value={statusFilter} onChange={setStatusFilter} counts={statusCounts}
-             options={(Object.keys(statusText) as (keyof typeof statusText)[]).map(code=>({code,label:statusText[code],tone:orderTone[code]}))}/>}
-           activeFilterCount={statusFilter?1:0}
-           actions={<button type="button" className="cy-op-button primary" disabled={busy} onClick={()=>void startCreate()}>＋ 新增工單</button>}
-           resultSummary={loadingList?"載入中":paging.hasMore?`已載入 ${rows.length} 筆，還有更多`:`共 ${rows.length} 筆`}/>
-          :          <div className="cy-md-toolbar">
-            <div className="cy-md-toolbar-lead">
-              <button type="button" className="cy-op-button primary" disabled={busy} onClick={() => void startCreate()}>＋ 新增工單</button>
-              <input className="cy-op-input" type="search" aria-label="搜尋工單" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜尋工單、ERP 單號、客戶" />
-            </div>
-            <StatusFilter label="工單狀態" value={statusFilter} onChange={setStatusFilter} counts={statusCounts}
-              options={(Object.keys(statusText) as (keyof typeof statusText)[]).map((code) => ({ code, label: statusText[code], tone: orderTone[code] }))} />
-            <div className="cy-md-count">{loadingList ? <Loading inline /> : (paging.hasMore ? `已載入 ${rows.length} 筆，還有更多` : `共 ${rows.length} 筆`)}</div>
-          </div>}
+          <ListTools create={{ label: "＋ 新增工單", disabled: busy, onClick: () => void startCreate() }}
+            search={{ value: query, onChange: setQuery, label: "搜尋工單", placeholder: "工單、ERP 單號、客戶" }}
+            count={rows.length} hasMore={paging.hasMore} loading={loadingList}>
+            <FilterMenu label="狀態" value={statusFilter ? statusFilter.split(",") : []} onChange={codes => setStatusFilter(codes.join(","))}
+              sections={[{ key: "status", label: "狀態", groups: [{ key: "all", options: (Object.keys(statusText) as (keyof typeof statusText)[]).map(code => ({
+                value: code, label: statusText[code], view: <><StatusChip tone={orderTone[code]}>{statusText[code]}</StatusChip><span className="cy-filter-menu-count">{statusCounts?.[code] ?? 0}</span></> })) }] }]} />
+          </ListTools>
           <div className="cy-op-list">
             {rows.map(row=><ResultRow key={row.id} lead={formatDate(row.orderDate)} name={row.customerNameSnapshot}
               status={<StatusChip tone={orderTone[row.statusCode]}>{statusText[row.statusCode]}</StatusChip>}
