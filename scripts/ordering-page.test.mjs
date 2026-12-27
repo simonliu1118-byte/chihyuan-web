@@ -25,6 +25,8 @@ const stubs = {
   "../../ui/actions/IconButton": `export function IconButton(){return null}`,
   "../../ui/actions/icons": `export const Icons={edit:null,remove:null}`,
   "../../ui/overlays/SidePanel": `export function SidePanel(){return null}`,
+  "../../ui/data/FilterMenu": `export function FilterMenu(){return null}; export const NO_PERIOD={from:"",to:""}`,
+  "../../ui/data/ListTools": `export function ListTools(){return null}; export function CycleButton(){return null}`,
   "./RestockAssist": `export function RestockAssist(){return null}`,
   "./useErpJob": `export const ErpPageVisibleContext={}; export function useErpJob(){return {result:null,busy:false}}; export const recentJobs=async()=>[]; export const runningStatus=s=>s==="QUEUED"||s==="RUNNING"`,
   "../../ui/foundation/useCompactLayout": `export const useCompactLayout=()=>Boolean(globalThis.orderingPageCompact);`,
@@ -421,7 +423,7 @@ test("phone opens pending first through ModuleSections and preserves the origina
  assert.equal(page.nodes.some(n=>n.props?.className==="cy-ordering-tabbar"),false);
  nav().props.onChange("history");await page.tick();
  assert.equal(nav().props.value,"history");
- assert.ok(page.nodes.some(n=>n.type?.name==="DataViewToolbar"));
+ assert.ok(page.nodes.some(n=>n.type?.name==="ListTools"));
  nav().props.onChange("pending");await page.tick();
  assert.equal(nav().props.value,"pending");
  assert.equal(page.nodes.some(n=>n.type?.name==="MasterDetailBack"),false);
@@ -446,22 +448,25 @@ test("phone source choices use shared ListRow without changing the draft API or 
  assert.equal(globalThis.orderingPageMobilePane,"list");
 });
 
-test("phone history uses DataViewToolbar filters while desktop retains its original controls",async()=>{
- const phone=mount(normalTransport,{},true);await phone.tick();
- phone.nodes.find(n=>n.type?.name==="ModuleSections").props.onChange("history");await phone.tick();
- const toolbar=phone.nodes.find(n=>n.type?.name==="DataViewToolbar");
- assert.ok(toolbar);
- assert.equal(toolbar.props.activeFilterCount,0);
- assert.equal(toolbar.props.searchValue,"");
- const labels=descendants(toolbar.props.filters).filter(n=>n.props?.label).map(n=>n.props.label);
- assert.ok(labels.includes("叫貨狀態"));
- assert.ok(labels.includes("篩選叫貨來源"));
- phone.dispose();
- const desktop=mount(normalTransport);await desktop.tick();
- const advanced=desktop.nodes.find(n=>n.props?.className==="cy-ordering-history-advanced");
- assert.ok(advanced);
- assert.ok(desktop.nodes.some(n=>n.props?.className==="cy-ordering-tabbar"));
- assert.equal(desktop.nodes.some(n=>n.type?.name==="DataViewToolbar"),false);
+test("phone and desktop history share one toolbar: search, 篩選 (狀態, 來源, 期間) on the left, 未結案／全部 on the right",async()=>{
+ for(const compact of [true,false]){
+  const page=mount(normalTransport,{},compact);await page.tick();
+  if(compact){page.nodes.find(n=>n.type?.name==="ModuleSections").props.onChange("history");await page.tick()}
+  const at=name=>page.nodes.findIndex(n=>n.type?.name===name),tools=page.nodes[at("ListTools")],menu=()=>page.nodes[at("FilterMenu")].props,cycle=()=>page.nodes[at("CycleButton")].props;
+  assert.equal(tools.props.search.value,"");assert.ok(at("FilterMenu")<at("CycleButton"),"篩選在左、全部切換在右");
+  assert.equal(page.nodes.some(n=>n.type?.name==="DataViewToolbar"),false);
+  assert.equal(page.nodes.some(n=>n.props?.className==="cy-ordering-tabbar"),!compact);
+  assert.deepEqual(menu().sections.map(s=>s.label),["狀態","來源"]);assert.ok(menu().period);assert.equal(cycle().value,"open");
+  menu().onChange(["CLOSED","f:1","f:3"]);await page.tick();
+  assert.equal(cycle().value,"all","勾了狀態時只看勾的");assert.deepEqual(menu().value,["CLOSED","f:1","f:3"]);
+  menu().period.onChange({from:"2026-12-01",to:"2026-12-24"});await page.tick();
+  menu().onChange(["f:1","f:3"]);await page.tick();assert.equal(cycle().value,"open","清掉狀態回到未結案");
+  cycle().onChange("all");await page.tick();assert.equal(cycle().value,"all");
+  await new Promise(done=>setTimeout(done,350));await page.tick();
+  const asked=page.calls.map(c=>c.path).filter(x=>x.includes("history=1")).at(-1);
+  assert.match(asked,/from=2026-12-01&to=2026-12-24&sourceId=1&sourceId=3$/);
+  page.dispose();
+ }
 });
 
 test("an order opened from the left list can 結掉 a waiting line in place",async()=>{

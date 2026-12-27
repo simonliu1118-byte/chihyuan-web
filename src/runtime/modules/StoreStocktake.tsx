@@ -10,6 +10,9 @@ import {useFeedback,useFeedbackMessage} from "../../ui/feedback/FeedbackProvider
 import {StatusChip} from "../../ui/primitives/StatusChip";
 import {ResultRow} from "../../ui/data/ResultRow";
 import {DataViewToolbar} from "../../ui/data/DataViewToolbar";
+import {FilterMenu,NO_PERIOD} from "../../ui/data/FilterMenu";
+import {ListTools} from "../../ui/data/ListTools";
+import {statusSection} from "../../ui/data/list-filters";
 import {formatDate,formatDateTime} from "../../ui/foundation/format";
 import type {StatusTone} from "./status-flow";
 import {enterAdvancesFields,enterAdvancesThenSubmits} from "../../ui/foundation/enter-advance";
@@ -44,13 +47,14 @@ const STOCKTAKE_STATUS_TONE:Record<StocktakeStatus,StatusTone>={
  IGNORED:"neutral",COUNTING:"info",RECOUNTING:"warning",WRITING:"info",WRITE_FAILED:"danger",ERP_CONFIRMED:"success"
 };
 
+const SHEET_STATUSES=["COUNTING","RECOUNTING","WRITING","WRITE_FAILED","ERP_CONFIRMED"] as const;
 const sheetDateLabel=(s:StocktakeSheet)=>s.sheetDate?formatDate(s.sheetDate)+"盤點":"尚無日期";
 /** 清單標籤只有 62px 寬：這兩個狀態去掉空格、縮成 11px 才放得下一行；明細標題仍用完整文字。 */
 const LIST_STATUS_LABELS:Partial<Record<StocktakeSheet["status"],string>>={WRITING:"寫回ERP中",ERP_CONFIRMED:"ERP已確認"};
 export function StoreStocktake({role}:{role:string}){
  const manager=isAdmin(role);
  const compact=useCompactLayout(),pane=useMasterDetailPane();
- const [sheetSearch,setSheetSearch]=useState("");
+ const [sheetSearch,setSheetSearch]=useState(""),[sheetStatus,setSheetStatus]=useState<readonly string[]>([]),[sheetPeriod,setSheetPeriod]=useState(NO_PERIOD);
  const [sheets,setSheets]=useState<StocktakeSheet[]|null>(null);
  const [ignored,setIgnored]=useState<{sheetNo:string;createdAt:string}[]>([]);
 
@@ -140,13 +144,11 @@ export function StoreStocktake({role}:{role:string}){
    void loadSheets().then(()=>selectedRef.current?loadDetail(selectedRef.current):null).catch(()=>undefined);
  },[job.result,loadSheets,loadDetail]);
 
- const listActions=<div className="cy-stocktake-list-buttons">
-  <button type="button" className="cy-op-button compact primary" disabled={busy||job.busy} onClick={()=>void update()}>同步ERP盤點單</button>
-  {manager?<button type="button" className="cy-op-button compact" onClick={()=>setIgnoreForm("")}>設定忽略底稿</button>:null}
-  <button type="button" className="cy-op-button compact" onClick={()=>setRecordsOpen(true)}>盤點紀錄</button>
- </div>;
  const currentSheet=detail?.sheet;
- const shownSheets=(sheets??[]).filter(sh=>{const q=sheetSearch.trim().toLowerCase();
+ const sheetCounts:Record<string,number>={};for(const sh of sheets??[])sheetCounts[sh.status]=(sheetCounts[sh.status]??0)+1;
+ const shownSheets=(sheets??[]).filter(sh=>{const q=sheetSearch.trim().toLowerCase(),day=sh.sheetDate??"";
+  if(sheetStatus.length&&!sheetStatus.includes(sh.status))return false;
+  if(sheetPeriod.from&&day<sheetPeriod.from||sheetPeriod.to&&(!day||day>sheetPeriod.to))return false;
   return !q||sh.sheetNo.toLowerCase().includes(q)||(sh.sheetDate??"").includes(q)||sheetDateLabel(sh).includes(q)});
  const recountCells=detail?.locationCounts.filter(cell=>!detail.lines.find(l=>l.lineKey===cell.sourceLineKey)?.locked)??[];
  const filledCount=currentSheet?.status==="RECOUNTING"
@@ -298,19 +300,18 @@ export function StoreStocktake({role}:{role:string}){
   {job.result&&(job.result.status==="QUEUED"||job.result.status==="RUNNING")?<div className="cy-op-panel"><ErpJobStatus result={job.result}/></div>:null}
   <div className="cy-md cy-stocktake-md" data-pane={pane.pane}>
    <nav className="cy-op-panel cy-md-list cy-stocktake-sheets" aria-label="盤點單清單">
-    {compact?<DataViewToolbar searchValue={sheetSearch} onSearchChange={setSheetSearch} searchLabel="搜尋盤點單清單"
-      searchPlaceholder="搜尋單號、日期" actions={listActions} resultSummary={"共 "+shownSheets.length+" 筆"}/>
-    :<div className="cy-md-toolbar">
-      <input className="cy-op-input" type="search" aria-label="搜尋盤點單清單" placeholder="搜尋單號、日期" value={sheetSearch} onChange={e=>setSheetSearch(e.target.value)}/>
-      {listActions}
-      <div className="cy-md-count">共 {shownSheets.length} 筆</div>
-    </div>}
+    <ListTools create={{label:"同步ERP",disabled:busy||job.busy,onClick:()=>void update()}}
+     search={{value:sheetSearch,onChange:setSheetSearch,label:"搜尋盤點單清單",placeholder:"單號、日期"}} count={shownSheets.length}>
+     <FilterMenu value={sheetStatus} onChange={setSheetStatus} period={{value:sheetPeriod,onChange:setSheetPeriod}}
+      sections={[statusSection(SHEET_STATUSES.map(code=>({code,label:LIST_STATUS_LABELS[code]??STOCKTAKE_LABELS[code],tone:STOCKTAKE_STATUS_TONE[code]})),sheetCounts)]}/>
+     <button type="button" className="cy-op-button" onClick={()=>setRecordsOpen(true)}>盤點紀錄</button>
+    </ListTools>
     {sheets===null?<Loading/>:null}
     <div className="cy-op-list cy-stocktake-list">
      {shownSheets.map(s=><ResultRow key={s.sheetNo} lead={s.sheetDate?formatDate(s.sheetDate):"尚無日期"} name={s.sheetNo}
        status={<StatusChip tone={STOCKTAKE_STATUS_TONE[s.status]}>{LIST_STATUS_LABELS[s.status]??STOCKTAKE_LABELS[s.status]}</StatusChip>} tight={s.status in LIST_STATUS_LABELS}
        selected={s.sheetNo===selected} onClick={()=>{setSelected(s.sheetNo);if(compact)pane.open()}}/>)}
-     {sheets?.length===0?<p className="cy-op-empty">尚無盤點單。請按「同步ERP盤點單」取得底稿。</p>:null}
+     {sheets?.length===0?<p className="cy-op-empty">尚無盤點單。請按「同步ERP」取得底稿。</p>:null}
      {sheets&&sheets.length>0&&!shownSheets.length?<p className="cy-op-empty">沒有符合條件的盤點單。</p>:null}
     </div>
    </nav>
@@ -434,7 +435,7 @@ export function StoreStocktake({role}:{role:string}){
     {history.rows.length? <ul>{history.rows.map(h=><li key={h.id}>{date(h.at)} {h.actorName}：{h.field} {h.beforeValue??"未填"} → {h.afterValue??"空"}</li>)}</ul>:
      <p>尚無修改紀錄。</p>}
    </Dialog>:null}
-  {recordsOpen?<StocktakeRecordsDialog onClose={()=>setRecordsOpen(false)}/>:null}
+  {recordsOpen?<StocktakeRecordsDialog onIgnore={manager?()=>setIgnoreForm(""):undefined} onClose={()=>setRecordsOpen(false)}/>:null}
   {confirmationDialog}
  </section>;
 }

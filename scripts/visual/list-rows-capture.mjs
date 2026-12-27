@@ -47,7 +47,7 @@ const plain={"/customers/lookups":{actor:{appMemberId:1,employeeNo:"A001",displa
  "/orders/lookups":{actor:{appMemberId:1},customers:[],items:[],employees:[]},"/defects/lookups":{actor:{appMemberId:1},customers:[],items:[],employees:[]},
  "/worklogs/configuration":{actorId:1,canReview:true,people:[{id:1,name:"王小明",enabled:true}],categories:[],types:[],platforms:[],scoringRows:[]},
  "/outsourcing/lookups":{items:[],contractors:[]},"/outsourcing/stock":{items:[],stockRevision:null},"/outsourcing/stock/groups":{items:[]},
- "/ordering/sources":[],"/ordering/pending":[],"/ordering/drafts/open":{drafts:[],order:null},"/ordering/vendors/status":[],"/ordering/preferences/vendors":[],"/hr/lookups":{stores:[],members:[],jobTitles:[]}};
+ "/ordering/sources":[["台中","GENERAL"],["桃園","GENERAL"],["一般中國貨","CN_REGULAR"],["自訂中國貨","CN_CUSTOM"],...["示範印刷廠","示範包材行","示範醫療器材","示範拔罐器材行","示範針灸用品","示範模型公司","示範書局","示範紙器廠","示範塑膠工業","示範貿易公司","示範床業","示範五金行"].map(x=>[x,"VENDOR"])].map(([name,kind],i)=>({id:i+1,name,kind,conditions:"",paymentTerms:"",sortOrder:i,isActive:i!==15,version:1})),"/ordering/pending":[],"/ordering/drafts/open":{drafts:[],order:null},"/ordering/vendors/status":[],"/ordering/preferences/vendors":[],"/hr/lookups":{stores:[],members:[],jobTitles:[]}};
 const bare=new Set(["/ordering/orders","/store/stocktake"]);
 const shots=[["customer"],["item"],["sales"],["defect"],["worklog"],["ordering",/^叫貨(單|紀錄)/],["stocktake"],["outsourcing"],["outsourcing",/^對帳/,"statements"],["outsourcing",/^協力廠商/,"contractors"],["outsourcing",/^BOM/,"boms"],["hr"],["supplier"]];
 const vite=spawn(process.execPath,[root+"node_modules/.bin/vite",root+"scripts/visual","--config",root+"scripts/visual/vite.config.ts","--port",String(port)],{cwd:root,stdio:"ignore"});
@@ -65,9 +65,8 @@ try{
    if(process.env.DEBUG)console.log("未回應",path);});
   await p.goto(origin+"/list-rows.html?page="+page);await p.waitForTimeout(900);
   if(tab){const target=p.getByRole("tab",{name:tab}).or(p.getByRole("button",{name:tab})).filter({visible:true}).first();if(await target.count())await target.click();else{const s=p.locator("select").filter({visible:true}).first();const o=!await s.count()?null:await s.locator("option").evaluateAll((els,re)=>els.find(e=>new RegExp(re).test(e.textContent))?.value,tab.source);if(o)await s.selectOption(o)}await p.waitForTimeout(600)}
-  // 讓清單列出全部：叫貨按「顯示全部」，代工單、協力廠商、BOM 把「未結案／使用中」換到「全部」。
-  const all=p.getByRole("button",{name:"顯示全部"}).filter({visible:true});if(await all.count()){await all.first().click();await p.waitForTimeout(400)}
-  if(["outsourcing","contractors","boms"].includes(name))for(let i=0;i<2;i++){const c=p.locator(".cy-cycle-button").filter({visible:true});if((await c.innerText()).trim()==="全部")break;await c.click()}
+  // 讓清單列出全部：叫貨、代工單、協力廠商、BOM 把「未結案／使用中」換到「全部」。
+  if(["ordering","outsourcing","contractors","boms"].includes(name))for(let i=0;i<2;i++){const c=p.locator(".cy-cycle-button").filter({visible:true});if((await c.innerText()).trim()==="全部")break;await c.click()}
   const rows=p.locator(".cy-result-row").filter({visible:true});
   if(!await rows.count()){bad++;console.log("沒有清單列",name,width);await p.screenshot({path:`${out}/${name}-${width}-empty.png`});await p.close();continue}
   if(width>820){await rows.first().click();await p.waitForTimeout(300);await p.mouse.move(0,0)}
@@ -95,12 +94,14 @@ try{
    for(let i=0;i<Math.max(1,await tabs.count());i++){if(await tabs.count())await tabs.nth(i).click();
     const dates=menu.locator(".cy-filter-menu-period");
     if(await dates.count()){await menu.getByRole("textbox",{name:"起日"}).fill("20261201");await menu.getByRole("textbox",{name:"迄日"}).fill("20261224");await p.waitForTimeout(400);
-     if(!asked.some(q=>/2026-12-01/.test(q.toString())&&/2026-12-24/.test(q.toString()))){bad++;console.log("沒有送出期間",name)}
+     if(name==="stocktake"){if(!/共 2 筆/.test(await tools.innerText())){bad++;console.log("盤點期間沒有篩選",await tools.innerText())}}
+     else if(!asked.some(q=>/2026-12-01/.test(q.toString())&&/2026-12-24/.test(q.toString()))){bad++;console.log("沒有送出期間",name)}
      await p.screenshot({path:`${out}/${name}-period-${width}.png`});await menu.getByRole("button",{name:"開啟日期選擇器"}).last().click();await p.waitForTimeout(200);
      if(await menu.locator(".cy-date-calendar").evaluate(e=>{const r=e.getBoundingClientRect();return r.right>innerWidth||r.bottom>innerHeight})){bad++;console.log("日曆出界",name,width)}
      await p.screenshot({path:`${out}/${name}-calendar-${width}.png`});await p.keyboard.press("Escape");if(!await menu.count()){bad++;console.log("按 Esc 連篩選一起關了",name)}continue}
     const boxes=menu.locator(".cy-filter-menu-body input");await boxes.nth(0).check();if(await boxes.count()>1)await boxes.nth(1).check();await p.waitForTimeout(400);
     const box=await menu.evaluate(e=>({寬:e.offsetWidth,高:e.offsetHeight,出界:e.getBoundingClientRect().right>innerWidth||e.getBoundingClientRect().bottom>innerHeight,擠出:[...e.querySelectorAll(".cy-filter-menu-body,.cy-f-check")].filter(x=>x.scrollWidth>x.clientWidth+1).length}));
+    const gap=await tools.locator(".cy-list-tool[aria-haspopup]").evaluate(e=>document.querySelector(".cy-filter-menu").getBoundingClientRect().top-e.getBoundingClientRect().bottom);if(Math.abs(gap-4)>1){bad++;console.log("視窗沒有貼著按鈕",name,width,gap)}
     if(box.出界||box.擠出)bad++;console.log("篩選",name,width,JSON.stringify(box));await p.screenshot({path:`${out}/${name}-open${i||""}-${width}.png`})}
    if(name==="sales"&&!asked.some(q=>q.getAll("statusCode").join()==="created,issued")){bad++;console.log("沒有送出複選狀態")}
    await p.mouse.click(5,5);

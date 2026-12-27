@@ -29,19 +29,17 @@ test("stocktake picker follows ordering list with date between sheet number and 
  assert.doesNotMatch(stocktake,/列已填寫<\/small>/);
  assert.match(stocktake,/cy-md cy-stocktake-md/);
  assert.match(stocktake,/cy-op-panel cy-md-list cy-stocktake-sheets/);
- assert.match(stocktake,/cy-md-toolbar[\s\S]*?共 \{shownSheets\.length\} 筆/);
- assert.match(stocktake,/搜尋單號、日期/);
+ assert.match(stocktake,/placeholder:"單號、日期"\}\} count=\{shownSheets\.length\}/);
  assert.doesNotMatch(stocktake,/cy-stocktake-actionbar/,"buttons live in the list toolbar, not a row above the layout");
- // User 2026-12-16: search on its own row, then the three text buttons in one row, then 共 N 筆.
- assert.match(stocktake,/className="cy-op-button compact primary"[^\n]*>同步ERP盤點單</);
- assert.match(stocktake,/className="cy-op-button compact"[^\n]*>設定忽略底稿</);
- assert.match(stocktake,/className="cy-op-button compact"[^\n]*>盤點紀錄</);
- assert.match(stocktake,/<div className="cy-md-toolbar">\s*<input className="cy-op-input" type="search"[^\n]*\n\s*\{listActions\}\n\s*<div className="cy-md-count">/);
- assert.doesNotMatch(stocktake,/cy-md-toolbar-lead/);
+ // 使用者 2026-12-28：與其他清單同一種兩列；設定忽略底稿移到盤點紀錄視窗（限盤點管理權）。
+ assert.match(stocktake,/<ListTools create=\{\{label:"同步ERP",disabled:busy\|\|job\.busy/);
+ assert.match(stocktake,/<FilterMenu value=\{sheetStatus\}[\s\S]*?period=\{\{value:sheetPeriod[\s\S]*?>盤點紀錄<\/button>\s*<\/ListTools>/);
+ assert.match(readFileSync(new URL("../src/runtime/modules/StocktakeRecordsDialog.tsx",import.meta.url),"utf8"),/onIgnore\?<button[^\n]*>設定忽略底稿<\/button>:null/);
+ assert.doesNotMatch(stocktake,/cy-md-toolbar/);
 });
 
 test("ignore setup dialog is compact, has inline add and uses ordering table styles",()=>{
- assert.match(stocktake,/>設定忽略底稿<\/button>/);
+ assert.match(stocktake,/onIgnore=\{manager\?\(\)=>setIgnoreForm\(""\):undefined\}/);
  assert.match(stocktake,/className="cy-stocktake-ignore-dialog"/);
  assert.match(stocktake,/className="cy-stocktake-ignore-input"/);
  assert.match(stocktake,/>新增<\/button>/);
@@ -142,8 +140,6 @@ test("ERP book quantities appear in desktop and mobile only after first-count re
  assert.match(css,/\.cy-stocktake-batch-inline\{display:flex;align-items:center;gap:4px;min-width:0;white-space:nowrap\}/);
 });
 
-test("V0.33.55: one-line sheet rows at every width, buttons fill the search width",()=>{
+test("V0.33.55: one-line sheet rows at every width",()=>{
  assert.doesNotMatch(stocktake,/<ListRow/,"narrow screens use the same one-line row as 叫貨 desktop");
- const css=readFileSync(new URL("../src/runtime/modules/store.css",import.meta.url),"utf8");
- assert.match(css,/\.cy-stocktake-list-buttons \.cy-op-button\{flex:1 1 auto/);
 });

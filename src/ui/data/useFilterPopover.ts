@@ -23,6 +23,12 @@ export function useFilterPopover() {
     if (over > 0) node.style.left = Math.max(8, box.left - over) + "px";
     node.querySelector<HTMLInputElement>("input")?.focus({ preventScroll: true });
   }, [open]);
+  // 勾選後清單變短、按鈕位置有變時，視窗跟著按鈕上下移動。
+  useLayoutEffect(() => {
+    if (!box || !button.current) return;
+    const top = button.current.getBoundingClientRect().bottom + 4;
+    if (Math.abs(top - box.top) > 1) setBox({ ...box, top, maxHeight: Math.max(200, window.innerHeight - top - 12) });
+  });
   const toggle = () => {
     if (open || !button.current) { setBox(null); return; }
     const at = button.current.getBoundingClientRect(), top = at.bottom + 4;

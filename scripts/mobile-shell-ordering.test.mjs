@@ -50,15 +50,10 @@ test("phone ordering uses shared bottom sections, pending first, and the origina
  assert.match(ordering,/!compact\?<div className="cy-ordering-tabbar">/);
 });
 
-test("phone filters are shared DataViewToolbar controls, desktop remains unchanged",()=>{
- assert.match(ordering,/<DataViewToolbar searchValue=\{search\}/);
- assert.match(ordering,/filters=\{historyFilterControls\}/);
- assert.match(ordering,/activeFilterCount=\{\[!openOnly,status,sourceFilter,from,to\]/);
- assert.match(ordering,/<StatusFilter label="叫貨狀態"/);
- assert.match(ordering,/<OrderingSourcePicker sources=\{sources\}/);
- assert.match(ordering,/aria-label="起日"/);
- assert.match(ordering,/aria-label="迄日"/);
- assert.match(ordering,/className="cy-ordering-history-advanced"\>\{historyFilterControls\}/);
+test("phone and desktop share ListTools with one 篩選 menu and the 未結案／全部 button",()=>{
+ assert.match(ordering,/<ListTools search=\{\{value:search,onChange:setSearch/);
+ assert.match(ordering,/<FilterMenu value=[\s\S]*?period=\{\{value:period,onChange:setPeriod\}\}[\s\S]*?<CycleButton label="叫貨單範圍"/);
+ assert.doesNotMatch(ordering,/DataViewToolbar|OpenOnlyToggle|StatusFilter|cy-md-toolbar/);
 });
 
 test("all mobile destinations retain original page authority and unsaved guard",()=>{
@@ -98,12 +93,10 @@ test("phone top bar: ≡ and the left drawer come from the shared <cy-side-nav> 
  assert.match(shell,/compact \? \[\{ key: "home", items: \[\{ key: "home", label: "首頁", href: "#home" \}\] \}/);
  assert.match(read("src/ui/shell/navigation-icons.ts","utf8"),/"bot-center": \[/);
 });
-test("ordering toolbar routes history filtering through DataViewToolbar and keeps the same filter state",()=>{
- assert.match(ordering,/searchValue=\{search\} onSearchChange=\{setSearch\}/);
- assert.match(ordering,/beforeSearch=\{<OpenOnlyToggle value=\{openOnly\}/);
- assert.match(ordering,/activeFilterCount=\{\[!openOnly,status,sourceFilter,from,to\]/);
- assert.match(ordering,/\{compact\?<DataViewToolbar/);
- assert.match(ordering,/<div className="cy-md-toolbar-lead">/);
+test("ordering 篩選 keeps status, source and period together",()=>{
+ assert.match(ordering,/statusSection\(\(\["SENT","PARTIAL","CLOSED","VOID"\]/);
+ assert.match(ordering,/label:"來源",groups:\[\{key:"own",options:sourceOptions\(false\)\},\{key:"vendor",options:sourceOptions\(true\)\}\]/);
+ assert.match(ordering,/for\(const id of sourceFilter\)query\.append\("sourceId",id\)/);
 });
 
 test("pending rows use the shared cy-rt-list presentation, one 登記到貨 per source and per-line 指定結案",()=>{

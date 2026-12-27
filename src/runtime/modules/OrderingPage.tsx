@@ -1,6 +1,8 @@
 import {useRowReorder} from "../../ui/actions/useRowReorder";
 import { DateInput } from "../../ui/forms/DateInput";
-import {OpenOnlyToggle} from "../../ui/data/OpenOnlyToggle";
+import {CycleButton,ListTools} from "../../ui/data/ListTools";
+import {FilterMenu,NO_PERIOD} from "../../ui/data/FilterMenu";
+import {statusSection} from "../../ui/data/list-filters";
 import {Field,FormSection} from "../../ui/forms/Field";
 import {OrderingReceiptDialog,type ReceiptSubmission} from "./OrderingReceiptDialog";
 import {batchFormRows,type ReceiptFormRow} from "../../../shared/ordering-receipt-form";
@@ -9,7 +11,6 @@ import {CompactTable} from "../../ui/data/CompactTable";
 import {useCompactLayout} from "../../ui/foundation/useCompactLayout";
 import {apiRequest,ApiClientError} from "../../api/client";
 import {MasterDetailBack,MasterDetailEmpty,useMasterDetailPane} from "../../ui/layout/MasterDetail";
-import {StatusFilter} from "../../ui/data/StatusFilter";
 import {StatusChip} from "../../ui/primitives/StatusChip";
 import type {StatusTone} from "./status-flow";
 import {useConfirmation} from "../../ui/overlays/useConfirmation";
@@ -22,7 +23,6 @@ import {Icons} from "../../ui/actions/icons";
 import {RestockAssist} from "./RestockAssist";
 import {ErpPageVisibleContext,recentJobs,runningStatus,useErpJob} from "./useErpJob";
 import {Loading} from "../../ui/feedback/Loading";
-import {OrderingSourcePicker} from "../../ui/OrderingSourcePicker";
 import {FeedbackBanner,useFeedbackMessage} from "../../ui/feedback/FeedbackProvider";
 import {enterAdvancesFields} from "../../ui/foundation/enter-advance";
 import {OrderingGrid,type GridLine,type OrderingGridEditor,type OrderingGridState} from "../../ui/OrderingGrid";
@@ -32,7 +32,6 @@ import {ListRow} from "../../ui/mobile/ListRow";
 import {ResultRow} from "../../ui/data/ResultRow";
 import {ActionBar} from "../../ui/mobile/ActionBar";
 import {OverflowMenu} from "../../ui/mobile/OverflowMenu";
-import {DataViewToolbar} from "../../ui/data/DataViewToolbar";
 import {SegmentedControl} from "../../ui/primitives/SegmentedControl";
 import {CnPurchasePanel,type CnOrder} from "./CnPurchasePanel";
 import {OrderingLinePhoto} from "./OrderingLinePhoto";
@@ -75,6 +74,7 @@ function applyRevise(line:ReviseLine,patch:Partial<GridLine>):ReviseLine{
  next.quantity=parseQuantity(next.quantityText).quantity;
  return next;
 }
+const ORDER_SCOPES=[{value:"open",label:"未結案"},{value:"all",label:"全部"}] as const;
 const STATUS_TONE:Record<string,StatusTone>={DRAFT:"neutral",SENT:"info",PARTIAL:"warning",CLOSED:"success",VOID:"danger"};
 const call=<T,>(path:string,method="GET",json?:unknown)=>apiRequest<T>(ROOT+path,{method,json});
 function OrderingSaveStatus({states}: {states:OrderingGridState[]}){
@@ -137,7 +137,7 @@ export function OrderingPage({canRestock=false,canQueryItem=false,canCnPurchase=
  const [sources,setSources]=useState<OrderingSource[]>([]),[list,setList]=useState<OrderingListRow[]>([]),[pending,setPending]=useState<OrderingPendingLine[]>([]);
  const [tab,setTab]=useState<number|null>(null),[vendorAll,setVendorAll]=useState(false),[selected,setSelected]=useState<DisplayOrder|null>(null);
  const [openOnly,setOpenOnly]=useState(true);
- const [search,setSearch]=useState(""),[status,setStatus]=useState(""),[from,setFrom]=useState(""),[to,setTo]=useState("");
+ const [search,setSearch]=useState(""),[statuses,setStatuses]=useState<readonly string[]>([]),[period,setPeriod]=useState(NO_PERIOD);
  const [busy,setBusy]=useState(false);
  const [message,setMessage,reportError,messageTone]=useFeedbackMessage<string|null>(null);
  const setError=(value:string)=>{if(value)reportError(value);else setMessage(null)};
@@ -151,7 +151,7 @@ export function OrderingPage({canRestock=false,canQueryItem=false,canCnPurchase=
  const headerDirtyRef=useRef({date:false,note:false});
  const headerEditRevisions=useRef({date:0,note:0});
  const [sourceForm,setSourceForm]=useState<{id?:number;kind:"GENERAL"|"VENDOR";name:string;conditions:string;paymentTerms:string;note:string;sortOrder?:number}|null>(null);
- const [sourceFilter,setSourceFilter]=useState("");
+ const [sourceFilter,setSourceFilter]=useState<readonly string[]>([]);
  const [manageSources,setManageSources]=useState(false);
  const [restockOpen,setRestockOpen]=useState(false);
  useEffect(()=>{
@@ -580,25 +580,24 @@ export function OrderingPage({canRestock=false,canQueryItem=false,canCnPurchase=
  const visibleSources=active.filter(x=>x.kind!=="VENDOR");
  // History list (drafts live on the source tabs, not here): search as you type; status narrows the loaded rows.
  useEffect(()=>{
-  listQuery.current=new URLSearchParams({history:"1",...(search?{q:search}:{}),...(sourceFilter?{sourceId:sourceFilter}:{}),...(from?{from}:{}),...(to?{to}:{})}).toString();
+  const query=new URLSearchParams({history:"1",...(search?{q:search}:{}),...(period.from?{from:period.from}:{}),...(period.to?{to:period.to}:{})});
+  for(const id of sourceFilter)query.append("sourceId",id);
+  listQuery.current=query.toString();
   const timer=setTimeout(()=>{void call<OrderingListRow[]>("/orders?"+listQuery.current).then(setList).catch(e=>setError(errorOf(e)))},300);
   return ()=>clearTimeout(timer);
- },[search,sourceFilter,from,to]);
- // 顯示未結案 keeps 已送出／部分到貨 only (user 2026-11-03), like 門市訂購.
+ },[search,sourceFilter,period]);
+ // 未結案 keeps 已送出／部分到貨 only (user 2026-11-03), like 門市訂購.
  const base=useMemo(()=>openOnly?list.filter(x=>x.status==="SENT"||x.status==="PARTIAL"):list,[list,openOnly]);
  // Counts always describe every order matching the search/source/date filters, not only open ones.
  const counts=useMemo(()=>list.reduce<Record<string,number>>((n,x)=>({...n,[x.status]:(n[x.status]??0)+1}),{}),[list]);
- const shown=status?base.filter(x=>x.status===status):base;
- const historyFilterControls=<>
-  <StatusFilter label="叫貨狀態" value={openOnly&&!status?"OPEN_ONLY":status} onChange={code=>{setStatus(code);if(code===""||code==="CLOSED"||code==="VOID")setOpenOnly(false)}} counts={counts}
-   options={(["SENT","PARTIAL","CLOSED","VOID"] as const).map(code=>({code,label:ORDERING_STATUS_LABELS[code],tone:STATUS_TONE[code]}))}/>
-  <div className="cy-ordering-list-filters">
-   <OrderingSourcePicker sources={sources} value={Number(sourceFilter)||0} onChange={id=>setSourceFilter(id?String(id):"")} includeHidden allowAll label="篩選叫貨來源"/>
-   <DateInput className="cy-op-input" aria-label="起日" max="9999-12-31" value={from} onChange={e=>setFrom(e)}/>
-   <span aria-hidden="true">～</span>
-   <DateInput className="cy-op-input" aria-label="迄日" max="9999-12-31" value={to} onChange={e=>setTo(e)}/>
-  </div>
- </>;
+ const shown=statuses.length?list.filter(x=>statuses.includes(x.status)):base;
+ const sourceOptions=(vendors:boolean)=>sources.filter(s=>(s.kind==="VENDOR")===vendors).map(s=>({value:"f:"+s.id,label:s.name+(s.isActive?"":"(已隱藏)")}));
+ /** 篩選的值：叫貨狀態直接用代碼，來源加 f:。勾了狀態時只看勾的，清掉狀態回到未結案。 */
+ const pickFilter=(value:readonly string[])=>{
+  const next=value.filter(v=>!v.startsWith("f:")),picked=value.filter(v=>v.startsWith("f:")).map(v=>v.slice(2));
+  if(next.join()!==statuses.join()){setStatuses(next);setOpenOnly(!next.length)}
+  if(picked.join()!==sourceFilter.join())setSourceFilter(picked);
+ };
  const sourceNeedle=mobileSourceSearch.trim().toLocaleLowerCase();
  const mobileGeneralSources=active.filter(v=>v.kind!=="VENDOR"&&v.name.toLocaleLowerCase().includes(sourceNeedle));
  const mobileVendors=orderedVendors.filter(v=>v.name.toLocaleLowerCase().includes(sourceNeedle));
@@ -771,20 +770,12 @@ export function OrderingPage({canRestock=false,canQueryItem=false,canCnPurchase=
        {canRestock?<button type="button" className="cy-op-button compact" aria-expanded={restockOpen} onClick={()=>setRestockOpen(v=>!v)}>進貨輔助</button>:null}
       </div>
      </div>:<>
-    {compact?<DataViewToolbar searchValue={search} onSearchChange={setSearch} searchLabel="搜尋叫貨清單"
-      searchPlaceholder="廠商、品號、品名、進貨單號"
-      beforeSearch={<OpenOnlyToggle value={openOnly} onChange={v=>{setOpenOnly(v);setStatus("")}}/>}
-      filters={historyFilterControls}
-      activeFilterCount={[!openOnly,status,sourceFilter,from,to].filter(Boolean).length}
-      resultSummary={"共 "+shown.length+" 筆"}/>
-    :<div className="cy-md-toolbar">
-      <div className="cy-md-toolbar-lead">
-       <OpenOnlyToggle value={openOnly} onChange={v=>{setOpenOnly(v);setStatus("")}}/>
-       <input className="cy-op-input" type="search" aria-label="搜尋叫貨清單" placeholder="廠商、品號、品名、進貨單號" value={search} onChange={e=>setSearch(e.target.value)}/>
-      </div>
-      <div className="cy-ordering-history-advanced">{historyFilterControls}</div>
-      <div className="cy-md-count">共 {shown.length} 筆</div>
-    </div>}
+    <ListTools search={{value:search,onChange:setSearch,label:"搜尋叫貨清單",placeholder:"廠商、品號、品名、進貨單號"}} count={shown.length}>
+     <FilterMenu value={[...statuses,...sourceFilter.map(id=>"f:"+id)]} onChange={pickFilter} period={{value:period,onChange:setPeriod}}
+      sections={[statusSection((["SENT","PARTIAL","CLOSED","VOID"] as const).map(code=>({code,label:ORDERING_STATUS_LABELS[code]??code,tone:STATUS_TONE[code]})),counts),
+       {key:"source",label:"來源",groups:[{key:"own",options:sourceOptions(false)},{key:"vendor",options:sourceOptions(true)}]}]}/>
+     <CycleButton label="叫貨單範圍" options={ORDER_SCOPES} value={openOnly?"open":"all"} onChange={value=>{setOpenOnly(value==="open");setStatuses([])}}/>
+    </ListTools>
     <div className="cy-op-list">
      {shown.map(o=><ResultRow key={o.id} lead={sentDate(o)} name={o.sourceName}
       status={<StatusChip tone={STATUS_TONE[o.status]}>{ORDERING_STATUS_LABELS[o.status]??o.status}</StatusChip>}
