@@ -254,7 +254,7 @@ Every route below resolves the current CYID session and requires the matching cu
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/api/business/orders` | bounded search/list; first page adds `statusCounts` |
+| GET | `/api/business/orders` | bounded search/list; `statusCode` may repeat (any match, V0.34.36); first page adds `statusCounts` |
 | POST | `/api/business/orders` | create draft order |
 | GET | `/api/business/orders/:orderId` | detail |
 | PATCH | `/api/business/orders/:orderId` | revision-gated draft update |

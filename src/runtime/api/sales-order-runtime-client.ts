@@ -14,7 +14,7 @@ import { apiRequest } from "../../api/client";
 function searchPath(query: SalesWorkOrderSearchQuery): string {
   const params = new URLSearchParams();
   if (query.q?.trim()) params.set("q", query.q.trim());
-  if (query.statusCode) params.set("statusCode", query.statusCode);
+  for (const code of query.statusCodes ?? []) params.append("statusCode", code);
   if (query.customerId != null) params.set("customerId", String(query.customerId));
   if (query.operatorEmployeeId != null) params.set("operatorEmployeeId", String(query.operatorEmployeeId));
   if (query.orderDateFrom) params.set("orderDateFrom", query.orderDateFrom);

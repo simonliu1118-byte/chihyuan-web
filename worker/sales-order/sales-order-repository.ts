@@ -189,9 +189,9 @@ export class SalesWorkOrderRepository {
     // Counts cover the same filters except status; only the first page carries them.
     const statusCounts = query.cursor ? undefined
       : await countByStatus<SalesWorkOrderStatusCode>(this.db, "FROM sales_work_orders AS o", "o.status_code", where, params);
-    if (query.statusCode) {
-      where.push("o.status_code = ?");
-      params.push(query.statusCode);
+    if (query.statusCodes?.length) {
+      where.push("o.status_code IN (SELECT value FROM json_each(?))");
+      params.push(JSON.stringify(query.statusCodes));
     }
 
     const cursorId = decodeCursor(query.cursor);

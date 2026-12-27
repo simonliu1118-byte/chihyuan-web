@@ -11,7 +11,7 @@ const chevron = <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stro
 
 /**
  * 選項多的清單篩選（使用者 2026-12-27）：一顆按鈕，點開左邊選類別、右邊只列那一類的選項，視窗不會太高。
- * 只有一個類別時不顯示左邊，各組直接往下排（例：商品標籤）。可複選，勾了立即生效，沒有勾＝全部；按鈕與左邊類別都顯示已勾幾項。電腦與手機共用。
+ * 只有一個類別時不顯示左邊，各組直接往下排（例：商品標籤）；而且只有一組時一項一列，視窗較窄（例：工單狀態，右邊可放筆數）。可複選，勾了立即生效，沒有勾＝全部；按鈕與左邊類別都顯示已勾幾項。電腦與手機共用。
  */
 export function FilterMenu({ label = "篩選", sections, value, onChange }: {
   label?: string; sections: readonly FilterSection[]; value: readonly string[]; onChange: (value: string[]) => void;
@@ -48,7 +48,7 @@ export function FilterMenu({ label = "篩選", sections, value, onChange }: {
   return <>
     <button ref={button} type="button" className={"cy-op-input cy-list-tool" + (total ? " is-on" : "")} aria-haspopup="dialog" aria-expanded={open}
       aria-label={total ? `${label}：已選 ${total} 項` : label} onClick={toggle}><span>{label}{total ? <b> {total}</b> : null}</span>{chevron}</button>
-    {box && active ? createPortal(<div ref={panel} className={"cy-filter-menu" + (single ? " is-single" : "")} role="dialog" aria-label={label} style={box}>
+    {box && active ? createPortal(<div ref={panel} className={"cy-filter-menu" + (single ? " is-single" + (active.groups.length === 1 ? " is-list" : "") : "")} role="dialog" aria-label={label} style={box}>
       {single ? null : <div className="cy-filter-menu-tabs" role="tablist" aria-orientation="vertical" aria-label={label + "類別"}>
         {shown.map((section, at) => { const count = countOf(optionsOf(section));
           return <button key={section.key} type="button" role="tab" aria-selected={section === active} tabIndex={section === active ? 0 : -1}
@@ -56,7 +56,8 @@ export function FilterMenu({ label = "篩選", sections, value, onChange }: {
       </div>}
       <div className="cy-filter-menu-body" role={single ? "group" : "tabpanel"} aria-label={active.label}>
         {active.selectAll ? <div className="cy-filter-menu-all">{checkAll(active.selectAll, optionsOf(active))}</div> : null}
-        {active.groups.filter(group => group.options.length).map(group => group.label || single
+        {active.groups.filter(group => group.options.length).map(group => single && active.groups.length === 1
+          ? <div key={group.key} className="cy-filter-menu-list">{group.options.map(check)}</div> : group.label || single
           ? <div key={group.key} className="cy-filter-menu-group" role="group" aria-label={group.label}>
             {group.label ? checkAll(group.label, group.options) : <span />}
             <div>{group.options.map(check)}</div></div>

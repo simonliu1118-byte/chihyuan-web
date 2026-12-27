@@ -50,7 +50,8 @@ export interface SalesWorkOrderDetail extends SalesWorkOrderSummary {
 
 export interface SalesWorkOrderSearchQuery {
   q?: string;
-  statusCode?: SalesWorkOrderStatusCode;
+  /** 任一狀態符合即列出；空白＝全部。 */
+  statusCodes?: readonly SalesWorkOrderStatusCode[];
   customerId?: number;
   operatorEmployeeId?: number;
   orderDateFrom?: string;

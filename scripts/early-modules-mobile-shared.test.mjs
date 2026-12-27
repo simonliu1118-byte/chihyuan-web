@@ -11,7 +11,7 @@ test("early modules retain shared phone list, filter, action and desktop list",(
  for(const {code,label} of modules){
   assert.match(code,/const compact\s*=\s*useCompactLayout\(\)/,label);
   // V0.33.18: 代工單／協力廠商／BOM share ListToolbar (outsourcing-parts.tsx), which renders DataViewToolbar on phones.
-  assert.match(code,/<DataViewToolbar searchValue=\{|<ListToolbar compact=\{compact\}/,label);
+  assert.match(code,/<DataViewToolbar searchValue=\{|<ListToolbar compact=\{compact\}|<ListTools create=\{/,label);
   assert.match(code,/<OverflowMenu items=/,label);
   if(label==="代工單"){
    assert.match(code,/<ResultRow key=\{row\.id\}/,label);
@@ -25,7 +25,8 @@ test("early modules retain shared phone list, filter, action and desktop list",(
   }else{
    assert.match(code,/<ResultRow key=\{row\.id\}/,label);
    assert.match(code,/<ActionBar/,label);
-   assert.match(code,/cy-md-toolbar/,label);
+   // V0.34.36：銷售工單的工具區改用 ListTools，電腦與手機同一套。
+   assert.match(code,/cy-md-toolbar|<ListTools create=\{/,label);
   }
  }
 });

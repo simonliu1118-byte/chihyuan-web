@@ -36,3 +36,8 @@
   .cy-filter-menu.is-single { width: auto; grid-template-columns: minmax(0, 1fr); }
   .is-single .cy-filter-menu-group { grid-template-columns: 98px minmax(0, 1fr); }
 }
+.cy-filter-menu.is-single.is-list { right: auto; width: 200px; }
+.is-list .cy-filter-menu-body { min-height: 0; }
+.cy-filter-menu-list { display: grid; }
+.cy-filter-menu-list .cy-f-check { display: flex; }
+.cy-filter-menu-count { margin-left: auto; color: var(--cy-text-muted); font-variant-numeric: tabular-nums; }

@@ -22,8 +22,8 @@
 | 選顏色 | `ui/forms/ColorSwatches.tsx` | 小畫家式色塊（無文字）：「無」斜線格、固定色、最後一格「自訂」原生顏色選擇器；`onChange` 只在選定時呼叫。日誌平台用列上「修改顏色」按鈕，在按鈕下方開浮動視窗 `.cy-color-popover`（比照門市訂購選日期，不用置中 `Dialog`），點了立即儲存；點外面、Esc 或再點按鈕關閉；手機限寬換行 |
 | 自訂顏色膠囊 | `StatusChip color=…`（`ui/primitives/chip-tones.ts`） | 一律刷淡：淡底、同色邊框、同色系深字（深色主題淺字），對比至少 4.5:1 |
 | 左側清單的一列 | `ResultRow`（`src/ui/data/ResultRow.tsx`，V0.34.23） | 電腦、手機同一個元件，模組只給內容：`lead` 日期／編號、`name` 名稱、`extra` 補充（兩個值上下疊放）、`status` 標籤或 `category` 灰字、`sub` 第二行（只有瑕疵）。名稱 14 粗體，其餘 12，疊放與擠字標籤 11；日期編號黑字、補充灰字；列高 36／手機 44（兩行 52／56）；右欄固定 62 置中；名稱太長先縮成兩行，再不夠才「…」。名稱前的小標籤只放 ERP 品名自帶的 `<標籤>`，自成一欄、垂直置中，名稱第二行不跑到標籤下（V0.34.28）；分類放不下一行時分兩行，上多下少、優先在「/」後斷開（`category-lines.ts`）；網站自己的「停用」放右欄。不得自己排清單列或覆寫樣式（`scripts/list-row-shared.test.mjs` 會擋）；量測與截圖用 `scripts/visual/list-rows-capture.mjs` |
-| 左側清單上方的工具區 | `ListTools`（`src/ui/data/ListTools.tsx`，V0.34.34） | 固定兩列、三等分，電腦手機同一種排法：第一列新增（一格，可省略）＋搜尋；第二列最多兩顆篩選＋筆數。按鈕高 32／手機 40。目前客戶、商品已用，其他模組逐一談定後改用；新清單一律用它，不再用 `DataViewToolbar`。篩選有作用時按鈕變藍並顯示項數 |
-| 選項多的清單篩選 | `FilterMenu`（`src/ui/data/FilterMenu.tsx`，V0.34.34） | 左邊類別、右邊只列那一類；有 `label` 的組自成一列、可整組勾選、組間有線；`selectAll` 在上方多一個全選。只有一個類別時不顯示左邊（例：商品標籤）。複選、立即生效 |
+| 左側清單上方的工具區 | `ListTools`（`src/ui/data/ListTools.tsx`，V0.34.34） | 固定兩列、三等分，電腦手機同一種排法：第一列新增（一格，可省略）＋搜尋；第二列最多兩顆篩選＋筆數。按鈕高 32／手機 40。目前客戶、商品、銷售工單已用，其他模組逐一談定後改用；新清單一律用它，不再用 `DataViewToolbar`。篩選有作用時按鈕變藍並顯示項數 |
+| 選項多的清單篩選 | `FilterMenu`（`src/ui/data/FilterMenu.tsx`，V0.34.34） | 左邊類別、右邊只列那一類；有 `label` 的組自成一列、可整組勾選、組間有線；`selectAll` 在上方多一個全選。只有一個類別時不顯示左邊（例：商品標籤）；該類別又只有一組時一項一列，選項右邊可放筆數（例：工單狀態）。複選、立即生效 |
 | 兩三個選項輪流切換 | `CycleButton`（`src/ui/data/ListTools.tsx`，V0.34.34） | 按一下換下一個，下方小點表示第幾個（例：全部客戶／有客戶代號／無客戶代號） |
 | 狀態燈號 | `StatusLight`（`src/ui/primitives/StatusLight.tsx`，V0.34.34） | 色點＋必填狀態名稱。清單用 `ResultRow` 的 `light`；同一列可用 `box`（方框短字，寬 46）與 `attention`（資料要補，橘字 `--cy-attention`） |
 | 一般資料表 | `.cy-op-table`（app.css） | 項次欄、精簡內距；需要展開時用同表格內展開（見修改紀錄 `ChangeLogList`） |
