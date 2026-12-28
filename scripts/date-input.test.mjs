@@ -1,3 +1,4 @@
+import {readFileSync} from "node:fs";
 import test from 'node:test';import assert from 'node:assert/strict';import {build} from 'esbuild';
 const pure=await build({entryPoints:['shared/date-input.ts'],bundle:true,write:false,format:'esm',platform:'node'});
 const dates=await import('data:text/javascript;base64,'+Buffer.from(pure.outputFiles[0].text).toString('base64'));
@@ -42,4 +43,9 @@ test('shared year/month DateInput displays YYYY/MM and emits normalized calendar
 test('year-or-month accepts a bare year for 學歷／工作經歷 periods',()=>{
  assert.equal(dates.parseYearOrMonthInput('2020'),'2020');assert.equal(dates.parseYearOrMonthInput('2020/05'),'2020-05');
  assert.equal(dates.parseYearOrMonthInput('2020/13'),'');assert.equal(dates.parseYearOrMonthInput('202'),'');
+});
+
+test("放日曆的表單，按鈕樣式不可套到日曆裡的每一天",()=>{
+ const css=readFileSync("src/runtime/modules/erp-item-query.css","utf8");
+ assert.doesNotMatch(css,/\.cy-erp-(dialog-dates|history-options) button/);
 });

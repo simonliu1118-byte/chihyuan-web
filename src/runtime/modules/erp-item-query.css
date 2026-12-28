@@ -93,7 +93,7 @@
 .cy-erp-vouchers{display:grid;gap:.15rem}
 .cy-erp-order-dialog{margin-top:0}
 .cy-erp-dialog-dates{margin-bottom:.75rem}
-.cy-erp-dialog-dates button{grid-column:1/-1;justify-self:start}
+.cy-erp-dialog-dates>button{grid-column:1/-1;justify-self:start}
 /* Restock shares one scroll owner with the drawer: compact totals first, optional daily columns. */
 .cy-restock-tools{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;margin:.5rem 0 .75rem}
 .cy-restock-tools .cy-search-input{width:min(16rem,100%)}
