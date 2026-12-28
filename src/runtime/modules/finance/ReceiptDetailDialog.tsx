@@ -3,6 +3,7 @@ import { paymentMethodLabel, type ReceiptDetail, type ReceiptNotice } from "../.
 import { erpMoney } from "../../../../shared/erp-sales-links";
 import { Loading } from "../../../ui/feedback/Loading";
 import { formatDate, formatDateTime } from "../../../ui/foundation/format";
+import { RecordSheet, type SheetRow } from "../../../ui/forms/RecordSheet";
 import { Dialog } from "../../../ui/overlays/Dialog";
 import { loadReceipt, loadReceiptPhoto, markReceiptSeen } from "../../api/finance-client";
 import { EVENT_LABELS, ReceiptStatusChips } from "./receipt-actions";
@@ -21,17 +22,20 @@ export function ReceiptDetailDialog({ row, onClose, onSeen }: { row: ReceiptNoti
     }).catch(fail);
     return () => { active = false; if (url) URL.revokeObjectURL(url); };
   }, [row.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const facts: [string, string][] = data ? ([
-    ["客戶", [data.customerNo, data.customerName].filter(Boolean).join(" ")], ["方式", paymentMethodLabel(data.method)], ["金額", erpMoney(data.amount)],
-    [data.method === "TRANSFER" ? "匯款日期" : "收款日期", formatDate(data.receivedDate)], ["帳號末五碼", data.accountTail], ["票號", data.checkNo], ["銀行", data.bank],
-    ["到期日", data.dueDate ? formatDate(data.dueDate) : ""], ["結帳單號", data.billNo], ["業務", data.createdByName],
-    ["目前未收款", data.customerUnpaid === null ? "" : erpMoney(data.customerUnpaid)], ["備註", data.note],
-  ] as [string, string][]).filter(([, value]) => value) : [];
+  const isTransfer = data?.method === "TRANSFER", isCheck = data?.method === "CHECK";
+  const rows: SheetRow[] = data ? [
+    { columns: "2fr 1fr 1fr 1fr", cells: [{ label: "客戶", view: [data.customerNo, data.customerName].filter(Boolean).join(" ") }, { label: "方式", view: paymentMethodLabel(data.method) },
+      { label: "金額", view: erpMoney(data.amount) }, { label: isTransfer ? "匯款日期" : "收款日期", view: formatDate(data.receivedDate) }] },
+    ...(isCheck ? [{ columns: "2fr 1fr 1fr", cells: [{ label: "票號", view: data.checkNo }, { label: "銀行", view: data.bank }, { label: "到期日", view: data.dueDate ? formatDate(data.dueDate) : "" }] }] : []),
+    { columns: isTransfer ? "2fr 1fr 1fr 1fr" : "2fr 1fr 1fr", cells: [{ label: "結帳單號", view: data.billNo }, ...(isTransfer ? [{ label: "帳號末五碼", view: data.accountTail }] : []),
+      { label: "業務", view: data.createdByName }, { label: "目前未收款", view: data.customerUnpaid === null ? "" : erpMoney(data.customerUnpaid) }] },
+    { columns: "minmax(0,1fr)", cells: [{ label: "備註", view: data.note }] },
+  ] : [];
   return <Dialog open size="medium" title="收款通知" onClose={onClose}>
     {error ? <p role="alert" className="cy-notice cy-notice-danger">{error}</p> : null}
     {!data ? error ? null : <Loading /> : <div className="cy-finance-detail">
       <ReceiptStatusChips row={data} />
-      <dl>{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+      <RecordSheet label="收款通知" editing={false} rows={rows} />
       {data.photoId ? photo ? <img src={photo} alt="收款通知照片" /> : <Loading inline /> : null}
       <table className="cy-op-table cy-finance-events" aria-label="往來紀錄"><thead><tr><th>時間</th><th>人員</th><th>內容</th></tr></thead>
         <tbody>{data.events.map(event => <tr key={event.id}><td>{formatDateTime(event.at)}</td><td>{event.by}</td>

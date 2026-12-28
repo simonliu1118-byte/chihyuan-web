@@ -30,7 +30,7 @@ import { ToastRegion } from "./ui/feedback/ToastRegion";
 import {ORDERING_OPEN_RESTOCK_EVENT} from "./runtime/modules/OrderingPage";
 import {OrderingModulePage} from "./runtime/modules/OrderingModulePage";
 import {StorePage} from "./runtime/modules/StorePage";
-import { ErpAgentCredentialControl } from "./runtime/modules/ErpAgentCredentialControl";
+import { ErpFailedPrompt } from "./runtime/modules/ErpFailedPrompt";
 
 import { OutsourcingOperationalPage } from "./runtime/modules/OutsourcingOperationalPage";
 import { SalesOrderOperationalPage } from "./runtime/modules/SalesOrderOperationalPage";
@@ -83,7 +83,7 @@ const baseNavigation: readonly NavigationGroup[] = [
     key: "erp-query", items: [
       { key: "account", label: "我的資料", href: "#account" },
       { key: "announcements", label: "公告與通知", href: "#announcements" },
-      { key: "erp-item-query", label: "ERP 查詢", href: "#erp-item-query" },
+      // ERP 查詢已隱藏（使用者 2026-12-29）；確認不再需要後移除，在那之前仍可用 #erp-item-query 打開。
       { key: "bot-center", label: "BOT 管理中心", href: "#bot-center" },
     ],
   },
@@ -502,8 +502,6 @@ function OperationalApp({
       // 商品 and 瑕疵 are two tabs of one module: the header stays 「商品」 with its settings gear on both (user 2026-12-09).
       pageTitle={PAGE_META[route==="defects"?"items":route].title}
       pageTools={route === "hr" && role==='SUPER_ADMIN' ? <HrSettingsButton />
-        : route === "erp-item-query"
-        ? <ErpAgentCredentialControl isSuperAdmin={session.user.workspaceRole === "SUPER_ADMIN"} />
         : route === "customers" ? <ModuleSettingsButton key={route} role={role} label="客戶" only={role==="USER"?["customer_category","customer_status","department"]:["customer_category","customer_status","department","customer_erp_sync"]} />
         : route === "items" || route === "defects" ? <ModuleSettingsButton key="items" settingsKey="items" role={role} label="商品" allowUser={allowedModules.has("ITEMS_NAME_TAG_NOTICE")}
           only={role==="USER"?["item_name_tag"]:["item_erp_sync","item_name_tag","item_category_group","item_platform",...(role==="SUPER_ADMIN"?["item_margin" as const]:[])]} />
@@ -531,6 +529,7 @@ function OperationalApp({
       </div>}
       <ToastRegion toasts={toasts} onDismiss={dismissToast} label="ERP 查詢通知" />
       <ErpHeldPrompt />
+      <ErpFailedPrompt />
     </AppShell>
   );
 }

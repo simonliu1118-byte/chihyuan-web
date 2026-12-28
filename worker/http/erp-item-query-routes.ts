@@ -573,6 +573,11 @@ async function allowedAny(db: D1Database, principal: IdentityPrincipal, codes: r
   }
   return null;
 }
+/** Connection, queue and pause: any ERP grant, or an administrator (帳號與系統 › ERP 連線, user 2026-12-29). */
+async function erpOperator(db: D1Database, principal: IdentityPrincipal): Promise<AppMemberRecord | null> {
+  return principal.workspaceRole === "ADMIN" || principal.workspaceRole === "SUPER_ADMIN"
+    ? resolveAppMember(db, principal) : allowedAny(db, principal, ERP_QUERY_MODULES);
+}
 /** The signed-in principal, else the error response. */
 async function userGuard(request: Request, env: ErpBridgeEnv, requestId: string): Promise<IdentityPrincipal | Response> {
   const provider = identityClient(env);
@@ -693,7 +698,7 @@ async function userRoutes(request: Request, env: ErpBridgeEnv, requestId: string
   const principal = await userGuard(request, env, requestId);
   if (principal instanceof Response) return principal;
   if (pathname === "/api/erp/agent-status" && request.method === "GET") {
-    if (!await allowedAny(env.DB, principal, ERP_QUERY_MODULES)) return denied(requestId);
+    if (!await erpOperator(env.DB, principal)) return denied(requestId);
     const heartbeat = await env.DB.prepare("SELECT last_seen_at,agent_version,erp_state FROM erp_item_agent_status WHERE id=1")
       .first<{ last_seen_at: string; agent_version: string; erp_state: string }>();
     const lastSeenAt = heartbeat?.last_seen_at ?? null;
@@ -710,7 +715,7 @@ async function userRoutes(request: Request, env: ErpBridgeEnv, requestId: string
   // CLOSE: the Agent closes ERP once its queue is done; minutes>0 also holds new queries until then.
   // FORCE_CLOSE: after a failed query, the Agent ends the ERP processes. RESUME: lifts a hold.
   if (pathname === "/api/erp/agent-control" && request.method === "POST") {
-    const member = await allowedAny(env.DB, principal, ERP_QUERY_MODULES);
+    const member = await erpOperator(env.DB, principal);
     if (!member) return denied(requestId);
     const body = await readJsonObject(request, 512);
     const action = body.action;
@@ -820,7 +825,7 @@ async function userRoutes(request: Request, env: ErpBridgeEnv, requestId: string
   // The Agent's queue as every ERP member sees it (user 2026-10-27: who queries what, and about
   // when it is done, to the minute). What a query is for is shown to members who may run its type.
   if (pathname === "/api/erp/queue" && request.method === "GET") {
-    const member = await allowedAny(env.DB, principal, ERP_QUERY_MODULES);
+    const member = await erpOperator(env.DB, principal);
     if (!member) return denied(requestId);
     const rows = await env.DB.prepare(
       `SELECT q.id,q.owner_member_id,q.query_type,q.status,q.created_at,q.started_at,q.item_no,q.keyword,q.target_code,

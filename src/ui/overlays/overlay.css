@@ -229,7 +229,6 @@
 .cy-side-panel>header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-bottom:1px solid var(--cy-border);flex:0 0 auto}
 .cy-side-panel>header h2{margin:0;font-size:var(--cy-fs-md)}
 .cy-side-panel-body{min-height:0;min-width:0;flex:1;overflow:auto;padding:10px 12px}
-.cy-side-panel-body>.cy-erp-queue{padding:0}
 @media(max-width:680px){.cy-side-panel{top:64px;right:0;left:0;bottom:0;width:100%!important;max-width:none;border-radius:0}}
 
 /* Stacked dialogs (V0.31.0): while a confirmation or prompt is open, every other dialog under it is hidden (it stays mounted, so typed values are kept). */

@@ -95,7 +95,7 @@ td.hr-sheet-cell{padding:0!important}
 td.hr-sheet-cell>textarea.cy-sheet-input{min-height:64px}
 
 /* 手機出勤登打：一天一個格線區塊（日期列、四個打卡欄、加班與備註），天與天之間粗線分隔。 */
-.hr-attendance-phone>tbody{border-bottom:2px solid var(--cy-text-subtle)}
+.hr-attendance-phone>tbody:not(:last-child){border-bottom:2px solid var(--cy-border-strong)}
 .hr-attendance-phone .hr-attendance-day>td{background:var(--cy-surface-muted)}
 .hr-attendance-phone .cy-sheet-input{width:100%;height:36px;padding:4px 5px}
 .hr-attendance-phone td.hr-overtime-cell{padding:0}

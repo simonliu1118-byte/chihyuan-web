@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync as read} from "node:fs";
 const app=read("src/App.tsx","utf8"),theme=read("src/ui/foundation/ThemeToggle.tsx","utf8"),
- status=read("src/runtime/modules/ErpAgentCredentialControl.tsx","utf8"),
+ status=read("src/runtime/modules/ErpConnectionPanel.tsx","utf8"),
  erp=read("src/runtime/modules/ErpItemQueryPage.tsx","utf8"),
  ordering=read("src/runtime/modules/OrderingPage.tsx","utf8"),
  grid=read("src/ui/OrderingGrid.tsx","utf8"),
@@ -21,11 +21,14 @@ test("generic Drawer keeps its own width; the phone navigation drawer is gone",(
  assert.doesNotMatch(overlay,/cy-shell-navigation-drawer/);
  assert.match(overlay,/\.cy-dialog-drawer \.cy-dialog-surface \{\s*width: min\(560px, 92vw\)/);
 });
-test("ERP phone state is a pill and its existing control Dialog remains",()=>{
- assert.match(status,/compact \? compactLabel : connected/);
- assert.match(status,/cy-erp-agent-trigger/);
- assert.match(status,/onClick=\{\(\) => setOpen\(true\)\}/);
- assert.match(css,/\.cy-erp-agent-trigger\.cy-op-button\.compact\{/);
+test("帳號與系統 › ERP 連線 holds the state, pause, close, credential and queue; ERP 查詢 is hidden from the menu (user 2026-12-29)",()=>{
+ const identity=read("src/identity/SharedIdentityPage.tsx","utf8");
+ assert.match(identity,/\{ key: "erp", label: "ERP 連線" \}/);
+ assert.match(status,/minutes: 15[\s\S]*minutes: 30[\s\S]*minutes: 60[\s\S]*action: "FORCE_CLOSE"/);
+ assert.match(status,/isSuperAdmin \? <CredentialCard/);
+ assert.match(status,/<ErpQueuePanel \/>/);
+ assert.doesNotMatch(app,/key: "erp-item-query", label/);
+ assert.match(app,/<ErpFailedPrompt \/>/);
 });
 test("ERP category tabs are shared with desktop and preserve mounted panels",()=>{
  assert.equal((erp.match(/role="tablist"/g)||[]).length,1);

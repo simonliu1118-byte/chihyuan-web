@@ -79,11 +79,11 @@ export function ReceiptsTab({ canSubmit, canReconcile }: { canSubmit: boolean; c
         actions: <><span className="cy-ct-step">{[paymentMethodLabel(row.method), row.dueDate ? "到期 " + formatDate(row.dueDate) : reference(row)].filter(Boolean).join("　")}</span>{actions(row)}</>,
         details: [{ label: "編號", value: row.customerNo }, { label: "業務", value: row.createdByName }, { label: row.method === "CHECK" ? "票號" : "末五碼", value: reference(row), wide: row.method === "CHECK" },
           { label: "結帳單", value: row.billNo, wide: true }, { label: "備註", value: row.note, wide: true }] }))} />
-      : <div className="cy-ordering-grid-scroll"><table className="cy-ordering-grid cy-store-workflow-table cy-finance-table" aria-label="收款通知">
+      : <div className="cy-op-table-wrap"><table className="cy-op-table cy-finance-table" aria-label="收款通知">
         <colgroup>{[44, 92, 82, undefined, 50, 96, 170, 92, 74, undefined, 74, rowActionsWidth(columns)].map((width, index) => <col key={index} style={width ? { width } : undefined} />)}</colgroup>
-        <thead><tr>{HEADS.map((head, index) => <th key={head} scope="col" className={index === 5 ? "cy-store-head-money" : [0, 1, 4, 7, 10, 11].includes(index) ? "cy-store-head-center" : undefined}>{head}</th>)}</tr></thead>
+        <thead><tr>{HEADS.map((head, index) => <th key={head} scope="col" className={index === 5 ? "cy-num" : [0, 1, 4, 7, 10, 11].includes(index) ? "cy-finance-center" : undefined}>{head}</th>)}</tr></thead>
         <tbody>{rows.map((row, index) => <tr key={row.id} data-overdue={due(row) || row.status === "BOUNCED" || undefined} className={row.status === "WITHDRAWN" ? "is-struck" : undefined}>
-          <td>{index + 1}</td><td className="cy-finance-center">{formatDate(row.receivedDate)}</td><td>{row.customerNo || "—"}</td><td><CustomerName name={row.customerName} /></td>
+          <td className="cy-finance-center">{index + 1}</td><td className="cy-finance-center">{formatDate(row.receivedDate)}</td><td>{row.customerNo || "—"}</td><td><CustomerName name={row.customerName} /></td>
           <td className="cy-finance-center">{paymentMethodLabel(row.method)}</td><td className="cy-num">{erpMoney(row.amount)}</td><td>{reference(row) || "—"}</td>
           <td className="cy-finance-center">{row.dueDate ? formatDate(row.dueDate) : "—"}</td><td>{row.createdByName}</td><td>{[row.billNo, row.note].filter(Boolean).join("　") || "—"}</td>
           <td className="cy-finance-center"><ReceiptStatusChips row={row} /></td><td>{actions(row)}</td></tr>)}

@@ -4,6 +4,7 @@ import {CompactTable} from "../ui/data/CompactTable";
 import {Field,CheckField,FormSection} from "../ui/forms/Field";
 import { SegmentedControl } from "../ui/primitives/SegmentedControl";
 import { Loading } from "../ui/feedback/Loading";
+import { ErpConnectionPanel } from "../runtime/modules/ErpConnectionPanel";
 import { CloudflareUsagePanel, type CloudflareUsagePanelProps } from "./CloudflareUsagePanel";
 import { enterAdvancesFields, enterAdvancesThenSubmits } from "../ui/foundation/enter-advance";
 import { FormEvent, type ReactNode, useCallback, useEffect, useId, useMemo, useState } from "react";
@@ -1240,7 +1241,7 @@ function SecurityPanel() {
 
 // ---------- Page ----------
 
-type Tab = "users" | "system";
+type Tab = "users" | "erp" | "system";
 
 /** 我的帳號: opened from the top-right person menu, for everyone. */
 export function MyAccountPage({ session }: { session: AuthSession }) {
@@ -1270,6 +1271,7 @@ export function SharedIdentityPage({ session, usage, showUsage = false }: { sess
   if (!isWorkspaceAdmin) return <MyAccountPage session={session} />;
   const tabs: readonly { key: Tab; label: string }[] = [
     { key: "users", label: "使用者" },
+    { key: "erp", label: "ERP 連線" },
     ...(isSuperAdmin ? [{ key: "system" as const, label: "系統與安全" }] : []),
   ];
   return <div className="cy-identity-page">
@@ -1277,7 +1279,7 @@ export function SharedIdentityPage({ session, usage, showUsage = false }: { sess
     :    <div className="cy-op-tabs" role="tablist" aria-label="帳號與系統">
       {tabs.map((item) => <button key={item.key} type="button" role="tab" aria-selected={tab === item.key} className={tab === item.key ? "active" : ""} onClick={() => setTab(item.key)}>{item.label}</button>)}
     </div>}
-    {!snapshot ? (error
+    {tab === "erp" ? <ErpConnectionPanel isSuperAdmin={isSuperAdmin} /> : !snapshot ? (error
       ? <section className="cy-op-panel"><p className="cy-notice cy-notice-danger" role="alert">{error}</p><button type="button" className="cy-op-button" disabled={loading} aria-busy={loading || undefined} onClick={() => void refresh()}>重新讀取</button></section>
       : <Loading />)
       : tab === "users" ? <UserWorkspace snapshot={snapshot} session={session} refresh={refresh} />

@@ -9,7 +9,6 @@ import { ErpJobStatus, showsData } from "./ErpJobStatus";
 import { ErpItemResult, rowsOf } from "./ErpItemResult";
 import type { CyWebModuleCode } from "../../../shared/modules";
 import { ErpPageVisibleContext, runningStatus, useErpJob, type ErpJob } from "./useErpJob";
-import { ErpQueueSidePanel } from "./ErpQueuePanel";
 import { useCompactLayout } from "../../ui/foundation/useCompactLayout";
 import { ModuleSections } from "../../ui/mobile/ModuleSections";
 import "./erp-item-query.css";
@@ -119,7 +118,7 @@ function CategoryJob({ category, onBusy, children }: {
 
 /**
  * ERP 查詢: only 商品 is left (客戶, 供應商 and 未收款 moved to their own pages, user 2026-12-29);
- * the Agent's queue opens in a side panel at the right that leaves the page usable (user 2026-10-28).
+ * the page is hidden from the menu until it is removed, and the queue is in 帳號與系統 › ERP 連線.
  * Desktop and phone share one tab list; on narrow screens the tabs scroll horizontally.
  * Every category stays mounted with its own query, form and result; a query keeps running while another
  * category or module is open.
@@ -128,7 +127,6 @@ export function ErpItemQueryPage({ allowedModules }: { allowedModules: ReadonlyS
   const categories = CATEGORIES.filter(category => allowedModules.has(category.module));
   const [selected, setSelected] = useState<Category>(categories[0]?.key ?? "ITEM");
   const category = categories.some(c => c.key === selected) ? selected : categories[0]?.key;
-  const [queueOpen, setQueueOpen] = useState(false);
   const [running, setRunning] = useState<ReadonlySet<Category>>(new Set());
   const onBusy = useCallback((key: Category, busy: boolean) => setRunning(current => {
     if (current.has(key) === busy) return current;
@@ -158,10 +156,8 @@ export function ErpItemQueryPage({ allowedModules }: { allowedModules: ReadonlyS
           aria-selected={category === c.key} className={category === c.key ? "active" : undefined}
           onClick={() => setSelected(c.key)}>{c.label}{running.has(c.key) && <span className="cy-erp-tab-running" aria-label="查詢中" />}</button>)}
       </div>}
-      <button type="button" className={"cy-op-button cy-erp-queue-button"+(compact?" mini soft":"")} aria-label="排程佇列" aria-expanded={queueOpen} onClick={() => setQueueOpen(open => !open)}>{compact?"佇列":"排程佇列"}</button>
     </div>
     {categories.map(c => panel(c.key, <CategoryJob category={c} onBusy={onBusy}>{job =>
       <ErpItemQuery job={job} />}</CategoryJob>))}
-    {queueOpen && pageVisible && <ErpQueueSidePanel onClose={() => setQueueOpen(false)} />}
   </section>;
 }
