@@ -50,7 +50,7 @@ export function ErpPartyOrdersDialog({ kind, code, name, onClose }: {
     void query(dateFrom || null, dateTo || null);
   }
   const what = kind === "SALES" ? "銷貨銷退單" : "進貨退貨單";
-  return <Dialog open title={`${what}｜${code}${name ? " " + name : ""}`} size="xlarge" onClose={onClose}>
+  return <Dialog open title={`${what}｜${code}${name ? " " + name : ""}`} size="xlarge" className="cy-erp-order-window" onClose={onClose}>
     <form role="search" className="cy-item-history-form" onSubmit={submit} noValidate>
       <label>起日 <DateInput className="cy-op-input" max={taipeiToday()} value={dateFrom} disabled={busy} onChange={e => setDateFrom(e)} /></label>
       <label>迄日 <DateInput className="cy-op-input" max={taipeiToday()} value={dateTo} disabled={busy} onChange={e => setDateTo(e)} /></label>

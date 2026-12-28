@@ -18,7 +18,7 @@ export function ErpOrderDialog({ orderNo, onClose }: { orderNo: string; onClose:
     void job.start({ queryType: "ORDER", orderNo });
   }, [orderNo]);
   const result = job.result;
-  return <Dialog open title={`單號 ${orderNo}`} size="large" onClose={onClose}>
+  return <Dialog open title={`單號 ${orderNo}`} size="xlarge" className="cy-erp-order-window" onClose={onClose}>
     <div className="cy-erp-results cy-erp-order-dialog" aria-live="polite">
       {!result ? job.submitting ? <Loading /> : <p>無法送出查詢，請關閉後再試。</p> : <>
         <ErpJobStatus result={result} />
