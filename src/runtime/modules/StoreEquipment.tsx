@@ -1,3 +1,5 @@
+import {CycleButton,ListTools} from '../../ui/data/ListTools';
+import {FilterMenu,NO_PERIOD} from '../../ui/data/FilterMenu';
 import {Fragment,useEffect,useRef,useState} from 'react';
 import {apiRequest} from '../../api/client';
 import {DataViewToolbar} from '../../ui/data/DataViewToolbar';
@@ -33,6 +35,7 @@ export function StoreEquipmentRecords({onVisits,selectedId}:{onVisits:(code:stri
  const compact=useCompactLayout();
  const [q,setQ]=useState(''),list=useStorePagedList<EquipmentRecord>(ROOT+'?q='+encodeURIComponent(q),equipmentKey),[form,setForm]=useState<Draft|null>(null),[expanded,setExpanded]=useState<number|null>(null),[history,setHistory]=useState<number|null>(null),[assetForm,setAssetForm]=useState<{record:EquipmentRecord;values:string[];requestKey:string}|null>(null),[busy,setBusy]=useState(false),[revision,setRevision]=useState(0);
  const [otherCompletedMonths,setOtherCompletedMonths]=useState<string[]>([]);
+ const [kinds,setKinds]=useState<readonly string[]>([]),[period,setPeriod]=useState(NO_PERIOD),[care,setCare]=useState<'all'|'yes'|'no'>('all');
  const lock=useRef(false),cache=useRef<StoreHistoryCache>(new Map());
  useEffect(()=>{
    const code=form?.customerCode.trim();
@@ -61,8 +64,10 @@ export function StoreEquipmentRecords({onVisits,selectedId}:{onVisits:(code:stri
  const categoryText=(r:EquipmentRecord)=>r.category==='OTHER'?r.categoryOther:r.category?STORE_REPAIR_PRODUCTS[r.category]:'';
  if(!list.loaded)return <Loading/>;
  return <div className="cy-store-orders cy-store-equipment"><FeedbackBanner message={list.message} tone={list.tone}/>
-  <DataViewToolbar searchValue={q} onSearchChange={value=>{setExpanded(null);setHistory(null);setQ(value)}} searchPlaceholder="搜尋客戶編號、名稱、品牌、機型、序號" actions={<><button type="button" className="cy-op-button" disabled={busy||list.loading} onClick={()=>{setExpanded(null);setHistory(null);void list.load()}}>重新整理</button><button type="button" className="cy-op-button primary" disabled={busy} onClick={()=>setForm(draft())}>＋ 新增出機</button></>}/>
-  {list.loading?<Loading inline/>:null}
+  <ListTools wide create={{label:'新增出機',disabled:busy,onClick:()=>setForm(draft())}} search={{value:q,onChange:value=>{setExpanded(null);setHistory(null);setQ(value)},label:'搜尋出機紀錄',placeholder:compact?'客戶、品牌、機型、序號':'客戶編號、名稱、品牌、機型、序號'}} count={list.rows.length} hasMore={list.cursor!==null} loading={list.loading}>
+   <FilterMenu value={kinds} onChange={setKinds} period={{value:period,onChange:setPeriod}} sections={[{key:'kind',label:'類別',groups:[{key:'all',options:Object.entries(STORE_REPAIR_PRODUCTS).map(([value,label])=>({value,label}))}]}]}/>
+   <CycleButton label="定期維護" options={[{value:'all',label:'全部'},{value:'yes',label:'需維護'},{value:'no',label:'不需維護'}] as const} value={care} onChange={setCare}/>
+  </ListTools>
   {compact?<CompactTable label="出機紀錄" empty="尚無出機紀錄" columns={[{key:'no',label:'#',width:26,align:'center'},{key:'name',label:'客戶'},{key:'model',label:'品牌／機型',width:112}]}
    rows={list.rows.map(r=>({key:r.id,label:'出機 '+r.sequence+' 機身資料',cells:{no:r.sequence,name:r.customerName,model:[r.brand,r.model].filter(Boolean).join('／')},
     actions:<><span className="cy-ct-step">銷售 {display(r.saleDate)}</span><span className="cy-ct-step">數量 {r.quantity}</span>{equipmentActions(r)}</>,
