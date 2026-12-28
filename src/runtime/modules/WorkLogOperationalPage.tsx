@@ -25,7 +25,7 @@ import { ActionBar } from "../../ui/mobile/ActionBar";
 import { OverflowMenu } from "../../ui/mobile/OverflowMenu";
 import "./worklog-operational.css";
 import { FeedbackBanner, useFeedbackMessage } from "../../ui/feedback/FeedbackProvider";
-import { FormEvent, useCallback, useEffect, useId, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { requestModuleSettings, useSettingsSaved } from "./settings-events";
 import { Dialog } from "../../ui/overlays/Dialog";
 import { useConfirmation } from "../../ui/overlays/useConfirmation";
@@ -189,6 +189,9 @@ export function WorkLogOperationalPage() {
   const [message, setMessage, reportError, messageTone] = useFeedbackMessage<string | null>(null);
   const paging = useLoadMore(searchWorkLogs, setRows, (error) => reportError(errorMessage(error)));
   const [refreshEpoch, setRefreshEpoch] = useState(0);
+  // 進出編輯不重抓清單；載入完成時若正在編輯，就不改選取的那一筆。
+  const formOpen = useRef(false);
+  formOpen.current = editing || creating;
   const { confirm, confirmationDialog } = useConfirmation();
   const guard = useUnsavedChangesGuard({ active: editing, blocked: busy });
   const pane = useMasterDetailPane();
@@ -256,7 +259,7 @@ export function WorkLogOperationalPage() {
           setRows(result.items);
           setStatusCounts(result.statusCounts ?? null);
           paging.reset(listQuery, result.nextCursor);
-          if (!editing && !creating) {
+          if (!formOpen.current) {
             setSelectedId((current) => (
               current != null && result.items.some((row) => row.id === current)
                 ? current
@@ -275,7 +278,7 @@ export function WorkLogOperationalPage() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [query, statusFilter, listPeriod, people, refreshEpoch, editing, creating,actor,tab,configuration]);
+  }, [query, statusFilter, listPeriod, people, refreshEpoch,actor,tab,configuration]);
 
   useEffect(() => {
     if (selectedId == null || creating) {

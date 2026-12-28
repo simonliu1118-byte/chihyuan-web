@@ -338,3 +338,20 @@ test('0080 backfills completed visits into each associated machine and leaves pe
    assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(),[]);
  }finally{db.close();}
 });
+
+test('出機清單可依類別、銷售日期、是否需維護篩選，條件不正確時拒絕',async()=>{
+ const f=fixture();try{
+  const steam=ok(await create(f,{customerCode:'DE0001',saleDate:'2026-07-01'}));
+  const low=ok(await create(f,{customerCode:'DE0002',category:'LOW_FREQUENCY',saleDate:'2026-08-15',maintenance:false,months:[]}));
+  const ids=async query=>ok(await f.call(query)).rows.map(r=>r.id);
+  assert.deepEqual(await ids(''),[low.id,steam.id]);
+  assert.deepEqual(await ids('?category=STEAM'),[steam.id]);
+  assert.deepEqual(await ids('?category=STEAM,LOW_FREQUENCY'),[low.id,steam.id]);
+  assert.deepEqual(await ids('?maintenance=yes'),[steam.id]);
+  assert.deepEqual(await ids('?maintenance=no'),[low.id]);
+  assert.deepEqual(await ids('?from=2026-07-01&to=2026-07-01'),[steam.id]);
+  assert.deepEqual(await ids('?from=2026-07-02'),[low.id]);
+  assert.deepEqual(await ids('?q=DE0002&category=STEAM'),[]);
+  for(const bad of ['?category=NOPE','?maintenance=maybe','?from=2026/07/01'])assert.equal((await f.call(bad)).status,422,bad);
+ }finally{f.sql.close()}
+});

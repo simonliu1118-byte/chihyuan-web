@@ -333,6 +333,9 @@ export function CustomerOperationalPage({ role }: {role:"ADMIN"|"SUPER_ADMIN"|"U
   const [message, setMessage, reportError, messageTone] = useFeedbackMessage<string | null>(null);
   const paging = useLoadMore(searchCustomers, setRows, (error) => reportError(errorMessage(error)));
   const [refreshEpoch, setRefreshEpoch] = useState(0);
+  // 進出編輯不重抓清單；載入完成時若正在編輯，就不改選取的那一筆。
+  const formOpen = useRef(false);
+  formOpen.current = editing || creating;
   useEffect(() => {
     const receiveRecordLink = () => {
       if (!window.location.hash.startsWith("#customers?")) return;
@@ -403,7 +406,7 @@ export function CustomerOperationalPage({ role }: {role:"ADMIN"|"SUPER_ADMIN"|"U
           if (cancelled) return;
           setRows(result.items);
           paging.reset(listQuery, result.nextCursor);
-          if (!editing && !creating) {
+          if (!formOpen.current) {
             setSelectedId((current) => (
               current != null && (result.items.some((row) => row.id === current) || recordIdFromHash() === current)
                 ? current
@@ -422,7 +425,7 @@ export function CustomerOperationalPage({ role }: {role:"ADMIN"|"SUPER_ADMIN"|"U
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [query, categoryFilter, regionFilter, statusFilter, ownerFilter, codeFilter, refreshEpoch, editing, creating]);
+  }, [query, categoryFilter, regionFilter, statusFilter, ownerFilter, codeFilter, refreshEpoch]);
 
   useEffect(() => {
     if (selectedId == null || creating) {

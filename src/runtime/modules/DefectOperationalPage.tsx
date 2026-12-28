@@ -20,7 +20,7 @@ import { ActionBar } from "../../ui/mobile/ActionBar";
 import { OverflowMenu } from "../../ui/mobile/OverflowMenu";
 import { FeedbackBanner, useFeedbackMessage } from "../../ui/feedback/FeedbackProvider";
 import { useUnsavedChangesGuard } from "../../ui/foundation/useUnsavedChangesGuard";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { DefectModuleLookups } from "../../../shared/business-lookups";
 import type {
   DefectDetail,
@@ -146,6 +146,9 @@ export function DefectOperationalPage() {
   const [message, setMessage, reportError, messageTone] = useFeedbackMessage<string | null>(null);
   const paging = useLoadMore(searchDefects, setRows, (error) => reportError(errorMessage(error)));
   const [refreshEpoch, setRefreshEpoch] = useState(0);
+  // 進出編輯不重抓清單；載入完成時若正在編輯，就不改選取的那一筆。
+  const formOpen = useRef(false);
+  formOpen.current = editing || creating;
   useEffect(() => {
     const receiveRecordLink = () => {
       if (!window.location.hash.startsWith("#defects?")) return;
@@ -174,7 +177,7 @@ export function DefectOperationalPage() {
           setRows(result.items);
           setStatusCounts(result.statusCounts ?? null);
           paging.reset(listQuery, result.nextCursor);
-          if (!editing && !creating) {
+          if (!formOpen.current) {
             setSelectedId((current) => (
               current != null && (result.items.some((row) => row.id === current) || recordIdFromHash() === current)
                 ? current
@@ -193,7 +196,7 @@ export function DefectOperationalPage() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [query, statusFilter, period, refreshEpoch, editing, creating]);
+  }, [query, statusFilter, period, refreshEpoch]);
 
   useEffect(() => {
     if (selectedId == null || creating) {

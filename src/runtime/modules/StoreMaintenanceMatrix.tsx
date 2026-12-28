@@ -1,3 +1,4 @@
+import {useCompactLayout} from '../../ui/foundation/useCompactLayout';
 import {CycleButton,ListTools} from '../../ui/data/ListTools';
 import {Stepper} from '../../ui/actions/Stepper';
 import {useEffect,useRef,useState} from 'react';
@@ -21,8 +22,6 @@ function fitPopover(el:HTMLElement|null){
 
 import {apiRequest} from '../../api/client';
 import {EXPAND_COLUMN_WIDTH,RowActions,RowActionSlot,rowActionsWidth} from '../../ui/actions/RowActions';
-import {DataViewToolbar} from '../../ui/data/DataViewToolbar';
-import {OpenOnlyToggle} from '../../ui/data/OpenOnlyToggle';
 import {ExpandToggle} from '../../ui/data/ExpandToggle';
 import {IconButton} from '../../ui/actions/IconButton';
 import {Icons} from '../../ui/actions/icons';
@@ -43,6 +42,7 @@ import type {StoreHistoryCache} from '../../../shared/store-history';
 import './store-equipment.css';
 const ROOT='/api/business/store/equipment',keyOf=(row:MaintenanceMatrixCustomer)=>row.customerCode;
 const display=(v:string)=>v.replaceAll('-','/');
+const MAINTENANCE_SCOPES=[{value:'all',label:'全部'},{value:'open',label:'未完成'}] as const;
 type Panel={code:string;month:string;entry:MaintenanceMatrixEntry};
 type Work={visit:MaintenanceVisit;selectedIds:number[];mode:'complete'|'modify';value:string;note:string;requestKey:string};
 /** One row per customer. Monthly cells are a projection of existing schedules, never new records. */
@@ -51,6 +51,7 @@ export function StoreMaintenanceMatrix({initialCustomer='',onEquipment}:{initial
  const year=focusYear??Number(today.slice(0,4)),window=maintenanceWindow(year);
  const list=useStorePagedList<MaintenanceMatrixCustomer>(ROOT+'/matrix?year='+year+'&q='+encodeURIComponent(q)+'&open='+(openOnly?'1':'0'),keyOf);
  const [expanded,setExpanded]=useState<string|null>(null),[history,setHistory]=useState<string|null>(null),[panel,setPanel]=useState<Panel|null>(null),[work,setWork]=useState<Work|null>(null),[busy,setBusy]=useState(false),[revision,setRevision]=useState(0);
+ const compact=useCompactLayout();
  const lock=useRef(false),cache=useRef<StoreHistoryCache>(new Map()),{confirm,confirmationDialog}=useConfirmation({dismissible:false});
  useUnsavedChangesGuard({active:!!work,blocked:busy});
  // Catch month/year rollover locally, including a sleeping browser, without API polling.
@@ -148,8 +149,9 @@ export function StoreMaintenanceMatrix({initialCustomer='',onEquipment}:{initial
  return <div className="cy-store-orders cy-store-equipment cy-store-maintenance"><FeedbackBanner message={list.message} tone={list.tone}/>
   <ListTools wide search={{value:q,onChange:value=>{close();setExpanded(null);setHistory(null);setQ(value)},label:'搜尋定期維護',placeholder:'客戶編號、名稱'}} count={list.rows.length} hasMore={list.cursor!==null} loading={list.loading}
    extra={<><Stepper label="切換年份" previousLabel="上一年" nextLabel="下一年" previousDisabled={busy||year<=2} nextDisabled={busy||year>=9998} onPrevious={()=>range(year-1)} onNext={()=>range(year+1)}>{window.years[0]}–{window.years[2]}</Stepper>
-    <button type="button" className="cy-op-button" disabled={busy||focusYear===null} onClick={()=>range(null)}>今年</button></>}>
-   <CycleButton label="維護範圍" options={[{value:'all',label:'全部'},{value:'open',label:'未完成'}] as const} value={openOnly?'open':'all'} onChange={value=>{close();setOpenOnly(value==='open')}}/>
+    <button type="button" className="cy-op-button" disabled={busy||focusYear===null} onClick={()=>range(null)}>今年</button>
+    <button type="button" className="cy-op-button is-icon" aria-label="重新整理" title="重新整理" disabled={busy||list.loading} onClick={()=>{close();void list.load()}}>{compact?Icons.refresh:'重新整理'}</button></>}>
+   <CycleButton label="維護範圍" options={MAINTENANCE_SCOPES} value={openOnly?'open':'all'} onChange={value=>{close();setOpenOnly(value==='open')}}/>
   </ListTools>
   <div className="cy-ordering-grid-scroll cy-matrix-scroll"><table className="cy-ordering-grid cy-maintenance-matrix" aria-label="三年定期維護表"><colgroup><col style={{width:EXPAND_COLUMN_WIDTH}}/><col style={{width:32}}/><col className="cy-matrix-customer-col"/>{window.months.map(m=><col key={m} style={{width:37}}/>)}<col style={{width:rowActionsWidth(1)}}/></colgroup>
    <thead><tr><th rowSpan={2} className="cy-matrix-expand" aria-label="展開"/><th rowSpan={2} className="cy-matrix-sequence">項次</th><th rowSpan={2} className="cy-matrix-customer">客戶編號/名稱</th>{window.years.map(y=><th key={y} colSpan={12} className="cy-grid-divider-before">{y}年</th>)}<th rowSpan={2} className="cy-matrix-operations cy-grid-divider-before">操作</th></tr><tr>{window.months.map((m,i)=><th key={m} className={(i%12===0?'cy-grid-divider-before ':'')+(m===today.slice(0,7)?'cy-matrix-current':'')} title={display(m)+(m===today.slice(0,7)?' 本月':'')}>{Number(m.slice(5))}月</th>)}</tr></thead>
