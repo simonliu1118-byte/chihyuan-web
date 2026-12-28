@@ -763,7 +763,7 @@ async function userRoutes(request: Request, env: ErpBridgeEnv, requestId: string
     if (!member) return denied(requestId, queryType);
     const job = parseRequest(queryType, body);
     if (masterRefresh) {
-      if (queryType!=="ITEM_NO" || job.includeHistory || !await env.DB.prepare("SELECT id FROM items WHERE item_no=?").bind(job.itemNo).first())
+      if (queryType!=="ITEM_NO" || !await env.DB.prepare("SELECT id FROM items WHERE item_no=?").bind(job.itemNo).first())
         return bad("INVALID_QUERY", "只能立即更新已建檔商品");
       job.keyword = MASTER_REFRESH;
     }
@@ -870,7 +870,8 @@ async function userRoutes(request: Request, env: ErpBridgeEnv, requestId: string
     // Results follow the reader's grants at this moment (a revoked grant hides them at once).
     if (row.keyword === MASTER_REFRESH) {
       if (!await allowed(env.DB, principal, "ITEMS")) return denied(requestId, row.query_type);
-      return success(toJob({...row,fields_json:null,warehouses_json:null,batches_json:null,history_json:null}, false),requestId);
+      // 商品頁「歷史異動」（V0.34.48）沿用立即更新的工作：主檔照樣更新，回應只多帶歷史異動。
+      return success(toJob({...row,fields_json:null,warehouses_json:null,batches_json:null}, false),requestId);
     }
     if (!await allowedAny(env.DB, principal, MODULES_FOR_TYPE[row.query_type])) return denied(requestId, row.query_type);
     const showCost = row.query_type === "ITEM_NO" && !!await allowed(env.DB, principal, "ERP_ITEM_COST");
@@ -1087,10 +1088,11 @@ async function agentRoutes(request: Request, env: ErpBridgeEnv, requestId: strin
     if (row.query_type === "ITEM_NO" || row.query_type === "ITEM_SYNC") {
       const fields = parsedJson<ErpField[]>(result.fieldsJson) ?? [];
       const warehouses = parsedJson<ErpField[][]>(result.warehousesJson) ?? [];
+      const batches = { managed: result.batchManaged == null ? null : result.batchManaged === 1, rows: parsedJson<ErpField[][]>(result.batchesJson) ?? [] };
       if (row.item_sync_run_id) {
         try {
           itemSync = await completeItemSyncRun(env.DB,row.item_sync_run_id,row.query_type,row.item_no,row.keyword,
-            result.status,result.errorMessage,body,completedAt,fields,warehouses,result.errorCode??null);
+            result.status,result.errorMessage,body,completedAt,fields,warehouses,result.errorCode??null,batches);
         } catch (error) {
           if (!(error instanceof ErpSyncInputError)) throw error;
           result.status = "FAILED"; result.errorCode = "DATA_INVALID"; result.errorMessage = error.message;
@@ -1098,7 +1100,7 @@ async function agentRoutes(request: Request, env: ErpBridgeEnv, requestId: strin
             "FAILED",error.message,body,completedAt,[],[]);
         }
       } else if (row.query_type === "ITEM_NO" && result.status === "DONE") {
-        try { itemSync = await singleItemSyncStatements(env.DB,row.item_no,fields,warehouses,completedAt); }
+        try { itemSync = await singleItemSyncStatements(env.DB,row.item_no,fields,warehouses,completedAt,batches); }
         catch (error) {
           if (!(error instanceof ErpSyncInputError)) throw error;
           if (row.keyword === MASTER_REFRESH) {

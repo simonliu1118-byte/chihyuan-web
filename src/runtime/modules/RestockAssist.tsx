@@ -18,7 +18,7 @@ import { Loading } from "../../ui/feedback/Loading";
 import { HistoryRangeError, resolveRestockRange, taipeiToday } from "../../../shared/erp-query-history";
 import { ERP_RESTOCK_MAX_DAYS, type ErpRestockItem } from "../../../shared/erp-item-query";
 import { parseErpCode } from "../../../shared/erp-name-search";
-import { ErpItemDialog } from "./ErpItemDialog";
+import { routeHref } from "../navigation/route-params";
 import { ErpJobStatus, showsData } from "./ErpJobStatus";
 import type { ErpJob } from "./useErpJob";
 import "./erp-item-query.css";
@@ -82,7 +82,7 @@ const sorters: Record<Sort, (a: Row, b: Row) => number> = {
   SHORT: (a, b) => Number(b.short) - Number(a.short) || (stockOf(a) - a.net) - (stockOf(b) - b.net) || byCode(a, b),
 };
 
-function RestockTable({ from, to, items, canQueryItem, canOrdering, daily, onDailyChange, onAdded }: { from: string; to: string; items: readonly ErpRestockItem[]; canQueryItem: boolean;canOrdering:boolean;daily:boolean;onDailyChange:(value:boolean)=>void;onAdded:(message:string)=>void }) {
+function RestockTable({ from, to, items, canOpenItem, canOrdering, daily, onDailyChange, onAdded }: { from: string; to: string; items: readonly ErpRestockItem[]; canOpenItem: boolean;canOrdering:boolean;daily:boolean;onDailyChange:(value:boolean)=>void;onAdded:(message:string)=>void }) {
   const compact=useCompactLayout();
   const days = useMemo(() => rangeDays(from, to), [from, to]);
   const rows = useMemo<Row[]>(() => items.map(item => {
@@ -94,7 +94,6 @@ function RestockTable({ from, to, items, canQueryItem, canOrdering, daily, onDai
   const [filter, setFilter] = useState("");
   const [sort, setSort] = useState<Sort>("SHORT");
   const [shortOnly, setShortOnly] = useState(false);
-  const [opened, setOpened] = useState<string | null>(null);
   const [addRow,setAddRow]=useState<Row|null>(null);
   const shown = useMemo(() => {
     const needle = filter.trim().toLowerCase();
@@ -104,8 +103,8 @@ function RestockTable({ from, to, items, canQueryItem, canOrdering, daily, onDai
   const shortCount = rows.filter(r => r.short).length;
   // 桌機表格與手機緊密表格共用。
   const codeCell = (row: Row, repeat: boolean) => repeat ? <span className="cy-restock-code-repeat">{row.itemCode}</span>
-                  : canQueryItem && parseErpCode(row.itemCode)
-                  ? <button type="button" className="cy-restock-code" onClick={() => setOpened(row.itemCode)}>{row.itemCode}</button>
+                  : canOpenItem && parseErpCode(row.itemCode)
+                  ? <a className="cy-restock-code" href={routeHref("items", { no: row.itemCode })} target="_blank" rel="noopener">{row.itemCode}</a>
                   : <strong>{row.itemCode}</strong>;
   const stockCell = (row: Row) => { const stockUnit = foreignStockUnit(row); return row.stockValue === null ? <span className="cy-restock-none">—</span>
                 : <>{row.short ? <span className="cy-restock-short">{quantity(row.stockValue)}</span> : quantity(row.stockValue)}
@@ -174,7 +173,6 @@ function RestockTable({ from, to, items, canQueryItem, canOrdering, daily, onDai
       </table>
     </div>}
     {!compact && shown.length === 0 && <p className="cy-erp-search-hint">沒有符合篩選條件的品號。</p>}
-    {opened && <ErpItemDialog key={opened} itemCode={opened} onClose={() => setOpened(null)} />}
     {addRow&&<AddToOrdering row={addRow} onClose={()=>setAddRow(null)} onAdded={text=>{onAdded(text);setAddRow(null)}}/>}
   </>;
 }
@@ -192,7 +190,7 @@ const dayClass = (_day: string, index: number, second = false) =>
  * and a 品號 opens its ERP data in a window (with ERP 商品查詢).
  */
 /** Restock search and results live together inside the Ordering drawer; query owner persists outside the drawer. */
-export function RestockAssist({ job, canQueryItem, canOrdering }: { job: ErpJob; canQueryItem: boolean; canOrdering: boolean }) {
+export function RestockAssist({ job, canOpenItem, canOrdering }: { job: ErpJob; canOpenItem: boolean; canOrdering: boolean }) {
   const compact=useCompactLayout();
   const [daily,setDaily]=useState(()=>{try{return localStorage.getItem("cy-restock-daily")==="true"}catch{return false}});
   const [addedMessage,setAddedMessage,,addedTone]=useFeedbackMessage<string|null>(null);
@@ -230,7 +228,7 @@ export function RestockAssist({ job, canQueryItem, canOrdering }: { job: ErpJob;
       <ErpJobStatus result={mine} />
       {showsData(mine) && mine.dateFrom && mine.dateTo && <>
         {mine.truncated && <p className="cy-notice cy-notice-warning">品號超過 {mine.restock.length} 個，只列出前 {mine.restock.length} 個，請縮短日期範圍。</p>}
-        <RestockTable key={mine.id} from={mine.dateFrom} to={mine.dateTo} items={mine.restock} canQueryItem={canQueryItem} canOrdering={canOrdering} daily={daily&&!compact} onDailyChange={changeDaily} onAdded={setAddedMessage} />
+        <RestockTable key={mine.id} from={mine.dateFrom} to={mine.dateTo} items={mine.restock} canOpenItem={canOpenItem} canOrdering={canOrdering} daily={daily&&!compact} onDailyChange={changeDaily} onAdded={setAddedMessage} />
       </>}
     </div>}
     </div>

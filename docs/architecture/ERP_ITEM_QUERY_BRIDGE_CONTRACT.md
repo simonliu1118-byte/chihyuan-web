@@ -60,7 +60,7 @@ CYapps `apps/CYERPAutoQuery/ItemFieldCatalog.cs`：
 | Complete | `{outcome,codeFrom,codeTo,fields:[],warehouses:[],items:[{fields:[{name,value}]}],total,truncated,elapsedMs,agentVersion}`。照原工作回傳起訖或 `codes`。單頭欄名用 `ERP_ITEM_FIELDS`，品號依不分大小寫順序排列。範圍每頁最多 500 筆，完整回應上限 6 MiB。 |
 | 接續 | `truncated:true` 時用最後一筆品號作為下一次含頭起點，原本重複的邊界筆略過。只在最後一頁完整結束後才套用缺漏停用。無法可靠前進時整次記為失敗，先前已提交的更新保留。 |
 | 庫別輪替 | 網站排程叫做 `ITEM_DETAIL_SYNC`，Agent 收到相同的 `ITEM_NO` 查詢，每次處理一個品號。網站把背景工作排在同一佇列的使用者查詢之後。 |
-| 商品立即更新 | 瀏覽器以 `POST /api/erp/item-queries` 傳 `{queryType:"ITEM_NO",itemNo,refreshItemMaster:true}`。需商品權限、限已建檔品號，完成時由商品 API 讀取有權限的欄位。這種工作的查詢回應只提供狀態以供輪詢。一般 ERP 即時查詢入口維持原結果與授權，成功時也回寫有回傳的商品欄位。 |
+| 商品立即更新 | 瀏覽器以 `POST /api/erp/item-queries` 傳 `{queryType:"ITEM_NO",itemNo,refreshItemMaster:true}`。需商品權限、限已建檔品號，完成時由商品 API 讀取有權限的欄位。這種工作的查詢回應只提供狀態以供輪詢。一般 ERP 即時查詢入口維持原結果與授權，成功時也回寫有回傳的商品欄位。 V0.34.48 起可帶 `includeHistory` 與期間（商品頁「歷史異動」），回應只多帶 `history`，主檔與批號庫存照樣回寫。 |
 
 **庫別輪替遇 ERP 卡住時的重試（V0.33.7，V0.33.9 改為 3 次）：** Agent 回報 FAILED 且 `errorCode` 為 `ERP_STATE`（「ERP 畫面狀態不符」）時，該品號不算失敗，網站以 `not_before`＝現在＋10 分鐘重新排同一筆 `ITEM_NO` 工作；同一品號連同第一次共試 3 次（`ITEM_DETAIL_STUCK_ATTEMPTS`），第 3 次仍失敗就停止本次輪替並把該次紀錄標示失敗。Agent V1.4.3 起，單身沒有任何庫別時回傳空的 `warehouses`，網站視為該品號已檢查完成（更新檢查時間，不當失敗）。重試工作排在使用者查詢之後（`idx_erp_query_priority`）。
 

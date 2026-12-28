@@ -10,7 +10,7 @@ const displayCell = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) ? formatDate(v)
 /** 手機欄寬與短欄名；沒列到的欄位分配剩餘寬度。 */
 const PHONE:Record<string,Omit<CompactColumn,"key"|"label">&{label?:string}>={
   品號:{width:72},客戶代號:{width:72,label:"代號"},廠商代號:{width:72,label:"代號"},單位:{width:38,align:"center"},數量:{width:44,align:"right"},庫存數量:{width:48,align:"right",label:"庫存"},
-  標準售價:{width:58,align:"right",label:"售價"},金額:{width:66,align:"right"},入庫日:{width:94},有效日期:{width:94},日期:{width:94},未收帳款:{width:80,align:"right",label:"未收"},庫別:{width:50},儲位:{width:70},
+  標準售價:{width:58,align:"right",label:"售價"},金額:{width:66,align:"right"},入庫日:{width:94},有效日期:{width:94},日期:{width:94},未收帳款:{width:80,align:"right",label:"未收"},庫別:{width:50},入出別:{width:44},異動數量:{width:52,align:"right",label:"數量"},儲位:{width:70},
 };
 /** One result source, with one mounted presentation (phone: CompactTable) and shared pagination. */
 export function ErpQueryRows({ label, columns, rows, onItemSelect, disabled = false, phoneColumns, phoneDetails, cell, tableMode="adaptive", columnWidths, numericColumns=[] }:{

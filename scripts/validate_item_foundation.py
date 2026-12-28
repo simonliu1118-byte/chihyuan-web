@@ -44,8 +44,11 @@ def main() -> int:
         if token not in validation:
             raise AssertionError(f"missing Item validation guard: {token}")
 
-    if "item_number_history" not in repository or "inh.is_searchable = 1" not in repository:
-        raise AssertionError("Item search must include searchable historical Item numbers")
+    # 使用者 2026-12-29：現行品號是唯一品號，舊品號與預定品號暫時不可搜尋；歷史資料與讀取保留。
+    if "item_number_history" not in repository:
+        raise AssertionError("Item number history must stay readable")
+    if "inh.is_searchable" in repository or "planned_item_no LIKE" in repository:
+        raise AssertionError("Item search must only match the current Item number")
 
     for token in (
         "item.number.changed",

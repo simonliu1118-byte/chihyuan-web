@@ -21,7 +21,8 @@ export const ERP_PROFILE_GROUPS = {
 type ProfileKey = typeof ERP_ITEM_FIELDS[number];
 type ProfileValue = string | { raw: string; code: string; label: string };
 export type ErpItemProfile = { version: 1; fields: Partial<Record<ProfileKey, ProfileValue>> };
-export const ERP_WAREHOUSE_SETTING_FIELDS = ["庫別", "庫別名稱", "庫性", "儲位", "安全存量", "補貨點", "經濟批量"] as const;
+export const ERP_WAREHOUSE_SETTING_FIELDS = ["庫別", "庫別名稱", "庫性", "儲位", "安全存量", "補貨點", "經濟批量",
+  "上次盤點日", "最近入庫日", "最近出庫日"] as const;
 export type ErpWarehouseSettings = Partial<Record<typeof ERP_WAREHOUSE_SETTING_FIELDS[number], string>> & { 庫別: string };
 export type ItemSyncTarget = { codes: string[] } | { codeFrom: string; codeTo: string };
 

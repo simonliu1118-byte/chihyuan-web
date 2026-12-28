@@ -18,7 +18,7 @@ button.cy-item-photo-box{cursor:pointer}
 .cy-item-photo-slot{display:flex;flex-direction:column;gap:6px;width:146px}
 .cy-item-photo-actions{display:flex;flex-wrap:wrap;gap:6px}
 /* 基本資料 grid: the photo is the sixth, rightmost column and spans the four rows. */
-.cy-item-cell.photo{grid-column:6;grid-row:1/span 4}
+.cy-item-cell.photo{grid-column:6;grid-row:1/span 5}
 @container cy-item (max-width:960px){
  .cy-item-cell.photo{grid-column:1/-1;grid-row:auto;order:2}
 }

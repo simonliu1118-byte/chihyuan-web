@@ -15,7 +15,8 @@ import { DefectForm } from "./defect/DefectForm";
 import { QuoteCreateForm } from "./customer/QuoteCreateForm";
 import { searchDefects } from "../api/defect-runtime-client";
 import { loadItemQuoteSummary, searchCustomers } from "../api/customer-runtime-client";
-import { routeHref } from "../navigation/route-params";
+import { ItemHistoryDialog } from "./item/ItemHistoryDialog";
+import { readRouteParams, replaceRouteParams, routeHref } from "../navigation/route-params";
 import { defectTone } from "./status-flow";
 import type { DefectSummary } from "../../../shared/defect";
 import type { ItemQuoteSummary } from "../../../shared/customer-related";
@@ -57,7 +58,6 @@ import { ApiClientError } from "../../api/client";
 import {
   loadItemDetail,
   loadItemLookups,
-  loadItemNumberHistory,
   loadItemPriceHistory,
   loadItemPlatforms,
   searchItems,
@@ -142,9 +142,11 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
   const [searchedRows, setSearchedRows] = useState<readonly ItemSummary[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [selected, setSelected] = useState<ItemDetail | null>(null);
-  const [numberHistory, setNumberHistory] = useState<Awaited<ReturnType<typeof loadItemNumberHistory>>>([]);
   const [priceHistory,setPriceHistory]=useState<Awaited<ReturnType<typeof loadItemPriceHistory>>>([]);
   const [historyOpen,setHistoryOpen]=useState(false);
+  const [erpHistoryOpen,setErpHistoryOpen]=useState(false);
+  // 從進貨輔助點品號開啟（#items?no=品號）。
+  const wantedItemNo = useRef(readRouteParams().get("no"));
   const [platforms,setPlatforms]=useState<Awaited<ReturnType<typeof loadItemPlatforms>>>([]);
   const [query, setQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<string[]>([]);
@@ -207,8 +209,6 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
   const [showInvalid, setShowInvalid] = useState(false);
   const [defectLoading, setDefectLoading] = useState(false);
   const [quoteSummary, setQuoteSummary] = useState<ItemQuoteSummary | null>(null);
-  // The current number has no validTo; only retired numbers are listed as 曾用品號.
-  const previousNumbers = numberHistory.filter(row => row.validTo);
   const [quoteQuery, setQuoteQuery] = useState("");
   const [quoteCustomer, setQuoteCustomer] = useState<CustomerSummary | null>(null);
 
@@ -279,6 +279,16 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
   }, [lookupEpoch, fallback]);
 
   useEffect(() => { if (list.status === "ready") { setLoadingList(false); setListReady(true); } }, [list.status]);
+  useEffect(() => {
+    const wanted = wantedItemNo.current;
+    if (!wanted || list.status === "loading") return;
+    wantedItemNo.current = null;
+    replaceRouteParams({});
+    if (list.status === "fallback") { setQuery(wanted); pane.open(); return; }
+    const found = list.all.find(item => item.itemNo === wanted);
+    if (!found) { reportError(`商品資料還沒有品號 ${wanted}，等今晚同步後就會出現。`); return; }
+    setSelectedId(found.id); pane.open();
+  }, [list.status]); // eslint-disable-line react-hooks/exhaustive-deps
   // 完整清單拿不到時才用：原本的伺服器搜尋。
   useEffect(() => {
     if (!fallback) return;
@@ -315,7 +325,6 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
   useEffect(() => {
     if (selectedId == null) {
       setSelected(null);
-      setNumberHistory([]);
       setPriceHistory([]);
       return;
     }
@@ -346,10 +355,9 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
   useEffect(()=>{
     if (!historyOpen || selectedId==null) return;
     let current=true;
-    setNumberHistory([]);
     setPriceHistory([]);
-    void Promise.all([loadItemNumberHistory(selectedId,100),loadItemPriceHistory(selectedId)])
-      .then(([numbers,prices])=>{if(current){setNumberHistory(numbers);setPriceHistory(prices)}})
+    void loadItemPriceHistory(selectedId)
+      .then(prices=>{if(current)setPriceHistory(prices)})
       .catch(error=>{if(current)reportError(errorMessage(error))});
     return ()=>{current=false};
   },[historyOpen,selectedId,refreshEpoch,reportError]);
@@ -384,6 +392,7 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
     setSelectedId(id);
     setRelatedDialog(null);
     setHistoryOpen(false);
+    setErpHistoryOpen(false);
     setEditing(false);
     setDraft(null);
     photos.discard();
@@ -559,13 +568,10 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
       </div>
     </Dialog> : null}
     
+    {selected&&erpHistoryOpen?<ItemHistoryDialog key={selected.id} itemNo={selected.itemNo} onClose={()=>setErpHistoryOpen(false)}
+      onRefreshed={()=>setRefreshEpoch(n=>n+1)}/>:null}
     {selected&&historyOpen?<Dialog open title={"商品修改紀錄 — "+selected.itemNo} size="medium" onClose={()=>setHistoryOpen(false)}>
       <div className="cy-item-history-panel">
-       <h3>歷史品號</h3>
-       {numberHistory.filter(row=>row.validTo).length?<ul>
-        {numberHistory.filter(row=>row.validTo).map(row=><li key={row.id}>{row.itemNo}（{formatDate(row.validTo)} 更改）</li>)}
-       </ul>:<p>沒有歷史品號</p>}
-       <h3>商品異動</h3>
        {priceHistory.length?compact?<CompactTable label="商品異動" columns={[{key:"at",label:"時間",width:94},{key:"field",label:"欄位",width:74},{key:"before",label:"修改前"},{key:"after",label:"修改後"}]}
         rows={priceHistory.map(row=>({key:row.id,label:formatDateTime(row.occurredAt),cells:{at:formatDateTime(row.occurredAt)},
          lines:[...new Set([...Object.keys(row.before),...Object.keys(row.after)])].map(k=>({field:k,before:k in row.before?String(row.before[k]??"未設定"):"—",after:k in row.after?String(row.after[k]??"已刪除"):"—"}))}))}/>
@@ -581,7 +587,7 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
 
     <div className="cy-md cy-item-workspace" data-pane={pane.pane}>
       <section className="cy-op-panel cy-md-list" aria-label="商品清單">
-        <ListTools search={{ value: query, onChange: setQuery, label: "搜尋商品", placeholder: "品號(含舊品號)、品名、規格、分類、條碼", wait: fallback }}
+        <ListTools search={{ value: query, onChange: setQuery, label: "搜尋商品", placeholder: "品號、品名、規格、分類、條碼", wait: fallback }}
           count={fallback ? rows.length : list.total} hasMore={fallback && paging.hasMore} loading={loadingList}>
           <FilterMenu label="分類" sections={categorySections} value={categoryFilter} onChange={setCategoryFilter}/>
           <FilterMenu label="標籤" sections={tagSections} value={tagFilter} onChange={setTagFilter}/>
@@ -632,7 +638,8 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
               <div className="cy-record-actions">
                 <button type="button" className="cy-op-button" disabled={busy||refreshing} aria-busy={refreshing||undefined}
                   onClick={()=>void refreshErp()}>{refreshing?"更新中…":"立即更新"}</button>
-                {compact?<OverflowMenu items={[{label:"修改紀錄",onClick:()=>setHistoryOpen(true)}]}/>:<>
+                {compact?<OverflowMenu items={[{label:"歷史異動",onClick:()=>setErpHistoryOpen(true)},{label:"修改紀錄",onClick:()=>setHistoryOpen(true)}]}/>:<>
+                  <button type="button" className="cy-op-button" disabled={busy||refreshing} onClick={()=>setErpHistoryOpen(true)}>歷史異動</button>
                   <button type="button" className="cy-op-button" disabled={busy||refreshing} onClick={startEdit}>修改網站欄位</button>
                   <button type="button" className="cy-op-button" disabled={busy} onClick={()=>setHistoryOpen(true)}>修改紀錄</button>
                 </>}

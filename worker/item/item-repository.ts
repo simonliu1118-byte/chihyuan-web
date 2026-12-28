@@ -3,6 +3,7 @@ import { ITEM_ERP_DELETED, ITEM_NAME_TAG_NONE } from "../../shared/item-name-tag
 import type {
   ItemCategoryRef,
   ItemDetail,
+  ItemErpBatch,
   ItemListResult,
   ItemNumberHistoryRecord,
   ItemSearchQuery,
@@ -180,17 +181,9 @@ export class ItemRepository {
         OR i.spec LIKE ? ESCAPE '\\'
         OR i.erp_category_name LIKE ? ESCAPE '\\'
         OR i.erp_barcode LIKE ? ESCAPE '\\'
-        OR i.planned_item_no LIKE ? ESCAPE '\\'
         OR c.name LIKE ? ESCAPE '\\'
-        OR EXISTS (
-          SELECT 1
-            FROM item_number_history AS inh
-           WHERE inh.item_id = i.id
-             AND inh.is_searchable = 1
-             AND inh.item_no LIKE ? ESCAPE '\\'
-        )
       )`);
-      params.push(like, like, like, like, like, like, like, like);
+      params.push(like, like, like, like, like, like);
     }
 
     const categoryId = optionalPositive(query.itemCategoryId);
@@ -292,12 +285,15 @@ export class ItemRepository {
       this.db.prepare("SELECT condition,unit,price,sort_order FROM item_wholesale_prices WHERE item_id=? ORDER BY sort_order,id").bind(itemId),
       this.db.prepare("SELECT platform_id,price FROM item_online_prices WHERE item_id=? ORDER BY platform_id").bind(itemId),
       this.db.prepare("SELECT platform_id,category_id FROM item_platform_fee_selections WHERE item_id=? ORDER BY platform_id").bind(itemId),
-      this.db.prepare(`SELECT warehouse_code,warehouse_name,warehouse_kind,location,safety_stock,reorder_point,economic_quantity,read_at
+      this.db.prepare(`SELECT warehouse_code,warehouse_name,warehouse_kind,location,safety_stock,reorder_point,economic_quantity,
+        last_count_date,last_in_date,last_out_date,read_at
         FROM item_erp_warehouses WHERE item_id=? ORDER BY warehouse_code`).bind(itemId),
+      this.db.prepare("SELECT rows_json,read_at FROM item_erp_batches WHERE item_id=?").bind(itemId),
     ]);
 
     const master = (results[0]?.results?.[0] ?? null) as ItemDetailRow | null;
     if (!master) return null;
+    const batches = (results[6]?.results?.[0] ?? null) as { rows_json: string; read_at: string } | null;
     const conversions = (results[1]?.results ?? []) as ItemUnitConversionRow[];
     return {
       ...toSummary(master),
@@ -309,6 +305,7 @@ export class ItemRepository {
       erpWarehouseCheckedAt:master.warehouse_checked_at||null,
       erpLatestSuccessfulSyncAt:master.latest_sync_at,
       erpWarehouses:(results[5]?.results??[]) as unknown as NonNullable<ItemDetail["erpWarehouses"]>,
+      erpBatches: batches ? { readAt: batches.read_at, rows: JSON.parse(batches.rows_json) as ItemErpBatch[] } : null,
       createdAt: master.created_at,
       wholesalePrices: ((results[2]?.results??[]) as {condition:string;unit:string;price:number;sort_order:number}[]).map(row=>({condition:row.condition,unit:row.unit,price:formatScaled4(row.price),sortOrder:row.sort_order})),
       onlinePrices: ((results[3]?.results??[]) as {platform_id:number;price:number}[]).map(row=>({platformId:row.platform_id,price:formatScaled4(row.price)})),
