@@ -36,7 +36,11 @@ export function useSnapshotList<T extends { id: number }>({ store, match, query,
   useEffect(() => {
     let active = true;
     const stop = store.subscribe(() => setAll(store.current()));
-    void refresh().then(rows => { if (active) setAll(rows); }, () => { if (active && !store.current()) setFailed(true); });
+    void refresh().then(rows => { if (active) setAll(rows); }, error => {
+      if (!active) return;
+      // 手上還有先前的清單就先顯示，但要讓使用者知道這次沒有讀到最新的。
+      if (store.current()) latest.current.onError(error); else setFailed(true);
+    });
     const back = () => {
       if (document.visibilityState !== "visible" || !store.current() || Date.now() - checkedAt.current < FOCUS_GAP_MS) return;
       checkedAt.current = Date.now();

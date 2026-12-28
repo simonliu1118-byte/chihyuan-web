@@ -3,6 +3,10 @@ import { compareItems, itemListRow, type ItemListRow } from "../../../shared/ite
 import { compareCustomers, customerListRow, type CustomerListRow } from "../../../shared/customer-list";
 import { ApiClientError, apiRequest } from "../../api/client";
 
+/** 網路卡住沒有回應時，過這段時間就當失敗；否則之後的檢查會一直排在它後面。 */
+const TIMEOUT_MS = 20000;
+const read = <T>(path: string) => apiRequest<T>(path, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+
 /** 一份完整清單：只放在這個分頁的記憶體，不寫進裝置；切換模組再回來時沿用，只補讀變動。 */
 export interface ListSnapshotStore<T extends { id: number }> {
   /** 已排序的全部列；還沒載入時為 null。 */ current(): readonly T[] | null;
@@ -22,10 +26,10 @@ function createStore<T extends { id: number }>(kind: ListSnapshotKind, parse: (r
   };
 
   async function open(retry = true): Promise<{ sorted: readonly T[]; at: string }> {
-    const head = await apiRequest<ListSnapshotHead>(path);
+    const head = await read<ListSnapshotHead>(path);
     try {
       const parts = await Promise.all(Array.from({ length: head.parts }, (_, part) =>
-        apiRequest<readonly unknown[]>(`${path}/parts/${part}?version=${encodeURIComponent(head.version)}`)));
+        read<readonly unknown[]>(`${path}/parts/${part}?version=${encodeURIComponent(head.version)}`)));
       return { sorted: merge(parts.flat().map(parse), head.changes), at: head.at };
     } catch (error) {
       // 載入途中剛好有人觸發重做：重新拿一次新的版本。
@@ -38,7 +42,7 @@ function createStore<T extends { id: number }>(kind: ListSnapshotKind, parse: (r
     const started = session, before = kept;
     let result: { sorted: readonly T[]; at: string };
     if (before) {
-      const head = await apiRequest<ListSnapshotHead>(`${path}?since=${encodeURIComponent(before.at)}`);
+      const head = await read<ListSnapshotHead>(`${path}?since=${encodeURIComponent(before.at)}`);
       const known = new Map(before.sorted.map(row => [row.id, row]));
       // 往前多抓的那幾分鐘常常是已經有的列；內容沒變就不重排、不重畫。
       const fresh = head.changes.filter(raw => { const row = parse(raw); return JSON.stringify(known.get(row.id)) !== JSON.stringify(row); });

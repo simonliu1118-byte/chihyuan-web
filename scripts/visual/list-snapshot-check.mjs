@@ -55,6 +55,8 @@ try{
   sql.prepare("UPDATE customers SET short_name='別人又改名'||?,updated_at=? WHERE id=?").run(String(width),new Date().toISOString(),made.data.id);
   await box(c).fill("");await c.waitForTimeout(5600);await box(c).evaluate(e=>e.blur());c.log.length=0;await c.evaluate(()=>window.dispatchEvent(new Event("focus")));await c.waitForTimeout(500);check(lists(c).length===1,"切回畫面檢查一次");
   await box(c).fill("別人又改名");await c.waitForTimeout(100);check(await rowCount(c)>=1,"切回畫面後已是新名稱");
+  await box(c).fill("");const toggle=()=>c.evaluate(()=>window.dispatchEvent(new Event("cy-visual-toggle")));await toggle();await c.waitForTimeout(200);c.broken=true;await toggle();await c.waitForTimeout(1500);
+  check(await rowCount(c)===100&&await c.getByRole("alert").filter({visible:true}).count()>0,"離開再進來時讀不到最新：先顯示原有清單，並出現錯誤提示");await c.screenshot({path:`${out}/customer-offline-${width}.png`});
   await c.close();
  }
 }finally{await browser.close();vite.kill();sql.close()}

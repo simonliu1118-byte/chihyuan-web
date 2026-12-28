@@ -1,6 +1,7 @@
 /** 左側清單總覽：載入各模組真正的頁面（假資料由 list-rows-capture.mjs 提供），檢查全系統清單外觀一致。?page= 選頁面。 */
 import {createRoot} from "react-dom/client";
 import type {ReactNode} from "react";
+import {useEffect,useState} from "react";
 import {CustomerOperationalPage} from "../../src/runtime/modules/CustomerOperationalPage";
 import {ItemOperationalPage} from "../../src/runtime/modules/ItemOperationalPage";
 import {SalesOrderOperationalPage} from "../../src/runtime/modules/SalesOrderOperationalPage";
@@ -22,5 +23,8 @@ import.meta.glob(["../../src/**/*.css","!../../src/**/print*.css"],{eager:true})
 const pages:Record<string,()=>ReactNode>={customer:()=><CustomerOperationalPage role="ADMIN"/>,item:()=><ItemOperationalPage/>,sales:()=><SalesOrderOperationalPage/>,
  defect:()=><DefectOperationalPage/>,worklog:()=><WorkLogOperationalPage/>,ordering:()=><OrderingPage/>,stocktake:()=><StoreStocktake role="ADMIN"/>,
  outsourcing:()=><OutsourcingOperationalPage/>,hr:()=><HrOperationalPage/>,supplier:()=><SupplierPage role="ADMIN"/>};
+/** 測試用：送出 cy-visual-toggle 事件可離開、再進入頁面（不重新整理）。 */
+function Page(){const [open,setOpen]=useState(true);useEffect(()=>{const toggle=()=>setOpen(v=>!v);window.addEventListener("cy-visual-toggle",toggle);return()=>window.removeEventListener("cy-visual-toggle",toggle)},[]);
+ return open?pages[new URLSearchParams(location.search).get("page")??"customer"]():null}
 createRoot(document.getElementById("root")!).render(<FeedbackProvider><UnsavedChangesBoundary><main className="cy-shell-main" style={{maxWidth:1440,margin:"auto",padding:12}}>
- {pages[new URLSearchParams(location.search).get("page")??"customer"]()}</main></UnsavedChangesBoundary></FeedbackProvider>);
+ <Page/></main></UnsavedChangesBoundary></FeedbackProvider>);

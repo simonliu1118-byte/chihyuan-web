@@ -218,3 +218,22 @@ test("分頁裡的清單：同時檢查會合併；進行中又存檔會再讀�
     clearListSnapshots(); assert.equal(store.current(), null);
   } finally { f.sql.close(); }
 });
+
+test("網路卡住沒有回應：逾時後當作失敗，下一次檢查照常", async t => {
+  const f = setup();
+  try {
+    seedCustomers(f, 10);
+    let stuck = false;
+    t.mock.method(AbortSignal, "timeout", () => { const c = new AbortController(); if (stuck) setTimeout(() => c.abort(new DOMException("逾時", "TimeoutError")), 30); return c.signal; });
+    t.mock.method(globalThis, "fetch", (path, init) => stuck
+      ? new Promise((_, reject) => init.signal.addEventListener("abort", () => reject(init.signal.reason)))
+      : code.handleBusinessApiRoute(new Request("https://fixture.invalid" + path, { headers: auth }), f.env, "store"));
+    const { customerListStore: store } = await load(`export * from "./src/runtime/lists/list-snapshot";`);
+    await store.refresh(); stuck = true;
+    const first = store.refresh(), queued = store.refresh();
+    await assert.rejects(first, { code: "NETWORK_ERROR" }); stuck = false;
+    f.sql.prepare("UPDATE customers SET short_name='恢復後看得到',updated_at=? WHERE id=1").run(new Date().toISOString());
+    await queued.catch(() => undefined);
+    assert.ok((await store.refresh()).some(row => row.shortName === "恢復後看得到"));
+  } finally { f.sql.close(); }
+});
