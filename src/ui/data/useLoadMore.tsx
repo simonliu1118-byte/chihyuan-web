@@ -7,7 +7,7 @@ interface Page<T> { items: readonly T[]; nextCursor: string | null }
  * after loading page one; `more()` appends the next page for that same query. A page that
  * arrives after the filters changed is discarded.
  */
-export function useLoadMore<Q extends object, T extends { id: number }>(
+export function useLoadMore<Q extends object, T extends { id: number | string }>(
   fetchPage: (query: Q & { cursor: string }) => Promise<Page<T>>,
   setRows: (update: (current: readonly T[]) => readonly T[]) => void,
   onError: (error: unknown) => void,

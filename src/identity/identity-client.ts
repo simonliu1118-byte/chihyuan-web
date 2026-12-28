@@ -86,6 +86,22 @@ export function loadIdentityAdminSnapshot(): Promise<IdentityAdminSnapshot> {
   return apiRequest<IdentityAdminSnapshot>("/api/identity/admin/snapshot", { method: "GET" });
 }
 
+export interface AccountLogPerson { employeeNo: string | null; displayName: string | null }
+export interface AccountLogEvent {
+  eventId: string; eventType: string; occurredAt: string;
+  actor: AccountLogPerson | null; target: AccountLogPerson | null;
+  application: { displayName: string; displayNameZh: string | null } | null;
+  detail: {
+    changes?: { employeeNo?: [string, string]; displayName?: [string, string]; roleKey?: [string, string]; enabled?: [boolean, boolean] };
+    emailChanged?: boolean; enabled?: boolean; previousEnabled?: boolean; roleKey?: string;
+  };
+}
+/** 帳號紀錄（CYID contract 1.7.0 §17.3）；只有超級管理員讀得到。 */
+export function loadAccountLog(query: Record<string, string>) {
+  return apiRequest<{ events: AccountLogEvent[]; nextCursor: string | null }>(
+    "/api/identity/admin/account-log?" + new URLSearchParams(query), { method: "GET" });
+}
+
 export function registerWorkspaceApplication(input: { applicationId: string; displayName: string; ssoReturnUrl?: string | null; displayNameZh?: string | null }) {
   return apiRequest<{ workspaceId: string; application: { applicationId: string; displayName: string; displayNameZh?: string | null; enabled: boolean } }>(
     "/api/identity/admin/applications", { method: "POST", json: input },
