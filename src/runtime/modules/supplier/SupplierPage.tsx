@@ -110,6 +110,11 @@ export function SupplierPage({ role, focus = null }: { role: Role; focus?: { id:
 
   const startEdit = () => { if (!selected) return; setNote(selected.siteNote); setConditions(selected.ordering?.conditions ?? ""); setEditing(true); };
 
+  // 沒叫過貨可以移除；有叫貨紀錄只能停止，停止後可恢復。
+  const orderingAction: readonly [SupplierOrderingAction, string] | null = !selected ? null
+    : !selected.ordering ? selected.erpMissingSince ? null : ["add", "加入叫貨廠商"]
+    : !selected.ordering.active ? ["resume", "恢復叫貨"] : selected.ordering.hasHistory ? ["stop", "停止叫貨"] : ["remove", "移除叫貨廠商"];
+
   async function changeOrdering(action: SupplierOrderingAction) {
     if (!selected || busy) return;
     const name = selected.shortName;
@@ -188,10 +193,13 @@ export function SupplierPage({ role, focus = null }: { role: Role; focus?: { id:
             <div>
               <h2 className="cy-item-title"><span className="cy-item-title-text">{selected.supplierNo}｜{selected.shortName}{selected.fullName && selected.fullName !== selected.shortName ? `（${selected.fullName}）` : ""}</span>
                 {selected.erpMissingSince ? <StatusChip>ERP 已刪除</StatusChip> : null}
+                {selected.ordering ? selected.ordering.active ? <StatusChip tone="success">叫貨廠商</StatusChip> : <StatusChip>已停止叫貨</StatusChip> : null}
                 <small className="cy-nowrap">ERP 同步 {formatDateTime(selected.erpSyncedAt)}</small></h2>
             </div>
             <div className="cy-record-actions">
               {editing ? (compact ? null : editButtons) : <>
+                {orderingAction ? <button type="button" className="cy-op-button" disabled={busy || refreshing}
+                  onClick={() => void changeOrdering(orderingAction[0])}>{orderingAction[1]}</button> : null}
                 <button type="button" className="cy-op-button" disabled={busy || refreshing} aria-busy={refreshing || undefined}
                   onClick={() => void refreshErp()}>{refreshing ? "更新中…" : "立即更新"}</button>
                 {compact ? null : <button type="button" className="cy-op-button" disabled={busy || refreshing}
@@ -202,7 +210,7 @@ export function SupplierPage({ role, focus = null }: { role: Role; focus?: { id:
           {compact ? <ActionBar>{editing ? editButtons : <button type="button" className="cy-op-button primary" disabled={busy || refreshing}
             onClick={startEdit}>修改網站欄位</button>}</ActionBar> : null}
           <SupplierSheet supplier={selected} editing={editing} note={note} onNote={setNote} conditions={conditions} onConditions={setConditions}
-            onOrdering={action => void changeOrdering(action)} busy={busy} />
+            busy={busy} />
           <ErpSupplierSection supplier={selected} />
           <p className="cy-record-meta">最後修改：{formatDateTime(selected.updatedAt)}{selected.updatedBy ? ` · ${selected.updatedBy}` : ""}</p>
         </div> : <MasterDetailEmpty title="尚未選擇供應商" />}
@@ -214,23 +222,15 @@ export function SupplierPage({ role, focus = null }: { role: Role; focus?: { id:
 const COLUMNS = "repeat(4,minmax(0,1fr))";
 const joined = (...values: (string | undefined)[]) => values.filter(Boolean).join(" ");
 
-/** 基本資料：ERP 欄位只讀；最上面一列是叫貨廠商，只有叫貨條件與網站備註可在網站修改（小藍三角）。 */
-function SupplierSheet({ supplier, editing, note, onNote, conditions, onConditions, onOrdering, busy }: {
+/** 基本資料：ERP 欄位只讀；只有叫貨條件與網站備註可在網站修改（小藍三角）。 */
+function SupplierSheet({ supplier, editing, note, onNote, conditions, onConditions, busy }: {
   supplier: SupplierDetail; editing: boolean; note: string; onNote: (value: string) => void;
-  conditions: string; onConditions: (value: string) => void; onOrdering: (action: SupplierOrderingAction) => void; busy: boolean;
+  conditions: string; onConditions: (value: string) => void; busy: boolean;
 }) {
   const f = supplier.erpProfile.fields;
   const cell = (label: string, view: string | undefined, span?: number): SheetCell => ({ label, view: view ?? "", span });
   const ordering = supplier.ordering;
-  const action = (label: string, value: SupplierOrderingAction) =>
-    <button type="button" className="cy-op-button compact" disabled={busy || editing} onClick={() => onOrdering(value)}>{label}</button>;
-  const orderingView = <span className="cy-supplier-ordering">{!ordering ? supplier.erpMissingSince ? "—" : action("加入叫貨廠商", "add")
-    : !ordering.active ? <><StatusChip>已停止叫貨</StatusChip>{action("恢復叫貨", "resume")}</>
-    : <><StatusChip tone="success">已加入</StatusChip>{ordering.hasHistory ? action("停止叫貨", "stop") : action("移除", "remove")}</>}</span>;
   const rows: SheetRow[] = [
-    { columns: COLUMNS, cells: [{ label: "叫貨廠商", view: orderingView }, ordering ? { label: "叫貨條件", editable: true, span: 3, view: ordering.conditions,
-      edit: <input className="cy-op-input" aria-label="叫貨條件" value={conditions} maxLength={ORDERING_CONDITIONS_LIMIT} disabled={busy} onChange={event => onConditions(event.target.value)} /> }
-      : cell("叫貨條件", "", 3)] },
     { columns: COLUMNS, cells: [cell("廠商代號", supplier.supplierNo), cell("簡稱", f.簡稱), cell("公司全名", f.公司全名), cell("統一編號", f.統一編號)] },
     { columns: COLUMNS, cells: [cell("負責人", f.負責人), cell("聯絡人", f.聯絡人), cell("電話", f.TEL), cell("行動電話", f.行動電話)] },
     { columns: COLUMNS, cells: [cell("傳真", f.FAXNO), cell("E-Mail", f.E_MAIL), cell("廠商分類", joined(f.廠商分類, f.廠商分類名稱)),
@@ -239,6 +239,9 @@ function SupplierSheet({ supplier, editing, note, onNote, conditions, onConditio
     { columns: COLUMNS, cells: [cell("匯款銀行", joined(f.匯款銀行, f.銀行名稱)), cell("匯款帳號", f.匯款帳號), cell("交易幣別", joined(f.交易幣別, f.幣別名稱), 2)] },
     { columns: COLUMNS, cells: [cell("聯絡地址", joined(f["郵遞區號(一)"], (f["聯絡地址(一)"] ?? "") + (f["聯絡地址(二)"] ?? "")), 2),
       cell("帳單地址", joined(f["郵遞區號(二)"], (f["帳單地址(一)"] ?? "") + (f["帳單地址(二)"] ?? "")), 2)] },
+    { columns: COLUMNS, cells: [ordering ? { label: "叫貨條件", editable: true, span: 4, view: ordering.conditions,
+      edit: <input className="cy-op-input" aria-label="叫貨條件" value={conditions} maxLength={ORDERING_CONDITIONS_LIMIT} disabled={busy} onChange={event => onConditions(event.target.value)} /> }
+      : cell("叫貨條件", "", 4)] },
     { columns: COLUMNS, cells: [{ label: "網站備註", editable: true, span: 4, view: supplier.siteNote ? <span className="cy-supplier-note">{supplier.siteNote}</span> : "",
       edit: <textarea className="cy-op-input" value={note} maxLength={SUPPLIER_NOTE_LIMIT} disabled={busy} onChange={event => onNote(event.target.value)} /> }] },
   ];
