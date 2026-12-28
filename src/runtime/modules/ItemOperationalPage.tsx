@@ -172,6 +172,9 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
   const [message, setMessage, reportError, messageTone] = useFeedbackMessage<string | null>(null);
   const paging = useLoadMore(searchItems, setRows, (error) => reportError(errorMessage(error)));
   const [refreshEpoch, setRefreshEpoch] = useState(0);
+  // 進出編輯不重抓清單；載入完成時若正在編輯，就不改選取的那一筆。
+  const formOpen = useRef(false);
+  formOpen.current = editing;
   const photos = useItemPhotos(selected?.id ?? null, refreshEpoch);
   const [relatedEpoch, setRelatedEpoch] = useState(0);
   const [relatedDialog, setRelatedDialog] = useState<"defectBrowse" | "defectCreate" | "quoteBrowse" | "quoteCreate" | null>(null);
@@ -274,7 +277,7 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
           if (cancelled) return;
           setRows(result.items);
           paging.reset(listQuery, result.nextCursor);
-          if (!editing) {
+          if (!formOpen.current) {
             setSelectedId((current) => (
               current != null && result.items.some((row) => row.id === current)
                 ? current
@@ -294,7 +297,7 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [query, categoryFilter, tagFilter, refreshEpoch, editing]);
+  }, [query, categoryFilter, tagFilter, refreshEpoch]);
 
   useEffect(() => {
     if (selectedId == null) {

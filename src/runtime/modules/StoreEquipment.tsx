@@ -1,6 +1,8 @@
+import {CycleButton,ListTools} from '../../ui/data/ListTools';
+import {periodQuery} from './store-list-scopes';
+import {FilterMenu,NO_PERIOD} from '../../ui/data/FilterMenu';
 import {Fragment,useEffect,useRef,useState} from 'react';
 import {apiRequest} from '../../api/client';
-import {DataViewToolbar} from '../../ui/data/DataViewToolbar';
 import {CompactTable} from '../../ui/data/CompactTable';
 import {useCompactLayout} from '../../ui/foundation/useCompactLayout';
 import {ExpandToggle} from '../../ui/data/ExpandToggle';
@@ -25,14 +27,19 @@ import './store-equipment.css';
 const ROOT='/api/business/store/equipment';
 const request=<T,>(path:string,method='GET',json?:unknown)=>apiRequest<T>(ROOT+path,{method,json});
 const display=(d:string)=>d.replaceAll('-','/');
+/** 定期維護切換；「需維護／不需維護」以出機資料的定期維護欄為準。 */
+const EQUIPMENT_CARE=[{value:'all',label:'全部'},{value:'yes',label:'需維護'},{value:'no',label:'不需維護'}] as const;
+type EquipmentCare=(typeof EQUIPMENT_CARE)[number]['value'];
 const equipmentKey=(r:EquipmentRecord)=>r.id;
 type Draft=Omit<EquipmentFields,'maintenance'>&{maintenance:boolean|null;warrantyMonthInput:string;warrantyEdited:'end'|'months';original?:EquipmentRecord;requestKey:string};
 const draft=(r?:EquipmentRecord):Draft=>({customerCode:r?.customerCode??'',customerName:r?.customerName??'',brand:r?.brand??'',category:r?.category??'LOW_FREQUENCY',categoryOther:r?.categoryOther??'',model:r?.model??'',saleDate:r?.saleDate??taipeiToday(),quantity:r?.quantity??1,warrantyStart:r?.warrantyStart??'',warrantyEnd:r?.warrantyEnd??'',machines:r?.machines.map(x=>({...x}))??[{serialNo:'',manufacturedMonth:'',assetNumber:''}],maintenance:r?.maintenance??null,months:[...(r?.months??[])],warrantyMonthInput:equipmentWarrantyMonths(r?.warrantyStart??'',r?.warrantyEnd??''),warrantyEdited:'end',original:r,requestKey:crypto.randomUUID()});
 function monthYears(f:Draft){if(!validEquipmentDate(f.warrantyStart)||!validEquipmentDate(f.warrantyEnd)||f.warrantyStart>f.warrantyEnd)return [];const first=Number(f.warrantyStart.slice(0,4)),last=Number(f.warrantyEnd.slice(0,4));return Array.from({length:Math.min(51,last-first+1)},(_,i)=>String(first+i).padStart(4,'0'))}
 export function StoreEquipmentRecords({onVisits,selectedId}:{onVisits:(code:string)=>void;selectedId?:number}){
  const compact=useCompactLayout();
- const [q,setQ]=useState(''),list=useStorePagedList<EquipmentRecord>(ROOT+'?q='+encodeURIComponent(q),equipmentKey),[form,setForm]=useState<Draft|null>(null),[expanded,setExpanded]=useState<number|null>(null),[history,setHistory]=useState<number|null>(null),[assetForm,setAssetForm]=useState<{record:EquipmentRecord;values:string[];requestKey:string}|null>(null),[busy,setBusy]=useState(false),[revision,setRevision]=useState(0);
+ const [q,setQ]=useState(''),[kinds,setKinds]=useState<readonly string[]>([]),[period,setPeriod]=useState(NO_PERIOD),[care,setCare]=useState<EquipmentCare>('all'),
+  list=useStorePagedList<EquipmentRecord>(ROOT+'?q='+encodeURIComponent(q)+periodQuery(period)+(kinds.length?'&category='+kinds.join(','):'')+(care==='all'?'':'&maintenance='+care),equipmentKey),[form,setForm]=useState<Draft|null>(null),[expanded,setExpanded]=useState<number|null>(null),[history,setHistory]=useState<number|null>(null),[assetForm,setAssetForm]=useState<{record:EquipmentRecord;values:string[];requestKey:string}|null>(null),[busy,setBusy]=useState(false),[revision,setRevision]=useState(0);
  const [otherCompletedMonths,setOtherCompletedMonths]=useState<string[]>([]);
+ const collapse=()=>{setExpanded(null);setHistory(null)};
  const lock=useRef(false),cache=useRef<StoreHistoryCache>(new Map());
  useEffect(()=>{
    const code=form?.customerCode.trim();
@@ -61,9 +68,12 @@ export function StoreEquipmentRecords({onVisits,selectedId}:{onVisits:(code:stri
  const categoryText=(r:EquipmentRecord)=>r.category==='OTHER'?r.categoryOther:r.category?STORE_REPAIR_PRODUCTS[r.category]:'';
  if(!list.loaded)return <Loading/>;
  return <div className="cy-store-orders cy-store-equipment"><FeedbackBanner message={list.message} tone={list.tone}/>
-  <DataViewToolbar searchValue={q} onSearchChange={value=>{setExpanded(null);setHistory(null);setQ(value)}} searchPlaceholder="搜尋客戶編號、名稱、品牌、機型、序號" actions={<><button type="button" className="cy-op-button" disabled={busy||list.loading} onClick={()=>{setExpanded(null);setHistory(null);void list.load()}}>重新整理</button><button type="button" className="cy-op-button primary" disabled={busy} onClick={()=>setForm(draft())}>＋ 新增出機</button></>}/>
-  {list.loading?<Loading inline/>:null}
-  {compact?<CompactTable label="出機紀錄" empty="尚無出機紀錄" columns={[{key:'no',label:'#',width:26,align:'center'},{key:'name',label:'客戶'},{key:'model',label:'品牌／機型',width:112}]}
+  <ListTools wide create={{label:'新增出機',disabled:busy,onClick:()=>setForm(draft())}} search={{value:q,onChange:value=>{collapse();setQ(value)},label:'搜尋出機紀錄',placeholder:compact?'客戶、品牌、機型、序號':'客戶編號、名稱、品牌、機型、序號'}} count={list.rows.length} hasMore={list.cursor!==null} loading={list.loading}
+   extra={<button type="button" className="cy-op-button" aria-label="重新整理" title="重新整理" disabled={busy||list.loading} onClick={()=>{collapse();void list.load()}}>{compact?Icons.refresh:'重新整理'}</button>}>
+   <FilterMenu value={kinds} onChange={value=>{collapse();setKinds(value)}} period={{value:period,onChange:value=>{collapse();setPeriod(value)}}} sections={[{key:'kind',label:'類別',groups:[{key:'all',options:Object.entries(STORE_REPAIR_PRODUCTS).map(([value,label])=>({value,label}))}]}]}/>
+   <CycleButton label="定期維護" options={EQUIPMENT_CARE} value={care} onChange={value=>{collapse();setCare(value)}}/>
+  </ListTools>
+  {compact?<CompactTable label="出機紀錄" empty="沒有符合的出機紀錄" columns={[{key:'no',label:'#',width:26,align:'center'},{key:'name',label:'客戶'},{key:'model',label:'品牌／機型',width:112}]}
    rows={list.rows.map(r=>({key:r.id,label:'出機 '+r.sequence+' 機身資料',cells:{no:r.sequence,name:r.customerName,model:[r.brand,r.model].filter(Boolean).join('／')},
     actions:<><span className="cy-ct-step">銷售 {display(r.saleDate)}</span><span className="cy-ct-step">數量 {r.quantity}</span>{equipmentActions(r)}</>,
     expanded:expanded===r.id,onToggle:()=>void showDetails(r),
@@ -76,7 +86,7 @@ export function StoreEquipmentRecords({onVisits,selectedId}:{onVisits:(code:stri
    {list.rows.map(r=><tbody key={r.id}><tr><td className="cy-equipment-expand"><ExpandToggle expanded={expanded===r.id} label={'出機 '+r.sequence+' 機身資料'} onToggle={()=>void showDetails(r)}/></td><td data-label="項次" className="cy-store-sequence">{r.sequence}</td><td data-label="銷售日期" className="cy-equipment-center cy-nowrap">{display(r.saleDate)}</td><td data-label="客戶編號">{r.customerCode}</td><td data-label="客戶名稱" data-priority="title">{r.customerName}</td><td data-label="類別">{categoryText(r)}</td><td data-label="品牌／機型">{[r.brand,r.model].filter(Boolean).join('／')}</td><td data-label="數量" className="cy-equipment-center">{r.quantity}</td><td data-label="保固起訖日期" className="cy-equipment-nowrap">{warrantyText(r)}</td><td data-label="維護" className="cy-equipment-center">{r.maintenance?'需要':'不需要'}</td><td data-label="預計維護" className="cy-equipment-nowrap">{plannedMonths(r)}</td><td data-label="操作" data-priority="wide">{equipmentActions(r)}</td></tr>
     {expanded===r.id?<tr className="cy-equipment-detail"><td colSpan={12}><div className="cy-equipment-detail-compact"><EntryTable embedded label={'出機 '+r.sequence+' 機身資料'}><colgroup><col style={{width:54}}/><col style={{width:180}}/><col style={{width:116}}/><col style={{width:170}}/></colgroup><thead><tr><th>項次</th><th>機身序號</th><th>製造日期</th><th>財產編號</th></tr></thead><tbody>{r.machines.map((m,i)=><tr key={i}><td>{i+1}</td><td>{m.serialNo}</td><td>{display(m.manufacturedMonth)}</td><td>{m.assetNumber}</td></tr>)}</tbody></EntryTable></div></td></tr>:null}
     {history===r.id?<tr><td id={'equipment-history-'+r.id} colSpan={12}><StoreOperationHistory key={revision} layout="chain" path={'/equipment/'+r.id+'/history'} cache={cache.current} onError={list.reportError}/></td></tr>:null}
-   </tbody>)}{!list.rows.length?<tbody><tr><td colSpan={12}>尚無出機紀錄</td></tr></tbody>:null}
+   </tbody>)}{!list.rows.length?<tbody><tr><td colSpan={12}>沒有符合的出機紀錄</td></tr></tbody>:null}
   </table></div>}
   {list.cursor!==null?<button type="button" className="cy-op-button" disabled={list.loading} onClick={()=>void list.load(list.cursor!)}>載入更多</button>:null}
   {assetForm?<Dialog size="medium" open dismissible={false} showCloseButton={false} title="補填財產編號" className="cy-equipment-asset-dialog" onClose={()=>{}} footer={<div className="cy-dialog-action-row"><button type="button" className="cy-op-button" disabled={busy} onClick={()=>setAssetForm(null)}>取消</button><button type="submit" form="cy-equipment-assets-form" className="cy-op-button primary" disabled={busy}>儲存</button></div>}><form id="cy-equipment-assets-form" onKeyDown={enterAdvancesFields} onSubmit={e=>{e.preventDefault();void saveAssets()}}><EntryTable label="補填財產編號"><thead><tr><th>項次</th><th>機身序號</th><th>財產編號</th></tr></thead><tbody>{assetForm.record.machines.map((m,i)=><tr key={i}><td className="cy-equipment-center">{i+1}</td><td>{m.serialNo}</td><td><Field label={"財產編號 "+(i+1)} presentation="cell"><input className="cy-ordering-cell" maxLength={L.assetNumber} value={assetForm.values[i]} onChange={e=>setAssetForm(f=>f?{...f,values:f.values.map((v,n)=>n===i?e.target.value:v)}:f)}/></Field></td></tr>)}</tbody></EntryTable></form></Dialog>:null}

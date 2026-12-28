@@ -31,6 +31,7 @@ export const Icons = {
   wrench: <Glyph><path d="M14.7 6.3a4 4 0 0 0 5 5L21 13a7 7 0 0 1-8.7 1.6L6 21l-3-3 6.4-6.3A7 7 0 0 1 11 3l1.6 1.3a4 4 0 0 0 2.1 2Z" /></Glyph>,
   /** 撤回、取消登記（不是刪除；刪除用 remove）。 */
   split: <Glyph><path d="M4 12h5m0 0 5-5h6m-11 5 5 5h6m-3-13 3 3-3 3m0 4 3 3-3 3"/></Glyph>,
+  refresh: <Glyph><path d="M20 11a8 8 0 0 0-14.3-4L4 9" /><path d="M4 4v5h5" /><path d="M4 13a8 8 0 0 0 14.3 4l1.7-2" /><path d="M20 20v-5h-5" /></Glyph>,
   undo: <Glyph><path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></Glyph>,
   /** 設定清單的停用／啟用。 */
   disable: <Glyph><circle cx="12" cy="12" r="9" /><path d="m5.6 5.6 12.8 12.8" /></Glyph>,

@@ -29,3 +29,9 @@ select.cy-list-tool { padding: 0 2px 0 4px; }
   .cy-list-tools.is-wide > .cy-list-count { grid-column: -2; }
 }
 @media (max-width: 820px) { .cy-list-count[data-extra] .cy-op-button { width: 40px; min-width: 40px; height: 40px; min-height: 40px; padding: 0; } }
+@media (min-width: 821px) { .cy-list-tools.is-wide:has(> .is-full) { grid-template-columns: minmax(200px, 360px) 112px 112px minmax(0, 1fr); } }
+@media (max-width: 820px) {
+  .cy-store-maintenance .cy-list-tools > .cy-list-search { grid-column: span 2; }
+  .cy-store-maintenance .cy-list-tools > .cy-list-count { grid-column: 1 / -1; gap: 6px; }
+  .cy-store-maintenance .cy-list-count[data-extra] > .cy-op-button:not(.is-icon) { width: auto; padding: 0 10px; }
+}

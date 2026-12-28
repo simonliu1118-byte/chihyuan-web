@@ -1,3 +1,4 @@
+import {storePeriodDay} from '../../shared/store';
 import {requireModuleAccess} from '../auth/guard';
 import {identityClient,type IdentityRuntimeEnv} from './auth-routes';
 import {success,failure} from './response';
@@ -111,7 +112,9 @@ export async function handleStoreEquipmentRoute(req:Request,env:IdentityRuntimeE
    const before=u.searchParams.get('before')??'',cursor=/^(\d{4}-\d{2}-\d{2}|)\|(\d{1,15})$/.exec(before);if(before&&!cursor)throw new Invalid('分頁不正確');
    const [afterDate,afterSeq]=cursor?[cursor[1],Number(cursor[2])]:['9999-12-31',Number.MAX_SAFE_INTEGER];
    const q=(u.searchParams.get('q')??'').trim().slice(0,80),like='%'+q.replace(/[\\%_]/g,x=>'\\'+x)+'%';
-   const list=await all<RecordRow>(c.db,recordListSelect+" WHERE (r.sale_date<? OR (r.sale_date=? AND r.list_sequence<?)) AND (?='' OR r.customer_code LIKE ? ESCAPE '\\' OR r.customer_name LIKE ? ESCAPE '\\' OR r.brand LIKE ? ESCAPE '\\' OR r.category_other LIKE ? ESCAPE '\\' OR r.model LIKE ? ESCAPE '\\' OR EXISTS(SELECT 1 FROM json_each(r.machines_json) m WHERE json_extract(m.value,'$.serialNo') LIKE ? ESCAPE '\\')) ORDER BY r.sale_date DESC,r.list_sequence DESC LIMIT 101",afterDate,afterDate,afterSeq,q,like,like,like,like,like,like);
+   const from=storePeriodDay(u.searchParams,'from'),to=storePeriodDay(u.searchParams,'to'),kinds=(u.searchParams.get('category')??'').split(',').filter(Boolean),care=u.searchParams.get('maintenance')??'';
+   if(from===null||to===null||kinds.some(k=>!Object.prototype.hasOwnProperty.call(STORE_REPAIR_PRODUCTS,k))||!['','yes','no'].includes(care))throw new Invalid('篩選條件不正確');
+   const list=await all<RecordRow>(c.db,recordListSelect+" WHERE (?='' OR r.sale_date>=?) AND (?='' OR r.sale_date<=?) AND (?='[]' OR r.category IN(SELECT value FROM json_each(?))) AND (?='' OR r.maintenance=?) AND (r.sale_date<? OR (r.sale_date=? AND r.list_sequence<?)) AND (?='' OR r.customer_code LIKE ? ESCAPE '\\' OR r.customer_name LIKE ? ESCAPE '\\' OR r.brand LIKE ? ESCAPE '\\' OR r.category_other LIKE ? ESCAPE '\\' OR r.model LIKE ? ESCAPE '\\' OR EXISTS(SELECT 1 FROM json_each(r.machines_json) m WHERE json_extract(m.value,'$.serialNo') LIKE ? ESCAPE '\\')) ORDER BY r.sale_date DESC,r.list_sequence DESC LIMIT 101",from,from,to,to,JSON.stringify(kinds),JSON.stringify(kinds),care,care==='yes'?1:0,afterDate,afterDate,afterSeq,q,like,like,like,like,like,like);
    return success({rows:list.slice(0,100).map(recordJson),nextBefore:list.length>100?list[99].sale_date+'|'+list[99].list_sequence:null},requestId);
   }
   if(method==='GET'&&path==='/month-status'){
