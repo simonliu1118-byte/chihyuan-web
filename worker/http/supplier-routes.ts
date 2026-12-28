@@ -3,16 +3,18 @@ import { AuditService } from "../audit/audit-service";
 import { identityClient, type IdentityRuntimeEnv } from "./auth-routes";
 import { failure, success } from "./response";
 import { queueSupplierRefresh, startSupplierSync, supplierSyncRuns } from "../supplier/supplier-erp-sync";
-import { purchaserEmployeeNo, SUPPLIER_NOTE_LIMIT, type ErpSupplierProfile, type SupplierDetail, type SupplierSummary } from "../../shared/supplier-erp-sync";
+import { changeSupplierOrdering, supplierOrdering } from "../supplier/supplier-ordering";
+import { ORDERING_CONDITIONS_LIMIT, purchaserEmployeeNo, SUPPLIER_NOTE_LIMIT, SUPPLIER_ORDERING_ACTIONS, type ErpSupplierProfile, type SupplierDetail, type SupplierOrdering, type SupplierOrderingAction, type SupplierSummary } from "../../shared/supplier-erp-sync";
 
 /**
- * 叫貨 › 供應商（V0.34.30，使用者 2026-12-27）：ERP 同步來的供應廠商，清單＋明細。ERP 欄位只讀，網站只存備註。
- * 權限跟叫貨同一個（ORDERING）；全量同步只有管理員能看、能手動提出。供應商不會變成叫貨的廠商（ordering_sources）。
+ * 叫貨 › 供應商（V0.34.30，使用者 2026-12-27）：ERP 同步來的供應廠商，清單＋明細。ERP 欄位只讀，網站存備註與叫貨條件。
+ * 權限跟叫貨同一個（ORDERING）；全量同步只有管理員能看、能手動提出。要叫貨的供應商在這裡加入（V0.34.43）。
  */
 type Row = { id: number; supplier_no: string; short_name: string; full_name: string|null; tax_id: string|null;
   erp_profile_json: string; erp_synced_at: string; erp_missing_since: string|null; site_note: string; revision: number;
   updated_at: string; updated_by_name: string|null; purchaser_name: string|null };
 const LIST_LIMIT = 3000;
+const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
 
 function summary(row: Row): SupplierSummary {
   const profile = JSON.parse(row.erp_profile_json) as ErpSupplierProfile, f = profile.fields;
@@ -20,9 +22,9 @@ function summary(row: Row): SupplierSummary {
     category: f.廠商分類 ?? null, categoryName: f.廠商分類名稱 ?? null, paymentTerm: f.付款條件 ?? null, paymentTermName: f.付款條件名稱 ?? null,
     purchaser: f.採購人員 ?? null, purchaserName: row.purchaser_name ?? f.人員名稱 ?? null, erpMissingSince: row.erp_missing_since };
 }
-function detail(row: Row): SupplierDetail {
+function detail(row: Row, ordering: SupplierOrdering | null): SupplierDetail {
   return { ...summary(row), erpProfile: JSON.parse(row.erp_profile_json) as ErpSupplierProfile, erpSyncedAt: row.erp_synced_at,
-    siteNote: row.site_note, revision: row.revision, updatedAt: row.updated_at, updatedBy: row.updated_by_name };
+    siteNote: row.site_note, ordering, revision: row.revision, updatedAt: row.updated_at, updatedBy: row.updated_by_name };
 }
 
 async function rowsOf(db: D1Database, where: string, ...args: unknown[]) {
@@ -40,7 +42,7 @@ async function rowsOf(db: D1Database, where: string, ...args: unknown[]) {
 export async function handleSupplierRoute(request: Request, env: IdentityRuntimeEnv, requestId: string): Promise<Response|null> {
   const url = new URL(request.url);
   const path = url.pathname.replace(/^\/api\/business\/ordering\//, "");
-  if (!url.pathname.startsWith("/api/business/ordering/") || !/^(suppliers(\/\d+(\/erp-refresh)?)?|supplier-sync)$/.test(path)) return null;
+  if (!url.pathname.startsWith("/api/business/ordering/") || !/^(suppliers(\/\d+(\/(erp-refresh|ordering))?)?|supplier-sync)$/.test(path)) return null;
   const provider = identityClient(env);
   if (!provider) return failure({ code: "IDENTITY_UNAVAILABLE", message: "身分服務無法使用" }, requestId, 503);
   const gate = await requireModuleAccess(provider, env.DB, request, "ORDERING");
@@ -77,29 +79,48 @@ export async function handleSupplierRoute(request: Request, env: IdentityRuntime
     if (queued.error === "NOT_FOUND") return failure({ code: "NOT_FOUND", message: "找不到這家供應商" }, requestId, 404);
     return failure({ code: "ERP_AGENT_OUTDATED", message: "公司電腦的查詢程式版本太舊，還不能更新供應商" }, requestId, 409);
   }
-  const read = async () => (await rowsOf(db, "WHERE s.id=?", id))[0];
+  const read = async () => {
+    const [[row], ordering] = await Promise.all([rowsOf(db, "WHERE s.id=?", id), supplierOrdering(db, id)]);
+    return row ? detail(row, ordering) : null;
+  };
+  if (path.endsWith("/ordering")) {
+    if (request.method !== "POST") return failure({ code: "METHOD_NOT_ALLOWED", message: "不支援的操作" }, requestId, 405);
+    const action = (await request.json().catch(() => null) as { action?: unknown } | null)?.action as SupplierOrderingAction;
+    if (!SUPPLIER_ORDERING_ACTIONS.includes(action)) return failure({ code: "VALIDATION_FAILED", message: "不支援的操作" }, requestId, 422);
+    const supplier = await db.prepare("SELECT id,supplier_no,short_name,erp_missing_since FROM suppliers WHERE id=?").bind(id)
+      .first<{ id: number; supplier_no: string; short_name: string; erp_missing_since: string | null }>();
+    if (!supplier) return failure({ code: "NOT_FOUND", message: "找不到這家供應商" }, requestId, 404);
+    const refused = await changeSupplierOrdering(db, supplier, action, { actor, now, requestId });
+    return refused ? failure({ code: refused.code, message: refused.message }, requestId, refused.status) : success((await read())!, requestId);
+  }
   if (request.method === "GET") {
     const row = await read();
-    return row ? success(detail(row), requestId) : failure({ code: "NOT_FOUND", message: "找不到這家供應商" }, requestId, 404);
+    return row ? success(row, requestId) : failure({ code: "NOT_FOUND", message: "找不到這家供應商" }, requestId, 404);
   }
   if (request.method === "PATCH") {
     const body = await request.json().catch(() => null) as Record<string, unknown> | null;
     const note = typeof body?.siteNote === "string" ? body.siteNote.replace(/\r\n?/g, "\n").trim() : null;
     if (!body || !Number.isSafeInteger(body.revision) || note === null || note.length > SUPPLIER_NOTE_LIMIT
-        || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(note))
+        || CONTROL.test(note))
       return failure({ code: "VALIDATION_FAILED", message: `網站備註不正確（最多 ${SUPPLIER_NOTE_LIMIT} 字）` }, requestId, 422);
+    const conditions = body.orderingConditions === undefined ? null : typeof body.orderingConditions === "string" ? body.orderingConditions.trim() : "\0";
+    if (conditions !== null && (conditions.length > ORDERING_CONDITIONS_LIMIT || CONTROL.test(conditions)))
+      return failure({ code: "VALIDATION_FAILED", message: `叫貨條件不正確（最多 ${ORDERING_CONDITIONS_LIMIT} 字）` }, requestId, 422);
     const result = await db.batch([
+      // 叫貨條件存在叫貨廠商上，版本跟著供應商一起檢查。
+      db.prepare(`UPDATE ordering_sources SET conditions=?1,updated_at=?2 WHERE supplier_id=?3 AND ?1 IS NOT NULL
+        AND EXISTS(SELECT 1 FROM suppliers WHERE id=?3 AND revision=?4)`).bind(conditions, now, id, body.revision),
       db.prepare(`UPDATE suppliers SET site_note=?1,revision=revision+1,updated_at=?2,updated_by=?3 WHERE id=?4 AND revision=?5`)
         .bind(note, now, actor, id, body.revision),
       new AuditService(db).prepareRecord({ entityType: "supplier", entityKey: String(id), action: "supplier.note_updated",
-        actorEmployeeId: actor, requestId, after: { siteNote: note } }, { sql: "changes() = 1" }),
+        actorEmployeeId: actor, requestId, after: { siteNote: note, ...(conditions === null ? {} : { orderingConditions: conditions }) } }, { sql: "changes() = 1" }),
     ]);
-    if (result[0].meta.changes !== 1) {
+    if (result[1].meta.changes !== 1) {
       const exists = await db.prepare("SELECT 1 FROM suppliers WHERE id=?").bind(id).first();
       return exists ? failure({ code: "VERSION_CONFLICT", message: "資料已被更新，請重新載入" }, requestId, 409)
         : failure({ code: "NOT_FOUND", message: "找不到這家供應商" }, requestId, 404);
     }
-    return success(detail((await read())!), requestId);
+    return success((await read())!, requestId);
   }
   return failure({ code: "METHOD_NOT_ALLOWED", message: "不支援的操作" }, requestId, 405);
 }

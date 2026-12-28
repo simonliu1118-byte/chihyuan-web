@@ -42,8 +42,14 @@ export type SupplierSummary = {
 };
 export type SupplierDetail = SupplierSummary & {
   erpProfile: ErpSupplierProfile; erpSyncedAt: string; siteNote: string; revision: number;
+  /** 叫貨廠商（V0.34.43）；null＝還沒加入。 */ ordering: SupplierOrdering | null;
   updatedAt: string; updatedBy: string | null;
 };
+
+export type SupplierOrdering = { sourceId: number; active: boolean; hasHistory: boolean; conditions: string };
+export const SUPPLIER_ORDERING_ACTIONS = ["add", "remove", "stop", "resume"] as const;
+export type SupplierOrderingAction = typeof SUPPLIER_ORDERING_ACTIONS[number];
+export const ORDERING_CONDITIONS_LIMIT = 500;
 
 export const SUPPLIER_SYNC_PAGE_LIMIT = ITEM_SYNC_PAGE_LIMIT;
 export const SUPPLIER_SYNC_COMPARE_LIMIT = ITEM_SYNC_COMPARE_LIMIT;

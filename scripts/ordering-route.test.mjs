@@ -364,10 +364,13 @@ test("source payment terms, soft-hide, atomic shared sort and personal vendor or
   assert.equal(sql.prepare("SELECT COUNT(*) n FROM ordering_user_preferences").get().n,1);
   assert.equal((await call("/preferences/vendors","PUT",{sourceIds:[vendor.id,vendor.id]})).status,422);
   assert.equal((await call("/preferences/vendors","PUT",{sourceIds:[internal.id]})).status,422);
-  const all=sources.map(x=>x.id).reverse();
+  // 使用者 2026-12-28：共用排序只管公司內部來源；廠商的順序是每個人自己的。
+  const all=sources.filter(x=>x.kind!=="VENDOR").map(x=>x.id).reverse();
+  assert.equal((await call("/sources/reorder","POST",{sourceIds:sources.map(x=>x.id)})).status,409);
+  assert.equal((await call("/sources","POST",{name:"手動廠商",kind:"VENDOR"})).status,422,"vendors come only from suppliers");
   const sorted=await call("/sources/reorder","POST",{sourceIds:all});
   assert.equal(sorted.status,200,JSON.stringify(sorted.body));
-  assert.deepEqual((await call("/sources")).body.data.map(x=>x.id),all);
+  assert.deepEqual((await call("/sources")).body.data.filter(x=>x.kind!=="VENDOR").map(x=>x.id),all);
   assert.deepEqual((await call("/preferences/vendors")).body.data,orderIds,"shared sort does not overwrite personal preferences");
   let existing=(await call("/orders","POST",{sourceId:vendor.id})).body.data;
   existing=(await call("/orders/"+existing.id+"/lines","POST",{expectedVersion:existing.version,line:{vendorItemName:"測試廠商品名",quantityText:"1"}})).body.data;

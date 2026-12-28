@@ -272,7 +272,8 @@ test("廠商 opens a vendor's draft in place: searchable tabs, Other last, no �
  assert.deepEqual(page.selectedTabs,["廠商","永全"]);
  assert.equal(page.grid.readOnly,false,"the vendor's draft is editable right under the tabs");
  assert.equal(page.nodes.some(n=>n.type==="button"&&text(n)==="進入廠商"),false);
- assert.ok(page.nodes.some(n=>n.type==="button"&&text(n)==="修改廠商"),"vendor terms are edited in place");
+ // 使用者 2026-12-28：廠商從供應商頁加入與修改，叫貨頁不再新增或修改廠商。
+ assert.equal(page.nodes.some(n=>n.type==="button"&&["修改廠商","＋ 新增廠商"].includes(text(n))),false);
  page.click("其他");await page.tick();
  assert.deepEqual(page.selectedTabs,["廠商","其他"]);
  const q=page.nodes.find(n=>n.props?.["aria-label"]==="速查廠商");

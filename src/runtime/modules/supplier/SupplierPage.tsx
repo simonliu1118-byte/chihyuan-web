@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   agentSupportsSupplierSync, ERP_SUPPLIER_LABELS, ERP_SUPPLIER_SYNC_FIELDS, SUPPLIER_NOTE_LIMIT, SUPPLIER_SYNC_MIN_AGENT_VERSION,
-  type ErpSupplierFieldName, type SupplierDetail, type SupplierSummary, type SupplierSyncRun,
+  ORDERING_CONDITIONS_LIMIT, type ErpSupplierFieldName, type SupplierDetail, type SupplierOrderingAction, type SupplierSummary, type SupplierSyncRun,
 } from "../../../../shared/supplier-erp-sync";
-import { listSuppliers, loadSupplier, loadSupplierSync, refreshSupplierFromErp, saveSupplierNote, startSupplierSyncRun, type SupplierSyncSnapshot } from "../../api/supplier-client";
+import { useConfirmation } from "../../../ui/overlays/useConfirmation";
+import { changeSupplierOrdering, listSuppliers, loadSupplier, loadSupplierSync, refreshSupplierFromErp, saveSupplier, startSupplierSyncRun, type SupplierSyncSnapshot } from "../../api/supplier-client";
 import { loadErpItemQuery } from "../../api/erp-item-query-client";
 import { RecordSheet, type SheetCell, type SheetRow } from "../../../ui/forms/RecordSheet";
 import { FilterMenu, type FilterSection } from "../../../ui/data/FilterMenu";
@@ -29,9 +30,10 @@ const purchaserLabel = (row: SupplierSummary) => row.purchaserName || row.purcha
 /**
  * 叫貨 › 供應商（V0.34.30，使用者 2026-12-27）：ERP 同步來的供應廠商，版面同客戶頁——左邊清單依廠商代號 A→Z，
  * 一個篩選（廠商分類／付款條件／採購人員／狀態四合一），右邊明細「代號｜簡稱（全名）」、ERP 欄位只讀，
- * 網站只能改備註（小藍三角）。供應商不是叫貨的廠商：這裡不建立叫貨的廠商或草稿。
+ * 網站只能改叫貨條件與備註（小藍三角）。
+ * 叫貨的廠商從這裡加入、移除或停止（V0.34.43，使用者 2026-12-28）；`focus` 是叫貨頁「供應商資料」要打開的那一家。
  */
-export function SupplierPage({ role }: { role: Role }) {
+export function SupplierPage({ role, focus = null }: { role: Role; focus?: { id: number } | null }) {
   const admin = role !== "USER";
   const [rows, setRows] = useState<readonly SupplierSummary[] | null>(null);
   const [query, setQuery] = useState("");
@@ -41,6 +43,8 @@ export function SupplierPage({ role }: { role: Role }) {
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [editing, setEditing] = useState(false);
   const [note, setNote] = useState("");
+  const [conditions, setConditions] = useState("");
+  const { confirm, confirmationDialog } = useConfirmation();
   const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [syncOpen, setSyncOpen] = useState(false);
@@ -102,6 +106,23 @@ export function SupplierPage({ role }: { role: Role }) {
     pane.open();
   }, [busy, pane]);
 
+  useEffect(() => { if (focus) select(focus.id); }, [focus]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const startEdit = () => { if (!selected) return; setNote(selected.siteNote); setConditions(selected.ordering?.conditions ?? ""); setEditing(true); };
+
+  async function changeOrdering(action: SupplierOrderingAction) {
+    if (!selected || busy) return;
+    const name = selected.shortName;
+    if (action === "remove" && !await confirm({ title: "移除叫貨廠商", description: `把「${name}」從叫貨廠商移除？叫貨條件也會清掉。`, confirmLabel: "移除" })) return;
+    if (action === "stop" && !await confirm({ title: "停止叫貨", description: `「${name}」不再出現在叫貨的廠商，以前的叫貨單照樣查得到。`, confirmLabel: "停止叫貨" })) return;
+    setBusy(true);
+    try {
+      setSelected(await changeSupplierOrdering(selected.id, action));
+      setNotice({ add: "已加入叫貨廠商。", remove: "已移除叫貨廠商。", stop: "已停止叫貨。", resume: "已恢復叫貨。" }[action]);
+    } catch (error) { reportError(message(error)); }
+    finally { setBusy(false); }
+  }
+
   async function refreshErp() {
     if (!selected || refreshLock.current) return;
     refreshLock.current = true;
@@ -129,9 +150,9 @@ export function SupplierPage({ role }: { role: Role }) {
     if (!selected || busy) return;
     setBusy(true);
     try {
-      setSelected(await saveSupplierNote(selected.id, selected.revision, note));
+      setSelected(await saveSupplier(selected.id, selected.revision, { siteNote: note, ...(selected.ordering ? { orderingConditions: conditions } : {}) }));
       setEditing(false);
-      setNotice("網站備註已儲存。");
+      setNotice("網站欄位已儲存。");
     } catch (error) { reportError(message(error)); }
     finally { setBusy(false); }
   }
@@ -144,6 +165,7 @@ export function SupplierPage({ role }: { role: Role }) {
   return <div className="cy-supplier-op">
     {syncOpen ? <Dialog open size="medium" title="供應商 ERP 同步" onClose={() => { setSyncOpen(false); setListEpoch(n => n + 1); }}>
       <SupplierErpSyncPanel /></Dialog> : null}
+    {confirmationDialog}
     <FeedbackBanner message={notice} tone={tone} />
     <div className="cy-md cy-supplier-workspace" data-pane={pane.pane}>
       <section className="cy-op-panel cy-md-list" aria-label="供應商清單">
@@ -173,13 +195,14 @@ export function SupplierPage({ role }: { role: Role }) {
                 <button type="button" className="cy-op-button" disabled={busy || refreshing} aria-busy={refreshing || undefined}
                   onClick={() => void refreshErp()}>{refreshing ? "更新中…" : "立即更新"}</button>
                 {compact ? null : <button type="button" className="cy-op-button" disabled={busy || refreshing}
-                  onClick={() => { setNote(selected.siteNote); setEditing(true); }}>修改網站欄位</button>}
+                  onClick={startEdit}>修改網站欄位</button>}
               </>}
             </div>
           </div>
           {compact ? <ActionBar>{editing ? editButtons : <button type="button" className="cy-op-button primary" disabled={busy || refreshing}
-            onClick={() => { setNote(selected.siteNote); setEditing(true); }}>修改網站欄位</button>}</ActionBar> : null}
-          <SupplierSheet supplier={selected} editing={editing} note={note} onNote={setNote} busy={busy} />
+            onClick={startEdit}>修改網站欄位</button>}</ActionBar> : null}
+          <SupplierSheet supplier={selected} editing={editing} note={note} onNote={setNote} conditions={conditions} onConditions={setConditions}
+            onOrdering={action => void changeOrdering(action)} busy={busy} />
           <ErpSupplierSection supplier={selected} />
           <p className="cy-record-meta">最後修改：{formatDateTime(selected.updatedAt)}{selected.updatedBy ? ` · ${selected.updatedBy}` : ""}</p>
         </div> : <MasterDetailEmpty title="尚未選擇供應商" />}
@@ -191,13 +214,23 @@ export function SupplierPage({ role }: { role: Role }) {
 const COLUMNS = "repeat(4,minmax(0,1fr))";
 const joined = (...values: (string | undefined)[]) => values.filter(Boolean).join(" ");
 
-/** 基本資料：ERP 欄位只讀；只有「網站備註」可在網站修改（小藍三角）。 */
-function SupplierSheet({ supplier, editing, note, onNote, busy }: {
-  supplier: SupplierDetail; editing: boolean; note: string; onNote: (value: string) => void; busy: boolean;
+/** 基本資料：ERP 欄位只讀；最上面一列是叫貨廠商，只有叫貨條件與網站備註可在網站修改（小藍三角）。 */
+function SupplierSheet({ supplier, editing, note, onNote, conditions, onConditions, onOrdering, busy }: {
+  supplier: SupplierDetail; editing: boolean; note: string; onNote: (value: string) => void;
+  conditions: string; onConditions: (value: string) => void; onOrdering: (action: SupplierOrderingAction) => void; busy: boolean;
 }) {
   const f = supplier.erpProfile.fields;
   const cell = (label: string, view: string | undefined, span?: number): SheetCell => ({ label, view: view ?? "", span });
+  const ordering = supplier.ordering;
+  const action = (label: string, value: SupplierOrderingAction) =>
+    <button type="button" className="cy-op-button compact" disabled={busy || editing} onClick={() => onOrdering(value)}>{label}</button>;
+  const orderingView = <span className="cy-supplier-ordering">{!ordering ? supplier.erpMissingSince ? "—" : action("加入叫貨廠商", "add")
+    : !ordering.active ? <><StatusChip>已停止叫貨</StatusChip>{action("恢復叫貨", "resume")}</>
+    : <><StatusChip tone="success">已加入</StatusChip>{ordering.hasHistory ? action("停止叫貨", "stop") : action("移除", "remove")}</>}</span>;
   const rows: SheetRow[] = [
+    { columns: COLUMNS, cells: [{ label: "叫貨廠商", view: orderingView }, ordering ? { label: "叫貨條件", editable: true, span: 3, view: ordering.conditions,
+      edit: <input className="cy-op-input" aria-label="叫貨條件" value={conditions} maxLength={ORDERING_CONDITIONS_LIMIT} disabled={busy} onChange={event => onConditions(event.target.value)} /> }
+      : cell("叫貨條件", "", 3)] },
     { columns: COLUMNS, cells: [cell("廠商代號", supplier.supplierNo), cell("簡稱", f.簡稱), cell("公司全名", f.公司全名), cell("統一編號", f.統一編號)] },
     { columns: COLUMNS, cells: [cell("負責人", f.負責人), cell("聯絡人", f.聯絡人), cell("電話", f.TEL), cell("行動電話", f.行動電話)] },
     { columns: COLUMNS, cells: [cell("傳真", f.FAXNO), cell("E-Mail", f.E_MAIL), cell("廠商分類", joined(f.廠商分類, f.廠商分類名稱)),
