@@ -1,3 +1,4 @@
+import {formatDate} from "../../ui/foundation/format";
 import {MAX_ROSTER_NOTES,MAX_ROSTER_NOTE_LENGTH,type RosterNoteItem} from "../../../shared/hr-roster-text";
 import {MonthPicker} from "../../ui/forms/MonthPicker";
 import {HrSettingsButton} from "./HrSettingsButton";
@@ -37,7 +38,7 @@ type Cell={employee_id:number;work_date:string;kind:"shift"|"hours"|"off"|"leave
 type Change={employeeId:number;date:string;kind:"shift"|"hours"|"off"|"leave"|null;offMark?:string;shiftTypeId?:number;leaveTypeId?:number;hours?:number;startTime?:string;endTime?:string;marker?:string;note?:string;storeSupport?:boolean};
 type Approval={employeeId:number;kind:"consecutive"|"over_eight";startDate:string;endDate:string;suggestion:string};
 type Ro={classificationContext:{start:string;end:string;asOf:string;previousRegular:Record<string,string>};leaveForms:{employee_id:number;work_date:string;whole_day:number;minutes:number;code:string;batch_id:string}[];store:Store;month:string;bounds:{start:string;finish:string;first:string;end:string};employees:Staff[];shifts:Shift[];leaveTypes:Leave[];
- holidays:{date:string;name:string}[];days:Cell[];classification:Record<string,RosterResult>;staffing:Record<string,Record<string,number>>;actualHours:Record<string,Record<string,number>>;notes:string;rules:string;noteItems:RosterNoteItem[];legacyNotes:string;ruleDefault:string;employeeNotes:Record<string,string>;approvals:unknown[];monthClose:{closed:boolean;closedAt:string|null;closedBy:string|null};confirmation:{confirmed:boolean;confirmedAt:string|null;confirmedBy:string|null};snapshot:ConfirmCell[]};
+ holidays:{date:string;name:string}[];days:Cell[];classification:Record<string,RosterResult>;staffing:Record<string,Record<string,number>>;actualHours:Record<string,Record<string,number>>;notes:string;rules:string;noteItems:RosterNoteItem[];legacyNotes:string;ruleDefault:string;employeeNotes:Record<string,string>;approvals:unknown[];open?:{violations:(RosterViolation&{employeeId:number})[];approvals:Approval[]};monthClose:{closed:boolean;closedAt:string|null;closedBy:string|null};confirmation:{confirmed:boolean;confirmedAt:string|null;confirmedBy:string|null};snapshot:ConfirmCell[]};
 const ROOT="/api/business/hr",dayMs=86400000,weekdays=rosterWeekdays,monthDates=rosterMonthDates;
 export function HrRosterPanel() {
  const [stores,setStores]=useState<Store[]>([]),[storeId,setStoreId]=useState(0),[month,setMonth]=useState(taipeiToday().slice(0,7));
@@ -94,6 +95,11 @@ export function HrRosterPanel() {
  // Saved-roster violations show on load; a rejected save replaces them with what the server found in the edit.
  const saved=useMemo(()=>Object.entries(data?.classification??{}).flatMap(([id,r])=>r.violations.map(v=>({...v,employeeId:Number(id)}))),[data]);
  const shown=violations.length?violations:dirty?[]:saved;
+ // 未確認的班表一定能存；要先處理的事項（可能跨月連過來）列在班表上方，只擋「班表確認」。
+ const rejected=pending.length+violations.length>0;
+ const todo=rejected?{violations,approvals:pending}:data?.open??{violations:[],approvals:[]};
+ const past=saved.filter(v=>!todo.violations.some(x=>x.employeeId===v.employeeId&&x.code===v.code&&x.from===v.from));
+ const nameOf=(id:number)=>data?.employees.find(e=>e.id===id)?.name??String(id);
  useEffect(()=>{void apiRequest<LeaveTypeOption[]>(ROOT+"/settings/leave-types").then(setFormalLeaveTypes).catch(()=>{});},[]);
  // Comp time reminders (BD-060 #27): credits about to expire or expired with hours left, and advances still owed.
  const [compAlerts,setCompAlerts]=useState<string[]>([]);
@@ -230,8 +236,9 @@ export function HrRosterPanel() {
    const response=await fetch(ROOT+"/rosters/"+base.store.id+"/"+base.month,{method:"PUT",credentials:"same-origin",headers:{"content-type":"application/json","accept":"application/json"},body:JSON.stringify(body)});
    const json=await response.json() as {ok:boolean;data?:{changedDays:number;roster:Ro};error?:{code:string;message:string;items?:unknown[]}};
    if(!response.ok||!json.ok||!json.data?.roster){
-    if(json.error?.code==="HR_ROSTER_CONSECUTIVE"){setPending(json.error.items as Approval[]??[]);setReasonOpen(false);setNotice("需要主管核准，修改仍保留")}
-    else if(json.error?.code==="HR_ROSTER_VIOLATION"){setViolations(json.error.items as (RosterViolation&{employeeId:number})[]??[]);setError("未來日期有不可核准的違規，請手動調整；修改仍保留")}
+    setNotice("");
+    if(json.error?.code==="HR_ROSTER_CONSECUTIVE"){setPending(json.error.items as Approval[]??[]);setReasonOpen(false)}
+    else if(json.error?.code==="HR_ROSTER_VIOLATION"){setViolations(json.error.items as (RosterViolation&{employeeId:number})[]??[]);setReasonOpen(false)}
     else setError(json.error?.message??"儲存失敗，修改仍保留");return false;
    }
    const next=json.data.roster,current=live.current;
@@ -246,7 +253,7 @@ export function HrRosterPanel() {
    const notes=current.noteItems===sentNotes?next.noteItems:current.noteItems;
    updateData(next);updateChanges(remaining);updateNotes(notes);updateRules(current.rules===sentRules?next.rules:current.rules);updatePersonNotes(persons);
    setPending([]);setViolations([]);setNotice("已自動儲存");return true;
-  }catch(e){setError(e instanceof Error?e.message:"儲存失敗，修改仍保留");return false}
+  }catch(e){setNotice("");setError(e instanceof Error?e.message:"儲存失敗，修改仍保留");return false}
  }
  function submit(approve:Approval[]=[]):Promise<boolean>{
   if(!live.current.data||loading||saving.current)return Promise.resolve(false);
@@ -310,7 +317,7 @@ export function HrRosterPanel() {
     <span role="status" className="hr-roster-save-status">{notice}</span>
     <button type="button" disabled={loading||autoBusy||!data||amending} className="cy-op-button" onClick={()=>{setStaff((data?.employees??[]).map(x=>({...x})));setStaffError("")}}>人員設定</button>
     {!closed&&data?(!confirmed
-      ?<button type="button" className="cy-op-button primary" disabled={loading||autoBusy||dirty} onClick={()=>void confirmRoster()}>班表確認</button>
+      ?<button type="button" className="cy-op-button primary" disabled={loading||autoBusy||dirty||todo.violations.length+todo.approvals.length>0} onClick={()=>void confirmRoster()}>班表確認</button>
       :amending?<><button type="button" className="cy-op-button primary" disabled={loading||autoBusy} onClick={finishAmend}>儲存異動</button><button type="button" className="cy-op-button" disabled={loading||autoBusy} onClick={()=>void cancelAmend()}>取消異動</button></>
       :<button type="button" className="cy-op-button" disabled={loading||autoBusy} onClick={()=>setAmend(true)}>班表異動</button>):null}
     <HrMonthCloseButton storeId={storeId} month={month} closed={closed} disabled={loading||autoBusy||!data||dirty||amending} onChanged={()=>reload()}/>
@@ -320,6 +327,13 @@ export function HrRosterPanel() {
    </>}/></div>
 
   {error?<p role="alert" className="cy-notice cy-notice-danger no-print">{error}</p>:null}
+  {data&&(todo.violations.length||todo.approvals.length)?<div role={rejected?"alert":undefined} className="cy-notice cy-notice-warning no-print hr-roster-todo">
+   <strong>{rejected?"尚未儲存，請先處理：":"班表已儲存。班表確認前，請先處理："}</strong>
+   {todo.violations.map((x,i)=><p key={"v"+i}>{nameOf(x.employeeId)}　{x.from===x.to?formatDate(x.from):formatDate(x.from)+"～"+formatDate(x.to)}　{x.message}</p>)}
+   {todo.approvals.map((x,i)=><p key={"a"+i}><span>{nameOf(x.employeeId)}　{x.kind==="over_eight"?formatDate(x.startDate)+"　兼職排班超過 8 小時，需主管核准":formatDate(x.startDate)+"～"+formatDate(x.endDate)+"　連續上班 6 天（國、補、特等整天假也算上班日），需主管核准"}</span>
+    {rejected?null:<button type="button" className="cy-op-button" disabled={loading||autoBusy} onClick={()=>void submit([x])}>核准</button>}</p>)}
+   {pending.length?<button type="button" className="cy-op-button primary" disabled={loading||autoBusy} onClick={()=>void submitAmended(pending)}>核准並儲存</button>:null}
+  </div>:null}
   {data?<><h2 ref={printTitle} className="hr-roster-print-title cy-visually-hidden">{rosterPrintTitle(data.store.name,month,closed)}</h2>
    <div className="hr-roster-scroll cy-mobile-matrix" role="region" aria-label="月排班表，可左右捲動" tabIndex={0}><table ref={printTable} className="hr-roster-table"><colgroup><col className="hr-col-title"/><col className="hr-col-name"/>{dates.map(d=><col key={d}/>)}<col className="hr-col-note"/></colgroup><thead><tr><th rowSpan={2}>職稱</th><th rowSpan={2}>人員姓名</th>
     {dates.map(d=><th key={d} title={holidays.get(d)??""} className={dayClass(d)}>{Number(d.slice(-2))}</th>)}
@@ -362,9 +376,7 @@ export function HrRosterPanel() {
      </section>
     </div></td></tr></tbody></table></div>
    {compAlerts.length?<div className="cy-op-panel no-print hr-comp-alerts"><h3>補休提醒</h3>{compAlerts.map(x=><p key={x}>{x}</p>)}</div>:null}
-   {shown.length?<div className="cy-op-panel no-print"><h3>違規清單</h3>{shown.map((x,i)=><p key={i}>{data.employees.find(e=>e.id===x.employeeId)?.name??""}　{x.from}～{x.to}：{x.message}</p>)}</div>:null}
-   {pending.length?<div className="cy-op-panel no-print"><h3>主管核准</h3>{pending.map((x,i)=><p key={i}>{data.employees.find(e=>e.id===x.employeeId)?.name??x.employeeId}　{x.startDate}～{x.endDate}　{x.kind==="over_eight"?"兼職超過八小時":"連六"}。{x.suggestion}</p>)}
-    <button type="button" className="cy-op-button primary" disabled={loading||autoBusy} onClick={()=>void(amending?submitAmended(pending):submit(pending))}>核准並儲存</button></div>:null}
+   {!rejected&&!dirty&&past.length?<div className="cy-op-panel no-print"><h3>違規清單</h3>{past.map((x,i)=><p key={i}>{nameOf(x.employeeId)}　{formatDate(x.from)}～{formatDate(x.to)}：{x.message}</p>)}</div>:null}
   </>:<p>正在讀取排班…</p>}
   <Dialog open={cell!==null} title={emp&&cell?<span className="hr-cell-title"><span className="hr-cell-name">{emp.name}</span><span className="hr-cell-date"><Stepper className="hr-cell-stepper" label="切換日期" previousLabel="前一天" nextLabel="後一天" previousDisabled={cellIndex<=0} nextDisabled={cellIndex<0||cellIndex>=dates.length-1} onPrevious={()=>navigateCell(dates[cellIndex-1])} onNext={()=>navigateCell(dates[cellIndex+1])}><span className="hr-cell-date-text">{cell.date.slice(5,7)+"/"+cell.date.slice(8)+"("+weekdays[new Date(cell.date+"T00:00:00Z").getUTCDay()]+")"}</span></Stepper></span></span>:"排班格"} size="small" className="hr-cell-dialog" showCloseButton={!formedCell} onClose={()=>setCell(null)}
    footer={formedCell?<div className="hr-cell-actions"><button type="button" className="cy-op-button primary" onClick={()=>setCell(null)}>關閉</button></div>:<div className="hr-cell-actions"><button type="button" className="cy-op-button" onClick={clearCell}>清除</button><button type="submit" form="hr-roster-cell-form" className="cy-op-button" disabled={!validChoice}>套用</button><button type="button" className="cy-op-button primary" disabled={!validChoice||cellIndex>=dates.length-1} onClick={()=>applyCell(true)}>套用並下一格</button></div>}>

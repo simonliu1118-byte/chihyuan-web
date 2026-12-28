@@ -3,6 +3,7 @@ import {changedCellKeys,type ConfirmCell} from "../../shared/hr-roster-confirm";
 import {HrValidationError} from "./hr-validation";
 import {closeMonth,guardedBatch,monthLabel} from "./hr-month-lock";
 import type {HrContext} from "./hr-service";
+import {HrRosterService} from "./hr-roster-service";
 
 /**
  * 班表確認 (V0.33.24)：(門市, 月份) 一列即已確認，沒有取消確認。確認當下的每一格存成快照，
@@ -52,6 +53,7 @@ export class HrRosterConfirmService {
     if (!Number.isSafeInteger(storeId) || storeId <= 0 || !(await this.db.prepare("SELECT id FROM hr_stores WHERE id=?").bind(storeId).first()))
       throw new HrValidationError("storeId", "門市不存在", 404);
     if (await isRosterConfirmed(this.db, storeId, month)) throw new HrValidationError("month", monthLabel(month) + " 班表已確認", 409);
+    await new HrRosterService(this.db).assertConfirmable(storeId, month, ctx);
     const {first, last} = monthRange(month);
     // The snapshot is copied inside the same batch that records the confirmation, so it is exactly the roster at that moment.
     const statements = [

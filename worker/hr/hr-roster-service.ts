@@ -85,6 +85,7 @@ async function closeState(db:D1Database,storeId:number,month:string){
 export class HrRosterError extends Error {
  constructor(readonly code:"HR_ROSTER_VIOLATION"|"HR_ROSTER_CONSECUTIVE"|"HR_LEAVE_FORM_EXISTS",readonly items:unknown[]){super(code)}
 }
+const AUDIT_CELLS=50,AUDIT_APPROVALS=30;
 export class HrRosterService {
  constructor(private db:D1Database){}
  private async read(storeId:number,month:string) {
@@ -238,8 +239,29 @@ export class HrRosterService {
   if(statements.length)await this.db.batch(statements);
   return {saved:true};
  }
- async get(storeId:number,month:string){
-  const b=await this.read(storeId,month),asOf=currentDate(new Date().toISOString()),checked=this.evaluate(b,b.byKey,asOf);
+ /** What must be settled before 班表確認: rule violations that cannot be approved, and runs／hours still waiting for approval.
+  *  Only today and later, and only what touches the month itself (a run may start in the previous month). */
+ private openItems(b:Awaited<ReturnType<HrRosterService["read"]>>,classification:Record<string,RosterResult>,at:string){
+  const inMonth=(from:string,to:string)=>from<=b.bounds.end&&to>=b.bounds.first;
+  const saved=new Set(b.approvals.map(x=>x.employee_id+"|"+x.kind+"|"+x.start_date+"|"+x.end_date));
+  const violations:(RosterViolation&{employeeId:number})[]=[],approvals:Approval[]=[];
+  for(const {id:employeeId} of b.employees){
+   const r=classification[String(employeeId)];
+   for(const v of r.violations)if(inMonth(v.from,v.to)&&v.dates.some(d=>d>=at))violations.push({...v,employeeId});
+   for(const x of [...r.consecutive.filter(x=>x.days===6).map(x=>({employeeId,kind:"consecutive" as const,startDate:x.startDate,endDate:x.endDate,suggestion:x.suggestion})),
+    ...r.overEight.map(d=>({employeeId,kind:"over_eight" as const,startDate:d,endDate:d,suggestion:"兼職單日排班超過 8 小時，需主管核准"}))])
+    if(x.endDate>=at&&inMonth(x.startDate,x.endDate)&&!saved.has(x.employeeId+"|"+x.kind+"|"+x.startDate+"|"+x.endDate))approvals.push(x);
+  }
+  return {violations,approvals};
+ }
+ /** Throws while the month still has open items; used by 班表確認. */
+ async assertConfirmable(storeId:number,month:string,ctx:HrContext){
+  const b=await this.read(storeId,month),at=currentDate(ctx.now),open=this.openItems(b,this.evaluate(b,b.byKey,at).classification,at);
+  if(open.violations.length)throw new HrRosterError("HR_ROSTER_VIOLATION",open.violations);
+  if(open.approvals.length)throw new HrRosterError("HR_ROSTER_CONSECUTIVE",open.approvals);
+ }
+ async get(storeId:number,month:string,now=new Date().toISOString()){
+  const b=await this.read(storeId,month),asOf=currentDate(now),checked=this.evaluate(b,b.byKey,asOf);
   const casualNone=new Set(b.employees.filter(x=>x.employment_type==="casual"&&x.schedule_mode==="none").map(x=>x.id));
   const actualHours:Record<string,Record<string,number>>={};
   if(casualNone.size){
@@ -255,7 +277,7 @@ export class HrRosterService {
   const confirmation=await confirmationState(this.db,storeId,month);
   const snapshot=confirmation.confirmed?(await snapshotCells(this.db,storeId,month)).map(({rest_label:_r,note:_n,...cell})=>cell):[];
   return {monthClose,confirmation,snapshot,leaveForms,actualHours,store:b.store,month,bounds:b.bounds,employees:b.employees,shifts:b.shifts,leaveTypes:b.leaveTypes,
-   holidays:b.holidays,notes:b.notes,rules:b.rules,noteItems:b.noteItems,legacyNotes:b.legacyNotes,ruleDefault:b.ruleDefault,employeeNotes:b.employeeNotes,days:b.days,approvals:b.approvals,classificationContext:{start:b.lookStart,end:b.lookEnd,asOf,previousRegular:Object.fromEntries(b.previousRegular)},...checked};
+   holidays:b.holidays,notes:b.notes,rules:b.rules,noteItems:b.noteItems,legacyNotes:b.legacyNotes,ruleDefault:b.ruleDefault,employeeNotes:b.employeeNotes,days:b.days,approvals:b.approvals,classificationContext:{start:b.lookStart,end:b.lookEnd,asOf,previousRegular:Object.fromEntries(b.previousRegular)},open:confirmation.confirmed?{violations:[],approvals:[]}:this.openItems(b,checked.classification,asOf),...checked};
  }
  async put(storeId:number,month:string,raw:unknown,ctx:HrContext){
   const payload=object(raw);
@@ -302,9 +324,21 @@ export class HrRosterService {
     if(saved.has(key))continue;if(inputKeys.has(key))granted.push(x);else pending.push(x);
    }
   }
-  // Historical anomalies are returned but never stop retrospective corrections.
-  if(violations.some(v=>v.dates.some(d=>d>=at)))throw new HrRosterError("HR_ROSTER_VIOLATION",violations);
-  if(pending.length)throw new HrRosterError("HR_ROSTER_CONSECUTIVE",pending);
+  // An unconfirmed roster is a draft: it always saves, and open items are settled before 班表確認 (使用者 2026-12-28).
+  // Otherwise a run crossing two months could never be fixed, because neither month could be saved first.
+  // A confirmed month has no later gate, so 班表異動 may not add a new problem; ones already there never block it.
+  if(confirmed){
+   const now=this.evaluate(b,b.byKey,at).classification,known=new Set<string>();
+   for(const e of b.employees){const r=now[String(e.id)];
+    for(const v of r.violations)known.add(e.id+"|"+v.code+"|"+v.from+"|"+v.to);
+    for(const x of r.consecutive)known.add(e.id+"|consecutive|"+x.startDate+"|"+x.endDate);
+    for(const d of r.overEight)known.add(e.id+"|over_eight|"+d+"|"+d);
+   }
+   const broken=violations.filter(v=>v.dates.some(d=>d>=at)&&!known.has(v.employeeId+"|"+v.code+"|"+v.from+"|"+v.to));
+   if(broken.length)throw new HrRosterError("HR_ROSTER_VIOLATION",broken);
+   const waiting=pending.filter(x=>!known.has(x.employeeId+"|"+x.kind+"|"+x.startDate+"|"+x.endDate));
+   if(waiting.length)throw new HrRosterError("HR_ROSTER_CONSECUTIVE",waiting);
+  }
   // 注意事項 is edited only in 人事設定. A month keeps its snapshot; the only change allowed here is
   // adopting the store's current default (the 更新預設 button).
   if(payload.rules!==undefined&&payload.rules!==b.rules&&payload.rules!==b.ruleDefault)throw new HrValidationError("rules","注意事項只能在人事設定修改");
@@ -352,10 +386,18 @@ export class HrRosterService {
   if(stmts.length){
    const cellOf=(c:Cell|undefined)=>c?{kind:c.kind,shiftTypeId:c.shift_type_id,leaveTypeId:c.leave_type_id,offMark:c.off_mark,hours:c.hours,storeSupport:c.store_support===1}:null;
    if(!confirmed)stmts.unshift(notConfirmedGuard(this.db,storeId,month));
-   stmts.push(new AuditService(this.db).prepareRecord({entityType:"hr_roster",entityKey:storeId+"|"+month,action:confirmed?"hr_roster.amended":"hr_roster.updated",actorEmployeeId:ctx.actor,requestId:ctx.requestId,
-    ...(confirmed?{before:{days:changed.map(c=>({employeeId:c.employeeId,date:c.date,...cellOf(b.byKey.get(c.employeeId+"|"+c.date))}))}}:{}),after:{...(confirmed?{reason:amendReason}:{}),days:changed.map(c=>({employeeId:c.employeeId,date:c.date,kind:c.kind,shiftTypeId:c.shiftTypeId??null,leaveTypeId:c.leaveTypeId??null,hours:c.hours??null,storeSupport:c.kind==="shift"&&c.storeSupport?true:false})),approved:granted,notesChanged,rulesChanged:rules!==b.rules}}));
+   // One audit row holds at most 8 KB: a whole month saved at once is written as several rows, empty fields left out.
+   const compact=(x:object)=>Object.fromEntries(Object.entries(x).filter(([k,v])=>v!==null&&v!==undefined&&!(k==="storeSupport"&&v===false))) as Record<string,string|number|boolean>;
+   const approved=granted.map(({employeeId,kind,startDate,endDate})=>({employeeId,kind,startDate,endDate}));
+   for(let part=0;part===0||part*AUDIT_CELLS<changed.length||part*AUDIT_APPROVALS<approved.length;part++){
+    const cells=changed.slice(part*AUDIT_CELLS,(part+1)*AUDIT_CELLS);
+    stmts.push(new AuditService(this.db).prepareRecord({entityType:"hr_roster",entityKey:storeId+"|"+month,action:confirmed?"hr_roster.amended":"hr_roster.updated",actorEmployeeId:ctx.actor,requestId:ctx.requestId,
+     ...(confirmed?{before:{days:cells.map(c=>compact({employeeId:c.employeeId,date:c.date,...cellOf(b.byKey.get(c.employeeId+"|"+c.date))}))}}:{}),
+     after:{...(confirmed?{reason:amendReason}:{}),days:cells.map(c=>({...compact({employeeId:c.employeeId,date:c.date,shiftTypeId:c.shiftTypeId,leaveTypeId:c.leaveTypeId,offMark:c.offMark,hours:c.hours,storeSupport:c.kind==="shift"&&!!c.storeSupport}),kind:c.kind})),
+      approved:approved.slice(part*AUDIT_APPROVALS,(part+1)*AUDIT_APPROVALS),notesChanged,rulesChanged:rules!==b.rules}}));
+   }
    await guardedBatch(this.db,{storeId},[month],stmts);
   }
-  return {saved:true,changedDays:changed.length,violations,roster:await this.get(storeId,month)};
+  return {saved:true,changedDays:changed.length,violations,roster:await this.get(storeId,month,ctx.now)};
  }
 }

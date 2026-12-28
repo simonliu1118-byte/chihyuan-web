@@ -3,6 +3,7 @@ import type { StructuralLookupKind } from "../../shared/settings";
 import { resolveAppMember } from "../auth/app-access";
 import { requireIdentity } from "../auth/guard";
 import { AuditService, type AuditQuery } from "../audit/audit-service";
+import { auditNames } from "../audit/audit-names";
 import { SettingsService, SettingsServiceError, type WorkLogSettingKind } from "../settings/settings-service";
 import { FieldValidationError } from "../validation/fields";
 import { identityClient, type IdentityRuntimeEnv } from "./auth-routes";
@@ -88,7 +89,9 @@ export async function handleSettingsAuditRoute(request: Request, env: IdentityRu
       query.includeErpItemCosts = (await checkModuleAccess(env.DB, gate.principal, "ERP_ITEM_COST")).allowed;
       query.includeItemCosts = query.includeErpItemCosts && (await checkModuleAccess(env.DB, gate.principal, "ITEMS_COST_MARGIN")).allowed;
       const result = await audit.listDetailedPage(query);
-      return success({ ...result, actors: await audit.listActors() }, requestId);
+      const { subjects, names } = await auditNames(env.DB, result.events);
+      return success({ ...result, events: result.events.map(event => ({ ...event, subject: subjects.get(event.id) ?? null })), names,
+        actors: await audit.listActors() }, requestId);
     }
     const service = new SettingsService(env.DB);
     if (url.pathname === "/api/admin/settings" && request.method === "GET") return success(await service.snapshot(), requestId);

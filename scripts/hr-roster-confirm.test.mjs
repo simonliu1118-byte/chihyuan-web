@@ -288,3 +288,65 @@ test('UI source: buttons, tabs and month-close wording follow the owner rules', 
  assert.ok(/hr-roster-print-sheet .hr-roster-table td\.hr-roster-changed\{color:#c62828/.test(css));
  const leaveDialog=read('src/runtime/modules/HrLeaveDialog.tsx');assert.ok(leaveDialog.includes('cancel-plan')&&leaveDialog.includes('銷假後的排班'));
 });
+
+test('未確認的班表一定能存，跨月連六、連七只擋班表確認（使用者 2026-12-28）', async () => {
+ const f=botCenterFixture();try{
+  const a=add(f,'A',{skip:0}),early=shift(f,'早'),svc=new HrRosterService(f.db);
+  const work=(dates)=>dates.map(date=>({employeeId:a,date,kind:'shift',shiftTypeId:early})),off=date=>({employeeId:a,date,kind:'off',offMark:'slash'});
+  await svc.put(1,'2026-12',{changes:[off('2026-12-27'),...work(['2026-12-28','2026-12-29','2026-12-30','2026-12-31'])]},ctx);
+  // 12/28–1/3 = 7 days: saved, listed, not confirmable
+  const saved=await svc.put(1,'2027-01',{changes:[...work(['2027-01-01','2027-01-02','2027-01-03']),off('2027-01-04')]},ctx);
+  assert.equal(cellOf(f,a,'2027-01-03').kind,'shift');
+  assert.ok(saved.roster.open.violations.some(v=>v.code==='CONSECUTIVE_7'&&v.from==='2026-12-28'));
+  await assert.rejects(confirm(f,'2027-01'),e=>e.code==='HR_ROSTER_VIOLATION');
+  assert.equal((await route(f,'POST','2027-01/confirm')).status,409);
+  // fixed from the other month: six days left, waiting for approval, visible from both months
+  await svc.put(1,'2026-12',{changes:[off('2026-12-28')]},ctx);
+  const open=(await svc.get(1,'2027-01')).open;
+  assert.deepEqual(open.violations,[]);
+  assert.deepEqual(open.approvals.map(x=>[x.startDate,x.endDate]),[['2026-12-29','2027-01-03']]);
+  assert.equal((await svc.get(1,'2026-12')).open.approvals.length,1);
+  await assert.rejects(confirm(f,'2027-01'),e=>e.code==='HR_ROSTER_CONSECUTIVE');
+  // approval alone, without any edit
+  const done=await svc.put(1,'2027-01',{changes:[],approve:open.approvals},ctx);
+  assert.deepEqual(done.roster.open,{violations:[],approvals:[]});
+  assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM hr_roster_approvals").get().n,1);
+  assert.equal((await confirm(f,'2027-01')).confirmed,true);
+ }finally{f.sql.close()}
+});
+
+test('班表異動不能新增違規或未核准的連六，但不被其他月份草稿的問題卡住', async () => {
+ const f=botCenterFixture();try{
+  const a=add(f,'A',{skip:0}),b=add(f,'B',{skip:0}),early=shift(f,'早'),late=shift(f,'晚'),svc=new HrRosterService(f.db);
+  for(const d of ['2026-12-28','2026-12-29','2026-12-30','2026-12-31'])cell(f,a,d,early);
+  cell(f,b,'2026-12-14',early);await confirm(f);
+  await svc.put(1,'2027-01',{changes:['2027-01-01','2027-01-02','2027-01-03'].map(date=>({employeeId:a,date,kind:'shift',shiftTypeId:early}))},ctx);
+  await svc.put(1,MONTH,{changes:[{employeeId:b,date:'2026-12-14',kind:'shift',shiftTypeId:late}],...amend()},ctx);
+  const six=['2026-12-15','2026-12-16','2026-12-17','2026-12-18','2026-12-19'].map(date=>({employeeId:b,date,kind:'shift',shiftTypeId:early}));
+  await assert.rejects(svc.put(1,MONTH,{changes:six,...amend()},ctx),e=>e.code==='HR_ROSTER_CONSECUTIVE'&&e.items.length===1);
+  await assert.rejects(svc.put(1,MONTH,{changes:[...six,{employeeId:b,date:'2026-12-20',kind:'shift',shiftTypeId:early}],...amend()},ctx),e=>e.code==='HR_ROSTER_VIOLATION');
+ }finally{f.sql.close()}
+});
+
+test('整個月的班表一次存得進去，異動紀錄拆成幾筆（使用者 2026-12-28 遇到「人事資料處理失敗」）', async () => {
+ const f=botCenterFixture();try{
+ const ids=[];for(let i=0;i<8;i++){f.sql.prepare("INSERT INTO hr_employees(employee_no,name,status,hire_date,seniority_start_date,store_id,employment_type,schedule_mode,skip_roster_checks,created_at,updated_at) VALUES(?,?,'active','2025-01-01','2025-01-01',1,?,?,0,?,?)").run('E'+i,'n'+i,i===4||i===7?'casual':'full',i===7?'none':'shift',ctx.now,ctx.now);ids.push(f.sql.prepare("SELECT max(id) i FROM hr_employees").get().i)}
+ const sh=Object.fromEntries(f.sql.prepare("SELECT code,id FROM hr_shift_types").all().map(x=>[x.code,x.id])),lv=Object.fromEntries(f.sql.prepare("SELECT code,id FROM hr_leave_types").all().map(x=>[x.code,x.id]));
+ const rows={0:"國,,,早,,,,,/,/,早,,,,/,/,/,/,/,/,/,/,/,,早,,,,,/,/",1:"國,/,補,/,早,早,早,早,日,/,/,早,早,早,早,日,/,/,早,早,早,早,日,/,/,早,早,早,早,/,日",2:"國,日,/,晚,晚,晚,晚,晚,/,/,/,晚,/,晚,晚,日,日,早,/,晚,晚,晚,補,/,晚,晚,晚,晚,晚,/,/",3:"國,/,日,晚,晚,晚,/,/,日,日,晚,晚,晚,/,特,特,/,晚,晚,晚,/,晚,日,日,/,晚,晚,/,/,日,日",4:",日,日,,,,,,日,日,,,,,,,日,,,,,,日,日,,,,,,日,日",5:"國,/,/,彈,彈,彈,彈,彈,/,/,彈,彈,彈,彈,/,/,/,/,/,/,/,/,/,/,彈,彈,彈,彈,彈,/,/",6:"國,/,/,早,早,早,早,早,/,/,早,早,早,早,早,/,/,早,早,早,早,早,/,/,早,早,早,早,早,/,/"};
+ const changes=[];for(const [i,t] of Object.entries(rows))t.split(',').forEach((c,d)=>{if(!c)return;const date='2027-01-'+String(d+1).padStart(2,'0'),employeeId=ids[i];changes.push(c==='/'?{employeeId,date,kind:'off',offMark:'slash'}:lv[c]?{employeeId,date,kind:'leave',leaveTypeId:lv[c]}:{employeeId,date,kind:'shift',shiftTypeId:sh[c]})});
+ const dec=[];for(const i of [1,2,3,5,6])for(let d=1;d<=31;d++){const date='2026-12-'+String(d).padStart(2,'0');const w=new Date(date).getUTCDay();dec.push({employeeId:ids[i],date,...(w%6===0?{kind:'off',offMark:'slash'}:{kind:'shift',shiftTypeId:sh['早']})})}
+ const svc=new HrRosterService(f.db);
+ assert.ok(changes.length>150);
+ assert.equal((await svc.put(1,'2026-12',{changes:dec},ctx)).changedDays,155);
+ const saved=await svc.put(1,'2027-01',{changes},ctx);
+ assert.equal(saved.changedDays,changes.length);
+ const rows2=audits(f,'hr_roster.updated').filter(x=>x.entity_key==='1|2027-01');
+ assert.ok(rows2.length>1&&rows2.every(x=>x.after_json.length<8192));
+ assert.equal(rows2.flatMap(x=>JSON.parse(x.after_json).days).length,changes.length);
+ // whole-month 班表異動 with the longest reason
+ await confirm(f,'2026-11');
+ const nov=ids.slice(0,7).flatMap(employeeId=>Array.from({length:30},(_,i)=>({employeeId,date:'2026-11-'+String(i+1).padStart(2,'0'),kind:'shift',shiftTypeId:sh['早']})));
+ assert.equal((await svc.put(1,'2026-11',{changes:nov,...amend('理'.repeat(500))},{...ctx,now:'2027-03-01T00:00:00Z'})).changedDays,210);
+ assert.ok(audits(f,'hr_roster.amended').length>1);
+ }finally{f.sql.close()}
+});

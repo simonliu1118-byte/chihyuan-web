@@ -48,7 +48,7 @@ test("ERP query display is server-gated and every Audit row is a single-line sen
  // V0.10.10: ERP rows are a module choice only Super Admin gets; one table line per change, oldest first.
  assert.match(page,/role==="SUPER_ADMIN"\?moduleOptions:moduleOptions\.filter/);
  assert.match(page,/includeErpQueries:value===ERP_MODULES/);
- assert.match(page,/formatDateTime\(item\.occurredAt\)/);
+ assert.match(page,/formatDateTimeMs\(item\.occurredAt\)/);
  assert.match(page,/const rows=events;/);
  assert.match(page,/period:"today"/);
  assert.match(page,/item\.actor\?formatPerson\(item\.actor\):"系統"/);

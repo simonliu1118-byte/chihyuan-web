@@ -10,6 +10,8 @@ export interface AuditEvent {
   statusFrom: string | null; statusTo: string | null;
   requestId: string | null; before: Record<string, unknown> | null;
   after: Record<string, unknown> | null; metadata: Record<string, unknown> | null;
+  /** Looked up by the server when read, e.g. 品號 品名 of a price change. */
+  subject?: string | null;
 }
 export function loadSettings(): Promise<SettingsSnapshot> {
   return apiRequest("/api/admin/settings", { method: "GET" });
@@ -21,7 +23,7 @@ export function saveSetting(path: string, method: "POST" | "PATCH" | "PUT", inpu
 export function deleteSetting(path: string): Promise<{ deleted: true }> {
   return apiRequest(`/api/admin/settings/${path}`, { method: "DELETE" });
 }
-export function loadAudit(query: Record<string, string>): Promise<{ events: AuditEvent[]; nextCursor: string | null; actors: AuditActor[] }> {
+export function loadAudit(query: Record<string, string>): Promise<{ events: AuditEvent[]; nextCursor: string | null; actors: AuditActor[]; names?: Record<string, Record<string, string>> }> {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) if (value.trim()) params.set(key, value.trim());
   return apiRequest(`/api/admin/audit?${params}`, { method: "GET" });
