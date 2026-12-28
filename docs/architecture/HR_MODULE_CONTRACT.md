@@ -138,8 +138,8 @@ V0.26.0 員工紀錄卡新增獎金，狀態異動移到年資不計左方、寬
 | GET／POST／PATCH／PUT | `/settings/shift-types` | 班別設定：開始／結束／休息時間驗證及正常工時 |
 | GET／POST／DELETE | `/settings/holidays?year=2026` | 人工維護國定假日：日期、名稱、可選備註（500 字），依日期排序，新增／修改／刪除稽核 |
 | GET | `/rosters/:storeId/:month` | 單月及前後補齊雙週（日期由門市起算週一），員工、格子、標籤、核准、國定假日、每日人力、備註 |
-| PUT | `/rosters/:storeId/:month` | 只傳變動格及備註，`db.batch` + 一筆稽核，違規 409 `HR_ROSTER_VIOLATION`；連六及兼職超 8 小時 409 `HR_ROSTER_CONSECUTIVE`，附 `items[]`，核准再帶 `approve[]` |
-| POST | `/rosters/:storeId/:month/confirm` | 班表確認（V0.33.24）：寫入確認列（門市、月份、時間、確認人）與確認當下該月每一格的快照（同一個 `db.batch` 由 `hr_schedule_days` 複製），稽核 `hr_roster.confirmed`；沒有取消確認；已確認 409、已月結 409 |
+| PUT | `/rosters/:storeId/:month` | 只傳變動格及備註，`db.batch` + 一筆稽核。未確認的月份一律可存，要先處理的事項由 GET／PUT 回傳的 `open{violations[],approvals[]}` 列出，核准帶 `approve[]`（可不帶變動格）；已確認月份的異動若新增違規 409 `HR_ROSTER_VIOLATION`，新增連六或兼職超 8 小時 409 `HR_ROSTER_CONSECUTIVE`，附 `items[]` |
+| POST | `/rosters/:storeId/:month/confirm` | 班表確認（V0.33.24）：寫入確認列（門市、月份、時間、確認人）與確認當下該月每一格的快照（同一個 `db.batch` 由 `hr_schedule_days` 複製），稽核 `hr_roster.confirmed`；沒有取消確認；已確認 409、已月結 409；未來日期還有違規或未核准事項 409（同上兩個代碼，附 `items[]`） |
 | GET | `/leave-requests/:batchId/cancel-plan?dates=` | 銷假前預覽：每個整天假日期銷假後預設的內容（`restores`、`defaultLabel`）與可改選的班別 |
 | PATCH | `/rosters/:storeId/:month/staff` | 本門市員工 `rosterSort` 與 `skipRosterChecks`，保留其他個資與子表 |
 | GET／PUT | `/employees/:id/attendance?month=YYYY-MM` | 一次讀／寫整月打卡（上、下各兩組）、revision 樂觀鎖、不可刪除及稽核 |

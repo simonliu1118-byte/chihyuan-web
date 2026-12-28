@@ -1,5 +1,6 @@
 import { ERP_QUERY_TYPES, ERP_QUERY_TYPE_LABELS, type ErpQueryType } from "../../../shared/erp-item-query";
 import { formatDate, formatDateTime, formatItem } from "../../ui/foundation/format";
+import { codeLabels, hiddenFields, moreFields, repairBefore, ruleNames, settingArea, shownIds, typeFields } from "./change-log-fields";
 import type { AuditEvent } from "../api/settings-audit-client";
 
 const entityNames: Record<string,string> = {
@@ -15,6 +16,11 @@ const entityNames: Record<string,string> = {
   ordering:"叫貨單",stocktake:"門市庫存盤點",stocktake_sync:"盤點同步",stocktake_record:"盤點紀錄",store_equipment:"出機紀錄",store_maintenance:"定期維護",
   store_monthly_settings:"月度待辦設定",store_repair_print_settings:"維修單列印設定",store_monthly_row:"月度待辦",
   backup:"備份",erp_item_query:"ERP 查詢",erp_item_agent:"ERP 連線服務",
+  store_order:"門市訂購",store_repair:"維修單",store_blacklist:"黑名單",statement:"代工對帳單",item_name_tag:"品名標籤",
+  hub_notice:"通知",erp_agent_control:"ERP 連線程式",hr_payroll:"薪資單",hr_payroll_rule:"薪資費率",hr_payroll_profile:"投保設定",
+  hr_payroll_legal:"產假與公傷病",hr_payroll_correction:"薪資更正",hr_payroll_review:"特殊出勤",hr_attendance_grant:"出勤補登權限",
+  hr_legal_proposal:"法規修訂建議",work_log_scoring:"計分參考列",
+  "setting.customer_category":"客戶分類","setting.customer_status":"客戶狀態","setting.item_category":"商品分類","setting.department":"部門","setting.item_platform":"網路平台",
   bot_draft:"審稿",bot_profile:"BOT",bot_ingest:"BOT 連線",bot_review_push:"BOT 推播",
 };
 export const entityLabel = (type: string): string => entityNames[type] ?? "資料";
@@ -47,7 +53,7 @@ export const actionLabels: Record<string,string> = {
   "hr_bonus.saved":"儲存獎金草稿","hr_bonus.pay":"確認獎金已發放","hr_bonus.void":"作廢獎金發放",
   "hr_payroll_review.updated":"確認特殊出勤原因","hr_leave.payroll_protection":"設定假單法定全勤保護",
   "hr_employee.created":"新增人事資料","hr_employee.updated":"修改人事資料",
-  "hr_employee.status_changed":"異動人事狀態","hr_employee.current_values_rolled":"每日更新人事目前值","hr_employee.assignment_changed":"異動門市／職稱／僱用型態／排班方式","hr_employee.national_id.viewed":"查看完整身分證字號",
+  "hr_employee.status_changed":"異動人事狀態","hr_employee.current_values_rolled":"每日更新人事目前值","hr_employee.assignment_changed":"修改任用資料","hr_employee.national_id.viewed":"查看完整身分證字號",
   "hr_salary_record.created":"新增薪資異動","hr_salary_record.updated":"修改薪資異動","hr_salary_record.deleted":"刪除薪資異動","hr_seniority_exclusion.created":"新增年資不計期間",
   "hr_seniority_exclusion.deleted":"刪除年資不計期間","hr_setting.updated":"修改人事設定","hr_legal_proposal.rejected":"退回人事法規更新提案","hr_bank_account.updated":"修改薪資帳戶","hr_bank_account.self_updated":"本人修改薪資帳戶","hr_bank_account.viewed":"查看完整薪資帳號","hr_bank_account.self_viewed":"本人查看完整薪資帳號","hr_bank_account.acknowledged":"確認本人薪資帳戶變更","hr_payroll_transfer.viewed":"顯示薪資匯款資料","hr_setting.deleted":"刪除人事設定",
   "customer.created":"新增客戶","customer.updated":"修改客戶","customer.deleted":"刪除客戶","supplier.note_updated":"修改供應商網站欄位","supplier.ordering_added":"加入叫貨廠商","supplier.ordering_removed":"移除叫貨廠商","supplier.ordering_stopped":"停止叫貨","supplier.ordering_resumed":"恢復叫貨",
@@ -109,7 +115,28 @@ export const actionLabels: Record<string,string> = {
   "backup.rehearsal.started":"開始還原演練","backup.rehearsal.verified":"還原演練驗證成功",
   "backup.rehearsal.failed":"還原演練失敗","backup.copy.failed":"備份副本失敗",
   "backup.exported":"備份匯出完成","backup.copy.progress":"備份副本分批驗證中",
-  "backup.copy.verified":"備份副本完成",
+  "backup.copy.verified":"備份副本完成","backup.retention.deleted":"刪除過期備份","backup.retention.failed":"刪除過期備份失敗",
+  "erp_agent_control.close":"關閉 ERP 連線程式","erp_agent_control.force_close":"強制關閉 ERP 連線程式","erp_agent_control.resume":"恢復 ERP 連線程式",
+  "hr_employee.deleted":"刪除員工","hr_employee.assignment_change_deleted":"刪除任用異動","hr_employee.status_change_deleted":"刪除狀態異動",
+  "hub_notice.sent":"發送通知","hub_notice.revoked":"收回通知",
+  "item_name_tag.detected":"發現新標籤","item_name_tag.confirmed":"確認標籤","item_name_tag.kind_changed":"修改標籤分類",
+  "ordering.cn_ordered_items":"登記實際訂購","ordering.cn_reconciled":"確認對帳","ordering.cn_completed":"完成中國貨叫貨","ordering.cn_shipping":"登記運費",
+  "ordering.cn_tax":"登記稅金","ordering.cn_returns":"登記退貨","ordering.cn_discontinued":"標示停產","ordering.cn_restored":"取消停產標示",
+  "ordering.line_photo_uploaded":"新增品項照片","ordering.line_photo_replaced":"更換品項照片","ordering.line_photo_deleted":"刪除品項照片","ordering.line_photos_removed":"清除品項照片",
+  "ordering.source_reordered":"調整叫貨廠商排序","ordering.deleted":"刪除叫貨單","ordering.revised":"修改已送出叫貨單","ordering.lines_reordered":"調整品項順序",
+  "ordering.receipt_updated":"修改到貨紀錄","ordering.receipt_deleted":"刪除到貨紀錄",
+  "outsourcing.issued":"發料","outsourcing.inspected":"登記驗收","outsourcing.inspection_updated":"修改驗收","outsourcing.inspection_cancelled":"取消驗收",
+  "outsourcing.stock_in_created":"登記入庫","outsourcing.stock_in_cancelled":"取消入庫","outsourcing.closed":"代工單結案","outsourcing.reopened":"代工單取消結案",
+  "outsourcing.statement_created":"新增對帳單","outsourcing.statement_edited":"修改對帳單","outsourcing.statement_confirmed":"確認對帳單",
+  "outsourcing.statement_unconfirmed":"取消確認對帳單","outsourcing.statement_line_released":"移出對帳單明細",
+  "outsourcing.stock_adjust":"調整廠商庫存","outsourcing.stock_return":"廠商退料","outsourcing.payment_added":"登記付款","outsourcing.payment_deleted":"刪除付款",
+  "stocktake.sync_ignored":"忽略盤點單","stocktake.sync_unignored":"取消忽略盤點單","stocktake.location_changed":"更改盤點庫位","stocktake.manual_location_verified":"確認手動庫位",
+  "store_equipment.asset_number_updated":"修改財產編號",
+  "store_order.created":"新增門市訂購","store_order.changed":"修改門市訂購",
+  "store_repair.created":"新增維修單","store_repair.advanced":"登記維修進度","store_repair.cancelled":"取消維修","store_repair.cancel_undone":"撤回取消維修",
+  "store_repair.rollback":"退回維修進度","store_repair.photo_uploaded":"新增維修照片","store_repair.photo_deleted":"刪除維修照片","store_repair.date":"修改維修日期",
+  "store_blacklist.created":"加入黑名單","store_blacklist.created_from_order":"加入黑名單","store_blacklist.updated":"修改黑名單","store_blacklist.saved":"修改黑名單",
+  "store_blacklist.removed":"移出黑名單","store_blacklist.restored":"加回黑名單","store_blacklist.restored_from_order":"加回黑名單","store_blacklist.cancel_reverted":"撤回列入黑名單",
 };
 export function actionLabel(action: string, type = ""): string {
   if (actionLabels[action]) return actionLabels[action];
@@ -145,8 +172,14 @@ const fields:Record<string,string> = {
   pricingUnit:"計價單位",subject:"主旨",personSnapshot:"拜訪對象",contactId:"聯絡人",scoringEnabled:"計分",color:"顏色",
   profileNotes:"客戶描述",prospectItems:"潛在銷售品項",fullNameSnapshot:"客戶全稱",
 };
-// An unmapped key is never shown raw (BD-054 readability); add it to the map above instead.
-export function fieldLabel(_entityType:string,key:string):string { return fields[key] ?? "其他欄位"; }
+// An unmapped key is never shown raw (BD-054 readability); add it to change-log-fields.ts instead.
+// Price keys are written in Chinese already, e.g. 「網路價/蝦皮」 or 「批發價/300個以上/個」.
+export function fieldLabel(entityType:string,key:string,lookups:FieldLookup={}):string {
+  const platform=/^網路價\/平台(\d+)$/.exec(key);
+  if(platform)return "網路價（"+(lookups.platforms?.[platform[1]]??"平台已刪除")+"）";
+  if(/[\u4e00-\u9fff]/.test(key)){const [name,...rest]=key.split("/");return rest.length?name+"（"+rest.join("／")+"）":name;}
+  return typeFields[entityType]?.[key] ?? fields[key] ?? moreFields[key] ?? "其他欄位";
+}
 export type FieldLookup = Record<string,Record<string,string>>;
 const statusText:Record<string,string> = {
   probation:"試用",active:"在職",leave:"留職停薪",terminated:"離職",
@@ -162,24 +195,36 @@ const lookupKey:Record<string,string> = {
   customerStatusId:"customerStatuses",regionId:"regions",departmentId:"departments",
   ownerDepartmentId:"departments",itemCategoryId:"itemCategories",
   ownerEmployeeId:"employees",operatorEmployeeId:"employees",itemId:"items",
-  groupId:"groups",
+  groupId:"groups",storeId:"stores",store_id:"stores",job_title_id:"jobTitles",typeId:"leaveTypes",sourceId:"sources",
+  employeeId:"employees",closedBy:"employees",contractorId:"contractors",customerId:"customers",
 };
+// Stored ×10000 or as 0/1.
+const scaled=new Set(["unitPriceScaled4"]);
+const flags=new Set(["is_active","is_flexible","active","skipRosterChecks"]);
 export function fieldValue(type:string,key:string,value:unknown,lookups:FieldLookup = {}):string {
   if(value===null || value===undefined || value==="")return "—";
   if(typeof value==="boolean")return value?"是":"否";
   if(key==="inputMode")return value==="quantity"?"數量":"是否完成";
+  if(flags.has(key)&&(value===0||value===1))return value?"是":"否";
+  if(scaled.has(key)&&typeof value==="number")return String(value/10000);
+  const code=typeof value==="string"?(codeLabels[type+"."+key]??codeLabels[key])?.[value]:undefined;
+  if(code)return code;
   if((key==="status"||key==="statusCode") && typeof value==="string")return statusText[value] ?? "未定義狀態";
-  const category=lookupKey[key];
+  if(typeof value==="string"&&/^\d{4}-\d{2}$/.test(value))return value.replace("-","/");
+  // HR records name employees by their HR row, the others by their CY Web member row.
+  const category=key==="employeeId"&&type.startsWith("hr_")?"hrEmployees":lookupKey[key];
   if(category && (typeof value==="number"||typeof value==="string"))return lookups[category]?.[String(value)] ?? String(value);
-  if(/(?:At|Time)$/.test(key) && typeof value==="string")return formatDateTime(value);
-  if(/Date$/.test(key) && typeof value==="string")return formatDate(value);
+  if(/(?:At|Time|_at)$/.test(key) && typeof value==="string")return formatDateTime(value);
+  if(typeof value==="string" && (/Date$/.test(key) || /^\d{4}-\d{2}-\d{2}$/.test(value)))return formatDate(value);
   if(typeof value==="number")return String(value);
   if(typeof value==="string")return value;
+  if(Array.isArray(value)&&value.length&&value.length<=10&&value.every(row=>typeof row==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(row)))
+    return value.map(row=>formatDate(row as string)).join("、");
   if(Array.isArray(value))return "共 " + value.length + " 筆";
   if(typeof value==="object")return "資料內容";
   return String(value);
 }
-const names = ["shortName", "name", "displayName", "customerNameSnapshot", "itemNameSnapshot", "subject",
+const names = ["名稱", "itemName", "title", "customName", "shortName", "name", "displayName", "customerNameSnapshot", "itemNameSnapshot", "subject",
   "fullName", "workOrderRef", "outsourcingRef", "itemNo", "customerNo", "code"];
 const uuidPattern = /[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/i;
 // UPPER_SNAKE enum codes and bare ids are internal; business numbers such as AC0001 are not.
@@ -192,6 +237,9 @@ function safeDisplay(value: unknown): string | null {
 }
 /** Names must be real business labels, never database keys or internal UUIDs. */
 export function recordName(event: AuditEvent): string {
+  if (event.subject) return event.subject;
+  if (event.entityType === "hr_setting") return settingArea(event.entityKey) || entityLabel(event.entityType);
+  if (event.entityType === "hr_payroll_rule") return ruleNames[event.entityKey] ?? entityLabel(event.entityType);
   for (const payload of [event.after, event.before, event.metadata]) {
     if (!payload) continue;
     // Items read as 「A00001 志遠拔罐杯#1」, the same label as everywhere else.
@@ -227,13 +275,24 @@ function erpQuerySentence(event: AuditEvent): string {
 }
 export function auditChanges(event:AuditEvent, lookups:FieldLookup={}):
   {key:string;label:string;before:string;after:string}[] {
-  const a=event.before??{},b=event.after??{};
+  // Events without a before/after pair keep what they did in metadata; only its named fields are shown.
+  const loose=!event.before&&!event.after?event.metadata??{}:{};
+  const b=event.after??loose;
+  const a=event.before&&event.after&&event.entityType==="store_repair"?repairBefore(event.before,event.after):event.before??{};
+  // A deleted assignment change names its field beside the two values.
+  const value=(key:string,row:Record<string,unknown>)=>fieldValue(event.entityType,
+    /^(previous|next)_value$/.test(key)&&(row.field==="store_id"||row.field==="job_title_id")?row.field:key,row[key],lookups);
   const keys=new Set([...Object.keys(a),...Object.keys(b)]);
-  const results=[...keys].filter(k=>JSON.stringify(a[k])!==JSON.stringify(b[k])).map(key=>({
-    key,label:fieldLabel(event.entityType,key),
-    before:fieldValue(event.entityType,key,a[key],lookups),
-    after:fieldValue(event.entityType,key,b[key],lookups),
-  }));
+  const results=[...keys].filter(k=>JSON.stringify(a[k])!==JSON.stringify(b[k]))
+    .filter(k=>event.entityType!=="store_repair"||k!=="dates")
+    .filter(k=>!hiddenFields.has(k)||shownIds[event.entityType]?.includes(k))
+    // Both sides empty (null, "" or missing) is no change to a person.
+    .filter(k=>(a[k]??"")!==""||(b[k]??"")!=="")
+    .filter(k=>b!==loose||fieldLabel(event.entityType,k,lookups)!=="其他欄位").map(key=>({
+    key,label:fieldLabel(event.entityType,key,lookups),
+    before:value(key,a),
+    after:value(key,b),
+  })).filter(row=>row.before!==row.after||typeof a[row.key]==="object"||typeof b[row.key]==="object");
   if(event.statusFrom!==event.statusTo && (event.statusFrom || event.statusTo)){
     results.push({key:"status",label:"狀態",before:fieldValue(event.entityType,"status",event.statusFrom,lookups),
       after:fieldValue(event.entityType,"status",event.statusTo,lookups)});

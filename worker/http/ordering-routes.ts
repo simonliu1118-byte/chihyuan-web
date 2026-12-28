@@ -177,14 +177,14 @@ async function orderingRoute(request:Request,env:OrderingEnv,requestId:string,ti
     return success({saved:true},requestId);
    }
   let m=/^sources\/(\d+)$/.exec(path);
-  if(m&&method==="PATCH"){const v=await body(request),id=int(Number(m[1]),"來源");const stm:string[]=[],args:unknown[]=[];
+  if(m&&method==="PATCH"){const v=await body(request),id=int(Number(m[1]),"來源");const stm:string[]=[],args:unknown[]=[],changes:Record<string,unknown>={};
    if(await one(ctx.db,"SELECT 1 FROM ordering_sources WHERE id=? AND supplier_id IS NOT NULL",id))throw new Bad("ORDERING_INVALID","這個廠商請到「供應商」頁修改");
-   for(const [key,col,max] of [["name","name",40],["conditions","conditions",500],["paymentTerms","payment_terms",200],["note","note",300]] as const)if(key in v){stm.push(col+"=?");args.push(must(v[key],col,max))}
-   if("sortOrder" in v){const order=Number(v.sortOrder);if(!Number.isSafeInteger(order)||order<0)throw new Bad("ORDERING_INVALID","排序不正確");stm.push("sort_order=?");args.push(order)}
+   for(const [key,col,max] of [["name","name",40],["conditions","conditions",500],["paymentTerms","payment_terms",200],["note","note",300]] as const)if(key in v){stm.push(col+"=?");const text=must(v[key],col,max);args.push(text);changes[key]=text}
+   if("sortOrder" in v){const order=Number(v.sortOrder);if(!Number.isSafeInteger(order)||order<0)throw new Bad("ORDERING_INVALID","排序不正確");stm.push("sort_order=?");args.push(order);changes.sortOrder=order}
    let hiding=false;
    if("isActive" in v){
     if(typeof v.isActive!=="boolean")throw new Bad("ORDERING_INVALID","顯示狀態不正確");
-    hiding=!v.isActive;stm.push("is_active=?");args.push(v.isActive?1:0)
+    hiding=!v.isActive;stm.push("is_active=?");args.push(v.isActive?1:0);changes.isActive=v.isActive
    }
    if(!stm.length)throw new Bad("ORDERING_INVALID","沒有變更");
    // Hidden sources cannot be reached from the draft tabs; retain access to meaningful unsent work.
@@ -195,7 +195,7 @@ async function orderingRoute(request:Request,env:OrderingEnv,requestId:string,ti
     if(hiding&&await one(ctx.db,"SELECT 1 FROM ordering_sources WHERE id=?",id))throw new Bad("ORDERING_INVALID","此來源仍有未送出的草稿內容，請先送出或清除草稿再隱藏");
     throw new Bad("ORDERING_NOT_FOUND","來源不存在",404);
    }
-   await run(ctx,[audit(ctx,id,"source_updated",{fields:stm})]);return success({saved:true},requestId);
+   await run(ctx,[audit(ctx,id,"source_updated",changes)]);return success({saved:true},requestId);
   }
   if(path==="preferences/vendors"&&method==="GET"){
     const pref=await one<{vendor_order_json:string}>(ctx.db,"SELECT vendor_order_json FROM ordering_user_preferences WHERE member_id=?",ctx.actor);

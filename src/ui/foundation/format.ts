@@ -30,6 +30,14 @@ export function formatDateTime(value: string | number | Date | null | undefined)
   return `${p.year}/${p.month}/${p.day} ${p.hour}:${p.minute}`;
 }
 
+/** Audit time with seconds and milliseconds, the finest the records keep. */
+export function formatDateTimeMs(value: string | number | Date | null | undefined): string {
+  const date = value == null || value === "" ? null : printable(value);
+  if (!date) return formatDateTime(value);
+  // Taipei is a whole number of hours from UTC, so seconds and milliseconds are the same.
+  return `${formatDateTime(date)}:${String(date.getUTCSeconds()).padStart(2, "0")}.${String(date.getUTCMilliseconds()).padStart(3, "0")}`;
+}
+
 /** Shared display-only member label. CYID remains the source of identity and names. */
 export function formatPerson(person: { displayName?: string | null; employeeNo?: string | null } | null | undefined): string {
   return person?.displayName?.trim() || person?.employeeNo?.trim() || "使用者";

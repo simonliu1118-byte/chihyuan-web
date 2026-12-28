@@ -132,3 +132,10 @@ test("mid-month termination: days after leaving do not block the classification"
  assert.equal(r.labels["2027-02-14"],"regular_off");
  assert.equal(r.labels["2027-02-13"],"rest_day");
 });
+
+test("要先處理的事項列在班表表格上方，可直接核准（使用者 2026-12-28）",async()=>{
+ const {readFileSync}=await import("node:fs"),panel=readFileSync("src/runtime/modules/HrRosterPanel.tsx","utf8");
+ const at=panel.indexOf("班表確認前，請先處理");
+ assert.ok(at>0&&at<panel.indexOf("hr-roster-scroll"),"在班表表格之前");
+ assert.match(panel,/onClick=\{\(\)=>void submit\(\[x\]\)\}>核准</);
+});

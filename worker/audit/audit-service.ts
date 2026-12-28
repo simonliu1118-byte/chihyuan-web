@@ -52,6 +52,8 @@ export interface AuditEventRecord {
   before: AuditPayload | null;
   after: AuditPayload | null;
   metadata: AuditPayload | null;
+  /** What the record is about, looked up when read; null when it is gone or has no name. */
+  subject?: string | null;
 }
 
 export interface AuditTimelineItem {
@@ -293,8 +295,8 @@ export class AuditService {
   }
 
   async listActors(): Promise<{ id: number; employeeNo: string | null; displayName: string | null }[]> {
-    const rows = await this.db.prepare(`SELECT DISTINCT m.id, m.employee_no, m.display_name FROM app_members m
-      JOIN audit_events ae ON ae.actor_employee_id = m.id ORDER BY COALESCE(m.display_name,m.employee_no),m.id`)
+    const rows = await this.db.prepare(`SELECT m.id, m.employee_no, m.display_name FROM app_members m
+      WHERE EXISTS (SELECT 1 FROM audit_events ae WHERE ae.actor_employee_id = m.id) ORDER BY COALESCE(m.display_name,m.employee_no),m.id`)
       .all<{ id: number; employee_no: string | null; display_name: string | null }>();
     return (rows.results ?? []).map(r => ({ id:r.id, employeeNo:r.employee_no, displayName:r.display_name }));
   }
@@ -337,7 +339,8 @@ export class AuditService {
       const term = bind(query.q.trim().slice(0, 100));
       where.push(`(instr(ae.entity_key, ${term}) > 0 OR
         instr(COALESCE(ae.before_json,''), ${term}) > 0 OR
-        instr(COALESCE(ae.after_json,''), ${term}) > 0)`);
+        instr(COALESCE(ae.after_json,''), ${term}) > 0 OR
+        (ae.entity_type = 'item' AND ae.entity_key IN (SELECT CAST(id AS TEXT) FROM items WHERE item_no = ${term})))`);
     }
     if (query.relatedCustomerId != null) {
       if (!Number.isSafeInteger(query.relatedCustomerId) || query.relatedCustomerId < 1) throw new Error("INVALID_CUSTOMER_ID");

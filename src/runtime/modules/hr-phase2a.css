@@ -7,7 +7,7 @@
 .cy-hr-roster .hr-roster-bar .cy-data-toolbar-primary,.cy-hr-roster .hr-roster-bar .cy-data-toolbar-secondary{display:contents}
 .cy-hr-roster .hr-roster-bar .cy-data-search{grid-column:1;grid-row:1;width:240px;max-width:100%;flex:none}
 .cy-hr-roster .hr-roster-bar .hr-roster-heading{grid-column:2;grid-row:1}
-.cy-hr-roster .hr-roster-bar .cy-data-actions{grid-column:3;grid-row:1;justify-self:end;justify-content:flex-end}
+.cy-hr-roster .hr-roster-bar .cy-data-actions{grid-column:3;grid-row:1;justify-self:end;flex-wrap:wrap;justify-content:flex-end}
 .hr-roster-save-status:empty{display:none}
 .hr-roster-heading{position:relative;display:flex;align-items:center;justify-content:center;min-width:0;font-size:var(--cy-fs-xl);font-weight:700;white-space:nowrap}
 .hr-roster-heading .cy-month-picker{gap:6px}
@@ -24,6 +24,7 @@
 .hr-roster-heading .cy-overflow-menu button[aria-checked="true"]::before{content:"✓";display:inline-block;width:1.2em}
 .hr-roster-heading .cy-overflow-menu button[aria-checked="false"]::before{content:"";display:inline-block;width:1.2em}
 .hr-roster-heading .cy-month-popover{font-weight:400}
+.hr-roster-todo{display:grid;gap:6px;justify-items:start}.hr-roster-todo p{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;margin:0}
 .hr-roster-print-title{text-align:center;font-weight:700}
 @media(max-width:820px){
  .cy-hr-roster .hr-roster-bar .cy-data-toolbar{grid-template-columns:minmax(0,1fr);row-gap:8px}
@@ -158,7 +159,7 @@ td.hr-sheet-cell>textarea.cy-sheet-input{min-height:64px}
 .hr-staffing-line{display:block;white-space:nowrap;line-height:1.25}
 .hr-roster-table .hr-staffing>td{padding-block:5px}
 
-.hr-roster-save-status{color:var(--cy-text-muted);font-size:12px}
+.hr-roster-save-status{color:var(--cy-text-muted);font-size:12px;white-space:nowrap}
 
 /* Size the temporary copy before opening preview so the screen layout never enters pagination. */
 .hr-roster-print-sheet{--hr-roster-print-density:1;--cy-text:#171717;--cy-surface:#fff;--cy-surface-muted:#f2f2f2;position:fixed;top:0;left:-10000px;width:287mm;visibility:hidden;color:var(--cy-text);background:var(--cy-surface);font-family:var(--cy-font,system-ui);color-scheme:light}

@@ -52,15 +52,14 @@ export async function acceptHrPhase2a(db:D1Database){
  const shift=await db.prepare("SELECT id FROM hr_shift_types WHERE code='早'").first<{id:number}>();
  check(shift?.id,"SHIFT_EXISTS");
  const seven=dates.map(date=>({employeeId:id,date,kind:"shift",shiftTypeId:shift!.id}));
- try{await roster.put(store,"2026-11",{changes:seven},ctx);throw Error("SEVEN_NOT_BLOCKED")}
- catch(e){check(e instanceof HrRosterError&&e.code==="HR_ROSTER_VIOLATION","SEVEN_BLOCK_AT_SAVE")}
+ check((await roster.put(store,"2026-11",{changes:seven},ctx)).roster.open.violations.some(v=>v.code==="CONSECUTIVE_7"),"SEVEN_SAVED_AS_OPEN_ITEM");
+ try{await roster.assertConfirmable(store,"2026-11",ctx);throw Error("SEVEN_NOT_BLOCKED")}
+ catch(e){check(e instanceof HrRosterError&&e.code==="HR_ROSTER_VIOLATION","SEVEN_BLOCK_AT_CONFIRM")}
  const six=dates.map((date,i)=>i===6?{employeeId:id,date,kind:"off",offMark:"slash"}:{employeeId:id,date,kind:"shift",shiftTypeId:shift!.id});
- let approvals:{employeeId:number;kind:string;startDate:string;endDate:string}[]=[];
- try{await roster.put(store,"2026-11",{changes:six},ctx);throw Error("SIX_NOT_GATED")}
- catch(e){check(e instanceof HrRosterError&&e.code==="HR_ROSTER_CONSECUTIVE","SIX_APPROVAL_GATE");approvals=e.items as typeof approvals}
+ const approvals=(await roster.put(store,"2026-11",{changes:six},ctx)).roster.open.approvals;
  check(approvals.length===1&&approvals[0].kind==="consecutive","SIX_APPROVAL_ITEMS");
- const saved=await roster.put(store,"2026-11",{changes:six,approve:approvals},ctx);
- check(saved.changedDays===7,"ROSTER_CHANGED_SEVEN");
+ const saved=await roster.put(store,"2026-11",{changes:[],approve:approvals},ctx);
+ check(saved.roster.open.approvals.length===0,"SIX_APPROVED");
  check(saved.roster.classification[String(id)].labels["2026-11-08"]==="off","PARTIAL_MONTH_OFF_PENDING");
  check((await db.prepare("SELECT rest_label FROM hr_schedule_days WHERE employee_id=? AND work_date=?").bind(id,"2026-11-08").first<{rest_label:string|null}>())?.rest_label===null,"PARTIAL_MONTH_OFF_UNCLASSIFIED");
  const repeat=await roster.put(store,"2026-11",{changes:[]},ctx);
