@@ -40,8 +40,8 @@ export const ERP_SUPPLIER_FIELDS = [
 ] as const;
 export const ERP_SUPPLIER_SEARCH_FIELDS = ["廠商代號", "廠商簡稱", "廠商全名", "TEL", "FAX", "統一編號"] as const;
 /**
- * ITEM_NO／ITEM_NAME: ERP 商品查詢. CUSTOMER_NO／CUSTOMER_NAME／SALES (COPR15+COPR16): ERP 客戶查詢.
- * SUPPLIER_NO／SUPPLIER_NAME (PURI01)／PURCHASES (PURR18+PURR22): ERP 供應商查詢. RECEIVABLE (ACRR18): ERP 未收款查詢. ORDER: one 銷貨單／銷退單 by number (a 未收款 憑證), opened by
+ * ITEM_NO／ITEM_NAME: ERP 商品查詢. CUSTOMER_NO／CUSTOMER_NAME／SALES (COPR15+COPR16): 客戶頁的銷貨銷退單.
+ * SUPPLIER_NO／SUPPLIER_NAME (PURI01)／PURCHASES (PURR18+PURR22): 供應商頁的進貨退貨單. RECEIVABLE (ACRR18): ERP 未收款查詢. ORDER: one 銷貨單／銷退單 by number (a 未收款 憑證), opened by
  * either grant. RESTOCK (COPR15+COPR16 for every customer, then INVI02 per 品號): 進貨輔助.
  * One queue, one Agent, one job per member.
  */

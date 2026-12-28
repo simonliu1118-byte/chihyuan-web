@@ -169,7 +169,7 @@ async function putEmployeeModule(
   ).bind(targetMember.id, moduleCode).first<{ enabled: number }>();
   const before = previous?.enabled === 1;
 
-  // Required grants (進貨輔助 needs ERP 商品查詢 and ERP 客戶查詢, user 2026-10-21): turning one on
+  // Required grants (進貨輔助 needs ERP 商品查詢): turning one on
   // without them is refused; turning one of them off turns the grants that need it off too.
   const held = await env.DB.prepare(
     "SELECT module_code FROM app_member_module_access WHERE member_id = ?1 AND enabled = 1",

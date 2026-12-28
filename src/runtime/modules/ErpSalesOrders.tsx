@@ -2,8 +2,7 @@ import { formatDate } from "../../ui/foundation/format";
 import { StatusChip } from "../../ui/primitives/StatusChip";
 import { arrangeSales, erpMoney, erpNumber } from "../../../shared/erp-sales-links";
 import type { ErpSalesOrder } from "../../../shared/erp-item-query";
-import { ErpOrderList } from "./ErpOrderList";
-import { ErpQueryRows } from "./ErpQueryRows";
+import { ErpOrderLines, ErpOrderList } from "./ErpOrderList";
 
 const LINE_COLUMNS = ["序號", "品號", "品名", "規格", "數量", "單位", "單價", "金額", "類型", "贈/備品量", "庫別", "批號", "備註", "原銷貨單"];
 const anchor = (orderNo: string) => "erp-order-" + orderNo.replace(/[^A-Za-z0-9-]/g, "_");
@@ -17,13 +16,12 @@ export function ErpSalesOrders({ orders, total, truncated, defaultOpen = false }
   const sum = (kind: ErpSalesOrder["kind"]) => orders.filter(o => o.kind === kind).reduce((acc, o) => acc + erpNumber(o.total), 0);
   const count = (kind: ErpSalesOrder["kind"]) => orders.filter(o => o.kind === kind).length;
   return <>
-    <h3>銷貨 {count("銷貨")} 張（合計 {erpMoney(sum("銷貨"))}）、銷退 {count("銷退")} 張（合計 {erpMoney(sum("銷退"))}）</h3>
     {truncated && <p className="cy-notice cy-notice-warning">共 {total} 張，只顯示最新 {orders.length} 張，請縮小日期範圍。</p>}
-    <ErpOrderList columns={["類別", "日期", "單號", "品項", "業務員", "合計"]}>
+    <ErpOrderList title={<>銷貨 {count("銷貨")} 張（合計 {erpMoney(sum("銷貨"))}）、銷退 {count("銷退")} 張（合計 {erpMoney(sum("銷退"))}）</>} columns={["類別", "日期", "單號", "品項", "業務員", "合計"]}>
       {entries.map(({ order, under, related }) => <details key={order.kind + order.orderNo} id={anchor(order.orderNo)} open={defaultOpen || undefined}
         className={"cy-erp-order" + (order.kind === "銷退" ? " is-return" : "") + (under ? " is-linked" : "")}>
         <summary>
-          <StatusChip tone={order.kind === "銷退" ? "danger" : "neutral"}>{order.kind}</StatusChip>
+          <span className="cy-erp-order-kind"><StatusChip tone={order.kind === "銷退" ? "danger" : "neutral"}>{order.kind}</StatusChip></span>
           <span>{formatDate(order.date)}</span>
           <strong>{order.orderNo}</strong>
           <span>{order.lines.length} 項</span>
@@ -46,7 +44,7 @@ export function ErpSalesOrders({ orders, total, truncated, defaultOpen = false }
               ["備註", order.note], ["銷退原因", order.reason]].filter(([, value]) => value).map(([name, value]) =>
               <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
           </dl>
-          <ErpQueryRows label={order.orderNo + " 明細"} columns={LINE_COLUMNS} phoneColumns={[1, 2, 4, 7]}
+          <ErpOrderLines label={order.orderNo + " 明細"} columns={LINE_COLUMNS} phone={["品號", "品名", "數量", "金額"]} numeric={["序號", "數量", "單價", "金額", "贈/備品量"]}
             rows={order.lines.map(l => [String(l.seq), l.itemCode, l.itemName, l.specification, l.quantity, l.unit, erpMoney(l.unitPrice),
               erpMoney(l.amount), l.giftType, l.giftQuantity, l.warehouse, l.batch, l.note, l.sourceOrder])} />
         </div>

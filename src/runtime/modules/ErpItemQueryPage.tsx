@@ -12,20 +12,14 @@ import { ErpPageVisibleContext, runningStatus, useErpJob, type ErpJob } from "./
 import { ErpQueueSidePanel } from "./ErpQueuePanel";
 import { useCompactLayout } from "../../ui/foundation/useCompactLayout";
 import { ModuleSections } from "../../ui/mobile/ModuleSections";
-import { ErpCustomerQuery } from "./ErpCustomerQuery";
 import { ErpReceivableQuery } from "./ErpReceivableQuery";
-import { ErpSupplierQuery } from "./ErpSupplierQuery";
 import "./erp-item-query.css";
 
 /**
- * The ERP 查詢 categories, each opened by its own grant (user 2026-10-17); 進貨輔助 joined them in
- * V0.9.41 (user 2026-10-27: between 客戶 and 未收款). Each keeps its own query and result.
+ * The ERP 查詢 categories, each opened by its own grant (user 2026-10-17). Each keeps its own query and result.
  */
 const CATEGORIES = [
   { key: "ITEM", label: ERP_QUERY_TYPE_LABELS.ITEM_NO, module: "ERP_ITEM_QUERY", types: ["ITEM_NO", "ITEM_NAME"] },
-  { key: "CUSTOMER", label: ERP_QUERY_TYPE_LABELS.CUSTOMER_NO, module: "ERP_CUSTOMER_QUERY", types: ["CUSTOMER_NO", "CUSTOMER_NAME", "SALES"] },
-  { key: "SUPPLIER", label: ERP_QUERY_TYPE_LABELS.SUPPLIER_NO, module: "ERP_SUPPLIER_QUERY", types: ["SUPPLIER_NO", "SUPPLIER_NAME", "PURCHASES"] },
-  // Its 客戶 name search (CUSTOMER_NAME) is shown again under 客戶 only.
   { key: "RECEIVABLE", label: ERP_QUERY_TYPE_LABELS.RECEIVABLE, module: "ERP_RECEIVABLE_QUERY", types: ["RECEIVABLE"] },
 ] as const satisfies readonly { key: string; label: string; module: CyWebModuleCode; types: readonly ErpQueryType[] }[];
 type Category = (typeof CATEGORIES)[number]["key"];
@@ -126,7 +120,7 @@ function CategoryJob({ category, onBusy, children }: {
 }
 
 /**
- * ERP 查詢: one entry for 商品／客戶／供應商／進貨輔助／未收款 (user 2026-10-17, 2026-10-27);
+ * ERP 查詢: one entry for 商品／未收款 (客戶 and 供應商 moved to their own pages, user 2026-12-29);
  * the Agent's queue opens in a side panel at the right that leaves the page usable (user 2026-10-28).
  * Desktop and phone share one tab list; on narrow screens the tabs scroll horizontally.
  * Every category stays mounted with its own query, form and result; a query keeps running while another
@@ -170,9 +164,7 @@ export function ErpItemQueryPage({ allowedModules }: { allowedModules: ReadonlyS
     </div>
     {categories.map(c => panel(c.key, <CategoryJob category={c} onBusy={onBusy}>{job =>
       c.key === "ITEM" ? <ErpItemQuery job={job} />
-      : c.key === "CUSTOMER" ? <ErpCustomerQuery job={job} />
-      : c.key === "SUPPLIER" ? <ErpSupplierQuery job={job} />
-      : <ErpReceivableQuery job={job} canSearchCustomers={allowedModules.has("ERP_CUSTOMER_QUERY")} />}</CategoryJob>))}
+      : <ErpReceivableQuery job={job} />}</CategoryJob>))}
     {queueOpen && pageVisible && <ErpQueueSidePanel onClose={() => setQueueOpen(false)} />}
   </section>;
 }

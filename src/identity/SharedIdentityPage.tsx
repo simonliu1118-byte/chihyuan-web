@@ -310,7 +310,7 @@ function UserWorkspace({ snapshot, session, refresh }: UserWorkspaceProps) {
       const needs = MODULE_REQUIREMENTS[module.code as ModuleCode];
       const neededBy = modulesRequiring(module.code as ModuleCode);
       return {
-        key: `module:${module.code}`, label: module.label, group: module.code.startsWith("ERP_") ? "ERP 查詢" : "業務模組", kind: "module", code: module.code,
+        key: `module:${module.code}`, label: module.label, group: module.code.startsWith("ERP_") && !["ERP_CUSTOMER_QUERY", "ERP_SUPPLIER_QUERY"].includes(module.code) ? "ERP 查詢" : "業務模組", kind: "module", code: module.code,
         hint: needs ? `需先開啟${needs.map((need) => `「${moduleLabel(need)}」`).join("＋")}` : neededBy.length ? `${neededBy.map(moduleLabel).join("、")}的前提` : undefined,
         role: needs ? "dependent" : neededBy.length ? "required" : undefined,
       };

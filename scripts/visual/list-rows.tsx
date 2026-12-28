@@ -19,10 +19,10 @@ import "../../src/ui/forms.css";
 import "../../src/ui/data/data-view.css";
 import "../../src/ui/overlays/overlay.css";
 import "../../src/ui/mobile/mobile.css";
-import.meta.glob(["../../src/**/*.css","!../../src/**/print*.css"],{eager:true});
-const pages:Record<string,()=>ReactNode>={customer:()=><CustomerOperationalPage role="ADMIN"/>,item:()=><ItemOperationalPage/>,sales:()=><SalesOrderOperationalPage/>,
+import.meta.glob(["../../src/**/*.css","!../../src/**/print*.css","!../../src/ui/overlays/**","!../../src/ui/mobile/**"],{eager:true});
+const pages:Record<string,()=>ReactNode>={customer:()=><CustomerOperationalPage role="ADMIN" canViewOrders/>,item:()=><ItemOperationalPage/>,sales:()=><SalesOrderOperationalPage/>,
  defect:()=><DefectOperationalPage/>,worklog:()=><WorkLogOperationalPage/>,ordering:()=><OrderingPage/>,stocktake:()=><StoreStocktake role="ADMIN"/>,
- outsourcing:()=><OutsourcingOperationalPage/>,hr:()=><HrOperationalPage/>,supplier:()=><SupplierPage role="ADMIN"/>};
+ outsourcing:()=><OutsourcingOperationalPage/>,hr:()=><HrOperationalPage/>,supplier:()=><SupplierPage role="ADMIN" canViewOrders/>};
 /** 測試用：送出 cy-visual-toggle 事件可離開、再進入頁面（不重新整理）。 */
 function Page(){const [open,setOpen]=useState(true);useEffect(()=>{const toggle=()=>setOpen(v=>!v);window.addEventListener("cy-visual-toggle",toggle);return()=>window.removeEventListener("cy-visual-toggle",toggle)},[]);
  return open?pages[new URLSearchParams(location.search).get("page")??"customer"]():null}

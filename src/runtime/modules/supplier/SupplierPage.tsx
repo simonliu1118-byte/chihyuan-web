@@ -1,3 +1,4 @@
+import { ErpPartyOrdersDialog } from "../ErpPartyOrdersDialog";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   agentSupportsSupplierSync, ERP_SUPPLIER_LABELS, ERP_SUPPLIER_SYNC_FIELDS, SUPPLIER_NOTE_LIMIT, SUPPLIER_SYNC_MIN_AGENT_VERSION,
@@ -33,7 +34,7 @@ const purchaserLabel = (row: SupplierSummary) => row.purchaserName || row.purcha
  * 網站只能改叫貨條件與備註（小藍三角）。
  * 叫貨的廠商從這裡加入、移除或停止（V0.34.43，使用者 2026-12-28）；`focus` 是叫貨頁「供應商資料」要打開的那一家。
  */
-export function SupplierPage({ role, focus = null }: { role: Role; focus?: { id: number } | null }) {
+export function SupplierPage({ role, canViewOrders = false, focus = null }: { role: Role; canViewOrders?: boolean; focus?: { id: number } | null }) {
   const admin = role !== "USER";
   const [rows, setRows] = useState<readonly SupplierSummary[] | null>(null);
   const [query, setQuery] = useState("");
@@ -48,6 +49,7 @@ export function SupplierPage({ role, focus = null }: { role: Role; focus?: { id:
   const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [syncOpen, setSyncOpen] = useState(false);
+  const [ordersOpen, setOrdersOpen] = useState(false);
   const [listEpoch, setListEpoch] = useState(0);
   const [detailEpoch, setDetailEpoch] = useState(0);
   const [notice, setNotice, reportError, tone] = useFeedbackMessage<string | null>(null);
@@ -170,6 +172,7 @@ export function SupplierPage({ role, focus = null }: { role: Role; focus?: { id:
   return <div className="cy-supplier-op">
     {syncOpen ? <Dialog open size="medium" title="供應商 ERP 同步" onClose={() => { setSyncOpen(false); setListEpoch(n => n + 1); }}>
       <SupplierErpSyncPanel /></Dialog> : null}
+    {canViewOrders && selected && ordersOpen ? <ErpPartyOrdersDialog key={selected.id} kind="PURCHASES" code={selected.supplierNo} name={selected.shortName} onClose={() => setOrdersOpen(false)} /> : null}
     {confirmationDialog}
     <FeedbackBanner message={notice} tone={tone} />
     <div className="cy-md cy-supplier-workspace" data-pane={pane.pane}>
@@ -202,6 +205,7 @@ export function SupplierPage({ role, focus = null }: { role: Role; focus?: { id:
                   onClick={() => void changeOrdering(orderingAction[0])}>{orderingAction[1]}</button> : null}
                 <button type="button" className="cy-op-button" disabled={busy || refreshing} aria-busy={refreshing || undefined}
                   onClick={() => void refreshErp()}>{refreshing ? "更新中…" : "立即更新"}</button>
+                {canViewOrders ? <button type="button" className="cy-op-button" disabled={busy} onClick={() => setOrdersOpen(true)}>進貨退貨單</button> : null}
                 {compact ? null : <button type="button" className="cy-op-button" disabled={busy || refreshing}
                   onClick={startEdit}>修改網站欄位</button>}
               </>}

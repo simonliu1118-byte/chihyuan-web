@@ -1,5 +1,7 @@
 export const CYWEB_MODULES = [
   { code: "CUSTOMERS", route: "customers", label: "客戶" },
+  // 銷貨銷退單在客戶資料裡查（使用者 2026-12-29 從 ERP 查詢移過來）；代碼沿用，已給的權限不變。
+  { code: "ERP_CUSTOMER_QUERY", route: null, label: "客戶－銷貨銷退單" },
   { code: "ITEMS", route: "items", label: "商品" },
   { code: "ITEMS_COST_MARGIN", route: null, label: "商品－成本及毛利分析" },
   // 商品次級權限（user 2026-12-12）：收到「發現新的品名標籤」鈴鐺通知；需先有商品，關掉商品時一併關閉。
@@ -10,13 +12,13 @@ export const CYWEB_MODULES = [
   { code: "WORKLOGS", route: "worklogs", label: "工作日誌" },
   { code: "ERP_ITEM_QUERY", route: "erp-item-query", label: "ERP 商品查詢" },
   // One ERP 查詢 page (user 2026-10-17: one entry); each category has its own grant.
-  { code: "ERP_CUSTOMER_QUERY", route: "erp-item-query", label: "ERP 客戶查詢" },
   { code: "ERP_RECEIVABLE_QUERY", route: "erp-item-query", label: "ERP 未收款查詢" },
-  { code: "ERP_SUPPLIER_QUERY", route: "erp-item-query", label: "ERP 供應商查詢" },
   // 進貨輔助 (user 2026-10-20): every customer's 銷貨／銷退 per 品號 with 庫存; a category of
   // ERP 查詢 since V0.9.41 (user 2026-10-27).
   { code: "ERP_RESTOCK_ASSIST", route: "ordering", label: "進貨輔助" },
   { code: "ORDERING", route: "ordering", label: "叫貨" },
+  // 進貨退貨單在供應商資料裡查（使用者 2026-12-29 從 ERP 查詢移過來）；代碼沿用。
+  { code: "ERP_SUPPLIER_QUERY", route: null, label: "供應商－進貨退貨單" },
   // 自訂中國貨採購 (user 2026-11-10): a switch inside a 自訂中國貨 叫貨單, not a page of its own.
   { code: "ORDERING_CN_PURCHASE", route: null, label: "叫貨－中國貨採購" },
   // 門市 (user 2026-10-28): a page of tabs like ERP 查詢; each tab has its own grant.
@@ -45,7 +47,7 @@ export function isCyWebModuleRoute(value: unknown): value is CyWebModuleRoute {
   return typeof value === "string" && CYWEB_MODULES.some((module) => module.route === value);
 }
 
-/** The grants that open a page; any one of them is enough (ERP 查詢 has five). */
+/** The grants that open a page; any one of them is enough (e.g. 門市). */
 export function moduleCodesForRoute(route: string): CyWebModuleCode[] {
   // 商品總頁以 ITEMS 或 DEFECTS 任一授權進入；舊 #defects 連結仍逐項檢查瑕疵權限。
   if(route==="items")return ["ITEMS","DEFECTS"];
@@ -53,12 +55,14 @@ export function moduleCodesForRoute(route: string): CyWebModuleCode[] {
 }
 
 /**
- * Grants another grant depends on (user 2026-10-21: 進貨輔助 needs ERP 商品查詢 and ERP 客戶查詢,
- * which holds 銷貨銷退單). A grant whose requirements are not all held does not count; saving one
+ * Grants another grant depends on. 進貨輔助 needs only ERP 商品查詢 since 2026-12-29: its totals
+ * per 品號 name no customer, and 銷貨銷退單 became a part of 客戶. A grant whose requirements are not all held does not count; saving one
  * without them, or removing a requirement while it is on, is refused.
  */
 export const MODULE_REQUIREMENTS: Partial<Record<CyWebModuleCode, readonly CyWebModuleCode[]>> = {
-  ERP_RESTOCK_ASSIST: ["ERP_ITEM_QUERY", "ERP_CUSTOMER_QUERY"],
+  ERP_RESTOCK_ASSIST: ["ERP_ITEM_QUERY"],
+  ERP_CUSTOMER_QUERY: ["CUSTOMERS"],
+  ERP_SUPPLIER_QUERY: ["ORDERING"],
   ORDERING_CN_PURCHASE: ["ORDERING"],
   ITEMS_COST_MARGIN: ["ITEMS"],
   ITEMS_NAME_TAG_NOTICE: ["ITEMS"],
@@ -104,7 +108,7 @@ export function moduleChangeProblem(held: ReadonlySet<string>, code: CyWebModule
   return missing.length ? `「${moduleLabel(code)}」需同時開啟${names(needs)}，請先開啟${names(missing)}。` : null;
 }
 
-/** The held grants that go off when <paramref name="code"/> goes off (進貨輔助 with ERP 商品／客戶查詢). */
+/** The held grants that go off when <paramref name="code"/> goes off (進貨輔助 with ERP 商品查詢). */
 export function modulesDroppedWith(held: ReadonlySet<string>, code: CyWebModuleCode): CyWebModuleCode[] {
   return modulesRequiring(code).filter((dependent) => held.has(dependent));
 }
