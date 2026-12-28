@@ -19,6 +19,17 @@
 .cy-item-history-form .cy-date-input[data-density],.cy-item-history-form .cy-date-input input{width:100%;min-width:0}
 .cy-item-history-form .cy-op-button{flex:0 0 auto}
 .cy-item-warehouses{margin-top:8px}
+.cy-item-locations{display:inline-flex;flex-wrap:wrap;gap:0 10px}
+.cy-item-locations>span{white-space:nowrap}
+/* 手機的庫別表和上下的基本資料、售價同一種外框與格線。 */
+.cy-item-warehouses .cy-ct-wrap{border:1px solid var(--cy-border);border-radius:var(--cy-radius-md);overflow:hidden}
+.cy-item-warehouses .cy-ct{font-size:var(--cy-fs-md)}
+.cy-item-warehouses .cy-ct :is(th,td){border-color:var(--cy-border)}
+.cy-item-warehouses .cy-ct th{background:var(--cy-surface-muted)}
+.cy-item-warehouses .cy-ct>*>tr>:first-child{border-left:0}
+.cy-item-warehouses .cy-ct>*>tr>:last-child{border-right:0}
+.cy-item-warehouses .cy-ct>thead>tr>*{border-top:0}
+.cy-item-warehouses .cy-ct>tbody:last-child>tr:last-child>*{border-bottom:0}
 .cy-item-cell.span2{grid-column:span 2}
 .cy-item-cell.span4{grid-column:span 4}
 .cy-item-cell.desc{grid-column:5;grid-row:1/span 5}
