@@ -136,7 +136,8 @@ test("中途失敗或格式不符：整次失敗，不標任何供應商為已�
 test("舊版 query 程式不會領到供應商同步；排程：更新到 1.4.9 後才自動開始，不重複開",async()=>{
   const f=setup();
   try{
-    const noon=Date.parse("2026-12-27T04:00:00.000Z");
+    // 工作單一天後過期，所以用當天的中午，不能寫死日期。
+    const noon=Date.parse(new Date().toISOString().slice(0,10)+"T04:00:00.000Z");
     const agent=v=>f.sql.prepare("INSERT INTO erp_item_agent_status(id,last_seen_at,agent_version,erp_state) VALUES(1,?,?,?) ON CONFLICT(id) DO UPDATE SET agent_version=excluded.agent_version").run(at,v,"READY");
     agent("V1.4.8");
     await code.scheduleSupplierSync(f.env.DB,noon);

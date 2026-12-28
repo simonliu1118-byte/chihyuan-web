@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 interface Page<T> { items: readonly T[]; nextCursor: string | null }
 
@@ -40,10 +40,17 @@ export function useLoadMore<Q extends object, T extends { id: number }>(
   return { hasMore: cursor !== null, loading, reset, more };
 }
 
-/** "載入更多" row at the end of a list pane. */
-export function LoadMoreRow({ hasMore, loading, onMore }: { hasMore: boolean; loading: boolean; onMore: () => void }) {
+/** "載入更多" row at the end of a list pane. `auto`：捲到這裡就自動接著顯示（資料已在畫面上的清單用，不會多讀資料庫）。 */
+export function LoadMoreRow({ hasMore, loading, onMore, auto = false }: { hasMore: boolean; loading: boolean; onMore: () => void; auto?: boolean }) {
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!auto || !hasMore || loading || !row.current) return;
+    const watch = new IntersectionObserver(entries => { if (entries.some(entry => entry.isIntersecting)) onMore(); });
+    watch.observe(row.current);
+    return () => watch.disconnect();
+  });
   if (!hasMore) return null;
-  return <div className="cy-load-more">
+  return <div className="cy-load-more" ref={row}>
     <button type="button" className="cy-op-button compact" disabled={loading} onClick={onMore} aria-busy={loading || undefined}>載入更多</button>
   </div>;
 }

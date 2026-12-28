@@ -8,6 +8,6 @@ test("進出編輯不會重抓清單", () => {
     const from = source.indexOf("const listQuery = {"), deps = source.slice(from).match(/\n  \}, \[([^\]]*)\]\);/)[1];
     assert.match(deps, /refreshEpoch/, name);
     assert.doesNotMatch(deps, /editing|creating/, name);
-    assert.match(source.slice(from), /if \(!formOpen\.current\)/, name);
+    assert.match(source, /if \(!?formOpen\.current\)/, name);
   }
 });

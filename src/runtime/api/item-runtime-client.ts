@@ -24,8 +24,9 @@ function itemSearchPath(query: ItemSearchQuery): string {
   return encoded ? `/api/business/items?${encoded}` : "/api/business/items";
 }
 
-export function loadItemLookups(): Promise<ItemModuleLookups> {
-  return apiRequest<ItemModuleLookups>("/api/business/items/lookups", { method: "GET" });
+/** `listOptions` 只有完整清單載入失敗時才要：分類與使用中的標籤平常由完整清單算出。 */
+export function loadItemLookups(listOptions = false): Promise<ItemModuleLookups> {
+  return apiRequest<ItemModuleLookups>("/api/business/items/lookups" + (listOptions ? "" : "?listOptions=0"), { method: "GET" });
 }
 
 export function searchItems(query: ItemSearchQuery): Promise<ItemListResult> {

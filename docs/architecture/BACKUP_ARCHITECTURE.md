@@ -405,3 +405,5 @@ V0.34.30（0118）：`CURRENT_MIGRATION` 為 `0118_supplier_erp_sync`；新增�
 V0.34.32（0119）：`CURRENT_MIGRATION` 為 `0119_backup_parts`；備份改為分檔（`formatVersion 3`，見第 4 節）。新增 `backup_chunks`、`backup_rehearsals` 都是暫存或進度，不備份；`backup_sets`／`backup_copies` 多進度欄位。不需資料升級；舊的單檔備份照舊可還原。
 
 V0.34.35（0120）：`CURRENT_MIGRATION` 為 `0120_item_category_groups`；新增納入備份的 `item_category_groups`。0120 之前的備份沒有這張表，還原後保留種子的 7 個名稱，不需資料升級。
+
+V0.34.41：`list_snapshots` 為可重做的暫存表，列在 `EPHEMERAL_TABLES`，匯出不含、還原後第一次打開頁面時自動重做。

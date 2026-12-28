@@ -15,6 +15,7 @@ import { listCategoryGroups, saveCategoryGroup } from "../item/item-category-gro
 import { ItemNameTagError, listNameTags, saveNameTag } from "../item/item-name-tags";
 import { publicErpProfile, type ItemSyncRun } from "../../shared/item-erp-sync";
 import { BusinessLookupService } from "../reference/business-lookup-service";
+import { handleListSnapshot } from "../lists/list-snapshot";
 import { FieldValidationError } from "../validation/fields";
 import { identityClient, type IdentityRuntimeEnv } from "./auth-routes";
 import { failure, success } from "./response";
@@ -234,6 +235,11 @@ async function handleCustomers(
     return success(await lookups.customerItemOptions(q, limit), requestId);
   }
 
+  if (request.method === "GET" && url.pathname.startsWith("/api/business/customers/list")) {
+    const response = await handleListSnapshot(env.DB, "customers", url.pathname.slice("/api/business/customers/list".length), url, requestId, context.now);
+    if (response) return response;
+  }
+
   if (request.method === "GET" && url.pathname === "/api/business/customers/item-quote-summary") {
     const itemId = positiveInteger(url.searchParams.get("itemId"), "itemId");
     if (!itemId) throw new FieldValidationError({ itemId: "必須指定商品" });
@@ -395,6 +401,11 @@ async function handleItems(
     requestId,
   };
 
+  if (request.method === "GET" && url.pathname.startsWith("/api/business/items/list")) {
+    const response = await handleListSnapshot(env.DB, "items", url.pathname.slice("/api/business/items/list".length), url, requestId, context.now);
+    if (response) return response;
+  }
+
   const canCost = (await checkModuleAccess(env.DB, guarded.gate.principal, "ITEMS_COST_MARGIN")).allowed;
   const canErpCost = (await checkModuleAccess(env.DB, guarded.gate.principal, "ERP_ITEM_COST")).allowed;
   const canMargin = canCost && canErpCost;
@@ -471,7 +482,7 @@ async function handleItems(
   }
 
   if (request.method === "GET" && url.pathname === "/api/business/items/lookups") {
-    return success(await lookups.itemLookups(actorRef(guarded.gate)), requestId);
+    return success(await lookups.itemLookups(actorRef(guarded.gate), url.searchParams.get("listOptions") !== "0"), requestId);
   }
   if (request.method === "GET" && url.pathname === "/api/business/items/platforms") {
     return success(await service.getPlatforms(),requestId);

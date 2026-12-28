@@ -348,20 +348,21 @@ export class BusinessLookupService {
     };
   }
 
-  async itemLookups(actor: BusinessActorRef): Promise<ItemModuleLookups> {
+  /** `listOptions` false：分類與使用中的標籤由完整清單算出，不必翻整張商品表（V0.34.41）。 */
+  async itemLookups(actor: BusinessActorRef, listOptions = true): Promise<ItemModuleLookups> {
     const result = await this.db.prepare(
       "SELECT id,code,name,parent_id,sort_order,is_active,updated_at FROM item_categories ORDER BY sort_order,id",
     ).all<LookupRow>();
-    const erp = await this.db.prepare(
+    const erp = !listOptions ? null : await this.db.prepare(
       "SELECT erp_category_code AS code,MAX(erp_category_name) AS name FROM items WHERE erp_category_code IS NOT NULL AND erp_category_code<>'' AND erp_missing_since IS NULL GROUP BY erp_category_code ORDER BY erp_category_code",
     ).all<{ code: string; name: string | null }>();
     return {
       actor,
       itemCategories: (result.results ?? []).map(toLookup),
-      erpCategories: erp.results ?? [],
+      erpCategories: erp?.results ?? [],
       erpCategoryGroups: await categoryGroupNames(this.db),
       nameTags: await confirmedNameTagMap(this.db),
-      nameTagsInUse: await nameTagsInUse(this.db),
+      nameTagsInUse: listOptions ? await nameTagsInUse(this.db) : [],
     };
   }
 }

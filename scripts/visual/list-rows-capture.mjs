@@ -60,6 +60,7 @@ try{
   p.on("pageerror",e=>{bad++;console.log("頁面錯誤",name,e.message.slice(0,300))});
   const asked=[];
   await p.route(origin+"/api/**",r=>{const url=new URL(r.request().url()),path=url.pathname.replace("/api/business","");asked.push(url.searchParams);
+   if(/^\/(items|customers)\/list$/.test(path))return r.fulfill({status:500,json:{ok:false,requestId:"v",error:{code:"INTERNAL",message:"走原本的伺服器搜尋"}}});
    if(lists[path])return r.fulfill({json:{ok:true,requestId:"v",data:bare.has(path)?lists[path]:{items:lists[path],nextCursor:null,...(path==="/orders"?{statusCounts:{created:2,issued:14,waiting_stock:3,picked:5,shipped:128,voided:4}}:{})}}});
    if(plain[path])return r.fulfill({json:{ok:true,requestId:"v",data:plain[path]}});
    if(process.env.DEBUG)console.log("未回應",path);});

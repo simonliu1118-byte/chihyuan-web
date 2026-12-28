@@ -29,6 +29,9 @@ import { ItemNameTagChip, ItemNameTagsContext, ItemNameWithTag } from "./item/It
 import { ITEM_NAME_TAG_KINDS, ITEM_NAME_TAG_KIND_LABELS, ITEM_NAME_TAG_NONE, ITEM_ERP_DELETED, splitItemNameTag } from "../../../shared/item-name-tag";
 import { Loading } from "../../ui/feedback/Loading";
 import { enterAdvancesFields } from "../../ui/foundation/enter-advance";
+import { filterItems, itemListOptions, itemRowFromSummary, type ItemListRow } from "../../../shared/item-list";
+import { itemListStore } from "../lists/list-snapshot";
+import { useSnapshotList } from "../lists/useSnapshotList";
 import { LoadMoreRow, useLoadMore } from "../../ui/data/useLoadMore";
 import { formatDateTime } from "../../ui/foundation/format";
 import { useConfirmation } from "../../ui/overlays/useConfirmation";
@@ -132,15 +135,11 @@ function quoteGroupText(group: ItemQuoteSummary["groups"][number]): string {
   return `${group.unit}　${tiers}　${group.customers.length} 位客戶　最近 ${formatDate(group.latestQuoteDate)}`;
 }
 
-function categoryName(item: ItemSummary): string {
-  return item.erpCategoryName ?? item.category?.name ?? "未分類";
-}
-
 export function ItemOperationalPage({ canViewDefects = false, canViewCustomers = false, canViewCost = false,canViewErpCost=false,canAdminSync=false,priceDesk=null }: {
   canViewDefects?:boolean;canViewCustomers?:boolean;canViewCost?:boolean;canViewErpCost?:boolean;canAdminSync?:boolean;priceDesk?:PriceDeskLink|null;
 }) {
   const [lookups, setLookups] = useState<ItemModuleLookups | null>(null);
-  const [rows, setRows] = useState<readonly ItemSummary[]>([]);
+  const [searchedRows, setSearchedRows] = useState<readonly ItemSummary[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [selected, setSelected] = useState<ItemDetail | null>(null);
   const [numberHistory, setNumberHistory] = useState<Awaited<ReturnType<typeof loadItemNumberHistory>>>([]);
@@ -170,12 +169,29 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
   const [listReady, setListReady] = useState(false);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [message, setMessage, reportError, messageTone] = useFeedbackMessage<string | null>(null);
-  const paging = useLoadMore(searchItems, setRows, (error) => reportError(errorMessage(error)));
+  const paging = useLoadMore(searchItems, setSearchedRows, (error) => reportError(errorMessage(error)));
   const [refreshEpoch, setRefreshEpoch] = useState(0);
   // 進出編輯不重抓清單；載入完成時若正在編輯，就不改選取的那一筆。
   const formOpen = useRef(false);
   formOpen.current = editing;
   const photos = useItemPhotos(selected?.id ?? null, refreshEpoch);
+  // 完整清單（V0.34.41）：搜尋、篩選在畫面上做，只向資料庫補讀 ERP 有變動的商品。
+  const nameTags = lookups?.nameTags;
+  const matchItems = useCallback((all: readonly ItemListRow[]) =>
+    filterItems(all, { q: query, erpCategories: categoryFilter, nameTags: tagFilter, tags: nameTags ?? {} }), [query, categoryFilter, tagFilter, nameTags]);
+  const selectAfterList = useCallback((matches: readonly { id: number }[]) => {
+    if (formOpen.current) return;
+    setSelectedId(current => current != null && matches.some(row => row.id === current) ? current : matches[0]?.id ?? null);
+  }, []);
+  const list = useSnapshotList({ store: itemListStore, match: matchItems, query, epoch: refreshEpoch, onSettled: selectAfterList,
+    onError: error => reportError(errorMessage(error)) });
+  const fallback = list.status === "fallback";
+  const rows = useMemo(() => fallback ? searchedRows.map(itemRowFromSummary) : list.rows, [fallback, searchedRows, list.rows]);
+  // 點進去讀到的資料和清單不同（剛有人立即更新）：補讀一次，清單那一列一起換掉。
+  useEffect(() => {
+    const row = selected && list.all.find(item => item.id === selected.id);
+    if (row && (row.name !== selected.name || row.isActive !== selected.isActive || row.categoryName !== (selected.erpCategoryName ?? selected.category?.name ?? null))) list.check();
+  }, [selected]); // eslint-disable-line react-hooks/exhaustive-deps
   const [relatedEpoch, setRelatedEpoch] = useState(0);
   const [relatedDialog, setRelatedDialog] = useState<"defectBrowse" | "defectCreate" | "quoteBrowse" | "quoteCreate" | null>(null);
   useUnsavedChangesGuard({
@@ -250,7 +266,7 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
 
   useEffect(() => {
     let cancelled = false;
-    void loadItemLookups()
+    void loadItemLookups(fallback)
       .then((value) => {
         if (!cancelled) setLookups(value);
       })
@@ -260,9 +276,12 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
     return () => {
       cancelled = true;
     };
-  }, [lookupEpoch]);
+  }, [lookupEpoch, fallback]);
 
+  useEffect(() => { if (list.status === "ready") { setLoadingList(false); setListReady(true); } }, [list.status]);
+  // 完整清單拿不到時才用：原本的伺服器搜尋。
   useEffect(() => {
+    if (!fallback) return;
     let cancelled = false;
     const timer = window.setTimeout(() => {
       setLoadingList(true);
@@ -275,15 +294,9 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
       void searchItems(listQuery)
         .then((result) => {
           if (cancelled) return;
-          setRows(result.items);
+          setSearchedRows(result.items);
           paging.reset(listQuery, result.nextCursor);
-          if (!formOpen.current) {
-            setSelectedId((current) => (
-              current != null && result.items.some((row) => row.id === current)
-                ? current
-                : result.items[0]?.id ?? null
-            ));
-          }
+          selectAfterList(result.items);
         })
         .catch((error) => {
           if (!cancelled) reportError(errorMessage(error));
@@ -297,7 +310,7 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [query, categoryFilter, tagFilter, refreshEpoch]);
+  }, [fallback, query, categoryFilter, tagFilter, refreshEpoch, selectAfterList]);
 
   useEffect(() => {
     if (selectedId == null) {
@@ -343,9 +356,11 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
 
   // 清單分類篩選用 ERP 商品分類 (V0.33.1): items come from ERP, the website's own categories are unused.
   // 依代號第一碼分成大類（使用者 2026-12-28）；大類名稱在 商品設定 › 商品大類 改，沒有名稱的先顯示代號。
+  const listOptions = useMemo(() => fallback || !nameTags ? { erpCategories: lookups?.erpCategories ?? [], nameTagsInUse: lookups?.nameTagsInUse ?? [] }
+    : itemListOptions(list.all, nameTags), [fallback, lookups, nameTags, list.all]);
   const categorySections = useMemo<FilterSection[]>(() => {
     const names = lookups?.erpCategoryGroups ?? {}, byPrefix = new Map<string, { value: string; label: string }[]>();
-    for (const row of lookups?.erpCategories ?? []) {
+    for (const row of listOptions.erpCategories) {
       const prefix = row.code.slice(0, 1), options = byPrefix.get(prefix) ?? [];
       byPrefix.set(prefix, [...options, { value: row.code, label: row.name || row.code }]);
     }
@@ -353,15 +368,15 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
       const label = names[prefix] ?? prefix;
       return { key: prefix, label, selectAll: label + " 全選", groups: [{ key: "all", options }] };
     });
-  }, [lookups]);
+  }, [lookups, listOptions]);
   /** 標籤篩選：正常（沒有標籤）＋已確認的品名標籤，依分類分組；只列目前有商品在用的，ERP 拿掉就自動消失。 */
   const tagSections = useMemo<FilterSection[]>(() => {
-    const used = new Set(lookups?.nameTagsInUse);
+    const used = new Set(listOptions.nameTagsInUse);
     const tags = Object.entries(lookups?.nameTags ?? {}).filter(([tag]) => used.has(tag)).sort(([a], [b]) => a.localeCompare(b, "zh-TW", { numeric: true }));
     return [{ key: "tags", label: "標籤", groups: [{ key: "none", options: [{ value: ITEM_NAME_TAG_NONE, label: "正常" }, { value: ITEM_ERP_DELETED, label: "ERP 已刪除" }] },
       ...ITEM_NAME_TAG_KINDS.map(kind => ({ key: kind, label: ITEM_NAME_TAG_KIND_LABELS[kind],
         options: tags.filter(([, of]) => of === kind).map(([tag]) => ({ value: tag, label: tag, view: <ItemNameTagChip tag={tag} kind={kind}/> })) }))] }];
-  }, [lookups]);
+  }, [lookups, listOptions]);
 
   async function selectItem(id: number) {
     if (busy || !(await canLeave())) return;
@@ -567,18 +582,19 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
     <div className="cy-md cy-item-workspace" data-pane={pane.pane}>
       <section className="cy-op-panel cy-md-list" aria-label="商品清單">
         <ListTools search={{ value: query, onChange: setQuery, label: "搜尋商品", placeholder: "品號(含舊品號)、品名、規格、分類、條碼" }}
-          count={rows.length} hasMore={paging.hasMore} loading={loadingList}>
+          count={fallback ? rows.length : list.total} hasMore={fallback && paging.hasMore} loading={loadingList}>
           <FilterMenu label="分類" sections={categorySections} value={categoryFilter} onChange={setCategoryFilter}/>
           <FilterMenu label="標籤" sections={tagSections} value={tagFilter} onChange={setTagFilter}/>
         </ListTools>
         <div className="cy-op-list">
           {rows.map(row=>{const {tag,kind,rest}=splitItemNameTag(row.name,lookups?.nameTags);
             return <ResultRow key={row.id} lead={row.itemNo??""} leadKind="item" name={tag&&kind?rest:row.name} nameTag={tag&&kind?<ItemNameTagChip tag={tag} kind={kind}/>:null}
-              status={row.isActive?undefined:<StatusChip>已刪除</StatusChip>} category={categoryName(row)}
+              status={row.isActive?undefined:<StatusChip>已刪除</StatusChip>} category={row.categoryName ?? "未分類"}
               selected={selectedId===row.id} onClick={()=>void selectItem(row.id)}/>;})}
           {loadingList && rows.length === 0 ? <Loading /> : null}
           {!loadingList && rows.length === 0 ? <div className="cy-op-empty">沒有符合條件的商品。</div> : null}
-          <LoadMoreRow hasMore={paging.hasMore} loading={paging.loading} onMore={() => void paging.more()} />
+          {fallback ? <LoadMoreRow hasMore={paging.hasMore} loading={paging.loading} onMore={() => void paging.more()} />
+            : <LoadMoreRow auto hasMore={list.hasMore} loading={false} onMore={list.more} />}
         </div>
       </section>
 
