@@ -258,14 +258,19 @@ export function ItemSheet({item,draft,editing,busy,photoBox,photoEditor,canViewC
   {label:"售價",rows:[grid((ERP_PROFILE_GROUPS.售價.slice(8) as readonly ErpKey[]).map(read))]},
   ...(canViewErpCost?[{label:"進價與成本",rows:chunk(costDetail,4)}]:[]),
  ];
- const warehouses=!!item.erpWarehouses?.length && (compact?<CompactTable label="ERP 庫別" columns={[{key:"wh",label:"庫別"},{key:"loc",label:"儲位",width:88},{key:"safe",label:"安全存量",width:64,align:"right"},{key:"reorder",label:"補貨點",width:60,align:"right"}]}
-       rows={item.erpWarehouses.map(row=>({key:row.warehouse_code,label:row.warehouse_name||row.warehouse_code,cells:{wh:[row.warehouse_code,row.warehouse_name].filter(Boolean).join(" "),loc:row.location||"—",safe:row.safety_stock||"—",reorder:row.reorder_point||"—"},
+ // 一個儲位四碼，多個儲位在 ERP 用「;」分開；放不下時換行，不從中間切斷。
+ const locations=(value:string|null|undefined)=>{
+  const codes=(value??"").split(/[;；]/).map(x=>x.trim()).filter(Boolean);
+  return codes.length?<span className="cy-item-locations">{codes.map((code,i)=><span key={i}>{code}</span>)}</span>:"—";
+ };
+ const warehouses=!!item.erpWarehouses?.length && (compact?<CompactTable label="ERP 庫別" columns={[{key:"wh",label:"庫別"},{key:"loc",label:"儲位",width:56},{key:"safe",label:"安全存量",width:66,align:"right"},{key:"reorder",label:"補貨點",width:56,align:"right"}]}
+       rows={item.erpWarehouses.map(row=>({key:row.warehouse_code,label:row.warehouse_name||row.warehouse_code,cells:{wh:[row.warehouse_code,row.warehouse_name].filter(Boolean).join(" "),loc:locations(row.location),safe:row.safety_stock||"—",reorder:row.reorder_point||"—"},
         details:[{label:"庫性",value:row.warehouse_kind},{label:"經濟批量",value:row.economic_quantity},{label:"最近入庫",value:erpDate(row.last_in_date)},{label:"最近出庫",value:erpDate(row.last_out_date)},{label:"上次盤點",value:erpDate(row.last_count_date)}]}))}/>
         :<div className="cy-op-table-wrap"><table className="cy-op-table cy-rt">
        <thead><tr><th>庫別</th><th>庫性</th><th>儲位</th><th>安全存量</th><th>補貨點</th><th>經濟批量</th><th>最近入庫</th><th>最近出庫</th><th>上次盤點</th></tr></thead>
        <tbody>{item.erpWarehouses.map(row=><tr key={row.warehouse_code}>
          <td data-label="庫別" data-priority="title">{[row.warehouse_code,row.warehouse_name].filter(Boolean).join(" ")}</td>
-         <td data-label="庫性">{row.warehouse_kind||"—"}</td><td data-label="儲位">{row.location||"—"}</td>
+         <td data-label="庫性">{row.warehouse_kind||"—"}</td><td data-label="儲位">{locations(row.location)}</td>
          <td data-label="安全存量" className="cy-nowrap">{row.safety_stock||"—"}</td><td data-label="補貨點" className="cy-nowrap">{row.reorder_point||"—"}</td>
          <td data-label="經濟批量" className="cy-nowrap">{row.economic_quantity||"—"}</td>
          <td data-label="最近入庫" className="cy-nowrap">{erpDate(row.last_in_date)}</td><td data-label="最近出庫" className="cy-nowrap">{erpDate(row.last_out_date)}</td>
