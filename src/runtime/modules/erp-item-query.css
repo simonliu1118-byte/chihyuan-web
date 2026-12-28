@@ -330,12 +330,14 @@
 /* Draft switcher and vendor terms in one light box (label column + values). */
 .cy-ordering-meta { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: center; gap: 10px 8px; margin: 14px 0 6px; padding: 10px 14px; border: 1px solid var(--cy-border); border-radius: var(--cy-radius-md); background: var(--cy-surface-muted); font-size: var(--cy-fs-sm); }
 .cy-ordering-meta-label { color: var(--cy-text-muted); }
-.cy-ordering-meta-inline { margin-left: 10px; }
+.cy-ordering-meta-pair { display: inline-flex; gap: 8px; min-width: 0; margin-left: 10px; }
+.cy-ordering-meta-pair > .cy-ordering-meta-label { flex: none; }
 .cy-ordering-meta-value { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }
 .cy-ordering-meta-edit { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; }
+.cy-ordering-erp-missing { color: var(--cy-warning); font-weight: 700; }
 .cy-ordering-unset { color: var(--cy-text-subtle, var(--cy-text-muted)); }
 .cy-ordering-draft-chip.cy-ordering-draft-new { border-style: dashed; color: var(--cy-text); }
-@media (max-width: 640px) { .cy-ordering-meta { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 640px) { .cy-ordering-meta { grid-template-columns: minmax(0, 1fr); } .cy-ordering-meta-pair { margin-left: 0; } }
 /* Header sort (view only): neutral arrows, the active direction in the accent color. */
 .cy-ordering-sort { display: inline-flex; align-items: center; gap: 5px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
 .cy-ordering-sort path { fill: var(--cy-border-strong); }

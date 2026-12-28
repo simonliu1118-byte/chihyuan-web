@@ -60,6 +60,7 @@ EXPECTED_MIGRATIONS = {
     "0119_backup_parts.sql",
     "0120_item_category_groups.sql",
     "0121_list_snapshots.sql",
+    "0122_ordering_source_supplier.sql",
 }
 
 

@@ -44,6 +44,8 @@ export interface OrderingSource {
   id: number; name: string; kind: OrderingSourceKind; conditions: string; paymentTerms: string; sortOrder: number; isActive: boolean;
   /** 註記 (V0.9.43): up to 300 characters, several lines. */
   note: string;
+  /** 對應的 ERP 供應商（V0.34.43）：名稱、付款條件、備註都由它來；公司內部來源為 null。 */
+  supplier?: { id: number; supplierNo: string; contact: string; phone: string; erpMissing: boolean } | null;
 }
 export interface OrderingDraftRef { id: number; sourceId: number; plannedSendDate: string | null; createdAt: string }
 export interface OrderingLine {

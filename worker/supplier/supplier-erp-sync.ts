@@ -1,3 +1,4 @@
+import { vendorNameStatement } from "./supplier-ordering";
 import type { ErpField } from "../../shared/erp-item-query";
 import { ErpSyncInputError, validItemSyncCode, type ItemSyncTarget } from "../../shared/item-erp-sync";
 import {
@@ -10,7 +11,7 @@ import {
  * 供應商由鼎新 ERP 同步（V0.34.30，使用者 2026-12-27），仿客戶同步（worker/customer/customer-erp-sync.ts）：
  * PURI01 依廠商代號分頁（每頁 500），全部頁面跑完後，網站上有、ERP 這次沒回的廠商，再用廠商代號問一次，
  * 仍查無才標成「ERP 已刪除」（erp_missing_since，資料保留，之後再出現就自動恢復）。
- * 供應商只由同步建立；叫貨的廠商（ordering_sources）不受影響（使用者 2026-12-27：不是所有廠商都要放到叫貨）。
+ * 供應商只由同步建立，不會自動變成叫貨的廠商（使用者 2026-12-27）；已加入叫貨的，名稱跟著 ERP 簡稱改（V0.34.43）。
  */
 const RANGE = { codeFrom: SUPPLIER_SYNC_FIRST_CODE, codeTo: SUPPLIER_SYNC_LAST_CODE };
 type Stored = { id: number; supplier_no: string; erp_profile_json: string; erp_missing_since: string | null };
@@ -63,6 +64,7 @@ export async function supplierMasterStatements(db: D1Database, profiles: readonl
           erp_profile_json=excluded.erp_profile_json,erp_synced_at=?2,erp_missing_since=NULL,
           revision=suppliers.revision+1,updated_at=?2,updated_by=NULL`).bind(json, now));
   }
+  if (updated || restored) statements.push(vendorNameStatement(db, now));
   return { statements, added, updated, restored, read: profiles.length };
 }
 

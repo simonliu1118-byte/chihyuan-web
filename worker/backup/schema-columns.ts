@@ -872,6 +872,7 @@ export const BACKUP_COLUMNS: Record<string, string[]> = {
     "note",
     "payment_terms",
     "sort_order",
+    "supplier_id",
     "updated_at"
   ],
   "ordering_user_preferences": [

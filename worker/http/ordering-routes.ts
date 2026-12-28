@@ -152,9 +152,15 @@ async function orderingRoute(request:Request,env:OrderingEnv,requestId:string,ti
      " WHERE status='DRAFT' OR remaining>0 ORDER BY status,created_at DESC,order_id DESC,sort_order,line_id",JSON.stringify([...new Set(values)]));
    return success(matches.map(x=>({itemCode:x.item_code,orderId:x.order_id,status:x.status,sourceId:x.source_id,sourceName:x.source_name,plannedSendDate:x.planned_send_date,sentAt:x.sent_at,quantityText:x.quantity_text,unit:x.unit,section:x.section,remaining:x.remaining})),requestId);
   }
-  if(path==="sources"&&method==="GET"){await init(ctx);const items=await rows<Source>(ctx.db,"SELECT * FROM ordering_sources ORDER BY sort_order,id LIMIT 101");if(items.length>100)throw new Bad("ORDERING_LIMIT","來源超過100筆",409);return success(items.map(x=>({id:x.id,name:x.name,kind:x.kind,conditions:x.conditions,paymentTerms:x.payment_terms,note:x.note,sortOrder:x.sort_order,isActive:!!x.is_active})),requestId)}
+  if(path==="sources"&&method==="GET"){await init(ctx);const items=await rows<Source&{supplier_id:number|null;supplier_no:string|null;contact:string|null;phone:string|null;erp_payment:string|null;site_note:string|null;erp_missing_since:string|null}>(ctx.db,
+    `SELECT o.*,s.supplier_no,s.site_note,s.erp_missing_since,s.erp_profile_json->>'$.fields."聯絡人"' contact,
+      COALESCE(s.erp_profile_json->>'$.fields."TEL"',s.erp_profile_json->>'$.fields."行動電話"') phone,
+      COALESCE(s.erp_profile_json->>'$.fields."付款條件名稱"',s.erp_profile_json->>'$.fields."付款條件"') erp_payment
+     FROM ordering_sources o LEFT JOIN suppliers s ON s.id=o.supplier_id ORDER BY o.sort_order,o.id LIMIT 101`);if(items.length>100)throw new Bad("ORDERING_LIMIT","來源超過100筆",409);return success(items.map(x=>({id:x.id,name:x.name,kind:x.kind,conditions:x.conditions,paymentTerms:x.supplier_id?x.erp_payment??"":x.payment_terms,note:x.supplier_id?x.site_note??"":x.note,sortOrder:x.sort_order,isActive:!!x.is_active,
+    supplier:x.supplier_id?{id:x.supplier_id,supplierNo:x.supplier_no??"",contact:x.contact??"",phone:x.phone??"",erpMissing:!!x.erp_missing_since}:null})),requestId)}
   if(path==="sources"&&method==="POST"){
-   const v=await body(request),name=must(v.name,"來源",40),kind=v.kind==="VENDOR"?"VENDOR":"GENERAL";
+   const v=await body(request),name=must(v.name,"來源",40),kind="GENERAL";
+   if(v.kind==="VENDOR")throw new Bad("ORDERING_INVALID","廠商請到「供應商」頁加入叫貨廠商");
    const result=await ctx.db.prepare("INSERT INTO ordering_sources(name,kind,conditions,payment_terms,note,sort_order,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)").bind(name,kind,must(v.conditions??"","條件",500),must(v.paymentTerms??"","付款條件",200),must(v.note??"","註記",300),Number(v.sortOrder??100),ctx.now,ctx.now).run();
    await run(ctx,[audit(ctx,Number(result.meta.last_row_id),"source_created",{name,kind})]);
    return success({id:Number(result.meta.last_row_id)},requestId);
@@ -163,7 +169,7 @@ async function orderingRoute(request:Request,env:OrderingEnv,requestId:string,ti
     const v=await body(request),ids=v.sourceIds;
     if(!Array.isArray(ids)||!ids.length||ids.length>100||ids.some(x=>!Number.isSafeInteger(x)||Number(x)<1)||new Set(ids).size!==ids.length)
       throw new Bad("ORDERING_INVALID","來源排序資料不正確");
-    const active=await rows<{id:number}>(ctx.db,"SELECT id FROM ordering_sources WHERE is_active=1 ORDER BY sort_order,id LIMIT 101");
+    const active=await rows<{id:number}>(ctx.db,"SELECT id FROM ordering_sources WHERE is_active=1 AND kind<>'VENDOR' ORDER BY sort_order,id LIMIT 101");
     if(active.length!==ids.length||active.some(x=>!ids.includes(x.id)))throw new Bad("ORDERING_VERSION_CONFLICT","來源清單已變動，請重新載入",409);
     const statements=(ids as number[]).map((id,i)=>ctx.db.prepare("UPDATE ordering_sources SET sort_order=?,updated_at=? WHERE id=? AND is_active=1").bind(i*10,ctx.now,id));
     statements.push(audit(ctx,0,"source_reordered",{count:ids.length}));
@@ -172,6 +178,7 @@ async function orderingRoute(request:Request,env:OrderingEnv,requestId:string,ti
    }
   let m=/^sources\/(\d+)$/.exec(path);
   if(m&&method==="PATCH"){const v=await body(request),id=int(Number(m[1]),"來源");const stm:string[]=[],args:unknown[]=[];
+   if(await one(ctx.db,"SELECT 1 FROM ordering_sources WHERE id=? AND supplier_id IS NOT NULL",id))throw new Bad("ORDERING_INVALID","這個廠商請到「供應商」頁修改");
    for(const [key,col,max] of [["name","name",40],["conditions","conditions",500],["paymentTerms","payment_terms",200],["note","note",300]] as const)if(key in v){stm.push(col+"=?");args.push(must(v[key],col,max))}
    if("sortOrder" in v){const order=Number(v.sortOrder);if(!Number.isSafeInteger(order)||order<0)throw new Bad("ORDERING_INVALID","排序不正確");stm.push("sort_order=?");args.push(order)}
    let hiding=false;
