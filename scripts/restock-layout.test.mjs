@@ -15,7 +15,6 @@ const stubs={
  '../../ui/overlays/useConfirmation':'export const useConfirmation=()=>({confirm:async()=>true,confirmationDialog:null});',
  '../../ui/foundation/useCompactLayout':'export const useCompactLayout=()=>globalThis.restockCompact;',
  '../../ui/data/DataViewToolbar':'export const DataViewToolbar=()=>null;',
- './ErpItemDialog':'export const ErpItemDialog=()=>null;',
 };
 for(const [path,names] of [
  ['../../ui/forms/Field',['Field','CheckField','FormSection']],['../../ui/forms/DateInput',['DateInput']],
@@ -50,7 +49,7 @@ test.afterEach(()=>{active?.dispose();active=null;for(const key of ['restockHost
 const item={itemCode:'QA001',itemName:'合成品名',unit:'盒',sold:'5',returned:'1',stock:'2',stockUnit:'',days:[{date:'2026-10-01',sold:'5',returned:'1'}]};
 const result={id:'test',queryType:'RESTOCK',status:'DONE',dateFrom:'2026-10-01',dateTo:'2026-10-02',restock:[item]};
 test('totals are the default; daily columns appear only after switching; add uses the shared icon',()=>{
- const props={from:result.dateFrom,to:result.dateTo,items:[item],canQueryItem:true,canOrdering:true,daily:false,onDailyChange:v=>props.daily=v,onAdded(){}};
+ const props={from:result.dateFrom,to:result.dateTo,items:[item],canOpenItem:true,canOrdering:true,daily:false,onDailyChange:v=>props.daily=v,onAdded(){}};
  const view=mount(RestockTable,props);
  const headers=()=>view.nodes.filter(n=>n.type==='thead').flatMap(n=>nodes(n).filter(x=>x.type==='th')).map(text);
  assert.deepEqual(headers(),['品號／品名','單位','銷貨','銷退','淨銷','庫存','操作']);
@@ -60,7 +59,7 @@ test('totals are the default; daily columns appear only after switching; add use
 });
 test('same 品號 in two units shows one row per unit, repeats its code muted, and shows a differing 庫存單位',()=>{
  const box={...item,unit:'箱',stock:'120',stockUnit:'盒'},piece={...item,unit:'盒',stock:'2',stockUnit:'盒'};
- const props={from:result.dateFrom,to:result.dateTo,items:[box,piece],canQueryItem:true,canOrdering:true,daily:false,onDailyChange(){},onAdded(){}};
+ const props={from:result.dateFrom,to:result.dateTo,items:[box,piece],canOpenItem:true,canOrdering:true,daily:false,onDailyChange(){},onAdded(){}};
  const view=mount(RestockTable,props);
  const rows=view.nodes.filter(n=>n.type==='tr'&&n.props.children&&nodes(n).some(x=>x.type==='td'));
  assert.equal(rows.length,2);
@@ -76,7 +75,7 @@ test('same 品號 in two units shows one row per unit, repeats its code muted, a
 });
 test('daily preference survives reopening while the compact layout always uses totals',()=>{
  const saved=new Map;globalThis.localStorage={getItem:k=>saved.get(k)??null,setItem:(k,v)=>saved.set(k,v)};globalThis.restockCompact=false;
- const props={job:{result,busy:false,submitting:false},canQueryItem:true,canOrdering:true};
+ const props={job:{result,busy:false,submitting:false},canOpenItem:true,canOrdering:true};
  let view=mount(RestockAssist,props);const table=()=>view.nodes.find(n=>n.type===RestockTable);
  assert.equal(table().props.daily,false);table().props.onDailyChange(true);view.render();assert.equal(table().props.daily,true);
  view.dispose();view=mount(RestockAssist,props);assert.equal(table().props.daily,true);

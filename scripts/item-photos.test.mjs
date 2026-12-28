@@ -117,7 +117,7 @@ test("backup carries photo metadata only and restores it; bytes stay in R2",asyn
  await f.put([],[{upload:"u0"},{upload:"u1"}],{u0:[1080,720],u1:[400,300]});
  const bundle=await exportPortableBackup(f.db,{workspaceScope:"synthetic",appVersion:"0.33.46"});
  const manifest=JSON.parse(new TextDecoder().decode(bundle.manifestBytes));
- assert.equal(manifest.schemaMigration,"0122_ordering_source_supplier");
+ assert.equal(manifest.schemaMigration,"0123_item_erp_batches");
  const dump=JSON.stringify(manifest)+[...Object.values(bundle)].map(v=>v instanceof Uint8Array?"":JSON.stringify(v)).join("");
  assert.doesNotMatch(dump,/ffd8|JFIF/i);
  const restore=botCenterFixture("SUPER_ADMIN",false,{seedMember:false});t.after(()=>restore.sql.close());
@@ -133,8 +133,8 @@ test("deploy wiring: separate ITEM_FILES binding, never HR_FILES; UI wiring for 
  assert.match(sheet,/label="商品照片" className="photo"/);
  assert.ok(sheet.indexOf('className="desc"')<sheet.indexOf('label="商品照片"'),"photo column comes after 商品描述");
  const css=readFileSync("src/runtime/modules/item/item-photo.css","utf8")+readFileSync("src/runtime/modules/item/item-sheet.css","utf8");
- assert.match(css,/\.cy-item-cell\.photo\{grid-column:6;grid-row:1\/span 4\}/);
- assert.match(css,/calc\(30em \+ 20px\) 166px/);
+ assert.match(css,/\.cy-item-cell\.photo\{grid-column:6;grid-row:1\/span 5\}/);
+ assert.match(css,/calc\(30em \+ 20px\)\) 166px/);
  assert.match(css,/width:146px;height:146px/);
  const ui=readFileSync("src/runtime/modules/item/ItemPhotos.tsx","utf8");
  assert.doesNotMatch(ui,/設為封面/);assert.match(ui,/刪除這張/);assert.match(ui,/上傳/);

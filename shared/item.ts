@@ -49,6 +49,8 @@ export interface ItemDetail extends ItemSummary {
   erpWarehouseCheckedAt?: string | null;
   erpLatestSuccessfulSyncAt?: string | null;
   erpWarehouses?: readonly ItemErpWarehouse[];
+  /** 批號庫存（V0.34.48）：最近一次讀到的結果；沒讀過或非批號管理為 null。 */
+  erpBatches?: ItemErpBatches | null;
   margin?: ItemMarginResult;
   platformFeeCategories: readonly ItemPlatformFeeSelection[];
   notes: string | null;
@@ -66,8 +68,14 @@ export interface ItemErpWarehouse {
   safety_stock: string | null;
   reorder_point: string | null;
   economic_quantity: string | null;
+  last_count_date?: string | null;
+  last_in_date?: string | null;
+  last_out_date?: string | null;
   read_at: string;
 }
+
+export interface ItemErpBatch { batchNo: string; quantity: string; inDate: string; expiryDate: string }
+export interface ItemErpBatches { readAt: string; rows: readonly ItemErpBatch[] }
 
 /** 商品大類（V0.34.35）：ERP 商品分類代號第一碼的名稱；name 為 null＝還沒命名。 */
 export interface ItemCategoryGroupRow { prefix: string; name: string | null; /** 底下的 ERP 分類名稱，依代號排序。 */ categories: readonly string[] }

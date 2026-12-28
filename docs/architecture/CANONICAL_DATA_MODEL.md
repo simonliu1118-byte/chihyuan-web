@@ -817,3 +817,5 @@ V0.33.16（0098）人事月結：`hr_month_closes(store_id,month)`（`closed_at`
 `0121_list_snapshots.sql`（V0.34.41）新增 `list_snapshots(kind, part, built_at, row_count, body)`：商品、客戶的精簡清單，由 `items`、`customers` 算出，隨時可重做，**不進備份**（`EPHEMERAL_TABLES`）。另建索引 `items(erp_synced_at)`、`customers(updated_at)` 供查變動。清單欄位不得加入成本、價格、電話、地址、聯絡人。
 
 `0122_ordering_source_supplier.sql`（V0.34.43）：`ordering_sources` 新增 `supplier_id`（FK `suppliers`，可空；部分唯一索引 `idx_ordering_sources_supplier`，一家供應商最多一個叫貨廠商）。有值時名稱、付款條件、備註由供應商來；公司內部來源為空。
+
+`0123_item_erp_batches.sql`（V0.34.48）：新增 `item_erp_batches(item_id PK→items ON DELETE CASCADE, rows_json, read_at)`，`rows_json` 為 `[{batchNo,quantity,inDate,expiryDate}]`；`item_erp_warehouses` 新增 `last_count_date`、`last_in_date`、`last_out_date`。

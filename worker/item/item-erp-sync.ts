@@ -131,7 +131,8 @@ export function warehouseStatements(db: D1Database, code: string, warehouseField
   if (new Set(rows.map(row=>row.庫別)).size !== rows.length) throw new ErpSyncInputError("ERP 庫別重複");
   const writes = rows.map(row=>Object.fromEntries(Object.entries(row).map(([key,value])=>[key,erpComparable(key,value)])));
   const keys = ERP_WAREHOUSE_SETTING_FIELDS.slice(1);
-  const columns = ["warehouse_name","warehouse_kind","location","safety_stock","reorder_point","economic_quantity"];
+  const columns = ["warehouse_name","warehouse_kind","location","safety_stock","reorder_point","economic_quantity",
+    "last_count_date","last_in_date","last_out_date"];
   // Missing field values from older Agents retain existing settings. The row timestamp changes only on a data change.
   const merge = columns.map(column=>`COALESCE(excluded.${column},item_erp_warehouses.${column})`);
   return [
@@ -147,10 +148,29 @@ export function warehouseStatements(db: D1Database, code: string, warehouseField
   ];
 }
 
+/** 批號庫存（V0.34.48）。managed 為 null＝舊版 Agent 沒有回報，保留原資料。 */
+export interface ErpBatchReport { managed: boolean|null; rows: readonly ErpField[][] }
+export function batchStatements(db: D1Database, code: string, report: ErpBatchReport|undefined, now: string): D1PreparedStatement[] {
+  if (report?.managed == null) return [];
+  if (!report.managed) return [db.prepare("DELETE FROM item_erp_batches WHERE item_id=(SELECT id FROM items WHERE item_no=?)").bind(code)];
+  const rows = report.rows.map(row=>{
+    const value = (name: string)=>row.find(field=>field.name===name)?.value.trim() ?? "";
+    return {batchNo:value("批號"),quantity:value("庫存數量"),inDate:value("入庫日"),expiryDate:value("有效日期")};
+  });
+  return [db.prepare(`INSERT INTO item_erp_batches(item_id,rows_json,read_at) SELECT id,?2,?3 FROM items WHERE item_no=?1
+    ON CONFLICT(item_id) DO UPDATE SET rows_json=excluded.rows_json,read_at=excluded.read_at`).bind(code,JSON.stringify(rows),now)];
+}
+
+/** 批號管理代碼不是 N（與公司電腦程式的判斷相同）。 */
+const BATCH_MANAGED = `COALESCE(json_extract(i.erp_profile_json,'$.fields."批號管理".code'),'N')<>'N'`;
+const ROTATABLE = `i.is_active=1 AND length(i.item_no) BETWEEN 1 AND 40 AND i.item_no NOT GLOB '*[^!-~]*' AND instr(i.item_no,char(39))=0`;
+/** 要批號管理的商品每晚全部更新，不佔輪替上限。 */
+const batchManagedByAge = (db:D1Database) => db.prepare(`
+  SELECT i.item_no FROM items i JOIN item_erp_detail_checks c ON c.item_id=i.id
+  WHERE ${ROTATABLE} AND ${BATCH_MANAGED} ORDER BY c.attempted_at,c.item_id`).all<{item_no:string}>();
 const detailByAge = (db:D1Database,limit:number) => db.prepare(`
   SELECT i.item_no FROM item_erp_detail_checks c INDEXED BY idx_item_erp_detail_rotation
-  JOIN items i ON i.id=c.item_id WHERE i.is_active=1 AND length(i.item_no) BETWEEN 1 AND 40
-    AND i.item_no NOT GLOB '*[^!-~]*' AND instr(i.item_no,char(39))=0
+  JOIN items i ON i.id=c.item_id WHERE ${ROTATABLE} AND NOT ${BATCH_MANAGED}
   ORDER BY c.attempted_at,c.item_id LIMIT ?`).bind(limit).all<{item_no:string}>();
 
 function queue(db: D1Database, run: string, type: "ITEM_SYNC"|"ITEM_NO", now: string, owner: number|null, target: Range|string, notBefore: string|null=null) {
@@ -166,7 +186,8 @@ export async function startItemSync(db:D1Database, now:string, trigger:"manual"|
   const id = crypto.randomUUID(), kind = detailLimit===null ? "ITEM_SYNC" : "ITEM_DETAIL_SYNC";
   if (day && await db.prepare("SELECT 1 FROM item_erp_sync_runs WHERE kind=? AND scheduled_day=?").bind(kind,day).first()) return null;
   if (await db.prepare("SELECT 1 FROM item_erp_sync_runs WHERE kind=? AND status='running'").bind(kind).first()) return null;
-  const targets = detailLimit===null ? null : (await detailByAge(db,detailLimit)).results.map(row=>row.item_no);
+  const targets = detailLimit===null ? null
+    : [...(await batchManagedByAge(db)).results,...(await detailByAge(db,detailLimit)).results].map(row=>row.item_no);
   if (targets && !targets.length) return null;
   const result = await db.batch([
     db.prepare(`INSERT INTO item_erp_sync_runs(id,kind,trigger_type,scheduled_day,started_at,status,work_json)
@@ -230,7 +251,7 @@ export function readSyncPage(body:Record<string,unknown>, expected:ItemSyncTarge
 
 export async function completeItemSyncRun(db:D1Database, id:string, type:"ITEM_SYNC"|"ITEM_NO", code:string,
   targetJson:string|null, status:string, error:string|null, body:Record<string,unknown>, now:string,
-  fields:ErpField[], warehouses:ErpField[][], errorCode:string|null=null) {
+  fields:ErpField[], warehouses:ErpField[][], errorCode:string|null=null, batches?:ErpBatchReport) {
   const run = await db.prepare("SELECT * FROM item_erp_sync_runs WHERE id=? AND status='running'").bind(id).first<Run>();
   if (!run) throw new ErpSyncInputError("ERP 同步已結束");
   if (type==="ITEM_NO") {
@@ -262,6 +283,7 @@ export async function completeItemSyncRun(db:D1Database, id:string, type:"ITEM_S
       error_message=COALESCE(?6,error_message),work_json=CASE WHEN ?4 THEN work_json ELSE NULL END WHERE id=?1`)
       .bind(id,status==="DONE"?1:0,status==="DONE"?0:1,next?1:0,now,status==="DONE"?null:error??"ERP 查無品號",hasWarehouseWrite?1:0));
     updates.push(...warehouseUpdates.slice(hasWarehouseWrite?1:0));
+    if (status==="DONE") updates.push(...batchStatements(db,code,batches,now));
     if (next) updates.push(queue(db,id,"ITEM_NO",now,null,next));
     return updates;
   }
@@ -335,9 +357,10 @@ function verifyOrFinish(db:D1Database, id:string, startedAt:string, now:string) 
   ];
 }
 
-export async function singleItemSyncStatements(db:D1Database, code:string, fields:ErpField[], warehouses:ErpField[][], now:string) {
+export async function singleItemSyncStatements(db:D1Database, code:string, fields:ErpField[], warehouses:ErpField[][], now:string,
+  batches?:ErpBatchReport) {
   const updates = await itemMasterStatements(db,[parseErpItemProfile(fields)],now);
-  return [...updates.statements,...warehouseStatements(db,code,warehouses,now,true),
+  return [...updates.statements,...warehouseStatements(db,code,warehouses,now,true),...batchStatements(db,code,batches,now),
     db.prepare(`INSERT INTO item_erp_sync_runs(id,kind,trigger_type,started_at,completed_at,status,read_count,added_count,updated_count,restored_count)
       VALUES(?1,'ITEM_NO','single',?2,?2,'succeeded',1,?3,?4,?5)`)
       .bind(crypto.randomUUID(),now,updates.added,updates.updated,updates.restored)];

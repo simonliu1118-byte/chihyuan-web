@@ -104,6 +104,7 @@ EXPECTED_TABLES = {
     "program_catalog_state",
     "erp_item_queries",
     "item_erp_warehouses",
+    "item_erp_batches",
     "item_erp_detail_checks",
     "item_erp_sync_settings",
     "item_erp_sync_runs",

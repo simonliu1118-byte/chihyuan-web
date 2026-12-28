@@ -343,3 +343,64 @@ test("門市價跟隨 ERP 售價定價一：0 為空、設定不同即回填、�
     assert.equal(price().store_price,880000);
   }finally{f.sql.close()}
 });
+
+const T={"批號管理":"T:需要且檢查庫存量","有效天數":"1095"};
+const batchRow=(no,qty,inDate,expiry)=>[field("批號",no),field("庫存數量",qty),field("入庫日",inDate),field("有效日期",expiry)];
+
+test("批號庫存與庫別日期：每晚先更新全部批號管理商品（不佔上限），改成非批號管理時清掉",async()=>{
+  const f=setup();
+  try{
+    await f.items("/erp-sync","POST");
+    await f.page(await f.claim(),[fields("A1"),fields("B2",T),fields("C3",{"批號管理":"N:不需要"}),fields("D4",{"批號管理":"W:需要僅警告"})]);
+    f.sql.prepare("INSERT INTO item_erp_sync_settings(id,detail_limit,detail_time) VALUES(1,1,'03:30') ON CONFLICT(id) DO UPDATE SET detail_limit=1").run();
+    await code.scheduleItemSync(f.db,Date.parse(new Date(Date.now()-24*3600000).toISOString().slice(0,10)+"T19:30:00Z"));
+    assert.deepEqual(JSON.parse(f.sql.prepare("SELECT work_json FROM item_erp_sync_runs WHERE kind='ITEM_DETAIL_SYNC'").get().work_json),["B2","D4","A1"]);
+    f.sql.prepare("UPDATE erp_item_queries SET expires_at='2999-01-01T00:00:00Z' WHERE status='QUEUED'").run();
+    f.sql.prepare("UPDATE item_erp_sync_runs SET started_at=? WHERE kind='ITEM_DETAIL_SYNC'").run(new Date().toISOString());
+    const warehouses=[[field("庫別","KH01"),field("儲位","1393;3212"),field("上次盤點日","2026/11/30"),field("最近入庫日","2026/12/20"),field("最近出庫日","2026/12/27")]];
+    const job=await f.claim();
+    assert.equal(job.itemNo,"B2");
+    assert.equal((await f.complete(job,{outcome:"FOUND",fields:fields("B2",T),warehouses,batchManaged:true,
+      batches:[batchRow("L1","32","2024/06/03","2027/05/31"),batchRow("L2","60","2025/02/18","2028/02/10")]})).data.status,"DONE");
+    const id=f.sql.prepare("SELECT id FROM items WHERE item_no='B2'").get().id;
+    let detail=(await f.items("/"+id)).data;
+    assert.deepEqual(detail.erpBatches.rows,[{batchNo:"L1",quantity:"32",inDate:"2024/06/03",expiryDate:"2027/05/31"},{batchNo:"L2",quantity:"60",inDate:"2025/02/18",expiryDate:"2028/02/10"}]);
+    assert.deepEqual([detail.erpWarehouses[0].last_count_date,detail.erpWarehouses[0].last_in_date,detail.erpWarehouses[0].last_out_date],["2026/11/30","2026/12/20","2026/12/27"]);
+    assert.equal((await f.claim()).itemNo,"D4");
+    f.sql.prepare("UPDATE erp_item_queries SET status='EXPIRED' WHERE status='RUNNING'").run();
+    // 舊版 Agent 沒回報批號：保留；回報非批號管理：清掉。
+    for(const [extra,expected] of [[{},2],[{batchManaged:false,batches:[]},null]]){
+      assert.equal((await f.refresh("B2")).status,202);
+      await f.complete(await f.claim(),{outcome:"FOUND",fields:fields("B2",T),warehouses:[],...extra});
+      detail=(await f.items("/"+id)).data;
+      assert.equal(detail.erpBatches?.rows.length??null,expected);
+    }
+  }finally{f.sql.close()}
+});
+
+test("商品頁歷史異動：有商品權限即可查，回傳異動但不帶主檔欄位，並更新商品",async()=>{
+  const f=setup("USER");
+  try{
+    await f.db.batch((await code.itemMasterStatements(f.db,[code.parseErpItemProfile(fields("B2",T))],at)).statements);
+    const call=(path,method,body)=>code.handleErpItemQueryRoute(new Request("https://fixture.invalid/api/erp/item-queries"+path,{method,
+      headers:{"content-type":"application/json",...userAuth},body:body&&JSON.stringify(body)}),f.env,"history-test");
+    const ask={itemNo:"B2",refreshItemMaster:true,includeHistory:true,historyFrom:"2026-10-01",historyTo:"2026-12-01"};
+    assert.equal((await call("","POST",ask)).status,403);
+    f.grant("ITEMS");
+    const created=await call("","POST",ask); assert.equal(created.status,202);
+    const {id}=(await created.json()).data;
+    const job=await f.claim();
+    assert.equal(job.includeHistory,true);
+    const columns=["日期","單別-單號-序號","庫別","庫別名稱","入出別","異動數量","備註"];
+    const history={from:"2026-10-01",to:"2026-12-01",columns,rows:[["2026/10/05","2301-1-1","KH01","高雄門市","出","2",""]],total:1,truncated:false};
+    assert.equal((await f.complete(job,{outcome:"FOUND",fields:fields("B2",{...T,"庫存數量":"9","標準進價":"98765.4321"}),warehouses:[],batchManaged:true,batches:[],history})).data.status,"DONE");
+    const seen=(await (await call("/"+id,"GET")).json()).data;
+    assert.equal(seen.history.rows.length,1);
+    assert.deepEqual(seen.fields,[]);
+    assert.ok(!JSON.stringify(seen).includes("98765"));
+    const row=f.sql.prepare("SELECT id FROM items WHERE item_no='B2'").get();
+    const detail=(await f.items("/"+row.id)).data;
+    assert.equal(code.erpProfileValue(detail.erpProfile.fields.庫存數量),"9");
+    assert.deepEqual(detail.erpBatches.rows,[]);
+  }finally{f.sql.close()}
+});

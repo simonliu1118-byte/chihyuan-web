@@ -15,7 +15,8 @@ import { DefectForm } from "./defect/DefectForm";
 import { QuoteCreateForm } from "./customer/QuoteCreateForm";
 import { searchDefects } from "../api/defect-runtime-client";
 import { loadItemQuoteSummary, searchCustomers } from "../api/customer-runtime-client";
-import { routeHref } from "../navigation/route-params";
+import { ItemHistoryDialog } from "./item/ItemHistoryDialog";
+import { readRouteParams, replaceRouteParams, routeHref } from "../navigation/route-params";
 import { defectTone } from "./status-flow";
 import type { DefectSummary } from "../../../shared/defect";
 import type { ItemQuoteSummary } from "../../../shared/customer-related";
@@ -145,6 +146,9 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
   const [numberHistory, setNumberHistory] = useState<Awaited<ReturnType<typeof loadItemNumberHistory>>>([]);
   const [priceHistory,setPriceHistory]=useState<Awaited<ReturnType<typeof loadItemPriceHistory>>>([]);
   const [historyOpen,setHistoryOpen]=useState(false);
+  const [erpHistoryOpen,setErpHistoryOpen]=useState(false);
+  // 從進貨輔助點品號開啟（#items?no=品號）。
+  const wantedItemNo = useRef(readRouteParams().get("no"));
   const [platforms,setPlatforms]=useState<Awaited<ReturnType<typeof loadItemPlatforms>>>([]);
   const [query, setQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<string[]>([]);
@@ -279,6 +283,16 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
   }, [lookupEpoch, fallback]);
 
   useEffect(() => { if (list.status === "ready") { setLoadingList(false); setListReady(true); } }, [list.status]);
+  useEffect(() => {
+    const wanted = wantedItemNo.current;
+    if (!wanted || list.status === "loading") return;
+    wantedItemNo.current = null;
+    replaceRouteParams({});
+    if (list.status === "fallback") { setQuery(wanted); pane.open(); return; }
+    const found = list.all.find(item => item.itemNo === wanted);
+    if (!found) { reportError(`商品資料還沒有品號 ${wanted}，等今晚同步後就會出現。`); return; }
+    setSelectedId(found.id); pane.open();
+  }, [list.status]); // eslint-disable-line react-hooks/exhaustive-deps
   // 完整清單拿不到時才用：原本的伺服器搜尋。
   useEffect(() => {
     if (!fallback) return;
@@ -384,6 +398,7 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
     setSelectedId(id);
     setRelatedDialog(null);
     setHistoryOpen(false);
+    setErpHistoryOpen(false);
     setEditing(false);
     setDraft(null);
     photos.discard();
@@ -559,6 +574,8 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
       </div>
     </Dialog> : null}
     
+    {selected&&erpHistoryOpen?<ItemHistoryDialog key={selected.id} itemNo={selected.itemNo} onClose={()=>setErpHistoryOpen(false)}
+      onRefreshed={()=>setRefreshEpoch(n=>n+1)}/>:null}
     {selected&&historyOpen?<Dialog open title={"商品修改紀錄 — "+selected.itemNo} size="medium" onClose={()=>setHistoryOpen(false)}>
       <div className="cy-item-history-panel">
        <h3>歷史品號</h3>
@@ -632,8 +649,8 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
               <div className="cy-record-actions">
                 <button type="button" className="cy-op-button" disabled={busy||refreshing} aria-busy={refreshing||undefined}
                   onClick={()=>void refreshErp()}>{refreshing?"更新中…":"立即更新"}</button>
-                {compact?<OverflowMenu items={[{label:"歷史異動",onClick:()=>{}},{label:"修改紀錄",onClick:()=>setHistoryOpen(true)}]}/>:<>
-                  <button type="button" className="cy-op-button" disabled={busy||refreshing}>歷史異動</button>
+                {compact?<OverflowMenu items={[{label:"歷史異動",onClick:()=>setErpHistoryOpen(true)},{label:"修改紀錄",onClick:()=>setHistoryOpen(true)}]}/>:<>
+                  <button type="button" className="cy-op-button" disabled={busy||refreshing} onClick={()=>setErpHistoryOpen(true)}>歷史異動</button>
                   <button type="button" className="cy-op-button" disabled={busy||refreshing} onClick={startEdit}>修改網站欄位</button>
                   <button type="button" className="cy-op-button" disabled={busy} onClick={()=>setHistoryOpen(true)}>修改紀錄</button>
                 </>}

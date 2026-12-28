@@ -361,7 +361,7 @@ test('restock action is hidden when permission is absent',async()=>{
  assert.equal(denied.nodes.some(n=>n.type==='button'&&text(n)==='進貨輔助'),false);
 });
 test('authorized restock button opens drawer without changing source tabs',async()=>{
- const allowed=mount(normalTransport,{canRestock:true,canQueryItem:true});await allowed.tick();
+ const allowed=mount(normalTransport,{canRestock:true,canOpenItem:true});await allowed.tick();
  allowed.click('進貨輔助');await allowed.tick();
  const drawer=allowed.nodes.find(n=>n.type?.name==='OrderingRestockDrawer');
  assert.equal(drawer?.props.open,true);
