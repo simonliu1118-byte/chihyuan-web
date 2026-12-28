@@ -795,3 +795,15 @@ Module `STORE_CUSTOMER_ORDERS` **and** `ORDERING` (403 `ACCESS_DENIED` without t
 Entries in create/update take `platformIds: number[]` (0–10, no duplicates); `platformId` is read only when `platformIds` is absent (older pages). A platform must exist and be active, except one already saved on the same WorkLog (422 `entries.N.platformIds`). Detail entries return `platformIds` (stored order, table `work_log_entry_platforms`) and the deprecated `platformId` (first one or null). Configuration platforms and the settings `workLogPlatforms` add `color` (`#rrggbb` or null). `POST /api/admin/settings/worklog-platforms` accepts `color`; `PATCH …/:id` accepts `color` (omitted = unchanged, null = none).
 
 Settings creates may omit `code` (lookups, work-log types/categories/platforms): the server generates it and it never changes. An omitted `sortOrder` means last on create and unchanged on update. The `…/order` routes above take every row id in display order (409 stale list, 422 malformed).
+
+## V0.34.41 完整清單（商品、客戶）
+
+權限與各模組的 `GET` 相同；`{kind}` 為 `items` 或 `customers`。
+
+| 路徑 | 用途 |
+|---|---|
+| `GET /api/business/{kind}/list` | 打開時：`version`、`parts`（段數）、`at`（伺服器時間）、`changes`（清單做好之後有變動的列）；沒有清單或變動超過 200 筆時先重做 |
+| `GET /api/business/{kind}/list?since={at}` | 之後的檢查：只回 `changes` 與新的 `at`；`since` 一律用伺服器上次給的 `at`，格式不符回 422 |
+| `GET /api/business/{kind}/list/parts/{n}?version=` | 第 n 段；版本已被取代時回 409 `LIST_VERSION_CHANGED`，畫面重新拿一次 |
+
+伺服器比對變動時往前多抓 5 分鐘，避免寫入時間早於上次檢查的列被漏掉。`GET /api/business/items/lookups?listOptions=0` 不計算分類與使用中的標籤（改由清單算出）。原本的 `GET /api/business/{kind}` 搜尋保留，供清單載入失敗時與其他畫面使用。

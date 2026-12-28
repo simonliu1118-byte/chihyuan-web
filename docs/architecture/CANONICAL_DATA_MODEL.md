@@ -813,3 +813,5 @@ V0.33.16（0098）人事月結：`hr_month_closes(store_id,month)`（`closed_at`
 `0119_backup_parts.sql`（V0.34.32）：新增 `backup_chunks`（備份匯出與隔離還原的暫存 JSON 片段，主鍵 `backup_id, seq`，用完即清）與 `backup_rehearsals`（一次隔離還原驗證的階段、進度、當日寫入筆數與可再繼續的時間；索引 `idx_backup_rehearsals_active`），兩者都不備份；`backup_sets` 新增 `format_version`（2 = 單一 data.json，3 = 分檔）、`part_count`、`manifest_json`（進行中才有）；`backup_copies` 新增 `uploaded_parts`、`verified_parts`。
 
 `0120_item_category_groups.sql`（V0.34.35）：新增 `item_category_groups(prefix PK 一碼, name 1–10 字, updated_at, updated_by→app_members ON DELETE SET NULL)`，種子 7 筆（A–G）。商品大類只影響商品清單篩選的分組，不改商品資料；ERP 有但表內沒有的開頭，畫面先顯示代號。
+
+`0121_list_snapshots.sql`（V0.34.41）新增 `list_snapshots(kind, part, built_at, row_count, body)`：商品、客戶的精簡清單，由 `items`、`customers` 算出，隨時可重做，**不進備份**（`EPHEMERAL_TABLES`）。另建索引 `items(erp_synced_at)`、`customers(updated_at)` 供查變動。清單欄位不得加入成本、價格、電話、地址、聯絡人。

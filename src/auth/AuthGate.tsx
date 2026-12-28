@@ -9,6 +9,7 @@ import { subscribeAuthorityRefresh } from "../api/authority-events";
 import { createAuthorityMonitor } from "./authority-monitor";
 import { setConnectionDown } from "./connection-status";
 import { clearErpResults } from "../runtime/modules/erp-result-cache";
+import { clearListSnapshots } from "../runtime/lists/list-snapshot";
 import {
   confirmPasswordRecovery,
   startPasswordRecovery,
@@ -58,7 +59,7 @@ export function AuthGate({ children }: AuthGateProps) {
   const notify = useFeedback();
   const [state, setState] = useState<AuthState>({ status: "checking" });
   // Logged out or session ended: ERP results kept in this tab go with it (user 2026-11-03).
-  useEffect(() => { if (state.status === "anonymous") clearErpResults(); }, [state.status]);
+  useEffect(() => { if (state.status === "anonymous") { clearErpResults(); clearListSnapshots(); } }, [state.status]);
   const [mode, setMode] = useState<LoginMode>("login");
   const [employeeNo, setEmployeeNo] = useState(() => getRememberedEmployee());
   const [rememberMe, setRememberMe] = useState(() => getRememberedEmployee().length === 4);

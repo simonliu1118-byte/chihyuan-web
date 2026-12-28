@@ -17,6 +17,9 @@ import { recordIdFromHash, replaceRouteParams } from "../navigation/route-params
 import { QuoteCreateForm } from "./customer/QuoteCreateForm";
 import { Loading } from "../../ui/feedback/Loading";
 import { enterAdvancesFields } from "../../ui/foundation/enter-advance";
+import { customerRowFromSummary, filterCustomers, type CustomerListRow } from "../../../shared/customer-list";
+import { customerListStore } from "../lists/list-snapshot";
+import { useSnapshotList } from "../lists/useSnapshotList";
 import { LoadMoreRow, useLoadMore } from "../../ui/data/useLoadMore";
 import { taipeiToday } from "../../../shared/erp-query-history";
 import { MasterDetailBack, MasterDetailEmpty, useMasterDetailPane } from "../../ui/layout/MasterDetail";
@@ -292,9 +295,11 @@ function emptyQuoteLine(): QuoteLineDraft {
   return { item: null, quantity: "1", unit: "個", unitPrice: "0" };
 }
 
+const filterIds = (values: readonly string[]) => values.map(Number).filter(id => Number.isSafeInteger(id) && id > 0);
+
 export function CustomerOperationalPage({ role }: {role:"ADMIN"|"SUPER_ADMIN"|"USER"}) {
   const [lookups, setLookups] = useState<CustomerModuleLookups | null>(null);
-  const [rows, setRows] = useState<readonly CustomerSummary[]>([]);
+  const [searchedRows, setSearchedRows] = useState<readonly CustomerSummary[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(() => recordIdFromHash());
   const [selected, setSelected] = useState<CustomerDetail | null>(null);
   const [visits, setVisits] = useState<readonly CustomerVisitRecord[]>([]);
@@ -331,11 +336,29 @@ export function CustomerOperationalPage({ role }: {role:"ADMIN"|"SUPER_ADMIN"|"U
   const [listReady, setListReady] = useState(false);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [message, setMessage, reportError, messageTone] = useFeedbackMessage<string | null>(null);
-  const paging = useLoadMore(searchCustomers, setRows, (error) => reportError(errorMessage(error)));
+  const paging = useLoadMore(searchCustomers, setSearchedRows, (error) => reportError(errorMessage(error)));
   const [refreshEpoch, setRefreshEpoch] = useState(0);
   // 進出編輯不重抓清單；載入完成時若正在編輯，就不改選取的那一筆。
   const formOpen = useRef(false);
   formOpen.current = editing || creating;
+  // 完整清單（V0.34.41）：搜尋、篩選在畫面上做，只向資料庫補讀新增或改過的客戶（ERP 或網站）。
+  const matchCustomers = useCallback((all: readonly CustomerListRow[]) => filterCustomers(all, { q: query, categoryIds: filterIds(categoryFilter),
+    regionIds: filterIds(regionFilter), statusIds: filterIds(statusFilter), ownerIds: filterIds(ownerFilter),
+    erpDeleted: statusFilter.includes(CUSTOMER_ERP_DELETED), hasCode: codeFilter }), [query, categoryFilter, regionFilter, statusFilter, ownerFilter, codeFilter]);
+  const selectAfterList = useCallback((matches: readonly { id: number }[]) => {
+    if (formOpen.current) return;
+    setSelectedId(current => current != null && (matches.some(row => row.id === current) || recordIdFromHash() === current) ? current : matches[0]?.id ?? null);
+  }, []);
+  const list = useSnapshotList({ store: customerListStore, match: matchCustomers, query, epoch: refreshEpoch, onSettled: selectAfterList,
+    onError: error => reportError(errorMessage(error)) });
+  const fallback = list.status === "fallback";
+  const rows = useMemo(() => fallback ? searchedRows.map(customerRowFromSummary) : list.rows, [fallback, searchedRows, list.rows]);
+  // 點進去讀到的資料和清單不同（剛有人改過）：補讀一次，清單那一列一起換掉。
+  useEffect(() => {
+    const row = selected && list.all.find(customer => customer.id === selected.id);
+    if (row && (row.shortName !== selected.shortName || row.customerNo !== selected.customerNo || row.categoryId !== (selected.category?.id ?? null)
+      || row.regionId !== (selected.region?.id ?? null) || row.statusId !== (selected.status?.id ?? null))) list.check();
+  }, [selected]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const receiveRecordLink = () => {
       if (!window.location.hash.startsWith("#customers?")) return;
@@ -386,11 +409,24 @@ export function CustomerOperationalPage({ role }: {role:"ADMIN"|"SUPER_ADMIN"|"U
     };
   }, [lookupEpoch]);
 
+  // 清單補讀到選項裡還沒有的分類、地區或狀態（ERP 同步剛新增的）：選項重讀一次。
+  const askedLookups = useRef("");
   useEffect(() => {
+    if (!lookups || fallback) return;
+    const known = [lookups.customerCategories, lookups.regions, lookups.customerStatuses].map(options => new Set(options.map(option => option.id)));
+    const missing = new Set(list.all.flatMap(row => [row.categoryId, row.regionId, row.statusId].flatMap((id, i) => id !== null && !known[i]!.has(id) ? [i + ":" + id] : [])));
+    const key = [...missing].sort().join();
+    if (key && key !== askedLookups.current) { askedLookups.current = key; setLookupEpoch(value => value + 1); }
+  }, [lookups, fallback, list.all]);
+
+  useEffect(() => { if (list.status === "ready") { setLoadingList(false); setListReady(true); } }, [list.status]);
+  // 完整清單拿不到時才用：原本的伺服器搜尋。
+  useEffect(() => {
+    if (!fallback) return;
     let cancelled = false;
     const timer = window.setTimeout(() => {
       setLoadingList(true);
-      const ids = (values: readonly string[]) => values.map(Number).filter(id => Number.isSafeInteger(id) && id > 0);
+      const ids = filterIds;
       const listQuery = {
         q: query.trim() || undefined,
         customerCategoryId: ids(categoryFilter),
@@ -404,15 +440,9 @@ export function CustomerOperationalPage({ role }: {role:"ADMIN"|"SUPER_ADMIN"|"U
       void searchCustomers(listQuery)
         .then((result) => {
           if (cancelled) return;
-          setRows(result.items);
+          setSearchedRows(result.items);
           paging.reset(listQuery, result.nextCursor);
-          if (!formOpen.current) {
-            setSelectedId((current) => (
-              current != null && (result.items.some((row) => row.id === current) || recordIdFromHash() === current)
-                ? current
-                : result.items[0]?.id ?? null
-            ));
-          }
+          selectAfterList(result.items);
         })
         .catch((error) => {
           if (!cancelled) reportError(errorMessage(error));
@@ -425,7 +455,7 @@ export function CustomerOperationalPage({ role }: {role:"ADMIN"|"SUPER_ADMIN"|"U
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [query, categoryFilter, regionFilter, statusFilter, ownerFilter, codeFilter, refreshEpoch]);
+  }, [fallback, query, categoryFilter, regionFilter, statusFilter, ownerFilter, codeFilter, refreshEpoch, selectAfterList]);
 
   useEffect(() => {
     if (selectedId == null || creating) {
@@ -932,23 +962,24 @@ export function CustomerOperationalPage({ role }: {role:"ADMIN"|"SUPER_ADMIN"|"U
         <section className="cy-op-panel cy-md-list" aria-label="客戶清單">
           <ListTools create={{ label: "＋ 新增客戶", disabled: busy, onClick: () => void startCreate() }}
             search={{ value: query, onChange: setQuery, label: "搜尋客戶", placeholder: "客戶編號、名稱、統編" }}
-            count={rows.length} hasMore={paging.hasMore} loading={loadingList}>
+            count={fallback ? rows.length : list.total} hasMore={fallback && paging.hasMore} loading={loadingList}>
             <FilterMenu sections={filterSections} value={filterValue} onChange={setFilterValue} />
             <CycleButton<"all" | "yes" | "no"> label="客戶代號" value={codeFilter} onChange={setCodeFilter}
               options={[{ value: "all", label: "全部客戶" }, { value: "yes", label: "有客戶代號" }, { value: "no", label: "無客戶代號" }]} />
           </ListTools>
           <div className="cy-op-list cy-customer-result-list">
             {rows.map(customer => {
-              const status = lookups?.customerStatuses.find(row => row.id === customer.status?.id);
+              const status = lookups?.customerStatuses.find(row => row.id === customer.statusId), region = regions.find(row => row.id === customer.regionId);
               return <ResultRow key={customer.id} lead={customer.customerNo ?? ""} leadKind="customer" name={customer.shortName} selected={selectedId === customer.id}
                 light={status ? { tone: lightOf(status.light), label: status.name } : null} attention={customerNeedsFix(customer)}
-                box={customer.region ? shortRegionName(customer.region.name) : null} boxTitle={customer.region?.name}
-                status={customer.erpMissingSince ? <StatusChip>已刪除</StatusChip> : undefined} category={customer.category?.name}
+                box={region ? shortRegionName(region.name) : null} boxTitle={region?.name}
+                status={customer.deleted ? <StatusChip>已刪除</StatusChip> : undefined} category={categories.find(row => row.id === customer.categoryId)?.name}
                 onClick={() => void selectCustomer(customer.id)} />;
             })}
             {loadingList && rows.length === 0 ? <Loading /> : null}
             {!loadingList && rows.length === 0 ? <div className="cy-op-empty">沒有符合條件的客戶。</div> : null}
-            <LoadMoreRow hasMore={paging.hasMore} loading={paging.loading} onMore={() => void paging.more()} />
+            {fallback ? <LoadMoreRow hasMore={paging.hasMore} loading={paging.loading} onMore={() => void paging.more()} />
+              : <LoadMoreRow auto hasMore={list.hasMore} loading={false} onMore={list.more} />}
           </div>
         </section>
 
@@ -1041,8 +1072,8 @@ const TAIL = "13em";
  * 沒有分類、地區或負責人員的客戶在清單名稱前標「待補」（使用者 2026-12-27），每次都用目前的值算，補上後就不再標。
  * ERP 業務人員是 888、WEB02 這類對不到網站成員的代號時，負責業務本來就空白，不算缺。
  */
-function customerNeedsFix(customer: CustomerSummary) {
-  return !customer.category || !customer.region || (!customer.ownerEmployee && !customer.erpSalesperson);
+function customerNeedsFix(customer: CustomerListRow) {
+  return customer.categoryId === null || customer.regionId === null || (customer.ownerId === null && !customer.hasSalesperson);
 }
 
 function erpLocks(profile: ErpCustomerProfile | null | undefined) {

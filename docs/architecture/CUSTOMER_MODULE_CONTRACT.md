@@ -327,3 +327,10 @@ The first Customer master implementation does not need to solve:
 - all related history in one detail payload;
 - final Audit Log Admin screen;
 - final production visual design without user review.
+
+## V0.34.41 完整清單
+
+- 用 `customers.updated_at` 判斷變動，網站新增、修改、換編號與 ERP 同步都會更新它。**任何新的寫入路徑，或直接在資料庫修改客戶，都要同時更新 `updated_at`。**
+- 拜訪、報價、常用商品、電話、地址、聯絡人、備註不在清單裡，點選後照常讀取最新資料。
+- 搜尋與篩選規則在 `shared/customer-list.ts`，與 `CustomerRepository.search` 必須結果相同（`scripts/list-snapshot.test.mjs`）。
+- 日後若要「業務只看自己的客戶」，必須在伺服器端篩選清單內容；只在畫面上隱藏等於仍把全部客戶送到對方裝置。
