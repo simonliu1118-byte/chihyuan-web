@@ -12,6 +12,8 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import { loadAudit, loadSettings, type AuditEvent, type AuditActor } from "../api/settings-audit-client";
 import { ExpandToggle } from "../../ui/data/ExpandToggle";
 import { useCompactLayout } from "../../ui/foundation/useCompactLayout";
+import { ModuleSections } from "../../ui/mobile/ModuleSections";
+import { AccountLogList } from "./AccountLogList";
 import { DataViewToolbar } from "../../ui/data/DataViewToolbar";
 import { actionLabel, auditChanges, auditSentence, entityLabel, recordName, type FieldLookup } from "./change-log-labels";
 
@@ -200,5 +202,10 @@ export function ChangeLogList({role,customerId}:{
   </div>;
 }
 export function AuditOperationalPage({role}:{role:"ADMIN"|"SUPER_ADMIN"}) {
-  return <ChangeLogList role={role}/>;
+  const [section,setSection]=useState<"data"|"account">("data");
+  if(role!=="SUPER_ADMIN")return <ChangeLogList role={role}/>;
+  return <div>
+    <ModuleSections label="異動紀錄" sections={[{key:"data",label:"資料異動"},{key:"account",label:"帳號紀錄"}] as const} value={section} onChange={setSection}/>
+    {section==="data"?<ChangeLogList role={role}/>:<AccountLogList/>}
+  </div>;
 }
