@@ -23,7 +23,7 @@ const BILL_WIDTHS = ["175px","110px","180px","135px","130px","115px","130px","au
  * 未收款 (ACRR18, user 2026-10-17): one customer (at the customer's), one 業務員 (what that person has
  * to collect) or everyone. CY Web groups the 結帳單 by customer and adds the subtotals.
  */
-export function ErpReceivableQuery({ job, canSearchCustomers }: { job: ErpJob; canSearchCustomers: boolean }) {
+export function ErpReceivableQuery({ job }: { job: ErpJob }) {
   const compact = useCompactLayout();
   const [scope, setScope] = useState<ErpReceivableScope>("CUSTOMER");
   const [text, setText] = useState("");
@@ -39,9 +39,9 @@ export function ErpReceivableQuery({ job, canSearchCustomers }: { job: ErpJob; c
     if (scope === "ALL") { await job.start({ queryType: "RECEIVABLE", scope: "ALL", code: null }); return; }
     const code = parseErpCode(text);
     if (code) { await job.start({ queryType: "RECEIVABLE", scope, code }); return; }
-    // A customer name finds the customer first (needs ERP 客戶查詢 too).
-    const keyword = scope === "CUSTOMER" && canSearchCustomers ? parseErpNameKeyword(text) : null;
-    if (!keyword) { setError(scope === "CUSTOMER" ? "請輸入客戶代號（英文字母、數字或「-」）" + (canSearchCustomers ? "或客戶名稱。" : "。") : "業務員代號只能輸入 1～40 個英文字母、數字或「-」。"); return; }
+    // A customer name finds the customer first.
+    const keyword = scope === "CUSTOMER" ? parseErpNameKeyword(text) : null;
+    if (!keyword) { setError(scope === "CUSTOMER" ? "請輸入客戶代號（英文字母、數字或「-」）" + "或客戶名稱。" : "業務員代號只能輸入 1～40 個英文字母、數字或「-」。"); return; }
     await job.start({ queryType: "CUSTOMER_NAME", keyword });
   }
   const mine = result && (result.queryType === "RECEIVABLE" || result.queryType === "CUSTOMER_NAME") ? result : null;
@@ -84,7 +84,7 @@ export function ErpReceivableQuery({ job, canSearchCustomers }: { job: ErpJob; c
         <div className="cy-erp-query-row">
           {scope !== "ALL" && <input className="cy-op-input" value={text} maxLength={40} autoComplete="off" disabled={busy} required
             aria-label={scope === "CUSTOMER" ? "客戶" : "業務員代號"}
-            placeholder={scope === "CUSTOMER" ? (canSearchCustomers ? "請輸入客戶代號或名稱" : "請輸入客戶代號") : "請輸入業務員代號"}
+            placeholder={scope === "CUSTOMER" ? "請輸入客戶代號或名稱" : "請輸入業務員代號"}
             onChange={e => setText(e.target.value)} />}
           <button className="cy-op-button primary" type="submit" disabled={busy} aria-busy={submitting || busy || undefined}>
             {scope === "ALL" ? "查詢全部未收款" : "查詢"}

@@ -6,6 +6,7 @@
 
 下面各節依版本累積寫成；較早的段落若與本節不同，以本節與較新的段落為準。
 
+- **V0.34.50 起（使用者 2026-12-29）**：客戶、供應商頁籤已收掉。`SALES` 由客戶頁「銷貨銷退單」送出（`ERP_CUSTOMER_QUERY`「客戶－銷貨銷退單」，需 `CUSTOMERS`）；`PURCHASES` 由供應商頁「進貨退貨單」送出（`ERP_SUPPLIER_QUERY`「供應商－進貨退貨單」，需 `ORDERING`）。代碼沿用。查詢結果照原規則只暫存 5 分鐘，單據不存進資料庫。`CUSTOMER_NAME` 另開放給 `ERP_RECEIVABLE_QUERY`（未收款用名稱找客戶）。進貨輔助只需 `ERP_ITEM_QUERY`。以下頁籤與前置權限的敘述以本項為準。
 - **頁面**：導覽只有「ERP 查詢」（route `erp-item-query`）。類別依權限顯示：商品 `ERP_ITEM_QUERY`、客戶 `ERP_CUSTOMER_QUERY`、供應商 `ERP_SUPPLIER_QUERY`、進貨輔助 `ERP_RESTOCK_ASSIST`（需同時有商品與客戶查詢權限）、未收款 `ERP_RECEIVABLE_QUERY`；類別列右側「排程佇列」按鈕打開右側欄（V0.9.43 起不遮住頁面）。標準進價另需 `ERP_ITEM_COST`。舊連結 `#restock-assist` 轉到 ERP 查詢。
 - **查詢類型**：`ITEM_NO`、`ITEM_NAME`、`CUSTOMER_NO`、`CUSTOMER_NAME`、`SALES`、`SUPPLIER_NO`、`SUPPLIER_NAME`、`PURCHASES`、`RECEIVABLE`、`ORDER`、`RESTOCK`（權限對照見 `MODULES_FOR_TYPE`）。另有網站排程或系統建立、使用者不能自行送出的類型：`STOCKTAKE_SYNC`、`STOCKTAKE_WRITE`（盤點）、`ITEM_SYNC`（V0.33.0 商品單頭全量／增量同步）、`OFFICIAL_DOWNLOAD`（V0.33.20 官方檔案代下載）；`ITEM_DETAIL_SYNC`（庫別輪替）是網站內部的同步種類，送給 Agent 的是一般 `ITEM_NO` 查詢。
 - **佇列**：每位成員最多 3 筆 QUEUED／RUNNING；Agent 一次執行一筆，依送入時間領取；ERP 暫停時可加入佇列，暫停結束後才領取（V0.9.43）。排隊工作在 Agent 連線或執行中時等待，Agent 離線（無 RUNNING、60 秒內無 claim）且建立超過 120 秒才 `EXPIRED`，最長 60 分鐘。

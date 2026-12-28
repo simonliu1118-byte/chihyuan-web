@@ -4,7 +4,7 @@
 .cy-date-input>input{box-sizing:border-box;width:100%!important;min-width:0;padding-right:28px!important;font-variant-numeric:tabular-nums}
 .cy-date-input>.cy-date-trigger{position:absolute;right:2px;top:50%;transform:translateY(-50%);display:flex;align-items:center;justify-content:center;width:25px;height:28px;min-width:25px;padding:4px;margin:0;border:0;background:transparent;color:var(--cy-text-muted);border-radius:var(--cy-radius-sm)}
 .cy-date-trigger svg{display:block;width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
-.cy-date-calendar{position:fixed;inset:auto;margin:0;width:230px;max-width:calc(100vw - 16px);padding:8px;box-sizing:border-box;border:1px solid var(--cy-border-strong);border-radius:var(--cy-radius-sm);background:var(--cy-surface);color:var(--cy-text);font-family:inherit;font-size:var(--cy-fs-sm);box-shadow:var(--cy-shadow-md);z-index:100}
+.cy-date-calendar{font-weight:400;position:fixed;inset:auto;margin:0;width:230px;max-width:calc(100vw - 16px);padding:8px;box-sizing:border-box;border:1px solid var(--cy-border-strong);border-radius:var(--cy-radius-sm);background:var(--cy-surface);color:var(--cy-text);font-family:inherit;font-size:var(--cy-fs-sm);box-shadow:var(--cy-shadow-md);z-index:100}
 .cy-date-calendar button{font:inherit;min-height:28px;padding:3px;border:0;border-radius:var(--cy-radius-sm);background:transparent;color:var(--cy-text)}
 .cy-date-calendar button:hover:not(:disabled){background:var(--cy-accent-soft)}
 .cy-date-calendar button:disabled{opacity:.3}

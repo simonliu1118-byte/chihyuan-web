@@ -264,7 +264,7 @@ function OperationalApp({
   }), [canLeave]);
 
   const allowedModules = useMemo(
-    // The grants in effect: 進貨輔助 counts only with ERP 商品查詢 and ERP 客戶查詢 (user 2026-10-21).
+    // The grants in effect: a sub-grant counts only with the grants it requires.
     () => new Set<CyWebModuleCode>(effectiveModules(moduleAccess?.allowedModules ?? [])),
     [moduleAccess],
   );
@@ -382,7 +382,7 @@ function OperationalApp({
   else if (route === "my-todos") content = <MyTodosPage />;
   else if (route === "announcements") content = <AnnouncementsPage canPublishCompany={allowedModules.has("ANNOUNCEMENT_PUBLISH")} canSendPersonal={allowedModules.has("PERSONAL_NOTICE_SEND")}/>;
   else if (route === "hr") content = role==='SUPER_ADMIN'?<HrOperationalPage />:<HrAttendanceCorrections/>;
-  else if (route === "customers") content = <CustomerOperationalPage role={role} />;
+  else if (route === "customers") content = <CustomerOperationalPage role={role} canViewOrders={allowedModules.has("ERP_CUSTOMER_QUERY")} />;
   else if (route === "items" || route === "defects") content = <ItemsModulePage route={route}
     canItems={allowedModules.has("ITEMS")} canDefects={allowedModules.has("DEFECTS")}
     canViewCustomers={allowedModules.has("CUSTOMERS")} canViewCost={allowedModules.has("ITEMS_COST_MARGIN")}
@@ -518,7 +518,7 @@ function OperationalApp({
       {content}
       {allowedModules.has("ORDERING")&&(orderingOpened||orderingShown)?<div className="cy-kept-page" hidden={!orderingShown}>
         <ErpPageVisibleContext.Provider value={orderingShown}>
-          <OrderingModulePage role={session.user.workspaceRole} canRestock={allowedModules.has("ERP_RESTOCK_ASSIST")} canOpenItem={allowedModules.has("ITEMS")} canCnPurchase={allowedModules.has("ORDERING_CN_PURCHASE")}/>
+          <OrderingModulePage role={session.user.workspaceRole} canRestock={allowedModules.has("ERP_RESTOCK_ASSIST")} canOpenItem={allowedModules.has("ITEMS")} canCnPurchase={allowedModules.has("ORDERING_CN_PURCHASE")} canPurchaseOrders={allowedModules.has("ERP_SUPPLIER_QUERY")}/>
         </ErpPageVisibleContext.Provider>
       </div>:null}
       {erpAllowed && (erpOpened || erpShown) && <div className="cy-kept-page" hidden={!erpShown}>

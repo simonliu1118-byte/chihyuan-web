@@ -51,11 +51,11 @@ type JobRow = {
 };
 /**
  * The Module Access grants that open each query type, any one is enough (user 2026-10-17: by data
- * sensitivity). ORDER opens a 未收款 憑證, so either the customer or the receivable grant opens it.
+ * sensitivity). 未收款 finds its customer by name (CUSTOMER_NAME). ORDER opens a 未收款 憑證, so either the customer or the receivable grant opens it.
  */
 const MODULES_FOR_TYPE: Record<ErpQueryType, readonly CyWebModuleCode[]> = {
   ITEM_NO: ["ERP_ITEM_QUERY"], ITEM_NAME: ["ERP_ITEM_QUERY"],
-  CUSTOMER_NO: ["ERP_CUSTOMER_QUERY"], CUSTOMER_NAME: ["ERP_CUSTOMER_QUERY"], SALES: ["ERP_CUSTOMER_QUERY"],
+  CUSTOMER_NO: ["ERP_CUSTOMER_QUERY"], CUSTOMER_NAME: ["ERP_CUSTOMER_QUERY", "ERP_RECEIVABLE_QUERY"], SALES: ["ERP_CUSTOMER_QUERY"],
   SUPPLIER_NO: ["ERP_SUPPLIER_QUERY"], SUPPLIER_NAME: ["ERP_SUPPLIER_QUERY"], PURCHASES: ["ERP_SUPPLIER_QUERY"],
   RECEIVABLE: ["ERP_RECEIVABLE_QUERY"], ORDER: ["ERP_CUSTOMER_QUERY", "ERP_RECEIVABLE_QUERY"],
   RESTOCK: ["ERP_RESTOCK_ASSIST"],

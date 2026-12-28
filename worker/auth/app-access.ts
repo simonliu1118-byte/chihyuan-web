@@ -144,7 +144,7 @@ export async function checkModuleAccess(
   if (principal.workspaceRole === "SUPER_ADMIN") return { allowed: true, member };
   if (!member.isActive) return { allowed: false, reason: "app-member-inactive", member };
 
-  // The grant and every grant it requires (進貨輔助: ERP 商品查詢 and ERP 客戶查詢).
+  // The grant and every grant it requires (進貨輔助: ERP 商品查詢).
   const needed = [normalizedModule, ...(MODULE_REQUIREMENTS[normalizedModule] ?? [])];
   const grant = await db
     .prepare(

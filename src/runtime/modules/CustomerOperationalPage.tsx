@@ -30,8 +30,8 @@ import { StatusChip } from "../../ui/primitives/StatusChip";
 import { ERP_CUSTOMER_ADDRESS_KINDS, ERP_CUSTOMER_LABELS, ERP_CUSTOMER_SYNC_FIELDS, customerAddressKey, customerPhoneKey, 
   erpCustomerAddress, erpCustomerContactKeys, type ErpCustomerFieldName, type ErpCustomerProfile } from "../../../shared/customer-erp-sync";
 import { ActionBar } from "../../ui/mobile/ActionBar";
-import { OverflowMenu } from "../../ui/mobile/OverflowMenu";
 import { FeedbackBanner, useFeedbackMessage } from "../../ui/feedback/FeedbackProvider";
+import { ErpPartyOrdersDialog } from "./ErpPartyOrdersDialog";
 import { FormEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { loadErpItemQuery } from "../api/erp-item-query-client";
 import "./item/item-sheet.css";
@@ -297,7 +297,7 @@ function emptyQuoteLine(): QuoteLineDraft {
 
 const filterIds = (values: readonly string[]) => values.map(Number).filter(id => Number.isSafeInteger(id) && id > 0);
 
-export function CustomerOperationalPage({ role }: {role:"ADMIN"|"SUPER_ADMIN"|"USER"}) {
+export function CustomerOperationalPage({ role, canViewOrders = false }: {role:"ADMIN"|"SUPER_ADMIN"|"USER"; canViewOrders?: boolean}) {
   const [lookups, setLookups] = useState<CustomerModuleLookups | null>(null);
   const [searchedRows, setSearchedRows] = useState<readonly CustomerSummary[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(() => recordIdFromHash());
@@ -320,6 +320,7 @@ export function CustomerOperationalPage({ role }: {role:"ADMIN"|"SUPER_ADMIN"|"U
   const [relatedFilter, setRelatedFilter] = useState("");
   const [frequentAdding, setFrequentAdding] = useState(false);
   const [historyOpen,setHistoryOpen] = useState(false);
+  const [ordersOpen, setOrdersOpen] = useState(false);
   const pane = useMasterDetailPane();
   const compact = useCompactLayout();
   const [visitDraft, setVisitDraft] = useState<VisitDraft | null>(null);
@@ -925,6 +926,7 @@ export function CustomerOperationalPage({ role }: {role:"ADMIN"|"SUPER_ADMIN"|"U
           onClose={()=>setHistoryOpen(false)}>
           <ChangeLogList role={role} customerId={selected.id}/>
         </Dialog> : null}
+      {canViewOrders && selected?.customerNo && ordersOpen ? <ErpPartyOrdersDialog key={selected.id} kind="SALES" code={selected.customerNo} name={selected.shortName} onClose={() => setOrdersOpen(false)} /> : null}
       {selected && relatedView ? <SidePanel title={`${selected.shortName}　相關紀錄`} width="min(calc(100vw - 24px), 380px)"
         className="cy-customer-related-side" onClose={() => void closeRelated()}>
         <div className="cy-related-toolbar">
@@ -1014,10 +1016,9 @@ export function CustomerOperationalPage({ role }: {role:"ADMIN"|"SUPER_ADMIN"|"U
                 <div className="cy-record-actions">
                   {selected.customerNo ? <button type="button" className="cy-op-button" disabled={busy || refreshing} aria-busy={refreshing || undefined}
                     onClick={() => void refreshErp()}>{refreshing ? "更新中…" : "立即更新"}</button> : null}
-                  {compact ? (role !== "USER" ? <OverflowMenu items={[{ label: "修改紀錄", onClick: () => setHistoryOpen(true), disabled: busy }]} /> : null) : <>
-                    <button type="button" className="cy-op-button" disabled={busy || refreshing} onClick={startEdit}>修改網站欄位</button>
-                    {role !== "USER" ? <button type="button" className="cy-op-button" disabled={busy} onClick={() => setHistoryOpen(true)}>修改紀錄</button> : null}
-                  </>}
+                  {canViewOrders && selected.customerNo ? <button type="button" className="cy-op-button" disabled={busy} onClick={() => setOrdersOpen(true)}>銷貨銷退單</button> : null}
+                  {compact ? null : <button type="button" className="cy-op-button" disabled={busy || refreshing} onClick={startEdit}>修改網站欄位</button>}
+                  {role !== "USER" ? <button type="button" className="cy-op-button" disabled={busy} onClick={() => setHistoryOpen(true)}>修改紀錄</button> : null}
                 </div>
               </div>
               {compact?<ActionBar><button type="button" className="cy-op-button primary" disabled={busy || refreshing} onClick={startEdit}>修改網站欄位</button></ActionBar>:null}

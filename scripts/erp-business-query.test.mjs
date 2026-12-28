@@ -61,7 +61,7 @@ test("each query type needs its own ERP grant", async () => {
     assert.equal((await user.create({ queryType: "CUSTOMER_NO", customerCode: "CU0001" })).status, 403);
     grant("ERP_ITEM_QUERY");
     assert.equal((await user.create({ queryType: "RECEIVABLE", scope: "ALL" })).status, 403);
-    grant("ERP_CUSTOMER_QUERY");
+    grant("CUSTOMERS"); grant("ERP_CUSTOMER_QUERY");
     const created = await user.create({ queryType: "CUSTOMER_NO", customerCode: " CU0001 " });
     assert.equal(created.status, 202, JSON.stringify(created.body));
     assert.equal(created.body.data.code, "CU0001");
@@ -151,6 +151,15 @@ test("RECEIVABLE checks scope, code and bill ownership", async () => {
   } finally { sql.close(); }
 });
 
+test("未收款 finds its customer by name with its own grant only", async () => {
+  const { sql, user, grant } = fixture();
+  try {
+    grant("ERP_RECEIVABLE_QUERY");
+    assert.equal((await user.create({ queryType: "CUSTOMER_NAME", keyword: "假" })).status, 202);
+    assert.equal((await user.create({ queryType: "SALES", customerCode: "CU0001" })).status, 403);
+  } finally { sql.close(); }
+});
+
 test("customer lists must contain the keyword in 簡稱 or 全名; NOT_FOUND carries nothing", async () => {
   const { sql, user, agent } = fixture("SUPER_ADMIN");
   try {
@@ -169,9 +178,9 @@ test("customer lists must contain the keyword in 簡稱 or 全名; NOT_FOUND car
 test("suppliers need ERP_SUPPLIER_QUERY; the Agent echoes supplierCode and the 廠商代號 must match", async () => {
   const { sql, user, agent, grant } = fixture();
   try {
-    grant("ERP_CUSTOMER_QUERY");
+    grant("CUSTOMERS"); grant("ERP_CUSTOMER_QUERY");
     assert.equal((await user.create({ queryType: "SUPPLIER_NO", supplierCode: "SU0001" })).status, 403);
-    grant("ERP_SUPPLIER_QUERY");
+    grant("ORDERING"); grant("ERP_SUPPLIER_QUERY");
     assert.equal((await user.create({ queryType: "SUPPLIER_NO", customerCode: "SU0001" })).status, 400);
     assert.equal((await user.create({ queryType: "SUPPLIER_NO", supplierCode: "SU_01" })).status, 400);
     const { id } = (await user.create({ queryType: "SUPPLIER_NO", supplierCode: " SU0001 " })).body.data;
@@ -200,9 +209,9 @@ test("suppliers need ERP_SUPPLIER_QUERY; the Agent echoes supplierCode and the �
 test("PURCHASES are the job's supplier inside the range, under ERP_SUPPLIER_QUERY", async () => {
   const { sql, user, agent, grant } = fixture();
   try {
-    grant("ERP_CUSTOMER_QUERY");
+    grant("CUSTOMERS"); grant("ERP_CUSTOMER_QUERY");
     assert.equal((await user.create({ queryType: "PURCHASES", supplierCode: "SU0001" })).status, 403);
-    grant("ERP_SUPPLIER_QUERY");
+    grant("ORDERING"); grant("ERP_SUPPLIER_QUERY");
     assert.equal((await user.create({ queryType: "PURCHASES", supplierCode: "SU0001", dateFrom: "2020-01-01", dateTo: "2024-01-02" })).body.error.code, "INVALID_DATE_RANGE");
     const { id } = (await user.create({ queryType: "PURCHASES", supplierCode: "SU0001" })).body.data;
     const job = (await agent.claim(ALL_TYPES)).body.data.job;
@@ -294,18 +303,18 @@ test("ORDER opens one 23x／24x order with either the customer or the receivable
 
 const shiftDay = (date, days) => new Date(Date.parse(date + "T00:00:00Z") + days * 86400000).toISOString().slice(0, 10);
 
-test("RESTOCK needs ERP_RESTOCK_ASSIST with ERP_ITEM_QUERY and ERP_CUSTOMER_QUERY, both dates and at most 31 days", async () => {
+test("RESTOCK needs ERP_RESTOCK_ASSIST with ERP_ITEM_QUERY, both dates and at most 31 days", async () => {
   const { sql, user, agent, grant } = fixture();
   try {
     const today = taipeiToday();
     const from = shiftDay(today, -8);
-    grant("ERP_CUSTOMER_QUERY");
+    grant("CUSTOMERS"); grant("ERP_CUSTOMER_QUERY");
     assert.equal((await user.create({ queryType: "RESTOCK", dateFrom: from, dateTo: today })).status, 403);
     // 進貨輔助 alone or with one requirement is not enough (user 2026-10-21); the refusal names them.
     grant("ERP_RESTOCK_ASSIST");
     const refused = await user.create({ queryType: "RESTOCK", dateFrom: from, dateTo: today });
     assert.equal(refused.status, 403);
-    assert.match(refused.body.error.message, /ERP 商品查詢.*ERP 客戶查詢/);
+    assert.match(refused.body.error.message, /ERP 商品查詢/);
     grant("ERP_ITEM_QUERY");
     for (const body of [{ queryType: "RESTOCK", dateFrom: from }, { queryType: "RESTOCK", dateTo: today },
       { queryType: "RESTOCK", dateFrom: shiftDay(today, -31), dateTo: today }, { queryType: "RESTOCK", dateFrom: today, dateTo: shiftDay(today, 1) },
@@ -325,7 +334,7 @@ test("RESTOCK needs ERP_RESTOCK_ASSIST with ERP_ITEM_QUERY and ERP_CUSTOMER_QUER
 test("RESTOCK results are per 品號 inside the range and keep only the summary fields", async () => {
   const { sql, user, agent, grant } = fixture();
   try {
-    grant("ERP_RESTOCK_ASSIST"); grant("ERP_ITEM_QUERY"); grant("ERP_CUSTOMER_QUERY");
+    grant("ERP_RESTOCK_ASSIST"); grant("ERP_ITEM_QUERY");
     // The Agent status is open to a member who has 進貨輔助 (with its requirements).
     assert.equal((await user.agentStatus()).status, 200);
     const today = taipeiToday();
@@ -364,7 +373,7 @@ test("RESTOCK results are per 品號 inside the range and keep only the summary 
 test("RESTOCK rows are keyed by 品號＋單位: two units accepted, exact duplicates refused, old format and stockUnit optional", async () => {
   const { sql, user, agent, grant } = fixture();
   try {
-    grant("ERP_RESTOCK_ASSIST"); grant("ERP_ITEM_QUERY"); grant("ERP_CUSTOMER_QUERY");
+    grant("ERP_RESTOCK_ASSIST"); grant("ERP_ITEM_QUERY");
     const today = taipeiToday();
     const row = (extra = {}) => ({ itemCode: "X0001", itemName: "假品名", unit: "盒", days: [{ date: today, sold: "3", returned: "0" }], sold: "3", returned: "0", stock: "45", stockNote: "", ...extra });
     const start = async () => {
@@ -535,7 +544,7 @@ test("ERP close and hold: any ERP grant may ask; the Agent sees it on claim and 
   const { sql, user, agent, grant } = fixture();
   try {
     assert.equal((await user.control({ action: "CLOSE", minutes: 30 })).status, 403);
-    grant("ERP_CUSTOMER_QUERY");
+    grant("CUSTOMERS"); grant("ERP_CUSTOMER_QUERY");
     assert.equal((await user.control({ action: "CLOSE", minutes: 20 })).status, 400);
     const held = await user.control({ action: "CLOSE", minutes: 30 });
     assert.equal(held.status, 200, JSON.stringify(held.body));
@@ -584,7 +593,7 @@ test("a member's recent queries are listed newest first, only types still grante
     const first = (await user.create({ queryType: "ITEM_NO", itemNo: "X0001" })).body.data;
     const job = (await agent.claim(ALL_TYPES)).body.data.job;
     await agent.complete(job.id, { outcome: "NOT_FOUND", fields: [], warehouses: [], errorCode: null, errorMessage: null });
-    grant("ERP_CUSTOMER_QUERY");
+    grant("CUSTOMERS"); grant("ERP_CUSTOMER_QUERY");
     const second = (await user.create({ queryType: "CUSTOMER_NO", customerCode: "CU0001" })).body.data;
     const recent = await user.recent();
     assert.equal(recent.status, 200, JSON.stringify(recent.body));
