@@ -89,6 +89,7 @@
 
 ### 清單與資料
 - `data/DataViewToolbar.tsx`：清單上方工具列（搜尋＋左側切換＋右側動作按鈕）。
+- `forms/SearchInput.tsx`（V0.34.39）：全站搜尋框。有字時最右邊有小 X 可清空，電腦手機相同；`ListTools`、`DataViewToolbar` 已內建，其他地方直接用它，不寫 `<input type="search">`（可輸入選單 `OrderingSourcePicker` 除外）。
 - `data/StatusFilter.tsx`：狀態篩選籤（含數量、色點）。`data/OpenOnlyToggle.tsx`：「顯示未結案」。
 - `data/DataPagination.tsx`、`data/useLoadMore.tsx`、`data/DataView.tsx`。
 - `primitives/StatusChip.tsx`：狀態膠囊（tone：info／warning／success／danger／neutral；V0.34.13 起可傳 `color` 以自訂底色顯示，例如工作日誌平台，文字依對比自動黑／白）。客戶狀態用 `customer/StatusName.tsx` 的 `StatusPill`／`StatusPicker`。

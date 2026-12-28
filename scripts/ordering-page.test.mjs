@@ -276,7 +276,7 @@ test("廠商 opens a vendor's draft in place: searchable tabs, Other last, no �
  page.click("其他");await page.tick();
  assert.deepEqual(page.selectedTabs,["廠商","其他"]);
  const q=page.nodes.find(n=>n.props?.["aria-label"]==="速查廠商");
- assert.ok(q);q.props.onChange({target:{value:"查無"}});page.render();
+ assert.ok(q);q.props.onChange("查無");page.render();
  assert.deepEqual(vendorTabs().map(text),["其他"],"Other stays visible on right even with a no-match search");
 });
 

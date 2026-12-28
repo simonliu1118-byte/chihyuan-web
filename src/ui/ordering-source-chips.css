@@ -5,7 +5,8 @@
 .cy-source-chips-row{display:flex;flex-wrap:wrap;gap:.35rem;min-width:0}
 .cy-source-chips-vendors{display:grid;gap:.4rem;min-width:0}
 .cy-source-chips-vendors .cy-source-chips-row{max-height:calc(5 * 30px + 4 * .35rem + 2px);overflow:auto;padding:1px}
-.cy-source-chips-search{max-width:14rem;min-height:32px;padding-block:.2rem}
+.cy-source-chips-search{max-width:14rem;}
+.cy-source-chips-search>input{min-height:32px;padding-block:.2rem}
 .cy-source-chip{display:inline-flex;align-items:center;gap:.3rem;min-height:30px;padding:.15rem .7rem;border:1px solid var(--cy-border);border-radius:999px;
   background:var(--cy-surface);color:var(--cy-text);font:inherit;font-size:var(--cy-fs-sm);cursor:pointer;white-space:nowrap}
 .cy-source-chip:hover{border-color:var(--cy-accent)}
@@ -16,4 +17,5 @@
 .cy-source-chips-empty{font-size:var(--cy-fs-sm);color:var(--cy-text-muted)}
 .cy-source-chips-find{display:flex;gap:.4rem;min-width:0}
 .cy-source-chips-find .cy-source-chips-search{flex:1 1 0;min-width:0;max-width:14rem}
-.cy-source-chips-all{flex:1 1 0;width:auto;min-width:0;max-width:14rem;min-height:32px;padding-block:.2rem}
+.cy-source-chips-all{flex:1 1 0;width:auto;min-width:0;max-width:14rem;}
+.cy-source-chips-search>input{min-height:32px;padding-block:.2rem}

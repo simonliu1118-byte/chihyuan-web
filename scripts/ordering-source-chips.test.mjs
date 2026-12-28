@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {build} from "esbuild";
 const out=await build({entryPoints:["src/ui/OrderingSourceChips.tsx"],bundle:true,write:false,platform:"node",format:"esm",tsconfigRaw:"{}",jsx:"transform",jsxFactory:"__jsx",banner:{js:"const __jsx=(type,props,...children)=>({type,props:{...props,children}});"},packages:"external",plugins:[{name:"stub",setup(b){
- b.onResolve({filter:/^react$/},()=>({path:"react",namespace:"stub"}));b.onLoad({filter:/.*/,namespace:"stub"},()=>({contents:"export const useState=v=>globalThis.__h.useState(v);export const useMemo=f=>f();"}));
+ b.onResolve({filter:/^react$/},()=>({path:"react",namespace:"stub"}));b.onLoad({filter:/.*/,namespace:"stub"},()=>({contents:"export const useState=v=>globalThis.__h.useState(v);export const useMemo=f=>f();export const useRef=current=>({current});"}));
  b.onLoad({filter:/\.css$/},()=>({contents:"",loader:"js"}));}}]});
 const {OrderingSourceChips,VENDOR_CHIP_LIMIT}=await import("data:text/javascript;base64,"+Buffer.from(out.outputFiles[0].text).toString("base64"));
 const walk=n=>!n||typeof n!=="object"?[]:[n,...[n.props?.children].flat(Infinity).flatMap(walk)];
@@ -29,7 +29,7 @@ test("the selected vendor is always shown as a chip, even beyond the top 8",()=>
 test("search filters over all vendors and Enter picks the single match",()=>{
  const picked=[];const r=render({onChange:v=>picked.push(v)},"廠商2");
  assert.deepEqual(chips(r).slice(3),vendors.filter(v=>v.name.includes("廠商2")).map(v=>v.name));
- const one=render({onChange:v=>picked.push(v)},"26"),input=one.nodes.find(n=>n.type==="input");
+ const one=render({onChange:v=>picked.push(v)},"26"),input=one.nodes.find(n=>n.props?.["aria-label"]==="搜尋廠商");
  input.props.onKeyDown({key:"Enter",preventDefault(){},stopPropagation(){}});assert.deepEqual(picked,[125]);
 });
 test("全部廠商 select lists every active vendor by name, placeholder first, and selects",()=>{

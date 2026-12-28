@@ -1,3 +1,4 @@
+import {SearchInput} from "../../ui/forms/SearchInput";
 import {CompactTable} from "../../ui/data/CompactTable";
 import { ItemMarginPanel } from "./item/ItemMarginPanel";
 import { IconButton } from "../../ui/actions/IconButton";
@@ -488,8 +489,8 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
         <div className="cy-item-related-dialog">
           <div className="cy-related-toolbar">
             <button className="cy-op-button primary compact" type="button" onClick={() => setRelatedDialog("defectCreate")}>＋ 新增</button>
-            <input className="cy-op-input" type="search" aria-label="搜尋瑕疵" placeholder="搜尋描述或客戶" value={defectQuery}
-              onChange={event => setDefectQuery(event.target.value)} />
+            <SearchInput aria-label="搜尋瑕疵" placeholder="搜尋描述或客戶" value={defectQuery}
+              onChange={setDefectQuery} />
             <label className="cy-item-show-invalid"><input type="checkbox" checked={showInvalid}
               onChange={event => setShowInvalid(event.target.checked)} /> 顯示已作廢</label>
           </div>
@@ -523,8 +524,8 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
           <button className="cy-op-button primary compact" type="button" onClick={() => {
             setQuoteCustomer(null); setRelatedDialog("quoteCreate");
           }}>＋ 新增</button>
-          <input type="search" className="cy-op-input" aria-label="搜尋報價客戶" value={quoteQuery}
-            onChange={event => setQuoteQuery(event.target.value)} placeholder="搜尋客戶編號或名稱" />
+          <SearchInput aria-label="搜尋報價客戶" value={quoteQuery}
+            onChange={setQuoteQuery} placeholder="搜尋客戶編號或名稱" />
         </div>
         {quoteSummary?.groups.filter(group => !quoteQuery.trim() || group.customers.some(row =>
           `${row.customerNo ?? ""} ${row.shortName}`.toLowerCase().includes(quoteQuery.trim().toLowerCase())))

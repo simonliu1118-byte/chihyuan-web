@@ -112,7 +112,7 @@
  .cy-mobile-unit-conversion-row .cy-op-input:nth-of-type(3){grid-column:2/4}
  .cy-mobile-unit-conversion-row .cy-op-button{grid-column:4}
  .cy-related-toolbar{flex-wrap:wrap}
- .cy-related-toolbar .cy-op-input{flex:1 1 100%;min-width:0}
+ .cy-related-toolbar>:is(.cy-op-input,.cy-search-input){flex:1 1 100%;min-width:0}
 
 
  /* Reused mobile form layouts for row editors and compact data entry. */

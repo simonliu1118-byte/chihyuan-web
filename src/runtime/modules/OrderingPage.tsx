@@ -1,3 +1,4 @@
+import {SearchInput} from "../../ui/forms/SearchInput";
 import {useRowReorder} from "../../ui/actions/useRowReorder";
 import { DateInput } from "../../ui/forms/DateInput";
 import {CycleButton,ListTools} from "../../ui/data/ListTools";
@@ -752,8 +753,8 @@ export function OrderingPage({canRestock=false,canQueryItem=false,canCnPurchase=
       <div className="cy-mobile-choice-heading">
        <h2>選擇叫貨來源</h2><p>選擇公司來源或廠商，開啟或建立草稿。</p>
       </div>
-      <input type="search" className="cy-op-input" aria-label="搜尋叫貨來源或廠商" placeholder="搜尋來源或廠商" value={mobileSourceSearch}
-       onChange={e=>setMobileSourceSearch(e.target.value)}/>
+      <SearchInput aria-label="搜尋叫貨來源或廠商" placeholder="搜尋來源或廠商" value={mobileSourceSearch}
+       onChange={setMobileSourceSearch}/>
       {mobileGeneralSources.length?<section className="cy-mobile-choice-group" aria-label="公司內部來源">
        <h3>公司內部</h3><div className="cy-mobile-choice-list">
         {mobileGeneralSources.map(item=><ListRow key={item.id} title={item.name} trailing="開啟" disabled={busy} onClick={()=>void selectSource(item)}/>)}
@@ -841,7 +842,7 @@ export function OrderingPage({canRestock=false,canQueryItem=false,canCnPurchase=
       <div className="cy-ordering-vendor-picker">
        <div className="cy-ordering-vendor-bar">
         <label className="cy-ordering-vendor-search"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
-         <input type="search" aria-label="速查廠商" placeholder="搜尋廠商" value={vendorQuery} onChange={e=>setVendorQuery(e.target.value)}/></label>
+         <SearchInput aria-label="速查廠商" placeholder="搜尋廠商" value={vendorQuery} onChange={setVendorQuery}/></label>
         <span className="cy-ordering-vendor-legend" aria-hidden="true">{VENDOR_DOTS.map(([key,tone,label])=><span key={key}><span className="cy-status-dot" data-tone={tone}/>{label==="已送出待到貨"?"待到貨":label==="有草稿"?"草稿":label}</span>)}</span>
         <button type="button" className="cy-op-button compact" onClick={()=>setSourceForm({kind:"VENDOR",name:"",conditions:"",paymentTerms:"",note:""})}>＋ 新增廠商</button>
        </div>

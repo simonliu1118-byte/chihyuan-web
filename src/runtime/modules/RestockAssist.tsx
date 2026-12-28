@@ -1,3 +1,4 @@
+import {SearchInput} from "../../ui/forms/SearchInput";
 import {Field,CheckField,FormSection} from "../../ui/forms/Field";
 import { FormEvent, useEffect, useId, useMemo, useState } from "react";
 import {IconButton} from "../../ui/actions/IconButton";
@@ -119,7 +120,7 @@ function RestockTable({ from, to, items, canQueryItem, canOrdering, daily, onDai
       activeFilterCount={shortOnly||sort!=="SHORT"?Number(shortOnly)+Number(sort!=="SHORT"):0}
       resultSummary={`共 ${rows.length} 個品號${shown.length!==rows.length?`（顯示 ${shown.length} 個）`:""}`}/>
       :    <div className="cy-restock-tools">
-      <input className="cy-op-input" type="search" value={filter} placeholder="篩選品號或品名" aria-label="篩選品號或品名" onChange={e => setFilter(e.target.value)} />
+      <SearchInput value={filter} placeholder="篩選品號或品名" aria-label="篩選品號或品名" onChange={setFilter} />
       <label>排序 <select className="cy-op-input" value={sort} onChange={e => setSort(e.target.value as Sort)}>
         {SORTS.map(s => <option key={s.key} value={s.key}>{s.label}</option>)}</select></label>
       <div className="cy-restock-checks"><CheckField label={`只看庫存不足（${shortCount}）`} checked={shortOnly} onChange={e => setShortOnly(e.target.checked)} />

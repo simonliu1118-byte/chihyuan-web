@@ -1,3 +1,4 @@
+import {SearchInput} from "../forms/SearchInput";
 import type { ReactNode } from "react";
 import { Loading } from "../feedback/Loading";
 import "./list-tools.css";
@@ -16,8 +17,8 @@ export function ListTools({ create, search, children, count, hasMore = false, lo
 }) {
   return <div className={"cy-list-tools" + (wide ? " is-wide" : "")}>
     {create ? <button type="button" className="cy-op-button primary" disabled={create.disabled} onClick={create.onClick}>{create.label}</button> : null}
-    <input className={"cy-op-input cy-list-search" + (create ? "" : " is-full")} type="search" aria-label={search.label} placeholder={search.placeholder}
-      value={search.value} onChange={event => search.onChange(event.target.value)} />
+    <SearchInput className={"cy-list-search" + (create ? "" : " is-full")} aria-label={search.label} placeholder={search.placeholder}
+      value={search.value} onChange={search.onChange} />
     {children}
     <div className="cy-list-count" data-extra={extra ? true : undefined} title={hasMore ? `已載入 ${count} 筆，往下捲會繼續載入` : undefined}>{loading ? <Loading inline /> : `共 ${count.toLocaleString("en-US")}${hasMore ? "+" : ""} 筆`}{extra}</div>
   </div>;

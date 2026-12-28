@@ -1,3 +1,4 @@
+import {SearchInput} from "../../ui/forms/SearchInput";
 import {CompactTable} from "../../ui/data/CompactTable";
 import {EXPAND_COLUMN_WIDTH} from "../../ui/actions/RowActions";
 import { DateInput } from "../../ui/forms/DateInput";
@@ -154,8 +155,8 @@ export function ChangeLogList({role,customerId}:{
         onChange={e=>setFilters(v=>({...v,actorEmployeeId:e.target.value}))}>
         <option value="">全部人員</option>{actors.map(p=><option key={p.id} value={p.id}>{formatPerson(p)}</option>)}
       </select>
-      <input className="cy-op-input cy-change-log-search" type="search" maxLength={100} aria-label="關鍵字"
-        placeholder="搜尋資料名稱或編號" value={filters.q} onChange={e=>setFilters(v=>({...v,q:e.target.value}))}/>
+      <SearchInput className="cy-change-log-search" maxLength={100} aria-label="關鍵字"
+        placeholder="搜尋資料名稱或編號" value={filters.q} onChange={q=>setFilters(v=>({...v,q}))}/>
     </div>)}
     {error?<div role="alert" className="cy-op-notice danger">{error}</div>:null}
     <section className={customerId?"cy-change-log-list":"cy-op-panel cy-change-log-list"} aria-label="異動清單">

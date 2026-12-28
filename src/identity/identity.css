@@ -8,7 +8,7 @@
 /* 使用者: one editable table of every person's access; sticky header and person column. */
 .cy-identity-table-panel { padding: 0; overflow: hidden; }
 .cy-identity-table-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px; border-bottom: 1px solid var(--cy-border); }
-.cy-identity-table-toolbar > input { flex: 0 1 260px; }
+.cy-identity-table-toolbar > .cy-search-input { flex: 0 1 260px; }
 .cy-identity-table-toolbar .cy-md-count { margin-left: auto; }
 .cy-identity-access-scroll { overflow: auto; max-height: calc(100dvh - var(--cy-topbar-h) - 250px); min-height: 240px; }
 .cy-identity-access-table { width: max-content; min-width: 100%; border-collapse: separate; border-spacing: 0; }

@@ -72,11 +72,11 @@ export function FilterMenu({ label = "篩選", sections, value, onChange, period
           <span>迄日</span><DateInput density="regular" className="cy-op-input" aria-label="迄日" min={period.value.from || undefined} value={period.value.to} onChange={to => period.onChange({ ...period.value, to })} />
         </div> : null}
         {active.groups.filter(group => group.options.length).map(group => group.list || single && active.groups.length === 1
-          ? <div key={group.key} className="cy-filter-menu-list">{group.options.map(check)}</div> : group.label || single
+          ? <div key={group.key} className="cy-filter-menu-list" data-many={group.options.length > 4 || undefined}>{group.options.map(check)}</div> : group.label || single
           ? <div key={group.key} className="cy-filter-menu-group" role="group" aria-label={group.label}>
             {group.label ? checkAll(group.label, group.options) : <span />}
             <div>{group.options.map(check)}</div></div>
-          : <div key={group.key} className="cy-filter-menu-options" data-long={longest > 7 || undefined}>{group.options.map(check)}</div>)}
+          : <div key={group.key} className="cy-filter-menu-options" data-long={longest > 7 || undefined} data-short={longest <= 5 || undefined}>{group.options.map(check)}</div>)}
       </div>
       <div className="cy-filter-menu-foot"><button type="button" className="cy-op-button mini soft" disabled={!total} onClick={() => { onChange([]); period?.onChange(NO_PERIOD); }}>清除全部</button></div>
     </div>, document.body) : null}
