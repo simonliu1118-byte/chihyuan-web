@@ -8,7 +8,8 @@ import "../../src/ui/forms.css";
 import "../../src/ui/data/data-view.css";
 import "../../src/ui/overlays/overlay.css";
 import "../../src/ui/mobile/mobile.css";
-import.meta.glob(["../../src/**/*.css","!../../src/**/print*.css"],{eager:true});
+// The glob is hoisted above the imports; leave out the two sheets whose order matters (mobile after overlay, as in main.tsx).
+import.meta.glob(["../../src/**/*.css","!../../src/**/print*.css","!../../src/ui/overlays/**","!../../src/ui/mobile/**"],{eager:true});
 
 createRoot(document.getElementById("root")!).render(
   <FeedbackProvider><UnsavedChangesBoundary>
