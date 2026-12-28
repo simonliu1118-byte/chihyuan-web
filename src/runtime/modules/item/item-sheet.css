@@ -11,8 +11,10 @@
 .cy-item-erp-sheet input.cy-sheet-input.n{text-align:right;font-variant-numeric:tabular-nums}
 
 /* 商品: four equal columns plus a 30-character description column spanning all four rows. */
-.cy-item-master{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) calc(30em + 20px) 166px;border-top:1px solid var(--cy-border);border-left:1px solid var(--cy-border);border-radius:var(--cy-radius-md);overflow:hidden;background:var(--cy-surface);font-size:var(--cy-fs-md)}
+.cy-item-master{display:grid;grid-template-columns:minmax(124px,1fr) repeat(2,minmax(96px,1fr)) minmax(146px,1fr) minmax(240px,calc(30em + 20px)) 166px;border-top:1px solid var(--cy-border);border-left:1px solid var(--cy-border);border-radius:var(--cy-radius-md);overflow:hidden;background:var(--cy-surface);font-size:var(--cy-fs-md)}
 .cy-item-cell{position:relative;display:flex;flex-direction:column;min-width:0;box-sizing:border-box;border-right:1px solid var(--cy-border);border-bottom:1px solid var(--cy-border)}
+.cy-item-erp-sheet .cy-item-mini-button{min-height:0;height:22px;padding:0 6px;font-size:12px;line-height:20px;white-space:nowrap}
+.cy-item-warehouses{margin-top:8px}
 .cy-item-cell.span2{grid-column:span 2}
 .cy-item-cell.span4{grid-column:span 4}
 .cy-item-cell.desc{grid-column:5;grid-row:1/span 5}

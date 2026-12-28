@@ -1,4 +1,3 @@
-import {formatDate} from "../../../ui/foundation/format";
 import {CompactTable} from "../../../ui/data/CompactTable";
 import {useCompactLayout} from "../../../ui/foundation/useCompactLayout";
 import { useState, type ReactNode } from "react";
@@ -105,15 +104,13 @@ export function ItemSheet({item,draft,editing,busy,photoBox,photoEditor,canViewC
  const dash=(value:ReactNode)=>value||"—";
  const saleUnits=[...new Set([base,...conversions.flatMap(row=>[row.fromUnit,row.toUnit])].filter(Boolean))];
  const stock=<div className="cy-item-cell-body spread"><span className="cy-nowrap">{dash(group(erp("庫存數量")))}</span>
-  {onRefresh&&!editing?<button type="button" className="cy-op-button compact" onClick={onRefresh} disabled={refreshing||busy}
+  {onRefresh&&!editing?<button type="button" className="cy-op-button compact cy-item-mini-button" onClick={onRefresh} disabled={refreshing||busy}
     aria-busy={refreshing||undefined}>即時庫存查詢</button>:null}</div>;
  const categoryName=(code:string,name:string,fallback?:string|null)=>joined(code,name||fallback);
  const conversionText=conversions.map(row=>row.fromUnit+"="+row.quantity+row.toUnit).join("　");
 
  const batchRaw=erp("批號管理").trim(),batchManaged=!!batchRaw&&!batchRaw.startsWith("N");
- const batchText=batchRaw.replace(/^[A-Za-z0-9]+\s*[:：.．]\s*/,"")+(batchManaged&&Number(erp("有效天數"))>0?`（${Number(erp("有效天數")).toLocaleString()} 天）`:"");
  const batches=((item as any).erpBatches??[]) as {no:string;qty:string;inDate:string;expiry:string}[];
- const nearestExpiry=batches.filter(b=>Number(b.qty)>0&&b.expiry).map(b=>b.expiry).sort()[0];
 
  const master=<div className="cy-item-master">
   <Cell label="品號" tag={item.plannedItemNo?<span className="cy-item-newno" aria-label="新品號（預定）">{"新 "+item.plannedItemNo}</span>:undefined}>
@@ -121,7 +118,7 @@ export function ItemSheet({item,draft,editing,busy,photoBox,photoEditor,canViewC
   <Cell label="單位">{text(base)}</Cell>
   <ConversionCell summary={conversionText} editing={editing} busy={busy} baseUnit={base} rows={conversions}
    onApply={next=>onPatch({unitConversions:next})}/>
-  <Cell label="庫存數量">{stock}</Cell>
+  <Cell label="庫存數量" className="stock" tag={batchManaged&&!editing?<button type="button" className="cy-op-button compact cy-item-mini-button" onClick={()=>setBatchOpen(true)}>批號庫存</button>:undefined}>{stock}</Cell>
   <Cell label="商品描述" className="desc"><div className="cy-item-desc"><div className="cy-item-desc-text">{erp("商品描述")||"—"}</div></div></Cell>
   {photoBox?<Cell label="商品照片" className="photo" editable>{photoBox}</Cell>:null}
   <Cell label="品名" className="span2">{wrapText(item.name)}</Cell>
@@ -130,9 +127,8 @@ export function ItemSheet({item,draft,editing,busy,photoBox,photoEditor,canViewC
   <Cell label="商品分類">{text(categoryName(erp("商品分類"),erp("商品分類名稱"),item.category?.name??item.erpCategoryName))}</Cell>
   <Cell label="會計分類">{text(categoryName(erp("會計分類"),erp("會計分類名稱")))}</Cell>
   <Cell label="POS 分類">{text(categoryName(erp("POS分類"),erp("POS分類名稱")))}</Cell>
-  <Cell label="批號管理" className="span2">{text(batchText)}</Cell>
-  <Cell label="有效日期" className="span2"><div className="cy-item-cell-body spread"><span className="cy-nowrap">{nearestExpiry?formatDate(nearestExpiry):"—"}</span>
-   {batchManaged&&!editing?<button type="button" className="cy-op-button compact" onClick={()=>setBatchOpen(true)}>批號庫存</button>:null}</div></Cell>
+  <Cell label="批號管理" className="span2">{text(erp("批號管理"))}</Cell>
+  <Cell label="有效天數" className="span2">{text(group(erp("有效天數")))}</Cell>
   <Cell label="備註" editable className="span4">
    {editing?<div className="cy-item-cell-body edit">{input(draft!.notes,value=>onPatch({notes:value}),"備註")}</div>
     :<div className="cy-item-cell-body"><span className="cy-item-text" title={source.notes??undefined}>{source.notes||"—"}</span></div>}
@@ -242,16 +238,28 @@ export function ItemSheet({item,draft,editing,busy,photoBox,photoEditor,canViewC
  const chunk=(keys:readonly ErpKey[],size:number)=>Array.from({length:Math.ceil(keys.length/size)},(_,i)=>grid(keys.slice(i*size,i*size+size).map(read)));
  const costDetail=ERP_PROFILE_GROUPS.進價與成本.slice(4) as readonly ErpKey[];
  const more=[
-  {label:"管理",rows:[grid(ERP_PROFILE_GROUPS.管理.map(read))]},
+  {label:"管理",rows:[grid(ERP_PROFILE_GROUPS.管理.filter(key=>key!=="批號管理"&&key!=="有效天數").map(read))]},
   {label:"採購",rows:chunk((ERP_PROFILE_GROUPS.採購 as readonly ErpKey[]).filter(key=>key!=="主供應商"&&key!=="主供應商名稱"),4)},
   {label:"售價",rows:[grid((ERP_PROFILE_GROUPS.售價.slice(8) as readonly ErpKey[]).map(read))]},
   ...(canViewErpCost?[{label:"進價與成本",rows:chunk(costDetail,4)}]:[]),
  ];
+ const warehouses=!!item.erpWarehouses?.length && (compact?<CompactTable label="ERP 庫別" columns={[{key:"wh",label:"庫別"},{key:"loc",label:"儲位",width:70},{key:"safe",label:"安全存量",width:64,align:"right"},{key:"reorder",label:"補貨點",width:60,align:"right"}]}
+       rows={item.erpWarehouses.map(row=>({key:row.warehouse_code,label:row.warehouse_name||row.warehouse_code,cells:{wh:[row.warehouse_code,row.warehouse_name].filter(Boolean).join(" "),loc:row.location||"—",safe:row.safety_stock||"—",reorder:row.reorder_point||"—"},
+        details:[{label:"庫性",value:row.warehouse_kind},{label:"經濟批量",value:row.economic_quantity}]}))}/>
+        :<div className="cy-op-table-wrap"><table className="cy-op-table cy-rt">
+       <thead><tr><th>庫別</th><th>庫性</th><th>儲位</th><th>安全存量</th><th>補貨點</th><th>經濟批量</th></tr></thead>
+       <tbody>{item.erpWarehouses.map(row=><tr key={row.warehouse_code}>
+         <td data-label="庫別" data-priority="title">{[row.warehouse_code,row.warehouse_name].filter(Boolean).join(" ")}</td>
+         <td data-label="庫性">{row.warehouse_kind||"—"}</td><td data-label="儲位">{row.location||"—"}</td>
+         <td data-label="安全存量" className="cy-nowrap">{row.safety_stock||"—"}</td><td data-label="補貨點" className="cy-nowrap">{row.reorder_point||"—"}</td>
+         <td data-label="經濟批量" className="cy-nowrap">{row.economic_quantity||"—"}</td>
+       </tr>)}</tbody>
+     </table></div>);
  return <div className={"cy-item-erp-sheet"+(editing?" is-editing":"")}>
    {batchOpen?<Dialog open size="medium" title={`批號庫存｜${item.itemNo}`} onClose={()=>setBatchOpen(false)}>
     <ErpQueryRows label="批號庫存" tableMode="shared" columns={["批號","庫存數量","入庫日","有效日期"]} columnWidths={["auto","110px","130px","130px"]} numericColumns={[1]}
      rows={batches.map(b=>[b.no,b.qty,b.inDate,b.expiry])}/></Dialog>:null}
-   <section aria-label="基本資料"><div className="cy-item-section-head"><h3 className="cy-item-section-title">基本資料</h3>{editing?null:<span className="cy-item-editable-legend">▲ 可在網站修改</span>}</div>{master}{photoEditor}</section>
+   <section aria-label="基本資料"><div className="cy-item-section-head"><h3 className="cy-item-section-title">基本資料</h3>{editing?null:<span className="cy-item-editable-legend">▲ 可在網站修改</span>}</div>{master}{warehouses?<div className="cy-item-warehouses">{warehouses}</div>:null}{photoEditor}</section>
    <section aria-label="售價與成本"><h3 className="cy-item-section-title">售價與成本</h3>
     <div className="cy-item-cards">
      <div className="cy-item-card prices"><div className="cy-item-card-head">售價</div>
@@ -265,18 +273,6 @@ export function ItemSheet({item,draft,editing,busy,photoBox,photoEditor,canViewC
      {more.map(g=><section className="cy-item-erp-group" key={g.label}>
        <h3>{g.label}</h3><RecordSheet label={g.label} editing={false} rows={g.rows}/>
      </section>)}
-     {!!item.erpWarehouses?.length && (compact?<CompactTable label="ERP 庫別" columns={[{key:"wh",label:"庫別"},{key:"loc",label:"儲位",width:70},{key:"safe",label:"安全存量",width:64,align:"right"},{key:"reorder",label:"補貨點",width:60,align:"right"}]}
-       rows={item.erpWarehouses.map(row=>({key:row.warehouse_code,label:row.warehouse_name||row.warehouse_code,cells:{wh:[row.warehouse_code,row.warehouse_name].filter(Boolean).join(" "),loc:row.location||"—",safe:row.safety_stock||"—",reorder:row.reorder_point||"—"},
-        details:[{label:"庫性",value:row.warehouse_kind},{label:"經濟批量",value:row.economic_quantity}]}))}/>
-        :<div className="cy-op-table-wrap"><table className="cy-op-table cy-rt">
-       <thead><tr><th>庫別</th><th>庫性</th><th>儲位</th><th>安全存量</th><th>補貨點</th><th>經濟批量</th></tr></thead>
-       <tbody>{item.erpWarehouses.map(row=><tr key={row.warehouse_code}>
-         <td data-label="庫別" data-priority="title">{[row.warehouse_code,row.warehouse_name].filter(Boolean).join(" ")}</td>
-         <td data-label="庫性">{row.warehouse_kind||"—"}</td><td data-label="儲位">{row.location||"—"}</td>
-         <td data-label="安全存量" className="cy-nowrap">{row.safety_stock||"—"}</td><td data-label="補貨點" className="cy-nowrap">{row.reorder_point||"—"}</td>
-         <td data-label="經濟批量" className="cy-nowrap">{row.economic_quantity||"—"}</td>
-       </tr>)}</tbody>
-     </table></div>)}
    </details>
  </div>;
 }
