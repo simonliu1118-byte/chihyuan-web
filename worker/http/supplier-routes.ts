@@ -85,6 +85,7 @@ export async function handleSupplierRoute(request: Request, env: IdentityRuntime
   };
   if (path.endsWith("/ordering")) {
     if (request.method !== "POST") return failure({ code: "METHOD_NOT_ALLOWED", message: "不支援的操作" }, requestId, 405);
+    if (gate.principal.workspaceRole !== "SUPER_ADMIN") return failure({ code: "ACCESS_DENIED", message: "僅超級管理員可調整叫貨廠商" }, requestId, 403);
     const action = (await request.json().catch(() => null) as { action?: unknown } | null)?.action as SupplierOrderingAction;
     if (!SUPPLIER_ORDERING_ACTIONS.includes(action)) return failure({ code: "VALIDATION_FAILED", message: "不支援的操作" }, requestId, 422);
     const supplier = await db.prepare("SELECT id,supplier_no,short_name,erp_missing_since FROM suppliers WHERE id=?").bind(id)
