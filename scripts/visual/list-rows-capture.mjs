@@ -61,6 +61,7 @@ try{
   const asked=[];
   await p.route(origin+"/api/**",r=>{const url=new URL(r.request().url()),path=url.pathname.replace("/api/business","");asked.push(url.searchParams);
    if(/^\/(items|customers)\/list$/.test(path))return r.fulfill({status:500,json:{ok:false,requestId:"v",error:{code:"INTERNAL",message:"走原本的伺服器搜尋"}}});
+   if(path==="/hr/employees"&&url.searchParams.get("status")){const wanted=url.searchParams.get("status").split(",");return r.fulfill({json:{ok:true,requestId:"v",data:{items:lists[path].filter(x=>wanted.includes(x.status)),nextCursor:null}}})}
    if(lists[path])return r.fulfill({json:{ok:true,requestId:"v",data:bare.has(path)?lists[path]:{items:lists[path],nextCursor:null,...(path==="/orders"?{statusCounts:{created:2,issued:14,waiting_stock:3,picked:5,shipped:128,voided:4}}:{})}}});
    if(plain[path])return r.fulfill({json:{ok:true,requestId:"v",data:plain[path]}});
    if(process.env.DEBUG)console.log("未回應",path);});
@@ -90,6 +91,17 @@ try{
   if(await tools.count()){const wrong=await tools.evaluate(e=>[...e.querySelectorAll(":scope>button,:scope>select,:scope>input")].filter(x=>x.scrollWidth>x.clientWidth+1||x.offsetHeight!==(innerWidth>820?32:40)).map(x=>`${x.textContent.slice(0,12)||x.placeholder} ${x.scrollWidth}/${x.clientWidth} 高${x.offsetHeight}`));if(wrong.length){bad++;console.log("工具區擠出或高度不同",name,width,wrong.join("；"))}}
   const search=p.locator(".cy-list-search").filter({visible:true});
   if(await search.count()){const need=await search.evaluate(e=>{const c=document.createElement("canvas").getContext("2d"),s=getComputedStyle(e),h=getComputedStyle(e,"::placeholder");c.font=h.fontSize+" "+s.fontFamily;return[Math.ceil(c.measureText(e.placeholder).width),e.clientWidth-parseFloat(s.paddingLeft)-parseFloat(s.paddingRight)]});console.log("提示字",name,width,need.join("/"));if(need[0]>need[1])bad++}
+  if(process.env.TOOLS&&["sales","defect","worklog","ordering","hr"].includes(name)){
+   asked.length=0;const field=search.locator("input");await field.pressSequentially("A012",{delay:120});await p.waitForTimeout(1000);const typed=[...new Set(asked.map(q=>q.get("q")).filter(Boolean))];
+   if(typed.join()!=="A012"){bad++;console.log("打字途中就查了資料庫",name,width,typed)}
+   await field.fill("");await p.waitForTimeout(400);
+  }
+  if(name==="hr"&&process.env.TOOLS){
+   const scope=tools.locator(".cy-cycle-button"),is=async(label,count,when)=>{await p.waitForTimeout(500);const got=[(await scope.innerText()).trim(),await rows.count()];if(got[0]!==label||got[1]!==count){bad++;console.log("在職按鈕不符",when,width,got)}};
+   await is("僅顯示在職",3,"預設");await scope.click();await is("顯示全部",lists["/hr/employees"].length,"切到全部");await p.screenshot({path:`${out}/hr-all-${width}.png`});
+   await scope.click();await is("僅顯示在職",3,"切回");await tools.locator(".cy-list-tool[aria-haspopup]").click();await p.getByRole("checkbox",{name:"離職"}).check();await p.mouse.click(5,5);await is("顯示全部",1,"勾離職");
+   await scope.click();await is("僅顯示在職",3,"切回並取消離職");await p.screenshot({path:`${out}/hr-default-${width}.png`});
+  }
   if(process.env.TOOLS&&!["item","customer"].includes(name)&&await tools.count()&&await tools.locator(".cy-list-tool[aria-haspopup]").count()){
    const menu=p.locator(".cy-filter-menu"),tabs=menu.getByRole("tab");await tools.locator(".cy-list-tool[aria-haspopup]").click();
    for(let i=0;i<Math.max(1,await tabs.count());i++){if(await tabs.count())await tabs.nth(i).click();

@@ -11,7 +11,9 @@ const css=read("src/runtime/modules/hr-operational.css","utf8");
 test("HR phone nav, list and employee editor use shared owners",()=>{
  assert.match(hr,/<ModuleSections label="人事頁籤"/);
  // V0.34.37：人員清單改用電腦、手機同一套的 ListTools；沒勾狀態時只列試用、在職。
- assert.match(hr,/<ListTools create=\{\{label:"＋ 新增員工"/);assert.match(hr,/picked\("s:"\) \|\| "probation,active"/);
+ assert.match(hr,/<ListTools create=\{\{label:"＋ 新增員工"/);assert.match(hr,/EMPLOYED: readonly HrStatus\[\] = \["probation", "active"\]/);assert.match(hr,/picked\("s:"\) \|\| \(scope === "employed" \? EMPLOYED\.join\(\) : ""\)/);
+ // 使用者 2026-12-28：雙相按鈕，預設僅顯示在職。
+ assert.match(hr,/useState<"employed" \| "all">\("employed"\)/);assert.match(hr,/label: "僅顯示在職" \}, \{ value: "all", label: "顯示全部"/);
  assert.match(hr,/<ResultRow key=\{row\.id\}/);
  assert.match(hr,/<ActionBar>/);
  assert.match(hr,/<OverflowMenu items=/);

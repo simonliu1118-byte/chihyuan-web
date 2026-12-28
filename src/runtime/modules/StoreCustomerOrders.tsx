@@ -133,7 +133,7 @@ export function CustomerOrders({canOrdering=false}:{canOrdering?:boolean}={}){
  if(!loaded)return <Loading/>;
  return <div className="cy-store-orders"><FeedbackBanner message={message} tone={feedbackTone}/>
   <SegmentedControl label="顧客訂購" value={view} onChange={setView} options={[{value:"orders",label:"訂購清單"},{value:"blacklist",label:"黑名單"}]}/>
-  {view==="orders"?<ListTools wide create={{label:"新增訂購",onClick:()=>openForm()}} search={{value:search,onChange:setSearch,label:"搜尋顧客訂購",placeholder:compact?"客戶、電話、品號、品名":"客戶、電話、LINE、品號、品名、備註"}} count={shown.length}>
+  {view==="orders"?<ListTools wide create={{label:"新增訂購",onClick:()=>openForm()}} search={{value:search,onChange:setSearch,label:"搜尋顧客訂購",placeholder:compact?"客戶、電話、品號、品名":"客戶、電話、LINE、品號、品名、備註",wait:true}} count={shown.length}>
    <FilterMenu value={picked} onChange={next=>{if(compact)setPicked(next)}} period={{value:period,onChange:setPeriod}} sections={compact?[statusSection(statusOptions,counts)]:[]}/>
    <CycleButton label="訂購單範圍" options={STORE_LIST_SCOPES} value={openOnly?"open":"all"} onChange={value=>{setOpenOnly(value==="open");setPicked([])}}/>
   </ListTools>:<ListTools wide create={{label:"新增黑名單",onClick:()=>setBlack({joinedDate:today(),actionDetail:"",name:"",honorific:"",phone:"",mobile:"",lineName:"",reason:"",action:"REFUSE",changeReason:""})}} search={{value:search,onChange:setSearch,label:"搜尋黑名單",placeholder:compact?"姓名、電話、LINE、理由":"姓名、電話、LINE、理由、處置方式"}} count={shownBlacks.length}>

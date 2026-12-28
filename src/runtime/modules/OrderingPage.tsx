@@ -1,3 +1,4 @@
+import { LIST_GATHER_MS } from "../../ui/forms/search-wait";
 import {SearchInput} from "../../ui/forms/SearchInput";
 import {useRowReorder} from "../../ui/actions/useRowReorder";
 import { DateInput } from "../../ui/forms/DateInput";
@@ -584,7 +585,7 @@ export function OrderingPage({canRestock=false,canQueryItem=false,canCnPurchase=
   const query=new URLSearchParams({history:"1",...(search?{q:search}:{}),...(period.from?{from:period.from}:{}),...(period.to?{to:period.to}:{})});
   for(const id of sourceFilter)query.append("sourceId",id);
   listQuery.current=query.toString();
-  const timer=setTimeout(()=>{void call<OrderingListRow[]>("/orders?"+listQuery.current).then(setList).catch(e=>setError(errorOf(e)))},300);
+  const timer=setTimeout(()=>{void call<OrderingListRow[]>("/orders?"+listQuery.current).then(setList).catch(e=>setError(errorOf(e)))},LIST_GATHER_MS);
   return ()=>clearTimeout(timer);
  },[search,sourceFilter,period]);
  // 未結案 keeps 已送出／部分到貨 only (user 2026-11-03), like 門市訂購.
@@ -771,7 +772,7 @@ export function OrderingPage({canRestock=false,canQueryItem=false,canCnPurchase=
        {canRestock?<button type="button" className="cy-op-button compact" aria-expanded={restockOpen} onClick={()=>setRestockOpen(v=>!v)}>進貨輔助</button>:null}
       </div>
      </div>:<>
-    <ListTools search={{value:search,onChange:setSearch,label:"搜尋叫貨清單",placeholder:"廠商、品號、品名、進貨單號"}} count={shown.length}>
+    <ListTools search={{value:search,onChange:setSearch,label:"搜尋叫貨清單",placeholder:"廠商、品號、品名、進貨單號",wait:true}} count={shown.length}>
      <FilterMenu value={[...statuses,...sourceFilter.map(id=>"f:"+id)]} onChange={pickFilter} period={{value:period,onChange:setPeriod}}
       sections={[statusSection((["SENT","PARTIAL","CLOSED","VOID"] as const).map(code=>({code,label:ORDERING_STATUS_LABELS[code]??code,tone:STATUS_TONE[code]})),counts),
        {key:"source",label:"來源",groups:[{key:"own",options:sourceOptions(false)},{key:"vendor",options:sourceOptions(true)}]}]}/>

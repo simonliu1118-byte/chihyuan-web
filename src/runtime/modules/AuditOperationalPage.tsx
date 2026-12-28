@@ -1,3 +1,4 @@
+import { LIST_GATHER_MS } from "../../ui/forms/search-wait";
 import {SearchInput} from "../../ui/forms/SearchInput";
 import {CompactTable} from "../../ui/data/CompactTable";
 import {EXPAND_COLUMN_WIDTH} from "../../ui/actions/RowActions";
@@ -104,7 +105,7 @@ export function ChangeLogList({role,customerId}:{
   // Filters apply as they change; the keyword waits for a pause in typing (user 2026-11-04).
   useEffect(()=>{
     if(filters.period==="custom"&&filters.from&&filters.to&&filters.from>filters.to){setError("結束日期不可早於開始日期");return;}
-    const timer=window.setTimeout(()=>setApplied({...filters}),filters.q===applied.q?0:400);
+    const timer=window.setTimeout(()=>setApplied({...filters}),filters.q===applied.q?0:LIST_GATHER_MS);
     return ()=>window.clearTimeout(timer);
   },[filters]); // eslint-disable-line react-hooks/exhaustive-deps
   const [open,setOpen]=useState<ReadonlySet<number>>(new Set());
@@ -155,7 +156,7 @@ export function ChangeLogList({role,customerId}:{
         onChange={e=>setFilters(v=>({...v,actorEmployeeId:e.target.value}))}>
         <option value="">全部人員</option>{actors.map(p=><option key={p.id} value={p.id}>{formatPerson(p)}</option>)}
       </select>
-      <SearchInput className="cy-change-log-search" maxLength={100} aria-label="關鍵字"
+      <SearchInput wait className="cy-change-log-search" maxLength={100} aria-label="關鍵字"
         placeholder="搜尋資料名稱或編號" value={filters.q} onChange={q=>setFilters(v=>({...v,q}))}/>
     </div>)}
     {error?<div role="alert" className="cy-op-notice danger">{error}</div>:null}

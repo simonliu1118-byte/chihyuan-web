@@ -535,7 +535,7 @@ export function SalesOrderOperationalPage() {
       <div className="cy-md cy-order-workspace" data-pane={pane.pane}>
         <section className="cy-op-panel cy-md-list" aria-label="工單清單">
           <ListTools create={{ label: "＋ 新增工單", disabled: busy, onClick: () => void startCreate() }}
-            search={{ value: query, onChange: setQuery, label: "搜尋工單", placeholder: "工單號、ERP單號、客戶" }}
+            search={{ value: query, onChange: setQuery, label: "搜尋工單", placeholder: "工單號、ERP單號、客戶", wait: true }}
             count={rows.length} hasMore={paging.hasMore} loading={loadingList}>
             <FilterMenu value={statusFilter} onChange={value => setStatusFilter(value as SalesWorkOrderStatusCode[])} period={{ value: period, onChange: setPeriod }}
               sections={[statusSection((Object.keys(statusText) as (keyof typeof statusText)[]).map(code => ({ code, label: statusText[code], tone: orderTone[code] })), statusCounts)]} />

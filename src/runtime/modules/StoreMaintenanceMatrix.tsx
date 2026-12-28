@@ -147,7 +147,7 @@ export function StoreMaintenanceMatrix({initialCustomer='',onEquipment}:{initial
  }
  if(!list.loaded)return <Loading/>;
  return <div className="cy-store-orders cy-store-equipment cy-store-maintenance"><FeedbackBanner message={list.message} tone={list.tone}/>
-  <ListTools wide search={{value:q,onChange:value=>{close();setExpanded(null);setHistory(null);setQ(value)},label:'搜尋定期維護',placeholder:'客戶編號、名稱'}} count={list.rows.length} hasMore={list.cursor!==null} loading={list.loading}
+  <ListTools wide search={{value:q,onChange:value=>{close();setExpanded(null);setHistory(null);setQ(value)},label:'搜尋定期維護',placeholder:'客戶編號、名稱',wait:true}} count={list.rows.length} hasMore={list.cursor!==null} loading={list.loading}
    extra={<><Stepper label="切換年份" previousLabel="上一年" nextLabel="下一年" previousDisabled={busy||year<=2} nextDisabled={busy||year>=9998} onPrevious={()=>range(year-1)} onNext={()=>range(year+1)}>{window.years[0]}–{window.years[2]}</Stepper>
     <button type="button" className="cy-op-button" disabled={busy||focusYear===null} onClick={()=>range(null)}>今年</button>
     <button type="button" className="cy-op-button is-icon" aria-label="重新整理" title="重新整理" disabled={busy||list.loading} onClick={()=>{close();void list.load()}}>{compact?Icons.refresh:'重新整理'}</button></>}>

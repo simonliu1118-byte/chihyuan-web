@@ -508,7 +508,7 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
           <div className="cy-related-toolbar">
             <button className="cy-op-button primary compact" type="button" onClick={() => setRelatedDialog("defectCreate")}>＋ 新增</button>
             <SearchInput aria-label="搜尋瑕疵" placeholder="搜尋描述或客戶" value={defectQuery}
-              onChange={setDefectQuery} />
+              onChange={setDefectQuery} wait />
             <label className="cy-item-show-invalid"><input type="checkbox" checked={showInvalid}
               onChange={event => setShowInvalid(event.target.checked)} /> 顯示已作廢</label>
           </div>
@@ -581,7 +581,7 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
 
     <div className="cy-md cy-item-workspace" data-pane={pane.pane}>
       <section className="cy-op-panel cy-md-list" aria-label="商品清單">
-        <ListTools search={{ value: query, onChange: setQuery, label: "搜尋商品", placeholder: "品號(含舊品號)、品名、規格、分類、條碼" }}
+        <ListTools search={{ value: query, onChange: setQuery, label: "搜尋商品", placeholder: "品號(含舊品號)、品名、規格、分類、條碼", wait: fallback }}
           count={fallback ? rows.length : list.total} hasMore={fallback && paging.hasMore} loading={loadingList}>
           <FilterMenu label="分類" sections={categorySections} value={categoryFilter} onChange={setCategoryFilter}/>
           <FilterMenu label="標籤" sections={tagSections} value={tagFilter} onChange={setTagFilter}/>

@@ -24,7 +24,7 @@
 | 左側清單的一列 | `ResultRow`（`src/ui/data/ResultRow.tsx`，V0.34.23） | 電腦、手機同一個元件，模組只給內容：`lead` 日期／編號、`name` 名稱、`extra` 補充（兩個值上下疊放）、`status` 標籤或 `category` 灰字、`sub` 第二行（只有瑕疵）。名稱 14 粗體，其餘 12，疊放與擠字標籤 11；日期編號黑字、補充灰字；列高 36／手機 44（兩行 52／56）；右欄固定 62 置中；名稱太長先縮成兩行，再不夠才「…」。名稱前的小標籤只放 ERP 品名自帶的 `<標籤>`，自成一欄、垂直置中，名稱第二行不跑到標籤下（V0.34.28）；分類放不下一行時分兩行，上多下少、優先在「/」後斷開（`category-lines.ts`）；網站自己的「停用」放右欄。不得自己排清單列或覆寫樣式（`scripts/list-row-shared.test.mjs` 會擋）；量測與截圖用 `scripts/visual/list-rows-capture.mjs` |
 | 左側清單上方的工具區 | `ListTools`（`src/ui/data/ListTools.tsx`，V0.34.34） | 固定兩列、三等分，電腦手機同一種排法：第一列新增（一格，可省略）＋搜尋；第二列最多兩顆篩選＋筆數。按鈕高 32／手機 40。目前客戶、商品、銷售工單、瑕疵、工作日誌、代工單、對帳單、協力廠商、BOM、人事、供應商、叫貨、門市盤點已用；整頁寬的表格加 `wide`（電腦一列、手機兩列；門市顧客訂購、黑名單、售後維修，V0.34.39），次要操作放 `extra`（筆數旁），其他模組逐一談定後改用；新清單一律用它，不再用 `DataViewToolbar`。篩選有作用時按鈕變藍並顯示項數 |
 | 選項多的清單篩選 | `FilterMenu`（`src/ui/data/FilterMenu.tsx`，V0.34.34） | 左邊類別、右邊只列那一類；有 `label` 的組自成一列、可整組勾選、組間有線；`selectAll` 在上方多一個全選。只有一個類別時不顯示左邊（例：商品標籤）；該類別又只有一組時一項一列，選項右邊可放筆數（例：工單狀態）。複選、立即生效 |
-| 清單的狀態、期間篩選 | `FilterMenu`＋`statusSection`（`src/ui/data/list-filters.tsx`，V0.34.37） | 固定順序：**左邊「篩選」、右邊「全部…」切換（`CycleButton`）**。狀態可複選、保留顏色、右邊筆數；沒勾時列哪些由模組決定（瑕疵不含作廢、人事只列試用與在職）。**清單有日期就給 `period`**，視窗左邊多「期間」，用共用 `DateInput` 選起訖日期，由伺服器篩選。同檔的 `ACTIVE_SCOPES`／`inActiveScope` 給有停用的主檔搭配 `CycleButton`：使用中 → 已停用 → 全部。搜尋框提示字要寫出實際能搜尋的欄位，用詞與其他頁一致（例：員工編號，不寫工號） |
+| 清單的狀態、期間篩選 | `FilterMenu`＋`statusSection`（`src/ui/data/list-filters.tsx`，V0.34.37） | 固定順序：**左邊「篩選」、右邊「全部…」切換（`CycleButton`）**。狀態可複選、保留顏色、右邊筆數；沒勾時列哪些由模組決定（瑕疵不含作廢、人事另有「僅顯示在職／顯示全部」切換，預設僅在職）。**清單有日期就給 `period`**，視窗左邊多「期間」，用共用 `DateInput` 選起訖日期，由伺服器篩選。同檔的 `ACTIVE_SCOPES`／`inActiveScope` 給有停用的主檔搭配 `CycleButton`：使用中 → 已停用 → 全部。搜尋框提示字要寫出實際能搜尋的欄位，用詞與其他頁一致（例：員工編號，不寫工號） |
 | 兩三個選項輪流切換 | `CycleButton`（`src/ui/data/ListTools.tsx`，V0.34.34） | 按一下換下一個，下方小點表示第幾個（例：全部客戶／有客戶代號／無客戶代號） |
 | 狀態燈號 | `StatusLight`（`src/ui/primitives/StatusLight.tsx`，V0.34.34） | 色點＋必填狀態名稱。清單用 `ResultRow` 的 `light`；同一列可用 `box`（方框短字，寬 46）與 `attention`（資料要補，橘字 `--cy-attention`） |
 | 一般資料表 | `.cy-op-table`（app.css） | 項次欄、精簡內距；需要展開時用同表格內展開（見修改紀錄 `ChangeLogList`） |
@@ -89,7 +89,7 @@
 
 ### 清單與資料
 - `data/DataViewToolbar.tsx`：清單上方工具列（搜尋＋左側切換＋右側動作按鈕）。
-- `forms/SearchInput.tsx`（V0.34.39）：全站搜尋框。有字時最右邊有小 X 可清空，電腦手機相同；`ListTools`、`DataViewToolbar` 已內建，其他地方直接用它，不寫 `<input type="search">`（可輸入選單 `OrderingSourcePicker` 除外）。
+- `forms/SearchInput.tsx`（V0.34.39）：全站搜尋框。有字時最右邊有小 X 可清空，電腦手機相同；`ListTools`、`DataViewToolbar` 已內建，其他地方直接用它，不寫 `<input type="search">`（可輸入選單 `OrderingSourcePicker` 除外）。**搜尋會向資料庫查時給 `wait`**（`ListTools` 是 `search.wait`，V0.34.42）：停頓後才呼叫 `onChange`，時間只定義在 `forms/search-wait.ts`；資料已在畫面上的清單不給。
 - `data/StatusFilter.tsx`：狀態篩選籤（含數量、色點）。「全部／未結案」切換用 `CycleButton`。
 - `data/DataPagination.tsx`、`data/useLoadMore.tsx`、`data/DataView.tsx`。
 - `primitives/StatusChip.tsx`：狀態膠囊（tone：info／warning／success／danger／neutral；V0.34.13 起可傳 `color` 以自訂底色顯示，例如工作日誌平台，文字依對比自動黑／白）。客戶狀態用 `customer/StatusName.tsx` 的 `StatusPill`／`StatusPicker`。
