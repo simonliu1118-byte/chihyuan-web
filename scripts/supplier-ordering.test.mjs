@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { build } from "esbuild";
 import { botCenterFixture } from "./test-support/bot-center-fixture.mjs";
 
@@ -11,8 +12,8 @@ const bundle = await build({ stdin:{contents:`
 `,resolveDir:process.cwd()}, bundle:true,write:false,platform:"node",format:"esm" });
 const code = await import("data:text/javascript;base64,"+Buffer.from(bundle.outputFiles[0].text).toString("base64"));
 const at="2026-12-28T00:00:00.000Z";
-function setup(){
-  const f=botCenterFixture("SUPER_ADMIN");
+function setup(role="SUPER_ADMIN"){
+  const f=botCenterFixture(role);
   const add=(no,name,fields={},missing=null)=>f.sql.prepare(`INSERT INTO suppliers(supplier_no,short_name,erp_profile_json,erp_synced_at,erp_missing_since,created_at,updated_at) VALUES(?,?,?,?,?,?,?)`)
     .run(no,name,JSON.stringify({version:1,fields:{廠商代號:no,簡稱:name,...fields}}),at,missing,at,at);
   add("X0001","示範印刷",{付款條件:"P01",付款條件名稱:"月結30天",聯絡人:"示範聯絡人",TEL:"02-0000-0000"});add("X0002","示範包材");add("X0003","已刪廠商",{},at);
@@ -44,6 +45,18 @@ test("加入後才出現在叫貨的廠商；名稱、付款條件、聯絡人�
     assert.deepEqual(audits(f),["added"]);
     assert.throws(()=>f.sql.prepare("INSERT INTO ordering_sources(name,kind,created_at,updated_at,supplier_id) VALUES('重複','VENDOR',?,?,1)").run(at,at),/UNIQUE/);
   }finally{f.sql.close()}
+});
+
+test("只有超級管理員能加入、移除、停止、恢復叫貨廠商；畫面也只給超管按鈕",async()=>{
+  for(const role of ["ADMIN","USER"]){
+    const f=setup(role);try{
+      f.sql.prepare("INSERT INTO app_member_module_access(member_id,module_code,enabled,updated_at,updated_by) VALUES(1,'ORDERING',1,?,1)").run(at);
+      assert.equal((await f.call("/suppliers/1")).status,200,"有叫貨權限，看得到供應商");
+      for(const action of ["add","remove","stop","resume"]){const r=await f.act(1,action);assert.equal(r.status,403,role+action);assert.match(r.error.message,/超級管理員/)}
+      assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM ordering_sources WHERE supplier_id IS NOT NULL").get().n,0);
+    }finally{f.sql.close()}
+  }
+  assert.match(readFileSync("src/runtime/modules/supplier/SupplierPage.tsx","utf8"),/!selected \|\| role !== "SUPER_ADMIN" \? null/);
 });
 
 test("沒叫過貨（含空白草稿）可移除；草稿有內容就不能移除也不能停止",async()=>{

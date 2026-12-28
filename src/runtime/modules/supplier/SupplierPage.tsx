@@ -110,8 +110,8 @@ export function SupplierPage({ role, focus = null }: { role: Role; focus?: { id:
 
   const startEdit = () => { if (!selected) return; setNote(selected.siteNote); setConditions(selected.ordering?.conditions ?? ""); setEditing(true); };
 
-  // 沒叫過貨可以移除；有叫貨紀錄只能停止，停止後可恢復。
-  const orderingAction: readonly [SupplierOrderingAction, string] | null = !selected ? null
+  // 沒叫過貨可以移除；有叫貨紀錄只能停止，停止後可恢復。只有超級管理員看得到（使用者 2026-12-28）。
+  const orderingAction: readonly [SupplierOrderingAction, string] | null = !selected || role !== "SUPER_ADMIN" ? null
     : !selected.ordering ? selected.erpMissingSince ? null : ["add", "加入叫貨廠商"]
     : !selected.ordering.active ? ["resume", "恢復叫貨"] : selected.ordering.hasHistory ? ["stop", "停止叫貨"] : ["remove", "移除叫貨廠商"];
 
