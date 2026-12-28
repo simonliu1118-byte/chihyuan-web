@@ -408,7 +408,7 @@ export function DefectOperationalPage() {
       <div className="cy-md cy-defect-workspace" data-pane={pane.pane}>
         <section className="cy-op-panel cy-md-list" aria-label="瑕疵清單">
           <ListTools create={{ label: "＋ 新增瑕疵", disabled: busy, onClick: () => void startCreate() }}
-            search={{ value: query, onChange: setQuery, label: "搜尋瑕疵", placeholder: "客戶、商品、內容、處理" }}
+            search={{ value: query, onChange: setQuery, label: "搜尋瑕疵", placeholder: "客戶、商品、內容、處理", wait: true }}
             count={rows.length} hasMore={paging.hasMore} loading={loadingList}>
             <FilterMenu value={statusFilter} onChange={value => setStatusFilter(value as DefectListStatus[])} period={{ value: period, onChange: setPeriod }}
               sections={[statusSection((Object.keys(listStatusText) as DefectListStatus[]).map(code => ({ code, label: listStatusText[code], tone: defectTone[code] })), statusCounts)]} />

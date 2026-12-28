@@ -720,7 +720,7 @@ export function WorkLogOperationalPage() {
       <div className="cy-md" data-pane={pane.pane}>
         <section className="cy-op-panel cy-md-list" aria-label="工作日誌清單">
           <ListTools create={{ label: "＋ 新增日誌", disabled: busy, onClick: () => void startCreate() }}
-            search={{ value: query, onChange: setQuery, label: "搜尋工作日誌", placeholder: configuration?.canReview ? "姓名、員工編號、內容" : "工作內容" }}
+            search={{ value: query, onChange: setQuery, label: "搜尋工作日誌", placeholder: configuration?.canReview ? "姓名、員工編號、內容" : "工作內容", wait: true }}
             count={rows.length} hasMore={paging.hasMore} loading={loadingList}>
             <FilterMenu value={[...statusFilter, ...people.map(id => "e:" + id)]} period={{ value: listPeriod, onChange: setListPeriod }}
               onChange={value => { setStatusFilter(value.filter(item => !item.startsWith("e:")) as WorkLogStatusCode[]); setPeople(value.filter(item => item.startsWith("e:")).map(item => item.slice(2))); }}

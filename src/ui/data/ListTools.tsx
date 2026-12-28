@@ -10,7 +10,8 @@ import "./list-tools.css";
  */
 export function ListTools({ create, search, children, count, hasMore = false, loading = false, wide = false, extra }: {
   create?: { label: string; onClick: () => void; disabled?: boolean };
-  search: { value: string; onChange: (value: string) => void; label: string; placeholder: string };
+  search: { value: string; onChange: (value: string) => void; label: string; placeholder: string;
+    /** 搜尋會向資料庫查：停頓一下才搜（見 SearchInput）。只在畫面上篩選的清單不給。 */ wait?: boolean };
   children?: ReactNode; count: number; hasMore?: boolean; loading?: boolean;
   /** 整頁寬的表格：電腦排成一列；手機仍是兩列。 */ wide?: boolean;
   /** 跟在筆數旁的次要操作（例：列印設定）。 */ extra?: ReactNode;
@@ -18,7 +19,7 @@ export function ListTools({ create, search, children, count, hasMore = false, lo
   return <div className={"cy-list-tools" + (wide ? " is-wide" : "")}>
     {create ? <button type="button" className="cy-op-button primary" disabled={create.disabled} onClick={create.onClick}>{create.label}</button> : null}
     <SearchInput className={"cy-list-search" + (create ? "" : " is-full")} aria-label={search.label} placeholder={search.placeholder}
-      value={search.value} onChange={search.onChange} />
+      value={search.value} onChange={search.onChange} wait={search.wait} />
     {children}
     <div className="cy-list-count" data-extra={extra ? true : undefined} title={hasMore ? `已載入 ${count} 筆，往下捲會繼續載入` : undefined}>{loading ? <Loading inline /> : `共 ${count.toLocaleString("en-US")}${hasMore ? "+" : ""} 筆`}{extra}</div>
   </div>;

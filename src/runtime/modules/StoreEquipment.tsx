@@ -68,7 +68,7 @@ export function StoreEquipmentRecords({onVisits,selectedId}:{onVisits:(code:stri
  const categoryText=(r:EquipmentRecord)=>r.category==='OTHER'?r.categoryOther:r.category?STORE_REPAIR_PRODUCTS[r.category]:'';
  if(!list.loaded)return <Loading/>;
  return <div className="cy-store-orders cy-store-equipment"><FeedbackBanner message={list.message} tone={list.tone}/>
-  <ListTools wide create={{label:'新增出機',disabled:busy,onClick:()=>setForm(draft())}} search={{value:q,onChange:value=>{collapse();setQ(value)},label:'搜尋出機紀錄',placeholder:compact?'客戶、品牌、機型、序號':'客戶編號、名稱、品牌、機型、序號'}} count={list.rows.length} hasMore={list.cursor!==null} loading={list.loading}
+  <ListTools wide create={{label:'新增出機',disabled:busy,onClick:()=>setForm(draft())}} search={{value:q,onChange:value=>{collapse();setQ(value)},label:'搜尋出機紀錄',placeholder:compact?'客戶、品牌、機型、序號':'客戶編號、名稱、品牌、機型、序號',wait:true}} count={list.rows.length} hasMore={list.cursor!==null} loading={list.loading}
    extra={<button type="button" className="cy-op-button" aria-label="重新整理" title="重新整理" disabled={busy||list.loading} onClick={()=>{collapse();void list.load()}}>{compact?Icons.refresh:'重新整理'}</button>}>
    <FilterMenu value={kinds} onChange={value=>{collapse();setKinds(value)}} period={{value:period,onChange:value=>{collapse();setPeriod(value)}}} sections={[{key:'kind',label:'類別',groups:[{key:'all',options:Object.entries(STORE_REPAIR_PRODUCTS).map(([value,label])=>({value,label}))}]}]}/>
    <CycleButton label="定期維護" options={EQUIPMENT_CARE} value={care} onChange={value=>{collapse();setCare(value)}}/>

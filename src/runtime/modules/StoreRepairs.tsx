@@ -1,3 +1,4 @@
+import { LIST_GATHER_MS } from "../../ui/forms/search-wait";
 import {Fragment,useCallback,useEffect,useRef,useState,type FormEvent} from "react";
 import {apiRequest} from "../../api/client";
 import {Loading} from "../../ui/feedback/Loading";
@@ -67,7 +68,7 @@ export function StoreRepairs(){
   const data=await request<StoreRepair[]>("?q="+encodeURIComponent(q)+periodQuery(period));
   if(serial.current===current)setRows(data);
  }catch(e){if(serial.current===current)reportError(e instanceof Error?e.message:"售後維修載入失敗")}finally{if(serial.current===current){setLoaded(true);setLoading(false)}}},[period,reportError]);
- useEffect(()=>{const timer=setTimeout(()=>{void load(search,!loaded)},search?250:0);return()=>{clearTimeout(timer);serial.current++}},[load,search]);
+ useEffect(()=>{const timer=setTimeout(()=>{void load(search,!loaded)},search?LIST_GATHER_MS:0);return()=>{clearTimeout(timer);serial.current++}},[load,search]);
  function apply(r:StoreRepair){setRows(old=>{const found=old.some(x=>x.id===r.id);return found?old.map(x=>x.id===r.id&&x.version<=r.version?r:x):[r,...old]});setRevision(v=>v+1)}
  async function run(task:()=>Promise<void>){if(mutating.current)return;mutating.current=true;setBusy(true);try{await task()}catch(e){reportError(e instanceof Error?e.message:"維修操作失敗")}finally{mutating.current=false;setBusy(false)}}
  function showWork(r:StoreRepair,step:StoreRepairStep,mode:"advance"|"date"){
@@ -120,7 +121,7 @@ export function StoreRepairs(){
       <button type="button" role="menuitem" className="cy-op-button compact" onClick={()=>{setPrintMenu(null);void print(r,"card")}}>資訊卡</button></div>:null}</>};
  if(!loaded)return <Loading/>;
  return <div className="cy-store-orders cy-store-repairs"><FeedbackBanner message={message} tone={feedbackTone}/>
-  <ListTools wide create={{label:"新增維修",onClick:()=>setForm(draft())}} search={{value:search,onChange:setSearch,label:"搜尋售後維修",placeholder:compact?"客戶、電話、型號、機號":"客戶、電話、LINE、型號、機號、故障、寄送編號"}} count={visible.length}
+  <ListTools wide create={{label:"新增維修",onClick:()=>setForm(draft())}} search={{value:search,onChange:setSearch,label:"搜尋售後維修",placeholder:compact?"客戶、電話、型號、機號":"客戶、電話、LINE、型號、機號、故障、寄送編號",wait:true}} count={visible.length}
    extra={<button type="button" className="cy-op-button" aria-label="列印設定" title="列印設定" disabled={busy} onClick={()=>void run(async()=>setPrintSettings(await request<StoreRepairPrintSettings>("/print-settings")))}>{Icons.settings}{compact?null:" 列印設定"}</button>}>
    <FilterMenu value={picked} onChange={next=>{if(compact)setPicked(next)}} period={{value:period,onChange:setPeriod}} sections={compact?[statusSection(statusOptions,counts)]:[]}/>
    <CycleButton label="維修單範圍" options={STORE_LIST_SCOPES} value={openOnly?"open":"all"} onChange={value=>{setOpenOnly(value==="open");setPicked([])}}/>

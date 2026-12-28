@@ -21,7 +21,7 @@ import { ModuleSections } from "../../ui/mobile/ModuleSections";
 import { ActionBar } from "../../ui/mobile/ActionBar";
 import { OverflowMenu } from "../../ui/mobile/OverflowMenu";
 import { FilterMenu } from "../../ui/data/FilterMenu";
-import { ListTools } from "../../ui/data/ListTools";
+import {ListTools, CycleButton} from "../../ui/data/ListTools";
 import { ResultRow } from "../../ui/data/ResultRow";
 import { Dialog } from "../../ui/overlays/Dialog";
 import { IconButton } from "../../ui/actions/IconButton";
@@ -44,6 +44,10 @@ import {EntryFields} from "../../ui/forms/EntryFields";
 import {HrSalaryPanel,type SalaryView} from './HrPayrollPanel';
 
 const ROOT = "/api/business/hr";
+/** 「僅顯示在職」列的狀態：含試用；留職停薪與離職要切到「顯示全部」。 */
+const EMPLOYED: readonly HrStatus[] = ["probation", "active"];
+const EMPLOYED_SCOPES = [{ value: "employed", label: "僅顯示在職" }, { value: "all", label: "顯示全部" }] as const;
+const outsideEmployed = (value: string) => value.startsWith("s:") && !EMPLOYED.includes(value.slice(2) as HrStatus);
 const statusLabels: Record<HrStatus, string> = { probation: "試用", active: "在職", leave: "留職停薪", terminated: "離職" };
 const statusTone = (status: HrStatus) => status === "active" ? "success" as const
   : status === "probation" ? "info" as const : status === "leave" ? "warning" as const : "neutral" as const;
@@ -157,8 +161,12 @@ export function HrOperationalPage() {
   const [query, setQuery] = useState("");
   // 沒勾狀態時只列試用、在職；留職停薪與離職要勾了才列。門市、僱用型態由伺服器依今天的有效值比對。
   const [filter, setFilter] = useState<string[]>([]);
+  const [scope, setScope] = useState<"employed" | "all">("employed");
+  // 按鈕與「篩選」的狀態不互相矛盾：勾了離職或留職停薪就切到「顯示全部」，切回「僅顯示在職」就取消那些勾選。
+  const changeFilter = (next: string[]) => { setFilter(next); if (next.some(outsideEmployed)) setScope("all"); };
+  const changeScope = (next: "employed" | "all") => { setScope(next); if (next === "employed") setFilter(current => current.filter(value => !outsideEmployed(value))); };
   const picked = (prefix: string) => filter.filter(value => value.startsWith(prefix)).map(value => value.slice(2)).join(",");
-  const statusFilter = picked("s:") || "probation,active", storeFilter = picked("t:"), typeFilter = picked("e:");
+  const statusFilter = picked("s:") || (scope === "employed" ? EMPLOYED.join() : ""), storeFilter = picked("t:"), typeFilter = picked("e:");
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [detail, setDetail] = useState<EmployeeDetail | null>(null);
   const [leave, setLeave] = useState<AnnualLeavePeriod[]>([]);
@@ -498,13 +506,14 @@ export function HrOperationalPage() {
     <FeedbackBanner message={message} tone={messageTone} />
     <div className="cy-md cy-hr-workspace" data-pane={pane.pane}>
       <section className="cy-op-panel cy-md-list" aria-label="人事清單">
-        <ListTools create={{label:"＋ 新增員工",disabled:busy,onClick:()=>void startCreate()}} search={{value:query,onChange:setQuery,label:"搜尋員工",placeholder:"員工編號、姓名"}}
+        <ListTools create={{label:"＋ 新增員工",disabled:busy,onClick:()=>void startCreate()}} search={{value:query,onChange:setQuery,label:"搜尋員工",placeholder:"員工編號、姓名", wait: true }}
           count={rows.length} hasMore={nextCursor!==null} loading={loadingList}>
-          <FilterMenu value={filter} onChange={setFilter} sections={[
+          <FilterMenu value={filter} onChange={changeFilter} sections={[
             {key:"status",label:"狀態",groups:[{key:"all",options:(Object.keys(statusLabels) as HrStatus[]).map(code=>({value:"s:"+code,label:statusLabels[code],view:<StatusChip tone={statusTone(code)}>{statusLabels[code]}</StatusChip>}))}]},
             {key:"store",label:"門市",groups:[{key:"all",options:stores.filter(x=>x.is_active!==0).map(x=>({value:"t:"+x.id,label:x.name}))}]},
             {key:"type",label:"僱用型態",groups:[{key:"all",options:(["full","half","casual"] as const).map(code=>({value:"e:"+code,label:TYPE_LABELS[code]}))}]},
           ]}/>
+          <CycleButton label="在職狀態" options={EMPLOYED_SCOPES} value={scope} onChange={changeScope} />
         </ListTools>
         <div className="cy-op-list">
           {rows.map(row=><ResultRow key={row.id} lead={row.employee_no} leadKind="employee" name={row.name} person extra={row.store_name??undefined} extraTitle={row.store_name??undefined}
