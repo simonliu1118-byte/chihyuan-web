@@ -71,6 +71,10 @@ test("商品：畫面上的搜尋與篩選和原本的資料庫查詢逐一相�
       const actual = code.filterItems(rows, { q: query.q ?? "", erpCategories: query.erpCategories ?? [], nameTags: query.nameTags ?? [], tags }).map(row => row.id);
       assert.deepEqual(actual, expected, JSON.stringify(query)); if (expected.length) found++;
     }
+    for (const q of ["舊號", "N1"]) {
+      assert.deepEqual(await everything(repository, { q }), [], "舊品號與預定品號暫時不可搜尋：" + q);
+      assert.deepEqual(code.filterItems(rows, { q, erpCategories: [], nameTags: [], tags }), []);
+    }
     assert.ok(found > 250, "大部分條件有結果：" + found);
     const lookups = new code.BusinessLookupService(f.env.DB), full = await lookups.itemLookups({}), light = await lookups.itemLookups({}, false), options = code.itemListOptions(rows, tags);
     assert.deepEqual(options.erpCategories, full.erpCategories.map(row => ({ ...row }))); assert.deepEqual(options.nameTagsInUse.sort(), [...full.nameTagsInUse].sort());

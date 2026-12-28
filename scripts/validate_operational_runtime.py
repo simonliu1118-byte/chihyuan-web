@@ -105,12 +105,10 @@ def main() -> int:
     for token in [
         "validateConversions",
         "refreshItemMaster",
-        "loadItemNumberHistory",
         "updateItem",
         "costTaxMode",
         "clinicPrice",
         "修改網站欄位",
-        "歷史品號",
     ]:
         if token not in item:
             raise AssertionError(f"missing D1 Item operational behavior: {token}")

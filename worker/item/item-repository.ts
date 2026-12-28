@@ -181,17 +181,9 @@ export class ItemRepository {
         OR i.spec LIKE ? ESCAPE '\\'
         OR i.erp_category_name LIKE ? ESCAPE '\\'
         OR i.erp_barcode LIKE ? ESCAPE '\\'
-        OR i.planned_item_no LIKE ? ESCAPE '\\'
         OR c.name LIKE ? ESCAPE '\\'
-        OR EXISTS (
-          SELECT 1
-            FROM item_number_history AS inh
-           WHERE inh.item_id = i.id
-             AND inh.is_searchable = 1
-             AND inh.item_no LIKE ? ESCAPE '\\'
-        )
       )`);
-      params.push(like, like, like, like, like, like, like, like);
+      params.push(like, like, like, like, like, like);
     }
 
     const categoryId = optionalPositive(query.itemCategoryId);

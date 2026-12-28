@@ -128,7 +128,7 @@ export function ItemSheet({item,draft,editing,busy,photoBox,photoEditor,canViewC
  const batchRaw=erp("批號管理").trim(),batchManaged=!!batchRaw&&!batchRaw.startsWith("N");
 
  const master=<div className="cy-item-master">
-  <Cell label="品號" tag={item.plannedItemNo?<span className="cy-item-newno" aria-label="新品號（預定）">{"新 "+item.plannedItemNo}</span>:undefined}>
+  <Cell label="品號">
    {text(item.itemNo,true)}</Cell>
   <Cell label="單位">{text(base)}</Cell>
   <ConversionCell summary={conversionText} editing={editing} busy={busy} baseUnit={base} rows={conversions}

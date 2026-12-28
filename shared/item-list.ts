@@ -11,15 +11,15 @@ export interface ItemListRow {
   categoryName: string | null;
   isActive: boolean;
   deleted: boolean;
-  /** 已轉小寫、可搜尋的內容：品號（含舊品號、預定品號）、品名、規格、分類、條碼。 */ search: readonly string[];
+  /** 已轉小寫、可搜尋的內容：現行品號、品名、規格、分類、條碼。預定品號與舊品號暫時隱藏，不可搜尋（使用者 2026-12-29）。 */ search: readonly string[];
 }
 
 /** 順序與 worker/lists/list-snapshot.ts 的 items 欄位一致。 */
 export function itemListRow(raw: unknown): ItemListRow {
-  const [id, itemNo, name, spec, categoryCode, erpCategory, barcode, planned, active, deleted, oldNumbers, siteCategory] = raw as
+  const [id, itemNo, name, spec, categoryCode, erpCategory, barcode, , active, deleted, , siteCategory] = raw as
     [number, string, string, string | null, string | null, string | null, string | null, string | null, number, number, string[], string | null];
   return { id, itemNo, name, categoryCode, categoryName: erpCategory ?? siteCategory, isActive: active === 1, deleted: deleted === 1,
-    search: [itemNo, name, spec, erpCategory, barcode, planned, siteCategory, ...oldNumbers].filter((value): value is string => Boolean(value)).map(asciiLower) };
+    search: [itemNo, name, spec, erpCategory, barcode, siteCategory].filter((value): value is string => Boolean(value)).map(asciiLower) };
 }
 
 export function itemRowFromSummary(row: ItemSummary): ItemListRow {

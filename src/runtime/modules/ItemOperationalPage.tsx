@@ -58,7 +58,6 @@ import { ApiClientError } from "../../api/client";
 import {
   loadItemDetail,
   loadItemLookups,
-  loadItemNumberHistory,
   loadItemPriceHistory,
   loadItemPlatforms,
   searchItems,
@@ -143,7 +142,6 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
   const [searchedRows, setSearchedRows] = useState<readonly ItemSummary[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [selected, setSelected] = useState<ItemDetail | null>(null);
-  const [numberHistory, setNumberHistory] = useState<Awaited<ReturnType<typeof loadItemNumberHistory>>>([]);
   const [priceHistory,setPriceHistory]=useState<Awaited<ReturnType<typeof loadItemPriceHistory>>>([]);
   const [historyOpen,setHistoryOpen]=useState(false);
   const [erpHistoryOpen,setErpHistoryOpen]=useState(false);
@@ -211,8 +209,6 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
   const [showInvalid, setShowInvalid] = useState(false);
   const [defectLoading, setDefectLoading] = useState(false);
   const [quoteSummary, setQuoteSummary] = useState<ItemQuoteSummary | null>(null);
-  // The current number has no validTo; only retired numbers are listed as 曾用品號.
-  const previousNumbers = numberHistory.filter(row => row.validTo);
   const [quoteQuery, setQuoteQuery] = useState("");
   const [quoteCustomer, setQuoteCustomer] = useState<CustomerSummary | null>(null);
 
@@ -329,7 +325,6 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
   useEffect(() => {
     if (selectedId == null) {
       setSelected(null);
-      setNumberHistory([]);
       setPriceHistory([]);
       return;
     }
@@ -360,10 +355,9 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
   useEffect(()=>{
     if (!historyOpen || selectedId==null) return;
     let current=true;
-    setNumberHistory([]);
     setPriceHistory([]);
-    void Promise.all([loadItemNumberHistory(selectedId,100),loadItemPriceHistory(selectedId)])
-      .then(([numbers,prices])=>{if(current){setNumberHistory(numbers);setPriceHistory(prices)}})
+    void loadItemPriceHistory(selectedId)
+      .then(prices=>{if(current)setPriceHistory(prices)})
       .catch(error=>{if(current)reportError(errorMessage(error))});
     return ()=>{current=false};
   },[historyOpen,selectedId,refreshEpoch,reportError]);
@@ -578,11 +572,6 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
       onRefreshed={()=>setRefreshEpoch(n=>n+1)}/>:null}
     {selected&&historyOpen?<Dialog open title={"商品修改紀錄 — "+selected.itemNo} size="medium" onClose={()=>setHistoryOpen(false)}>
       <div className="cy-item-history-panel">
-       <h3>歷史品號</h3>
-       {numberHistory.filter(row=>row.validTo).length?<ul>
-        {numberHistory.filter(row=>row.validTo).map(row=><li key={row.id}>{row.itemNo}（{formatDate(row.validTo)} 更改）</li>)}
-       </ul>:<p>沒有歷史品號</p>}
-       <h3>商品異動</h3>
        {priceHistory.length?compact?<CompactTable label="商品異動" columns={[{key:"at",label:"時間",width:94},{key:"field",label:"欄位",width:74},{key:"before",label:"修改前"},{key:"after",label:"修改後"}]}
         rows={priceHistory.map(row=>({key:row.id,label:formatDateTime(row.occurredAt),cells:{at:formatDateTime(row.occurredAt)},
          lines:[...new Set([...Object.keys(row.before),...Object.keys(row.after)])].map(k=>({field:k,before:k in row.before?String(row.before[k]??"未設定"):"—",after:k in row.after?String(row.after[k]??"已刪除"):"—"}))}))}/>
@@ -598,7 +587,7 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
 
     <div className="cy-md cy-item-workspace" data-pane={pane.pane}>
       <section className="cy-op-panel cy-md-list" aria-label="商品清單">
-        <ListTools search={{ value: query, onChange: setQuery, label: "搜尋商品", placeholder: "品號(含舊品號)、品名、規格、分類、條碼", wait: fallback }}
+        <ListTools search={{ value: query, onChange: setQuery, label: "搜尋商品", placeholder: "品號、品名、規格、分類、條碼", wait: fallback }}
           count={fallback ? rows.length : list.total} hasMore={fallback && paging.hasMore} loading={loadingList}>
           <FilterMenu label="分類" sections={categorySections} value={categoryFilter} onChange={setCategoryFilter}/>
           <FilterMenu label="標籤" sections={tagSections} value={tagFilter} onChange={setTagFilter}/>

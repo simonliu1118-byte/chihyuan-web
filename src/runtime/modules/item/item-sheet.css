@@ -23,7 +23,6 @@
 .cy-item-cell.span4{grid-column:span 4}
 .cy-item-cell.desc{grid-column:5;grid-row:1/span 5}
 .cy-item-cell-head{display:flex;align-items:center;justify-content:space-between;gap:6px;height:28px;padding:0 9px;box-sizing:border-box;background:var(--cy-surface-muted);color:var(--cy-text-muted);font-size:var(--cy-fs-sm);font-weight:600;white-space:nowrap;border-bottom:1px solid var(--cy-border)}
-.cy-item-newno{font-family:var(--cy-font-mono);font-size:var(--cy-fs-xs);font-weight:500;color:var(--cy-text);padding:0 6px;line-height:18px;border:1px solid var(--cy-border);border-radius:5px;background:var(--cy-surface)}
 .cy-item-cell-body{display:flex;align-items:center;gap:6px;height:36px;box-sizing:border-box;padding:0 9px;min-width:0;overflow:hidden;white-space:nowrap}
 .cy-item-cell-body.spread{justify-content:space-between}
 .cy-item-cell-body.edit{padding:0}
