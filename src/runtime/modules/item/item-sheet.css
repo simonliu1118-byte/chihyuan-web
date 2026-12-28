@@ -158,3 +158,5 @@
  .cy-item-card.cost .cy-item-line{grid-template-columns:8.5em minmax(0,1fr)}
  .cy-item-line{height:36px}
   }
+/* The 批號庫存 dialog opens from inside a header cell; it must not inherit the header weight. */
+.cy-item-cell-head .cy-dialog-description,.cy-item-cell-head .cy-dialog-body{font-weight:400}
