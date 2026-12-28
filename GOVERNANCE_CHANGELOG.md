@@ -1,5 +1,10 @@
 # CY Web Governance Changelog
 
+## 1.1.40 — 2026/12/28
+
+- 同步 CYID 契約鏡像 `docs/contracts/cyid/`（CYapps #749：CYID 0.7.0，唯讀帳號紀錄 `account-log`，consumer 契約 1.7.0 §17.3，向下相容）。
+- `CYID_CONSUMER_VERSION` 1.6.0 → 1.7.0：CY Web V0.34.47 起異動紀錄的「帳號紀錄」頁籤使用此接口。
+
 ## 1.1.39 — 2026/12/27
 
 - 同步 CYID 契約鏡像 `docs/contracts/cyid/`（CYapps #731：CYID 0.6.0，共用左邊目錄 `<cy-side-nav>` 與深淺色切換 `<cy-theme-switch>`，consumer 契約 1.6.0，向下相容）。
