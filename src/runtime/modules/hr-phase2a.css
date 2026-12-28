@@ -191,8 +191,8 @@ td.hr-sheet-cell>textarea.cy-sheet-input{min-height:64px}
 .hr-roster-sign-line{flex:1;border-bottom:1px solid #333;height:6mm}
 .hr-roster-print-sheet .hr-roster-text-block{padding:2.5mm 3mm 3mm;font-size:calc(13px * var(--hr-roster-print-density))}
 .hr-roster-print-sheet .hr-roster-text-block+.hr-roster-text-block{border-left:1px solid #888}
-.hr-roster-print-sheet .hr-roster-text-block.hr-roster-sign-block{grid-column:1/-1;display:flex;align-items:flex-end;gap:5mm;padding-block:2mm 3mm;border-left:0;border-top:1px solid #888}
-.hr-roster-print-sheet .hr-roster-sign-block .hr-roster-text-head{min-height:0;margin:0;padding:0;line-height:1.5}
+.hr-roster-print-sheet .hr-roster-text-block.hr-roster-sign-block{grid-column:1/-1;display:flex;align-items:flex-start;gap:5mm;padding-block:2mm 3mm;border-left:0;border-top:1px solid #888}
+.hr-roster-print-sheet .hr-roster-sign-block .hr-roster-text-head{min-height:6mm;align-items:flex-end;margin:0;padding:0;line-height:1.5}
 .hr-roster-print-sheet .hr-roster-text-head h3{font-size:calc(14px * var(--hr-roster-print-density))}
 .hr-roster-print-sheet .hr-roster-note-item.is-empty{display:none}
 .hr-roster-print-sheet .hr-roster-note-item{grid-template-columns:1.6em minmax(0,1fr);height:auto;min-height:0;border:0;padding-block:1px;font-size:inherit;line-height:1.45}

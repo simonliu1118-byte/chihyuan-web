@@ -5,9 +5,9 @@ const MAX_BLANK_ROWS = 20;
 /** 注意事項 is printed at the on-screen size so its lines break where they do on screen; a wider font may go down to 13px. */
 const RULES_SIZE = 14, RULES_MIN_SIZE = 13;
 
-/** 月結後印「最終版」供員工簽名；尚未月結只是「預覽」。 */
-export const rosterPrintTitle = (storeName: string, month: string, closed: boolean) =>
-  `${storeName} ${month.slice(0, 4)}年${Number(month.slice(5))}月 班表（${closed ? "最終版" : "預覽"}）`;
+/** 只有還沒確認的班表標「預覽」；已確認、已月結都不加字（使用者 2026-12-28）。 */
+export const rosterPrintTitle = (storeName: string, month: string, draft: boolean) =>
+  `${storeName} ${month.slice(0, 4)}年${Number(month.slice(5))}月 班表${draft ? "（預覽）" : ""}`;
 
 /**
  * Builds the one-page A4 copy of the roster. Staff rows keep a normal height; any height left on the

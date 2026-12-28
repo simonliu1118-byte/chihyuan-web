@@ -49,7 +49,7 @@ export function HrMonthCloseButton({storeId,month,closed,disabled,onChanged}:{st
      rows={state.blockers.map((b,i)=>({key:i,label:b.name,cells:{name:b.name,date:slash(b.date).slice(5),what:b.message}}))}/>
     :<div className="cy-op-table-wrap"><table className="cy-op-table cy-rt" aria-label="月結鎖定阻擋項目"><thead><tr><th>員工</th><th>日期</th><th>問題</th></tr></thead>
     <tbody>{state.blockers.map((b,i)=><tr key={i}><td data-label="員工" data-priority="title">{b.name}</td><td data-label="日期" className="cy-nowrap">{slash(b.date)}</td><td data-label="問題">{b.message}</td></tr>)}</tbody></table></div>
-    :state?<p>{label} 的班表、出勤與請假已確認無待處理事項。月結鎖定後這個月就不能再修改，並可列印最終版班表。</p>
+    :state?<p>{label} 的班表、出勤與請假已確認無待處理事項。月結鎖定後這個月就不能再修改，列印的班表會有員工簽名欄。</p>
     :busy?<p>檢查中…</p>:null}
   </Dialog>
   <Dialog open={mode==="reopen"} size="small" showCloseButton={false} dismissible={!busy} title={"解除月結 "+label} onClose={shut}

@@ -164,14 +164,14 @@ test('confirming payroll needs the month closed for the employee store; draft ca
  }finally{f.sql.close();}
 });
 
-test('print title switches between 最終版 and 預覽; the print copy keeps 備註 and adds an 員工簽名 block below the table', () => {
- assert.equal(rosterPrintTitle('志遠高雄門市','2026-11',true),'志遠高雄門市 2026年11月 班表（最終版）');
- assert.equal(rosterPrintTitle('志遠高雄門市','2026-11',false),'志遠高雄門市 2026年11月 班表（預覽）');
+test('only an unconfirmed roster prints 預覽; the print copy keeps 備註 and has the 員工簽名 row only after 月結', () => {
+ assert.equal(rosterPrintTitle('志遠高雄門市','2026-11',true),'志遠高雄門市 2026年11月 班表（預覽）');
+ assert.equal(rosterPrintTitle('志遠高雄門市','2026-11',false),'志遠高雄門市 2026年11月 班表');
  const panel=readFileSync('src/runtime/modules/HrRosterPanel.tsx','utf8'),css=readFileSync('src/runtime/modules/hr-phase2a.css','utf8');
- assert.match(panel,/rosterPrintTitle\(data\.store\.name,month,closed\)/);
+ assert.match(panel,/rosterPrintTitle\(data\.store\.name,month,!closed&&!confirmed\)/);
  assert.match(panel,/<th rowSpan=\{2\} className="hr-note-head">備註<\/th><\/tr>/);
  assert.doesNotMatch(panel+css,/hr-print-sign|hr-col-sign/);
- assert.match(panel,/className="hr-roster-text-block hr-roster-sign-block print-only" aria-label="員工簽名"/);
+ assert.match(panel,/\{closed\?<section className="hr-roster-text-block hr-roster-sign-block print-only" aria-label="員工簽名"/);
  assert.match(panel,/shownEmployees\.map\(e=><div className="hr-roster-sign-item"/);
  assert.match(css,/\.hr-roster-print-sheet \.hr-roster-text-block\.hr-roster-sign-block\{grid-column:1\/-1;display:flex/);
  // 月結後格子不開窗、備註唯讀；月結／解除月結按鈕在標題列。
