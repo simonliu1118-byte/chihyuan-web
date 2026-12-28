@@ -632,7 +632,8 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
               <div className="cy-record-actions">
                 <button type="button" className="cy-op-button" disabled={busy||refreshing} aria-busy={refreshing||undefined}
                   onClick={()=>void refreshErp()}>{refreshing?"更新中…":"立即更新"}</button>
-                {compact?<OverflowMenu items={[{label:"修改紀錄",onClick:()=>setHistoryOpen(true)}]}/>:<>
+                {compact?<OverflowMenu items={[{label:"歷史異動",onClick:()=>{}},{label:"修改紀錄",onClick:()=>setHistoryOpen(true)}]}/>:<>
+                  <button type="button" className="cy-op-button" disabled={busy||refreshing}>歷史異動</button>
                   <button type="button" className="cy-op-button" disabled={busy||refreshing} onClick={startEdit}>修改網站欄位</button>
                   <button type="button" className="cy-op-button" disabled={busy} onClick={()=>setHistoryOpen(true)}>修改紀錄</button>
                 </>}

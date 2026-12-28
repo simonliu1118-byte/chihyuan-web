@@ -1,3 +1,4 @@
+import {formatDate} from "../../../ui/foundation/format";
 import {CompactTable} from "../../../ui/data/CompactTable";
 import {useCompactLayout} from "../../../ui/foundation/useCompactLayout";
 import { useState, type ReactNode } from "react";
@@ -5,6 +6,8 @@ import {ITEM_FEE_CATEGORY_PLATFORMS,type ItemPlatformFeeSelection} from '../../.
 import type {ItemDetail,ItemCostTaxMode,ItemUnitConversionInput,ItemWholesalePrice,ItemOnlinePrice,ItemWebPlatform} from "../../../../shared/item";
 import { ERP_PROFILE_GROUPS, erpProfileValue } from "../../../../shared/item-erp-sync";
 import {RecordSheet,type SheetCell,type SheetRow} from "../../../ui/forms/RecordSheet";
+import {Dialog} from "../../../ui/overlays/Dialog";
+import {ErpQueryRows} from "../ErpQueryRows";
 import {Field} from "../../../ui/forms/Field";
 import {IconButton} from "../../../ui/actions/IconButton";
 import {Icons} from "../../../ui/actions/icons";
@@ -78,6 +81,7 @@ export function ItemSheet({item,draft,editing,busy,photoBox,photoEditor,canViewC
  onPatch:(partial:Partial<ItemSheetDraft>)=>void;
 }){
  const compact=useCompactLayout();
+ const [batchOpen,setBatchOpen]=useState(false);
  const source=editing?draft:item;
  if(!source||!item)return null;
  const base=source.baseUnit;
@@ -106,6 +110,11 @@ export function ItemSheet({item,draft,editing,busy,photoBox,photoEditor,canViewC
  const categoryName=(code:string,name:string,fallback?:string|null)=>joined(code,name||fallback);
  const conversionText=conversions.map(row=>row.fromUnit+"="+row.quantity+row.toUnit).join("　");
 
+ const batchRaw=erp("批號管理").trim(),batchManaged=!!batchRaw&&!batchRaw.startsWith("N");
+ const batchText=batchRaw.replace(/^[A-Za-z0-9]+\s*[:：.．]\s*/,"")+(batchManaged&&Number(erp("有效天數"))>0?`（${Number(erp("有效天數")).toLocaleString()} 天）`:"");
+ const batches=((item as any).erpBatches??[]) as {no:string;qty:string;inDate:string;expiry:string}[];
+ const nearestExpiry=batches.filter(b=>Number(b.qty)>0&&b.expiry).map(b=>b.expiry).sort()[0];
+
  const master=<div className="cy-item-master">
   <Cell label="品號" tag={item.plannedItemNo?<span className="cy-item-newno" aria-label="新品號（預定）">{"新 "+item.plannedItemNo}</span>:undefined}>
    {text(item.itemNo,true)}</Cell>
@@ -121,6 +130,9 @@ export function ItemSheet({item,draft,editing,busy,photoBox,photoEditor,canViewC
   <Cell label="商品分類">{text(categoryName(erp("商品分類"),erp("商品分類名稱"),item.category?.name??item.erpCategoryName))}</Cell>
   <Cell label="會計分類">{text(categoryName(erp("會計分類"),erp("會計分類名稱")))}</Cell>
   <Cell label="POS 分類">{text(categoryName(erp("POS分類"),erp("POS分類名稱")))}</Cell>
+  <Cell label="批號管理" className="span2">{text(batchText)}</Cell>
+  <Cell label="有效日期" className="span2"><div className="cy-item-cell-body spread"><span className="cy-nowrap">{nearestExpiry?formatDate(nearestExpiry):"—"}</span>
+   {batchManaged&&!editing?<button type="button" className="cy-op-button compact" onClick={()=>setBatchOpen(true)}>批號庫存</button>:null}</div></Cell>
   <Cell label="備註" editable className="span4">
    {editing?<div className="cy-item-cell-body edit">{input(draft!.notes,value=>onPatch({notes:value}),"備註")}</div>
     :<div className="cy-item-cell-body"><span className="cy-item-text" title={source.notes??undefined}>{source.notes||"—"}</span></div>}
@@ -236,6 +248,9 @@ export function ItemSheet({item,draft,editing,busy,photoBox,photoEditor,canViewC
   ...(canViewErpCost?[{label:"進價與成本",rows:chunk(costDetail,4)}]:[]),
  ];
  return <div className={"cy-item-erp-sheet"+(editing?" is-editing":"")}>
+   {batchOpen?<Dialog open size="medium" title={`批號庫存｜${item.itemNo}`} onClose={()=>setBatchOpen(false)}>
+    <ErpQueryRows label="批號庫存" tableMode="shared" columns={["批號","庫存數量","入庫日","有效日期"]} columnWidths={["auto","110px","130px","130px"]} numericColumns={[1]}
+     rows={batches.map(b=>[b.no,b.qty,b.inDate,b.expiry])}/></Dialog>:null}
    <section aria-label="基本資料"><div className="cy-item-section-head"><h3 className="cy-item-section-title">基本資料</h3>{editing?null:<span className="cy-item-editable-legend">▲ 可在網站修改</span>}</div>{master}{photoEditor}</section>
    <section aria-label="售價與成本"><h3 className="cy-item-section-title">售價與成本</h3>
     <div className="cy-item-cards">
