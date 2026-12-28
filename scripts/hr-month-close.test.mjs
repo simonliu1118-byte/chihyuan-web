@@ -173,7 +173,7 @@ test('print title switches between 最終版 and 預覽; the print copy keeps �
  assert.doesNotMatch(panel+css,/hr-print-sign|hr-col-sign/);
  assert.match(panel,/className="hr-roster-text-block hr-roster-sign-block print-only" aria-label="員工簽名"/);
  assert.match(panel,/shownEmployees\.map\(e=><div className="hr-roster-sign-item"/);
- assert.match(css,/\.hr-roster-print-sheet \.hr-roster-sign-block\{display:block\}/);
+ assert.match(css,/\.hr-roster-print-sheet \.hr-roster-text-block\.hr-roster-sign-block\{grid-column:1\/-1;display:flex/);
  // 月結後格子不開窗、備註唯讀；月結／解除月結按鈕在標題列。
  assert.match(panel,/const locked=closed\|\|\(confirmed&&!amending\)/);assert.match(panel,/function open\(id:number,d:string\)\{if\(locked\)return;/);
  assert.match(panel,/<HrMonthCloseButton /);assert.match(panel,/已月結/);

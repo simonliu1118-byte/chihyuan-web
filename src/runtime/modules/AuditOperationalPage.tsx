@@ -6,7 +6,7 @@ import { DateInput } from "../../ui/forms/DateInput";
 import { Loading } from "../../ui/feedback/Loading";
 import { SegmentedControl } from "../../ui/primitives/SegmentedControl";
 import { useFeedbackMessage } from "../../ui/feedback/FeedbackProvider";
-import { formatDate, formatDateTimeMs, formatPerson } from "../../ui/foundation/format";
+import { formatDate, formatDateTimeSeconds, formatPerson } from "../../ui/foundation/format";
 import { taipeiToday } from "../../../shared/erp-query-history";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { loadAudit, loadSettings, type AuditEvent, type AuditActor } from "../api/settings-audit-client";
@@ -160,11 +160,11 @@ export function ChangeLogList({role,customerId}:{
     {error?<div role="alert" className="cy-op-notice danger">{error}</div>:null}
     <section className={customerId?"cy-change-log-list":"cy-op-panel cy-change-log-list"} aria-label="異動清單">
       {loading?<Loading/>:<>
-        {rows.length?compact?<CompactTable label="異動紀錄" columns={[{key:"at",label:"時間",width:106},{key:"who",label:"人員",width:52},{key:"action",label:"動作",width:70},{key:"target",label:"對象"}]}
+        {rows.length?compact?<CompactTable label="異動紀錄" columns={[{key:"at",label:"時間",width:94},{key:"who",label:"人員",width:52},{key:"action",label:"動作",width:70},{key:"target",label:"對象"}]}
           rows={rows.map(item=>{
             const changes=item.entityType==="erp_item_query"?[]:auditChanges(item,lookups),name=recordName(item),expandable=changes.length>0;
             return {key:item.id,label:auditSentence(item,lookups),expanded:open.has(item.id),onToggle:expandable?()=>toggle(item.id):undefined,onSelect:expandable?()=>toggle(item.id):undefined,
-              cells:{at:formatDateTimeMs(item.occurredAt),who:who(item),action:item.entityType==="erp_item_query"?"ERP 查詢":actionLabel(item.action,item.entityType),
+              cells:{at:formatDateTimeSeconds(item.occurredAt),who:who(item),action:item.entityType==="erp_item_query"?"ERP 查詢":actionLabel(item.action,item.entityType),
                 target:item.entityType==="erp_item_query"?auditSentence(item,lookups):name===entityLabel(item.entityType)?"—":name},
               expansion:expandable?<>{changes.length?<table><colgroup><col style={{width:84}}/><col/><col/></colgroup><thead><tr><th>欄位</th><th>改前</th><th>改後</th></tr></thead><tbody>{changes.map(row=><tr key={row.key}><td>{row.label}</td><td>{row.before}</td><td>{row.after}</td></tr>)}</tbody></table>:null}</>:undefined};})}/>
         :<div className="cy-change-log-wrap"><table className="cy-sheet-table cy-rt cy-change-log-table" aria-label="異動紀錄">
@@ -177,11 +177,11 @@ export function ChangeLogList({role,customerId}:{
             const name=recordName(item);
             const target=item.entityType==="erp_item_query"?auditSentence(item, lookups):name===entityLabel(item.entityType)?"—":name;
             return <Fragment key={item.id}>
-              <tr className={"cy-change-log-row"+(expanded?" open":"")} title={formatDateTimeMs(item.occurredAt)+"　"+who(item)+"　"+auditSentence(item, lookups)}
+              <tr className={"cy-change-log-row"+(expanded?" open":"")} title={formatDateTimeSeconds(item.occurredAt)+"　"+who(item)+"　"+auditSentence(item, lookups)}
                 onClick={()=>{if(expandable)toggle(item.id);}}>
                 <td data-label="展開" className="cy-change-log-toggle">{expandable?<ExpandToggle expanded={expanded} onToggle={()=>toggle(item.id)} label={auditSentence(item, lookups)}/>:null}</td>
                 <td data-label="項次" className="cy-sheet-seq">{index+1}</td>
-                <td data-label="時間" className="cy-nowrap"><span className="cy-sheet-value cy-change-log-time">{formatDateTimeMs(item.occurredAt)}</span></td>
+                <td data-label="時間" className="cy-nowrap"><span className="cy-sheet-value cy-change-log-time">{formatDateTimeSeconds(item.occurredAt)}</span></td>
                 <td data-label="人員"><span className="cy-sheet-value">{who(item)}</span></td>
                 <td data-label="動作" data-priority="title"><span className="cy-sheet-value">{item.entityType==="erp_item_query"?"ERP 查詢":actionLabel(item.action,item.entityType)}</span></td>
                 <td data-label="對象"><span className="cy-sheet-value">{target}</span></td>

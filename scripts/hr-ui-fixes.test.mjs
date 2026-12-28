@@ -281,3 +281,9 @@ test('法定級距: one table, one row per item (status and current version toge
  assert.doesNotMatch(s,/法定級距更新狀態|法定級距版本/);
  assert.match(s,/rows\.map\(r=><tr key=\{r\.kind\}>/);
 });
+
+test('列印班表的注意事項跟螢幕同字級同斷行，員工簽名橫排在下面（使用者 2026-12-28）',()=>{
+ const print=readFileSync(new URL('../src/runtime/modules/hr-roster-print.ts',import.meta.url),'utf8'),css=readFileSync(new URL('../src/runtime/modules/hr-phase2a.css',import.meta.url),'utf8');
+ assert.match(print,/rules\.scrollWidth/);assert.match(print,/RULES_SIZE = 14, RULES_MIN_SIZE = 13/);assert.match(css,/hr-roster-sign-block\{grid-column:1\/-1/);
+ assert.match(css,/\.hr-roster-rules\{display:block;font-size:calc\(var\(--hr-roster-print-rules,14px\)/);
+});

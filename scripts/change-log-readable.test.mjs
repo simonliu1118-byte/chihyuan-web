@@ -7,7 +7,7 @@ import { botCenterFixture } from "./test-support/bot-center-fixture.mjs";
 // 異動紀錄看得懂改了哪一筆、哪個欄位（V0.34.45，使用者 2026-12-28）。全部為合成資料。
 const load=async contents=>{const out=await build({stdin:{contents,resolveDir:process.cwd()},bundle:true,write:false,platform:"node",format:"esm"});
   return import("data:text/javascript;base64,"+Buffer.from(out.outputFiles[0].text).toString("base64"))};
-const L=await load('export * from "./src/runtime/modules/change-log-labels";export {formatDateTimeMs} from "./src/ui/foundation/format";');
+const L=await load('export * from "./src/runtime/modules/change-log-labels";export {formatDateTimeSeconds} from "./src/ui/foundation/format";');
 const server=await load('export {handleSettingsAuditRoute} from "./worker/http/settings-audit-routes";export {AuditService} from "./worker/audit/audit-service";export {handleOrderingRoute} from "./worker/http/ordering-routes";');
 const event=over=>({id:1,entityType:"item",entityKey:"1",action:"item.price.changed",actor:null,actorEmployeeId:null,occurredAt:"2026-12-28T05:02:03.045Z",statusFrom:null,statusTo:null,requestId:null,before:null,after:null,metadata:null,...over});
 
@@ -82,7 +82,7 @@ test("價格欄位照原本的中文寫出來；平台編號換成平台名稱",
 });
 test("內部編號不顯示；時間到毫秒；維修進度只列這一步改的欄位",()=>{
   assert.deepEqual(L.auditChanges(event({entityType:"supplier",after:{sourceId:31,supplierNo:"B0001",siteNote:"備註"}})).map(x=>x.label),["供應商代號","網站備註"]);
-  assert.equal(L.formatDateTimeMs("2026-12-28T05:02:03.045Z"),"2026/12/28 13:02:03.045");
+  assert.equal(L.formatDateTimeSeconds("2026-12-28T05:02:03.045Z"),"2026/12/28 13:02:03");
   const repair=L.auditChanges(event({entityType:"store_repair",before:{customerName:"示範",status:"SENT",sendCarrier:"SELF",sendTracking:"A"},after:{step:"SENT",carrier:"POST",tracking:"A"}}));
   assert.deepEqual(repair.map(x=>[x.label,x.before,x.after]),[["貨運","自送","郵局"],["步驟","—","送廠維修"]]);
 });

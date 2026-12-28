@@ -30,12 +30,12 @@ export function formatDateTime(value: string | number | Date | null | undefined)
   return `${p.year}/${p.month}/${p.day} ${p.hour}:${p.minute}`;
 }
 
-/** Audit time with seconds and milliseconds, the finest the records keep. */
-export function formatDateTimeMs(value: string | number | Date | null | undefined): string {
+/** Audit time to the second; the record itself keeps milliseconds. */
+export function formatDateTimeSeconds(value: string | number | Date | null | undefined): string {
   const date = value == null || value === "" ? null : printable(value);
   if (!date) return formatDateTime(value);
-  // Taipei is a whole number of hours from UTC, so seconds and milliseconds are the same.
-  return `${formatDateTime(date)}:${String(date.getUTCSeconds()).padStart(2, "0")}.${String(date.getUTCMilliseconds()).padStart(3, "0")}`;
+  // Taipei is a whole number of hours from UTC, so the seconds are the same.
+  return `${formatDateTime(date)}:${String(date.getUTCSeconds()).padStart(2, "0")}`;
 }
 
 /** Shared display-only member label. CYID remains the source of identity and names. */
