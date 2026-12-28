@@ -334,7 +334,7 @@ export function HrRosterPanel() {
     {rejected?null:<button type="button" className="cy-op-button" disabled={loading||autoBusy} onClick={()=>void submit([x])}>核准</button>}</p>)}
    {pending.length?<button type="button" className="cy-op-button primary" disabled={loading||autoBusy} onClick={()=>void submitAmended(pending)}>核准並儲存</button>:null}
   </div>:null}
-  {data?<><h2 ref={printTitle} className="hr-roster-print-title cy-visually-hidden">{rosterPrintTitle(data.store.name,month,closed)}</h2>
+  {data?<><h2 ref={printTitle} className="hr-roster-print-title cy-visually-hidden">{rosterPrintTitle(data.store.name,month,!closed&&!confirmed)}</h2>
    <div className="hr-roster-scroll cy-mobile-matrix" role="region" aria-label="月排班表，可左右捲動" tabIndex={0}><table ref={printTable} className="hr-roster-table"><colgroup><col className="hr-col-title"/><col className="hr-col-name"/>{dates.map(d=><col key={d}/>)}<col className="hr-col-note"/></colgroup><thead><tr><th rowSpan={2}>職稱</th><th rowSpan={2}>人員姓名</th>
     {dates.map(d=><th key={d} title={holidays.get(d)??""} className={dayClass(d)}>{Number(d.slice(-2))}</th>)}
     <th rowSpan={2} className="hr-note-head">備註</th></tr><tr>{dates.map(d=><th key={d} className={dayClass(d)}>{weekdays[new Date(d+"T00:00:00Z").getUTCDay()]}</th>)}</tr></thead>
@@ -370,10 +370,10 @@ export function HrRosterPanel() {
       {data.ruleDefault!==rules&&month>=thisMonth&&!locked?<button type="button" className="hr-roster-text-link no-print" disabled={loading} title="人事設定的注意事項已變更，套用到這個月" onClick={()=>{updateRules(data.ruleDefault);void submit()}}>更新預設</button>:null}</div>
       <div className="hr-roster-rules">{rules}</div>
      </section>
-     {/* 列印版才有：員工在最終版班表上簽名認可（user 2026-12-11：簽名不佔表格欄位，備註欄保留）。 */}
-     <section className="hr-roster-text-block hr-roster-sign-block print-only" aria-label="員工簽名"><div className="hr-roster-text-head"><h3>員工簽名</h3></div>
+     {/* 列印版才有：已月結才印，員工在上面簽名認可（使用者 2026-12-28）。 */}
+     {closed?<section className="hr-roster-text-block hr-roster-sign-block print-only" aria-label="員工簽名"><div className="hr-roster-text-head"><h3>員工簽名</h3></div>
       <div className="hr-roster-sign-grid">{shownEmployees.map(e=><div className="hr-roster-sign-item" key={e.id}><span>{e.name}</span><span className="hr-roster-sign-line"/></div>)}</div>
-     </section>
+     </section>:null}
     </div></td></tr></tbody></table></div>
    {compAlerts.length?<div className="cy-op-panel no-print hr-comp-alerts"><h3>補休提醒</h3>{compAlerts.map(x=><p key={x}>{x}</p>)}</div>:null}
    {!rejected&&!dirty&&past.length?<div className="cy-op-panel no-print"><h3>違規清單</h3>{past.map((x,i)=><p key={i}>{nameOf(x.employeeId)}　{formatDate(x.from)}～{formatDate(x.to)}：{x.message}</p>)}</div>:null}
