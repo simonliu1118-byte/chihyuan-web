@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {build} from "esbuild";
 const out=await build({entryPoints:["src/ui/OrderingSourceChips.tsx"],bundle:true,write:false,platform:"node",format:"esm",tsconfigRaw:"{}",jsx:"transform",jsxFactory:"__jsx",banner:{js:"const __jsx=(type,props,...children)=>({type,props:{...props,children}});"},packages:"external",plugins:[{name:"stub",setup(b){
- b.onResolve({filter:/^react$/},()=>({path:"react",namespace:"stub"}));b.onLoad({filter:/.*/,namespace:"stub"},()=>({contents:"export const useState=v=>globalThis.__h.useState(v);export const useMemo=f=>f();export const useRef=current=>({current});"}));
+ b.onResolve({filter:/^react$/},()=>({path:"react",namespace:"stub"}));b.onLoad({filter:/.*/,namespace:"stub"},()=>({contents:"export const useState=v=>globalThis.__h.useState(v);export const useMemo=f=>f();export const useEffect=()=>{};export const useRef=current=>({current});"}));
  b.onLoad({filter:/\.css$/},()=>({contents:"",loader:"js"}));}}]});
 const {OrderingSourceChips,VENDOR_CHIP_LIMIT}=await import("data:text/javascript;base64,"+Buffer.from(out.outputFiles[0].text).toString("base64"));
 const walk=n=>!n||typeof n!=="object"?[]:[n,...[n.props?.children].flat(Infinity).flatMap(walk)];
