@@ -4,7 +4,7 @@ import {readFileSync as read} from "node:fs";
 const hr=read("src/runtime/modules/HrOperationalPage.tsx","utf8");
 const erp=read("src/runtime/modules/ErpItemQueryPage.tsx","utf8");
 const restock=read("src/runtime/modules/RestockAssist.tsx","utf8");
-const receivable=read("src/runtime/modules/ErpReceivableQuery.tsx","utf8");
+const receivable=read("src/runtime/modules/finance/ReceivablesTab.tsx","utf8");
 const bot=read("src/runtime/modules/BotCenterPage.tsx","utf8");
 const mobile=read("src/ui/mobile/mobile.css","utf8");
 const css=read("src/runtime/modules/hr-operational.css","utf8");

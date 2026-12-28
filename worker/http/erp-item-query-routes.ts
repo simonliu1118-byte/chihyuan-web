@@ -23,6 +23,7 @@ import {validateSyncResult,validateWriteResult,syncStatements,writeResultStateme
 import {stocktakeArchiveStatements} from "./stocktake-records";
 import type {StocktakeKnownSheet} from "../../shared/stocktake";
 import type {StocktakeWriteRow} from "../../shared/stocktake";
+import { receivableSnapshotStatements } from "../finance/erp-snapshots";
 import { salesHistoryStatements } from "./erp-sales-history";
 import { HistoryRangeError, daysInclusive, resolveDateRange, resolveHistoryRange, resolveRestockRange } from "../../shared/erp-query-history";
 import { erpNameContains, parseErpCode, parseErpNameKeyword, parseErpOrderNo } from "../../shared/erp-name-search";
@@ -87,7 +88,8 @@ const QUEUE_WAIT_MAX_MS = 3600000;
  * The Agent runs one query at a time, in the order they were sent (user 2026-10-27); the claim and
  * the queue the members see use the same order.
  */
-const QUEUE_ORDER = "(q.item_sync_run_id IS NOT NULL), q.created_at, q.id";
+// 每晚自動更新未收款和商品同步一樣，排在有人按的查詢後面。
+const QUEUE_ORDER = "(q.item_sync_run_id IS NOT NULL OR (q.query_type='RECEIVABLE' AND q.owner_member_id IS NULL)), q.created_at, q.id";
 const MASTER_REFRESH = "ITEM_MASTER_REFRESH";
 /** Seconds a query type takes when there is no recent query of it to go by (the queue's estimate). */
 const DEFAULT_SECONDS: Record<ErpQueryType, number> = {
@@ -1147,6 +1149,10 @@ async function agentRoutes(request: Request, env: ErpBridgeEnv, requestId: strin
           ? await completeSupplierSyncRun(env.DB,row.item_sync_run_id,row.keyword,"FAILED",error.message,body,completedAt) : [];
       }
     }
+    // 財務－未收款（V0.35.0）：查「全部」的結果整份存下來，每晚排程與有人按立即更新都走這裡。
+    if (row.query_type === "RECEIVABLE" && row.receivable_scope === "ALL")
+      itemSync = await receivableSnapshotStatements(env.DB, { status: result.status, truncated: result.truncated, error: result.errorMessage,
+        bills: parsedJson<{ bills?: ErpReceivableBill[] }>(result.resultJson)?.bills ?? [] }, completedAt);
     // A bad shelf code or an oversized sheet fails the sync with its reason, shown in the toast
     // (the sheet can then be ignored), instead of a 400 the Agent cannot act on.
     let syncStmts: D1PreparedStatement[] = [];

@@ -1,3 +1,4 @@
+import { PAYMENT_METHODS, RECEIPT_STATUS_LABELS } from "../../../shared/finance";
 import { CLOSED_AS_LABELS } from "../../../shared/ordering";
 import { STOCKTAKE_LABELS } from "../../../shared/stocktake";
 import { ITEM_NAME_TAG_KIND_LABELS } from "../../../shared/item-name-tag";
@@ -43,6 +44,8 @@ export const moreFields: Record<string, string> = {
 };
 /** The same key means different things in these records. */
 export const typeFields: Record<string, Record<string, string>> = {
+  finance_receipt:{method:"付款方式",receivedDate:"收款日期",accountTail:"帳號末五碼",checkNo:"票號",bank:"銀行",dueDate:"到期日",billNo:"結帳單號",message:"說明"},
+  finance_payable:{method:"付款方式",paidDate:"付款日期",payableNos:"應付單號"},
   store_blacklist:{name:"客戶姓名",action:"處置",reason:"理由",from:"原處置",to:"新處置"},
   store_repair:{date:"作業日期",closed_at:"結案時間",receivedDate:"送修日期"},
   item:{replaced:"更換張數",count:"目前張數"},
@@ -75,6 +78,7 @@ const DOCUMENT = { draft:"草稿",confirmed:"已確認",paid:"已付款",void:"�
 const RESULT = { GOOD:"無異常",BAD:"異常" };
 const BLACKLIST: Record<string, string> = STORE_BLACKLIST_ACTION_LABELS;
 /** Internal codes by field; `type.field` wins over `field`. */
+const PAY_METHODS = Object.fromEntries(PAYMENT_METHODS.map(m => [m.value, m.label]));
 export const codeLabels: Record<string, Record<string, string>> = {
   employment_type:CLOCK,employmentType:CLOCK,schedule_mode:SCHEDULE,成本稅別:TAX,costTaxMode:TAX,
   gender:{ M:"男",F:"女" },paymentType:{ monthly:"月薪",hourly:"時薪" },honorific:{ MR:"先生",MS:"小姐" },
@@ -84,6 +88,7 @@ export const codeLabels: Record<string, Record<string, string>> = {
   "hr_payroll.status":DOCUMENT,"hr_bonus.status":DOCUMENT,"statement.status":DOCUMENT,"item_name_tag.status":{ pending:"待確認",confirmed:"已確認" },
   "hr_employee.kind":{ "personnel-form":"人事資料表",photo:"照片" },"store_monthly_settings.kind":{ stores:"門市",items:"項目" },
   "store_order.status":STORE_ORDER_STATUS_LABELS,
+  "finance_receipt.method":PAY_METHODS,"finance_payable.method":PAY_METHODS,"finance_receipt.status":RECEIPT_STATUS_LABELS,
   "store_blacklist.action":BLACKLIST,"store_blacklist.from":BLACKLIST,"store_blacklist.to":BLACKLIST,
   "store_equipment.category":{ OTHER:"其他" },closedAs:CLOSED_AS_LABELS,分類:ITEM_NAME_TAG_KIND_LABELS,
   method:{ cash:"現金",transfer:"匯款",cheque:"支票",other:"其他" },provider:{ r2:"主要備份",gcs:"異地備份" },

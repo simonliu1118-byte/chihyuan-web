@@ -1,0 +1,191 @@
+import { AuditService } from "../audit/audit-service";
+import { inspectJpeg, JpegUploadError } from "../files/jpeg-upload";
+import {
+  FINANCE_NOTE_LIMIT, FINANCE_PHOTO_BYTES, FINANCE_PHOTO_SIDE, nextReceiptStatus, PAYMENT_METHODS, RECEIPT_LIST_LIMIT, RECEIPT_OPEN_STATUSES,
+  type FinanceCustomerOption, type PaymentMethod, type ReceiptAction, type ReceiptDetail, type ReceiptList, type ReceiptNotice, type ReceiptStatus,
+} from "../../shared/finance";
+import { day, FinanceError, oneOf, optionalDay, text } from "./input";
+
+/** 目前這個人能做什麼：submit＝收款通知、reconcile＝對帳、receivable＝看得到未收款。 */
+export interface ReceiptViewer { id: number; submit: boolean; reconcile: boolean; receivable: boolean }
+interface Context { viewer: ReceiptViewer; now: string; requestId: string }
+type Row = {
+  id: number; customer_id: number | null; customer_no: string; customer_name: string; method: PaymentMethod; amount: number; received_date: string;
+  account_tail: string; check_no: string; bank: string; due_date: string | null; bill_no: string; note: string; status: ReceiptStatus;
+  attention: "REMINDED" | "REPLIED" | null; owner_unread: number; photo_id: string | null; created_at: string; created_by: number; revision: number;
+  created_by_name: string | null; customer_unpaid: number | null;
+};
+const SELECT = `SELECT n.*,COALESCE(m.display_name,m.employee_no) created_by_name,r.unpaid customer_unpaid FROM finance_receipt_notices n
+  LEFT JOIN app_members m ON m.id=n.created_by LEFT JOIN finance_receivables r ON r.customer_code=n.customer_no AND n.customer_no<>''`;
+const OPEN = RECEIPT_OPEN_STATUSES.map(status => `'${status}'`).join(",");
+const METHODS = PAYMENT_METHODS.map(m => m.value);
+const ACTIONS = ["remind", "reply", "reconcile", "clear", "bounce", "close", "undo", "withdraw"] as const satisfies readonly ReceiptAction[];
+const photoKey = (id: string) => `finance/receipts/${id}.jpg`;
+const missing = () => new FinanceError("找不到這筆收款通知", "NOT_FOUND", 404);
+const conflict = () => new FinanceError("這筆通知剛被更新過，請重新整理", "VERSION_CONFLICT", 409);
+
+const view = (row: Row, viewer: ReceiptViewer): ReceiptNotice => ({
+  id: row.id, customerId: row.customer_id, customerNo: row.customer_no, customerName: row.customer_name, method: row.method, amount: row.amount,
+  receivedDate: row.received_date, accountTail: row.account_tail, checkNo: row.check_no, bank: row.bank, dueDate: row.due_date, billNo: row.bill_no,
+  note: row.note, status: row.status, attention: row.attention, unread: row.created_by === viewer.id && row.owner_unread === 1, photoId: row.photo_id,
+  createdAt: row.created_at, createdBy: row.created_by, createdByName: row.created_by_name ?? "", mine: row.created_by === viewer.id, revision: row.revision,
+  customerUnpaid: viewer.receivable ? row.customer_unpaid : null,
+});
+
+/** 業務只看自己的，有對帳權限的看全部。 */
+export async function listReceipts(db: D1Database, viewer: ReceiptViewer, scope: string | null, from: string | null, to: string | null): Promise<ReceiptList> {
+  const where = ["(?1=1 OR n.created_by=?2)", "(?3 IS NULL OR n.received_date>=?3)", "(?4 IS NULL OR n.received_date<=?4)"];
+  if (scope === "open") where.push(`n.status IN (${OPEN})`);
+  else if (scope === "done") where.push(`n.status NOT IN (${OPEN})`);
+  const rows = (await db.prepare(`${SELECT} WHERE ${where.join(" AND ")} ORDER BY n.received_date DESC,n.id DESC LIMIT ${RECEIPT_LIST_LIMIT + 1}`)
+    .bind(viewer.reconcile ? 1 : 0, viewer.id, from, to).all<Row>()).results;
+  return { rows: rows.slice(0, RECEIPT_LIST_LIMIT).map(row => view(row, viewer)), more: rows.length > RECEIPT_LIST_LIMIT };
+}
+async function find(db: D1Database, viewer: ReceiptViewer, id: number): Promise<Row> {
+  const row = await db.prepare(`${SELECT} WHERE n.id=?`).bind(id).first<Row>();
+  if (!row || !viewer.reconcile && row.created_by !== viewer.id) throw missing();
+  return row;
+}
+export async function readReceipt(db: D1Database, viewer: ReceiptViewer, id: number): Promise<ReceiptDetail> {
+  const row = await find(db, viewer, id);
+  const events = (await db.prepare(`SELECT e.id,e.action,e.status_to,e.body,e.occurred_at,COALESCE(m.display_name,m.employee_no) name FROM finance_receipt_events e
+    LEFT JOIN app_members m ON m.id=e.member_id WHERE e.notice_id=? ORDER BY e.id`).bind(id)
+    .all<{ id: number; action: string; status_to: ReceiptStatus; body: string; occurred_at: string; name: string | null }>()).results;
+  return { ...view(row, viewer), events: events.map(e => ({ id: e.id, action: e.action, statusTo: e.status_to, body: e.body, by: e.name ?? "", at: e.occurred_at })) };
+}
+export async function seenReceipt(db: D1Database, viewer: ReceiptViewer, id: number) {
+  await db.prepare("UPDATE finance_receipt_notices SET owner_unread=0 WHERE id=? AND created_by=? AND owner_unread=1").bind(id, viewer.id).run();
+}
+
+export async function searchCustomers(db: D1Database, query: string): Promise<FinanceCustomerOption[]> {
+  const keyword = text(query, "搜尋文字", 60);
+  if (!keyword) return [];
+  return (await db.prepare(`SELECT id,customer_no customerNo,short_name shortName FROM customers WHERE erp_missing_since IS NULL
+    AND (instr(lower(COALESCE(customer_no,'')),lower(?1))>0 OR instr(lower(short_name),lower(?1))>0 OR instr(lower(COALESCE(full_name,'')),lower(?1))>0)
+    ORDER BY customer_no IS NULL,customer_no COLLATE NOCASE,id LIMIT 20`).bind(keyword).all<FinanceCustomerOption>()).results;
+}
+
+async function fields(db: D1Database, body: Record<string, unknown>) {
+  const customer = Number.isSafeInteger(body.customerId) ? await db.prepare("SELECT id,customer_no,short_name FROM customers WHERE id=?").bind(body.customerId)
+    .first<{ id: number; customer_no: string | null; short_name: string }>() : null;
+  if (!customer) throw new FinanceError("請選擇客戶");
+  const method = oneOf(body.method, METHODS, "付款方式"), amount = body.amount;
+  if (typeof amount !== "number" || !Number.isSafeInteger(amount) || amount < 1 || amount > 999_999_999) throw new FinanceError("金額請填 1 以上的整數");
+  const tail = method === "TRANSFER" ? text(body.accountTail, "帳號末五碼", 5) : "";
+  if (tail && !/^\d{5}$/.test(tail)) throw new FinanceError("帳號末五碼請填 5 個數字");
+  const check = method === "CHECK";
+  return { customerId: customer.id, customerNo: customer.customer_no ?? "", customerName: customer.short_name, method, amount,
+    receivedDate: day(body.receivedDate, method === "TRANSFER" ? "匯款日期" : "收款日期"), accountTail: tail,
+    checkNo: check ? text(body.checkNo, "票號", 40, true) : "", bank: check ? text(body.bank, "銀行", 60) : "",
+    dueDate: check ? day(body.dueDate, "到期日") : null, billNo: text(body.billNo, "結帳單號", 60), note: text(body.note, "備註", FINANCE_NOTE_LIMIT) };
+}
+async function photo(value: unknown) {
+  if (!value || typeof value === "string") return null;
+  const file = value as { type: string; arrayBuffer(): Promise<ArrayBuffer> }, bytes = new Uint8Array(await file.arrayBuffer());
+  try { inspectJpeg(bytes, file.type || null, FINANCE_PHOTO_BYTES, FINANCE_PHOTO_SIDE); }
+  catch (error) { if (error instanceof JpegUploadError) throw new FinanceError(error.message); throw error; }
+  return bytes;
+}
+/** 表單一律是 multipart：`payload` 是 JSON，`photo` 是選填的 JPEG。 */
+export async function readReceiptForm(request: Request) {
+  if (Number(request.headers.get("content-length")) > FINANCE_PHOTO_BYTES + 65536) throw new FinanceError("照片超過大小限制", "PAYLOAD_TOO_LARGE", 413);
+  let form: FormData, body: unknown;
+  try { form = await request.formData(); body = JSON.parse(String(form.get("payload") ?? "")); } catch { throw new FinanceError("通知內容不正確"); }
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw new FinanceError("通知內容不正確");
+  return { body: body as Record<string, unknown>, photo: await photo(form.get("photo")) };
+}
+/** 先存照片再寫資料庫；資料庫沒寫成就把照片刪掉。 */
+async function withPhoto(bucket: R2Bucket | undefined, bytes: Uint8Array | null, write: (photoId: string | null) => Promise<void>) {
+  if (!bytes) return write(null);
+  if (!bucket) throw new FinanceError("照片儲存尚未設定", "STORAGE_UNAVAILABLE", 503);
+  const id = crypto.randomUUID();
+  await bucket.put(photoKey(id), bytes, { httpMetadata: { contentType: "image/jpeg" } });
+  try { await write(id); } catch (error) { await bucket.delete(photoKey(id)); throw error; }
+}
+const audited = (f: Awaited<ReturnType<typeof fields>>) => ({ customerId: f.customerId, method: f.method, amount: f.amount, receivedDate: f.receivedDate, accountTail: f.accountTail,
+  checkNo: f.checkNo, bank: f.bank, dueDate: f.dueDate, billNo: f.billNo, note: f.note });
+
+export async function createReceipt(db: D1Database, bucket: R2Bucket | undefined, input: Awaited<ReturnType<typeof readReceiptForm>>, ctx: Context) {
+  const f = await fields(db, input.body);
+  if (input.body.confirmDuplicate !== true) {
+    const same = await db.prepare(`SELECT received_date FROM finance_receipt_notices WHERE customer_no=?1 AND customer_name=?2 AND amount=?3 AND status<>'WITHDRAWN'
+      AND abs(julianday(received_date)-julianday(?4))<=7 ORDER BY id DESC LIMIT 1`).bind(f.customerNo, f.customerName, f.amount, f.receivedDate).first<{ received_date: string }>();
+    if (same) throw new FinanceError(`${same.received_date.replaceAll("-", "/")} 已有同一客戶、同金額的收款通知`, "RECEIPT_DUPLICATE", 409);
+  }
+  let id = 0;
+  await withPhoto(bucket, input.photo, async photoId => {
+    const result = await db.batch<{ id: number }>([
+      db.prepare(`INSERT INTO finance_receipt_notices(customer_id,customer_no,customer_name,method,amount,received_date,account_tail,check_no,bank,due_date,bill_no,note,photo_id,created_at,created_by,updated_at)
+        VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?14) RETURNING id`)
+        .bind(f.customerId, f.customerNo, f.customerName, f.method, f.amount, f.receivedDate, f.accountTail, f.checkNo, f.bank, f.dueDate, f.billNo, f.note, photoId, ctx.now, ctx.viewer.id),
+      db.prepare("INSERT INTO finance_receipt_events(notice_id,action,status_to,member_id,occurred_at) SELECT MAX(id),'create','PENDING',?1,?2 FROM finance_receipt_notices WHERE created_by=?1").bind(ctx.viewer.id, ctx.now),
+    ]);
+    id = result[0].results[0].id;
+  });
+  await new AuditService(db).record({ entityType: "finance_receipt", entityKey: String(id), action: "finance_receipt.created", actorEmployeeId: ctx.viewer.id,
+    occurredAt: ctx.now, requestId: ctx.requestId, statusTo: "PENDING", after: audited(f) });
+  return id;
+}
+
+/** 只有填寫的業務能改，而且只能在對帳前。提醒過的改完視同已回覆。 */
+export async function editReceipt(db: D1Database, bucket: R2Bucket | undefined, id: number, input: Awaited<ReturnType<typeof readReceiptForm>>, ctx: Context) {
+  const old = await find(db, ctx.viewer, id);
+  if (old.created_by !== ctx.viewer.id) throw new FinanceError("只能修改自己的收款通知", "ACCESS_DENIED", 403);
+  if (old.revision !== input.body.revision) throw conflict();
+  if (old.status !== "PENDING") throw new FinanceError("已對帳的通知不能修改", "RECEIPT_STATE", 409);
+  const f = await fields(db, input.body), drop = input.photo !== null || input.body.removePhoto === true;
+  await withPhoto(bucket, input.photo, async photoId => {
+    const result = await db.batch([
+      db.prepare(`UPDATE finance_receipt_notices SET customer_id=?1,customer_no=?2,customer_name=?3,method=?4,amount=?5,received_date=?6,account_tail=?7,check_no=?8,bank=?9,due_date=?10,
+        bill_no=?11,note=?12,photo_id=CASE WHEN ?13=1 THEN ?14 ELSE photo_id END,updated_at=?15,revision=revision+1,owner_unread=0,
+        attention=CASE WHEN attention='REMINDED' THEN 'REPLIED' ELSE attention END WHERE id=?16 AND revision=?17 AND status='PENDING'`)
+        .bind(f.customerId, f.customerNo, f.customerName, f.method, f.amount, f.receivedDate, f.accountTail, f.checkNo, f.bank, f.dueDate, f.billNo, f.note, drop ? 1 : 0, photoId, ctx.now, id, old.revision),
+      db.prepare("INSERT INTO finance_receipt_events(notice_id,action,status_to,member_id,occurred_at) SELECT ?1,'edit','PENDING',?2,?3 WHERE changes()=1").bind(id, ctx.viewer.id, ctx.now),
+      new AuditService(db).prepareRecord({ entityType: "finance_receipt", entityKey: String(id), action: "finance_receipt.updated", actorEmployeeId: ctx.viewer.id, occurredAt: ctx.now,
+        requestId: ctx.requestId, before: { customerId: old.customer_id, method: old.method, amount: old.amount, receivedDate: old.received_date, accountTail: old.account_tail,
+          checkNo: old.check_no, bank: old.bank, dueDate: old.due_date, billNo: old.bill_no, note: old.note }, after: audited(f) }, { sql: "changes()=1" }),
+    ]);
+    if (result[0].meta.changes !== 1) throw conflict();
+  });
+  if (drop && old.photo_id && bucket) await bucket.delete(photoKey(old.photo_id)).catch(() => undefined);
+}
+
+export async function actOnReceipt(db: D1Database, id: number, body: Record<string, unknown>, ctx: Context) {
+  const action = oneOf(body.action, ACTIONS, "操作"), old = await find(db, ctx.viewer, id), mine = old.created_by === ctx.viewer.id;
+  const owner = action === "reply" || action === "withdraw";
+  if (owner ? !mine : !ctx.viewer.reconcile) throw new FinanceError(owner ? "只有填寫這筆通知的人可以操作" : "沒有對帳權限", "ACCESS_DENIED", 403);
+  if (old.revision !== body.revision) throw conflict();
+  const status = nextReceiptStatus(action, old.status, old.method);
+  if (!status) throw new FinanceError("目前的狀態不能做這個操作", "RECEIPT_STATE", 409);
+  const required = action === "remind" ? "提醒內容" : action === "reply" ? "回覆內容" : action === "close" ? "處理結果" : null;
+  const message = text(body.note, required ?? "說明", FINANCE_NOTE_LIMIT, required !== null);
+  const attention = action === "remind" ? "REMINDED" : action === "reply" ? "REPLIED" : action === "undo" ? old.attention : null;
+  const unread = action === "remind" || action === "bounce" ? 1 : owner ? 0 : old.owner_unread;
+  const result = await db.batch([
+    db.prepare("UPDATE finance_receipt_notices SET status=?1,attention=?2,owner_unread=?3,updated_at=?4,revision=revision+1 WHERE id=?5 AND revision=?6")
+      .bind(status, attention, unread, ctx.now, id, old.revision),
+    db.prepare("INSERT INTO finance_receipt_events(notice_id,action,status_to,body,member_id,occurred_at) SELECT ?1,?2,?3,?4,?5,?6 WHERE changes()=1")
+      .bind(id, action, status, message, ctx.viewer.id, ctx.now),
+    new AuditService(db).prepareRecord({ entityType: "finance_receipt", entityKey: String(id), action: "finance_receipt." + action, actorEmployeeId: ctx.viewer.id, occurredAt: ctx.now,
+      requestId: ctx.requestId, statusFrom: old.status, statusTo: status, after: message ? { message } : null }, { sql: "changes()=1" }),
+  ]);
+  if (result[0].meta.changes !== 1) throw conflict();
+}
+
+export async function receiptPhoto(db: D1Database, bucket: R2Bucket | undefined, viewer: ReceiptViewer, id: number): Promise<Response> {
+  const row = await find(db, viewer, id), blob = row.photo_id && bucket ? await bucket.get(photoKey(row.photo_id)) : null;
+  if (!blob) throw new FinanceError("照片不存在", "NOT_FOUND", 404);
+  return new Response(blob.body, { headers: { "content-type": "image/jpeg", "cache-control": "private, max-age=300", "x-content-type-options": "nosniff" } });
+}
+
+/** 鈴鐺：會計看待對帳、到期票據、跳票；業務看會計的提醒與跳票。 */
+export interface FinancePending { reconcile: number; replied: number; due: number; bounced: number; mine: string[] }
+export async function financePending(db: D1Database, memberId: number, reconcile: boolean, submit: boolean, day: string): Promise<FinancePending> {
+  const all = reconcile ? await db.prepare(`SELECT COALESCE(SUM(status='PENDING'),0) reconcile,COALESCE(SUM(attention='REPLIED'),0) replied,
+      COALESCE(SUM(status='AWAITING' AND due_date<=date(?1,'+1 day')),0) due,COALESCE(SUM(status='BOUNCED'),0) bounced
+    FROM finance_receipt_notices WHERE status IN (${OPEN})`).bind(day).first<{ reconcile: number; replied: number; due: number; bounced: number }>() : null;
+  const mine = submit ? (await db.prepare("SELECT customer_name FROM finance_receipt_notices WHERE created_by=? AND owner_unread=1 ORDER BY id LIMIT 50")
+    .bind(memberId).all<{ customer_name: string }>()).results.map(row => row.customer_name) : [];
+  return { reconcile: all?.reconcile ?? 0, replied: all?.replied ?? 0, due: all?.due ?? 0, bounced: all?.bounced ?? 0, mine };
+}
+export { optionalDay };

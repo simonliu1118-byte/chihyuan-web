@@ -1,3 +1,4 @@
+import { customerRowName } from "./customer/CustomerName";
 import {CompactTable} from "../../ui/data/CompactTable";
 import { DateInput } from "../../ui/forms/DateInput";
 import {Field,CheckField,FormSection} from "../../ui/forms/Field";
@@ -541,7 +542,7 @@ export function SalesOrderOperationalPage() {
               sections={[statusSection((Object.keys(statusText) as (keyof typeof statusText)[]).map(code => ({ code, label: statusText[code], tone: orderTone[code] })), statusCounts)]} />
           </ListTools>
           <div className="cy-op-list">
-            {rows.map(row=><ResultRow key={row.id} lead={formatDate(row.orderDate)} name={row.customerNameSnapshot}
+            {rows.map(row=><ResultRow key={row.id} lead={formatDate(row.orderDate)} {...customerRowName(row.customerNameSnapshot)}
               status={<StatusChip tone={orderTone[row.statusCode]}>{statusText[row.statusCode]}</StatusChip>}
               selected={selectedId===row.id} onClick={()=>void selectOrder(row.id)}/>)}
             {loadingList && rows.length === 0 ? <Loading /> : null}

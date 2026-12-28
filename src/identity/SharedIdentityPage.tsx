@@ -1273,8 +1273,8 @@ export function SharedIdentityPage({ session, usage, showUsage = false }: { sess
     ...(isSuperAdmin ? [{ key: "system" as const, label: "系統與安全" }] : []),
   ];
   return <div className="cy-identity-page">
-    {compact?<ModuleSections label="帳號與權限" sections={tabs} value={tab} onChange={setTab}/>
-    :    <div className="cy-op-tabs" role="tablist" aria-label="帳號與權限">
+    {compact?<ModuleSections label="帳號與系統" sections={tabs} value={tab} onChange={setTab}/>
+    :    <div className="cy-op-tabs" role="tablist" aria-label="帳號與系統">
       {tabs.map((item) => <button key={item.key} type="button" role="tab" aria-selected={tab === item.key} className={tab === item.key ? "active" : ""} onClick={() => setTab(item.key)}>{item.label}</button>)}
     </div>}
     {!snapshot ? (error

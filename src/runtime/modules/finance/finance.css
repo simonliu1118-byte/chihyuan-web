@@ -1,0 +1,38 @@
+/* 財務：只有版面；清單、表格、標籤都用共用元件。 */
+.cy-finance-page,.cy-finance-panel{display:grid;gap:10px;min-width:0}
+.cy-finance-page>*,.cy-finance-panel>*{min-width:0}
+.cy-finance-total{margin:0;font-size:var(--cy-fs-md)}
+.cy-finance-total strong{font-variant-numeric:tabular-nums}
+.cy-finance-total>span{margin-left:12px;color:var(--cy-text-muted);font-size:var(--cy-fs-sm);white-space:nowrap}
+.cy-finance-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px}
+.cy-finance-bar>div{display:flex;gap:8px}
+.cy-finance-chips{display:inline-flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:2px 4px}
+.cy-finance-tag{margin-left:6px}
+.cy-finance-old{display:block;color:var(--cy-danger);font-size:var(--cy-fs-xs);white-space:nowrap}
+.cy-ordering-grid.cy-finance-table{min-width:1180px}
+.cy-finance-table .cy-finance-center{text-align:center}
+.cy-finance-table .is-struck>td{color:var(--cy-text-muted);text-decoration:line-through}
+.cy-finance-photo-field{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}
+.cy-finance-photo-field>img{width:64px;height:64px;object-fit:cover;border:1px solid var(--cy-border);border-radius:var(--cy-radius-sm)}
+#cy-receipt-form,#cy-payable-mark{display:grid;gap:12px}
+.cy-finance-detail{display:grid;gap:12px;justify-items:start}
+.cy-finance-detail>dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;margin:0;border:1px solid var(--cy-border);border-width:1px 0 0 1px}
+.cy-finance-detail>dl>div{display:grid;grid-template-columns:112px minmax(0,1fr);border:1px solid var(--cy-border);border-width:0 1px 1px 0}
+.cy-finance-detail dt{padding:6px 8px;background:var(--cy-surface-muted)}
+.cy-finance-detail dd{margin:0;padding:6px 8px;overflow-wrap:anywhere;white-space:pre-wrap}
+.cy-finance-detail>img{max-width:100%;max-height:60vh;border-radius:var(--cy-radius-sm)}
+.cy-op-table.cy-finance-events{table-layout:fixed;width:100%;min-width:0}
+.cy-finance-events th:nth-child(1){width:150px}
+.cy-finance-events th:nth-child(2){width:84px}
+.cy-finance-body{white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:820px){
+ /* 兩顆按鈕並排，不各佔一整列。 */
+ .cy-dialog:has(#cy-receipt-form,#cy-payable-mark) .cy-dialog-action-row{flex-direction:row}
+ .cy-finance-detail>dl{grid-template-columns:minmax(0,1fr)}
+ .cy-finance-total>span{margin-left:0;display:block}
+ .cy-finance-bar{flex-direction:column;align-items:stretch}
+ .cy-finance-bar>div>button{flex:1}
+ .cy-finance-events th:nth-child(1){width:98px}
+ .cy-finance-events th:nth-child(2){width:70px}
+}
+.cy-erp-receivable-detail>.cy-finance-total{margin-bottom:10px}

@@ -8,7 +8,7 @@ const home=read("src/runtime/modules/HomePage.tsx","utf8");
 const programs=read("src/runtime/modules/ProgramCatalogPage.tsx","utf8");
 const mobile=read("src/ui/mobile/mobile.css","utf8");
 test("identity phone navigation and user list share original permission drawer owner",()=>{
- assert.match(identity,/<ModuleSections label="帳號與權限"/);
+ assert.match(identity,/<ModuleSections label="帳號與系統"/);
  assert.match(identity,/<DataViewToolbar searchValue=\{query\}/);
  assert.match(identity,/<ListRow key=\{employee.employee_id\}/);
  assert.match(identity,/onClick=\{\(\)=>setDrawerId\(employee.employee_id\)\}/);

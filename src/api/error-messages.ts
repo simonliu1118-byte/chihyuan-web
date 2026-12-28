@@ -88,6 +88,7 @@ const messages: Record<string, string> = {
   CUSTOMER_SYNC_ACTIVE: "已有客戶全量同步在排隊或執行中。",
   SUPPLIER_SYNC_ACTIVE: "已有供應商全量同步在排隊或執行中。",
   SUPPLIER_LIMIT: "供應商超過清單上限。",
+  ERP_AGENT_OFFLINE: "公司電腦的查詢程式沒有連線，請確認電腦已開機後再更新。",
   CUSTOMER_NO_CODE: "這位客戶還沒有客戶代號，ERP 沒有資料可以更新。",
   ERP_AGENT_OUTDATED: "公司電腦的查詢程式版本太舊，還不能更新客戶。",
   CUSTOMER_NO_CONTROLLED_ACTION_REQUIRED: "請使用客戶編號變更功能修改編號。",

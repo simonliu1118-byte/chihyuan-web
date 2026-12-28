@@ -10,7 +10,7 @@ import "../../src/ui/data/data-view.css";
 import "../../src/ui/overlays/overlay.css";
 import "../../src/ui/mobile/mobile.css";
 import "../../src/ui/feedback/toast.css";
-/** Isolated 帳號與權限 harness: every API call is mocked by identity-capture.mjs. */
+/** Isolated 帳號與系統 harness: every API call is mocked by identity-capture.mjs. */
 const session={user:{employeeId:"E1",employeeNo:"3001",displayName:"劉建昌",workspaceId:"W",workspaceRole:"SUPER_ADMIN" as const,isIdentityAdmin:true,emailVerified:true,email:"boss@example.test",isWorkspaceSuperAdmin:true}};
 const wide=window.innerWidth>820;
 // Same content width as the real shell: 216px sidebar, 20px gutters.

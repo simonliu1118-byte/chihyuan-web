@@ -19,6 +19,7 @@ import { handleBusinessApiRoute } from "./http/business-api-routes";
 import { handleHrRoute } from "./http/hr-routes";
 import {handleOrderingRoute} from "./http/ordering-routes";
 import {handleSupplierRoute} from "./http/supplier-routes";
+import {handleFinanceRoute} from "./http/finance-routes";
 import {handleStoreRoute} from "./http/store-routes";
 import {handleStoreRepairRoute} from "./http/store-repair-routes";
 import {handleStoreEquipmentRoute} from "./http/store-equipment-routes";
@@ -117,6 +118,8 @@ async function routeRequest(request: Request, env: Env, url: URL,ctx?:ExecutionC
   // 叫貨 › 供應商（V0.34.30）與叫貨同一個網址前綴，要排在叫貨前面。
   const supplierResponse = await handleSupplierRoute(request, env, requestId);
   if (supplierResponse) return supplierResponse;
+  const financeResponse = await handleFinanceRoute(request, env, requestId);
+  if (financeResponse) return financeResponse;
   const orderingResponse = await handleOrderingRoute(request, env, requestId);
   if(orderingResponse)return orderingResponse;
   const stocktakeResponse = await handleStoreStocktakeRoute(request,env,requestId);

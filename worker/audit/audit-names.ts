@@ -25,6 +25,7 @@ const SOURCES: Record<string, { sql: string; text?: boolean }> = {
   sources: { sql: "SELECT id k,name n FROM ordering_sources WHERE id" },
   visits: { sql: `SELECT v.id k,${join("c.customer_no", "c.short_name", "v.subject")} n FROM customer_visits v JOIN customers c ON c.id=v.customer_id WHERE v.id` },
   quotes: { sql: `SELECT q.id k,${join("c.short_name", "q.item_no_snapshot", "q.item_name_snapshot")} n FROM customer_item_quotes q JOIN customers c ON c.id=q.customer_id WHERE q.id` },
+  receipts: { sql: `SELECT id k,${join("customer_no", "customer_name")} n FROM finance_receipt_notices WHERE id` },
   defects: { sql: `SELECT id k,${join("customer_name_snapshot", "item_no_snapshot", "item_name_snapshot")} n FROM defect_reports WHERE id` },
   salesOrders: { sql: `SELECT id k,${join("work_order_ref", "customer_name_snapshot")} n FROM sales_work_orders WHERE id` },
   workLogs: { sql: `SELECT w.id k,${join("COALESCE(m.display_name,m.employee_no)", "replace(w.log_date,'-','/')")} n FROM work_logs w LEFT JOIN app_members m ON m.id=w.employee_id WHERE w.id` },
@@ -61,7 +62,7 @@ const SOURCES: Record<string, { sql: string; text?: boolean }> = {
 /** entity_type → the group its entity_key belongs to. Types with a composite key are in `subjectParts`. */
 const SUBJECTS: Record<string, string> = {
   item: "items", customer: "customers", supplier: "suppliers", customer_visit: "visits", customer_item_quote: "quotes",
-  defect: "defects", sales_work_order: "salesOrders", work_log: "workLogs", bom_recipe: "recipes", contractor: "contractors",
+  finance_receipt: "receipts", defect: "defects", sales_work_order: "salesOrders", work_log: "workLogs", bom_recipe: "recipes", contractor: "contractors",
   statement: "statements", store_equipment: "equipment", store_maintenance: "maintenance", store_repair: "repairs",
   store_order: "storeOrders", store_blacklist: "blacklist", hr_annual_leave: "annualLeaves", hr_bonus: "bonuses",
   hr_legal_proposal: "proposals", hub_notice: "notices", bot_ingest: "bots", bot_review_push: "bots", bot_draft: "drafts",
@@ -99,7 +100,7 @@ function subjectParts(event: AuditEventRecord): (Ref | string)[] {
   if (event.entityType === "module_access") return [{ group: "identities", id: key.split(":")[0] }];
   if (event.entityType === "setting" && key.startsWith("worklog-scoring-")) return [{ group: "employees", id: key.slice(16) }];
   if (event.entityType === "stocktake") return ["盤點單 " + key];
-  if (event.entityType === "outsourcing_order" || event.entityType === "item_name_tag") return [key];
+  if (event.entityType === "outsourcing_order" || event.entityType === "item_name_tag" || event.entityType === "finance_payable") return [key];
   const group = SUBJECTS[event.entityType];
   return group ? [{ group, id: key }] : [];
 }

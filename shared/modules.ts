@@ -11,8 +11,11 @@ export const CYWEB_MODULES = [
   { code: "OUTSOURCING", route: "outsourcing", label: "委外/代工" },
   { code: "WORKLOGS", route: "worklogs", label: "工作日誌" },
   { code: "ERP_ITEM_QUERY", route: "erp-item-query", label: "ERP 商品查詢" },
-  // One ERP 查詢 page (user 2026-10-17: one entry); each category has its own grant.
-  { code: "ERP_RECEIVABLE_QUERY", route: "erp-item-query", label: "ERP 未收款查詢" },
+  // 財務（使用者 2026-12-29）：一頁三個頁籤，各自的權限。未收款從 ERP 查詢移過來，代碼沿用，已給的權限不變。
+  { code: "ERP_RECEIVABLE_QUERY", route: "finance", label: "財務－未收款" },
+  { code: "FINANCE_RECEIPT_NOTICE", route: "finance", label: "財務－收款通知" },
+  { code: "FINANCE_RECONCILE", route: "finance", label: "財務－對帳" },
+  { code: "FINANCE_PAYABLE", route: "finance", label: "財務－應付帳款" },
   // 進貨輔助 (user 2026-10-20): every customer's 銷貨／銷退 per 品號 with 庫存; a category of
   // ERP 查詢 since V0.9.41 (user 2026-10-27).
   { code: "ERP_RESTOCK_ASSIST", route: "ordering", label: "進貨輔助" },

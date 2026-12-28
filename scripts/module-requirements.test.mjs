@@ -33,7 +33,7 @@ test("銷貨銷退單 belongs to 客戶 and 進貨退貨單 to 叫貨; neither o
   assert.deepEqual(effectiveModules(["ORDERING", "ERP_SUPPLIER_QUERY"]), ["ORDERING", "ERP_SUPPLIER_QUERY"]);
   assert.deepEqual(modulesDroppedWith(new Set(["CUSTOMERS", "ERP_CUSTOMER_QUERY"]), "CUSTOMERS"), ["ERP_CUSTOMER_QUERY"]);
   assert.deepEqual(modulesDroppedWith(new Set(["ORDERING", "ERP_SUPPLIER_QUERY"]), "ORDERING"), ["ERP_SUPPLIER_QUERY"]);
-  assert.deepEqual(moduleCodesForRoute("erp-item-query"), ["ERP_ITEM_QUERY", "ERP_RECEIVABLE_QUERY"]);
+  assert.deepEqual(moduleCodesForRoute("erp-item-query"), ["ERP_ITEM_QUERY"]);
 });
 
 function fixture() {
