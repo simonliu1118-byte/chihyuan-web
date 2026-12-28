@@ -14,9 +14,18 @@ select.cy-list-tool { padding: 0 2px 0 4px; }
 .cy-cycle-dots i[data-on] { background: var(--cy-accent); }
 @media (max-width: 820px) {
   .cy-list-tools { padding: 0 0 10px; }
-  .cy-list-tools > :is(.cy-op-button, .cy-op-input) { height: 40px; min-height: 40px; }
+  .cy-list-tools > :is(.cy-op-button, .cy-op-input), .cy-list-search > input { height: 40px; min-height: 40px; }
   .cy-list-tools > .cy-list-tool { font-size: var(--cy-fs-md); }
   .cy-cycle-dots { bottom: 5px; }
 }
 /* 手機輸入字 16（避免放大畫面），提示字維持 14 才放得下可搜尋的項目。 */
-.cy-list-search::placeholder { font-size: var(--cy-fs-md); }
+.cy-list-search > input::placeholder { font-size: var(--cy-fs-md); }
+/* 整頁寬表格：電腦一列，手機沿用兩列。 */
+.cy-list-tools.is-wide { padding: 0; border-bottom: 0; }
+.cy-list-count[data-extra] { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+@media (min-width: 821px) {
+  .cy-list-tools.is-wide { grid-template-columns: 112px minmax(200px, 360px) 112px 112px minmax(0, 1fr); }
+  .cy-list-tools.is-wide > .cy-list-search { grid-column: auto; }
+  .cy-list-tools.is-wide > .cy-list-count { grid-column: -2; }
+}
+@media (max-width: 820px) { .cy-list-count[data-extra] .cy-op-button { width: 40px; min-width: 40px; height: 40px; min-height: 40px; padding: 0; } }

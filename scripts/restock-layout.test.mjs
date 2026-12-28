@@ -9,7 +9,7 @@ import {join} from 'node:path';
 const directory=mkdtempSync(fileURLToPath(new URL('../node_modules/.restock-layout-',import.meta.url)));
 const outfile=join(directory,'page.mjs');
 const stubs={
- 'react':['useState','useMemo','useEffect','useId'].map(n=>`export const ${n}=(...args)=>globalThis.restockHost.${n}(...args);`).join('\n'),
+ 'react':['useState','useMemo','useEffect','useId'].map(n=>`export const ${n}=(...args)=>globalThis.restockHost.${n}(...args);`).join('\n')+'\nexport const useRef=current=>({current});',
  '../../api/client':'export const apiRequest=(...args)=>globalThis.restockTransport(...args);',
  '../../ui/feedback/FeedbackProvider':`import{useState}from'react';export const FeedbackBanner=()=>null;export function useFeedbackMessage(v){const[a,b]=useState(v);return[a,b,b,'success']}`,
  '../../ui/overlays/useConfirmation':'export const useConfirmation=()=>({confirm:async()=>true,confirmationDialog:null});',

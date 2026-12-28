@@ -1,3 +1,4 @@
+import {SearchInput} from "../ui/forms/SearchInput";
 import { useRowReorder } from "../ui/actions/useRowReorder";
 import {CompactTable} from "../ui/data/CompactTable";
 import {Field,CheckField,FormSection} from "../ui/forms/Field";
@@ -493,7 +494,7 @@ function UserWorkspace({ snapshot, session, refresh }: UserWorkspaceProps) {
         resultSummary={busyAny?"載入中":`共 ${rows.length} 位`}/>
       :      <div className="cy-identity-table-toolbar">
         {switcher}
-        <input className="cy-op-input" type="search" aria-label="搜尋使用者" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜尋姓名、員工編號" />
+        <SearchInput aria-label="搜尋使用者" value={query} onChange={setQuery} placeholder="搜尋姓名、員工編號" />
         {moduleSelect}
         {stateSelect}
         <span className="cy-md-count">{busyAny ? <Loading inline /> : `共 ${rows.length} 位`}</span>

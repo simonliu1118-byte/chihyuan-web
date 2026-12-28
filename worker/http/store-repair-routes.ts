@@ -4,7 +4,7 @@ import {success,failure} from "./response";
 import {AuditService} from "../audit/audit-service";
 import {inspectJpeg,putJpegWithRecords,JpegUploadError} from "../files/jpeg-upload";
 import {normalizeStoreContacts} from "../../shared/phone";
-import {normalizePhone,type Honorific} from "../../shared/store";
+import {normalizePhone,storePeriodDay,type Honorific} from "../../shared/store";
 import {STORE_EDIT_REASONS} from "../../shared/store";
 import {STORE_REPAIR_PRODUCTS,STORE_REPAIR_CARRIERS,STORE_REPAIR_CANCEL_REASONS,STORE_REPAIR_PHOTO_LIMIT,STORE_REPAIR_PRINT_LIMITS,type StoreRepairPrintSettings,STORE_REPAIR_STEPS,repairStepLocked,repairStepApplicable,nextRepairStep,canUndoRepairClosure,repairHistoryPresentation,type StoreRepair,type StoreRepairStatus,type StoreRepairStep,type StoreRepairCarrier,type StoreRepairInspectResult,type StoreRepairReturnMethod} from "../../shared/store-repairs";
 import {storeVersionGuard,storeEvent,validStoreRequestKey} from "../store/workflow-service";
@@ -69,8 +69,9 @@ export async function handleStoreRepairRoute(req:Request,env:IdentityRuntimeEnv 
  const c:Context={db:env.DB,actor:gate.member.id,at:new Date().toISOString(),requestId},path=u.pathname.slice(ROOT.length),method=req.method;
  try{
   if((path===""||path==="/")&&method==="GET"){
-   const q=(u.searchParams.get("q")??"").trim().slice(0,60),like="%"+q.replace(/[\\%_]/g,m=>"\\"+m)+"%",digits=normalizePhone(q);
-   const list=await rows<Row>(c.db,"SELECT *,(SELECT COUNT(*) FROM store_repair_photos p WHERE p.repair_id=store_repairs.id) photo_count FROM store_repairs WHERE (?='' OR customer_code LIKE ? ESCAPE '\\' OR customer_name LIKE ? ESCAPE '\\' OR phone LIKE ? ESCAPE '\\' OR mobile LIKE ? ESCAPE '\\' OR line_name LIKE ? ESCAPE '\\' OR product_text LIKE ? ESCAPE '\\' OR serial_no LIKE ? ESCAPE '\\' OR fault LIKE ? ESCAPE '\\' OR send_tracking LIKE ? ESCAPE '\\' OR return_tracking LIKE ? ESCAPE '\\') ORDER BY list_sequence DESC LIMIT 501",q,like,like,"%"+digits+"%","%"+digits+"%",like,like,like,like,like,like);
+   const q=(u.searchParams.get("q")??"").trim().slice(0,60),like="%"+q.replace(/[\\%_]/g,m=>"\\"+m)+"%",digits=normalizePhone(q),from=storePeriodDay(u.searchParams,"from"),to=storePeriodDay(u.searchParams,"to");
+   if(from===null||to===null)throw new Invalid("期間日期不正確");
+   const list=await rows<Row>(c.db,"SELECT *,(SELECT COUNT(*) FROM store_repair_photos p WHERE p.repair_id=store_repairs.id) photo_count FROM store_repairs WHERE (?='' OR received_date>=?) AND (?='' OR received_date<=?) AND (?='' OR customer_code LIKE ? ESCAPE '\\' OR customer_name LIKE ? ESCAPE '\\' OR phone LIKE ? ESCAPE '\\' OR mobile LIKE ? ESCAPE '\\' OR line_name LIKE ? ESCAPE '\\' OR product_text LIKE ? ESCAPE '\\' OR serial_no LIKE ? ESCAPE '\\' OR fault LIKE ? ESCAPE '\\' OR send_tracking LIKE ? ESCAPE '\\' OR return_tracking LIKE ? ESCAPE '\\') ORDER BY list_sequence DESC LIMIT 501",from,from,to,to,q,like,like,"%"+digits+"%","%"+digits+"%",like,like,like,like,like,like);
    if(list.length>500)throw new Invalid("符合條件超過500筆，請縮小搜尋",409);
    return success(list.map(json),requestId);
   }

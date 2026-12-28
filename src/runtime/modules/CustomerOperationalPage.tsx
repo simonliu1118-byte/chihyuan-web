@@ -1,3 +1,4 @@
+import {SearchInput} from "../../ui/forms/SearchInput";
 import { DateInput } from "../../ui/forms/DateInput";
 import { Field, FormSection } from "../../ui/forms/Field";
 import { RecordRows, RecordSheet, type RowColumn, type SheetCell, type SheetRow } from "../../ui/forms/RecordSheet";
@@ -898,8 +899,7 @@ export function CustomerOperationalPage({ role }: {role:"ADMIN"|"SUPER_ADMIN"|"U
             options={[{ value: "visits", label: `拜訪紀錄 ${visits.length}` }, { value: "quotes", label: `報價紀錄 ${quotes.length}` },
               { value: "frequent", label: `常用商品 ${frequentItems.length}` }]}
             onChange={view => void switchRelated(view)} />
-          <input type="search" className="cy-op-input" aria-label="搜尋相關紀錄" value={relatedFilter}
-            onChange={event => setRelatedFilter(event.target.value)}
+          <SearchInput aria-label="搜尋相關紀錄" value={relatedFilter} onChange={setRelatedFilter}
             placeholder={relatedView.view === "visits" ? "搜尋主旨、內容、對象" : "搜尋品號、品名"} />
           <button className="cy-op-button primary compact" type="button" disabled={busy || visitDraft !== null || quoteDraft !== null || frequentAdding}
             onClick={() => {

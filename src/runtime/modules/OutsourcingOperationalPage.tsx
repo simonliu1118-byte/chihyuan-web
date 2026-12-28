@@ -1,3 +1,4 @@
+import {SearchInput} from "../../ui/forms/SearchInput";
 import {CompactTable} from "../../ui/data/CompactTable";
 import {useEffect,useId,useState,type FormEvent} from "react";
 import {ApiClientError} from "../../api/client";
@@ -397,7 +398,7 @@ export function OutsourcingOperationalPage(){
 
   {tab==="stock"?<section className="cy-op-panel">
    <div className="cy-out-stock-toolbar">
-    <input className="cy-op-input" type="search" aria-label="搜尋廠商或料件" placeholder="搜尋廠商、料件" value={stockSearch} onChange={e=>setStockSearch(e.target.value)}/>
+    <SearchInput aria-label="搜尋廠商或料件" placeholder="搜尋廠商、料件" value={stockSearch} onChange={setStockSearch}/>
     <select className="cy-op-input" aria-label="協力廠商" value={stockContractor??""} onChange={e=>setStockContractor(Number(e.target.value)||null)}>
       <option value="">全部廠商</option>{contractors.map(c=><option key={c.id} value={c.id}>{c.displayName}</option>)}</select>
     <label className="cy-out-check"><input type="checkbox" checked={showAllStock} onChange={e=>setShowAllStock(e.target.checked)}/> 顯示零庫存</label>

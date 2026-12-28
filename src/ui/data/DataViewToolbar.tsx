@@ -1,3 +1,4 @@
+import { SearchInput } from "../forms/SearchInput";
 import { useState, type ReactNode } from "react";
 import { useCompactLayout } from "../foundation/useCompactLayout";
 import { BottomSheet } from "../overlays/Dialog";
@@ -36,10 +37,9 @@ export function DataViewToolbar({
         {beforeSearch}
         <label className="cy-data-search">
           <span className="cy-visually-hidden">{searchLabel}</span>
-          <input
-            type="search"
+          <SearchInput
             value={searchValue}
-            onChange={(event) => onSearchChange(event.target.value)}
+            onChange={onSearchChange}
             placeholder={searchPlaceholder}
             aria-label={searchLabel}
           />

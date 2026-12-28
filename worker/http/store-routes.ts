@@ -8,7 +8,7 @@ import {AuditService} from "../audit/audit-service";
 import {checkModuleAccess} from "../auth/app-access";
 import {LinkError,addStoreOrderToOrdering,orderingLinkLines,removeStoreOrderLinkFromOrdering} from "../store/ordering-link";
 import {orderHistoryPresentation,retiredArrivalEvent} from "../../shared/store-history";
-import {STORE_BLACKLIST_ACTIONS,STORE_ORDER_STATUSES,STORE_STEPS,STORE_MILESTONES,STORE_CANCEL_REASONS,STORE_EDIT_REASONS,STORE_CALL_RESULTS,isSupplyUnavailable,isOrderClosed,canAmendClosure,pricesComplete,normalizePhone,orderTotal,type Honorific,type StoreCallResult,type StoreBlacklistAction,type StoreOrderStatus,type StoreMilestone} from "../../shared/store";
+import {storePeriodDay,STORE_BLACKLIST_ACTIONS,STORE_ORDER_STATUSES,STORE_STEPS,STORE_MILESTONES,STORE_CANCEL_REASONS,STORE_EDIT_REASONS,STORE_CALL_RESULTS,isSupplyUnavailable,isOrderClosed,canAmendClosure,pricesComplete,normalizePhone,orderTotal,type Honorific,type StoreCallResult,type StoreBlacklistAction,type StoreOrderStatus,type StoreMilestone} from "../../shared/store";
 
 type Context={db:D1Database;actor:number;now:string;requestId:string};
 type OrderRow={id:number;customer_code:string;closed_at:string|null;notification_attempts:number;last_unreached_date:string|null;list_sequence:number;order_date:string;customer_name:string;honorific:Honorific;call_result:StoreCallResult|"";phone:string;mobile:string;line_name:string;deposit:number;note:string;status:StoreOrderStatus;notified_at:string|null;ordered_date:string|null;notified_date:string|null;picked_up_date:string|null;has_ever_ordered:number;legacy:number;cancel_kind:string;cancel_reason:string;version:number;created_at:string;updated_at:string};
@@ -82,8 +82,9 @@ export async function handleStoreRoute(request:Request,env:IdentityRuntimeEnv,re
  try{
   if(path==="orders"&&method==="GET"){
    const status=url.searchParams.get("status");if(status&&!(STORE_ORDER_STATUSES as readonly string[]).includes(status))throw new Bad("STORE_INVALID","狀態不正確");
-   const q=(url.searchParams.get("q")??"").trim().slice(0,40),like="%"+q.replace(/[\\%_]/g,m=>"\\"+m)+"%",digits=normalizePhone(q);
-   const orders=await rows<OrderRow>(c.db,`SELECT o.* FROM store_customer_orders o WHERE (?='' OR o.status=?) AND (?='' OR (o.customer_name || ' ' || o.customer_code) LIKE ? ESCAPE '\\' OR o.line_name LIKE ? ESCAPE '\\' OR o.note LIKE ? ESCAPE '\\' OR (?<>'' AND (o.phone LIKE ? OR o.mobile LIKE ?)) OR EXISTS(SELECT 1 FROM store_customer_order_lines l WHERE l.order_id=o.id AND (l.item_code LIKE ? ESCAPE '\\' OR (l.item_name || ' ' || l.publisher || ' ' || l.author || ' ' || l.specification) LIKE ? ESCAPE '\\'))) ORDER BY o.list_sequence DESC LIMIT 501`,status??"",status??"",q,like,like,like,digits,"%"+digits+"%","%"+digits+"%",like,like);
+   const q=(url.searchParams.get("q")??"").trim().slice(0,40),like="%"+q.replace(/[\\%_]/g,m=>"\\"+m)+"%",digits=normalizePhone(q),from=storePeriodDay(url.searchParams,"from"),to=storePeriodDay(url.searchParams,"to");
+   if(from===null||to===null)throw new Bad("STORE_INVALID","期間日期不正確");
+   const orders=await rows<OrderRow>(c.db,`SELECT o.* FROM store_customer_orders o WHERE (?='' OR o.status=?) AND (?='' OR o.order_date>=?) AND (?='' OR o.order_date<=?) AND (?='' OR (o.customer_name || ' ' || o.customer_code) LIKE ? ESCAPE '\\' OR o.line_name LIKE ? ESCAPE '\\' OR o.note LIKE ? ESCAPE '\\' OR (?<>'' AND (o.phone LIKE ? OR o.mobile LIKE ?)) OR EXISTS(SELECT 1 FROM store_customer_order_lines l WHERE l.order_id=o.id AND (l.item_code LIKE ? ESCAPE '\\' OR (l.item_name || ' ' || l.publisher || ' ' || l.author || ' ' || l.specification) LIKE ? ESCAPE '\\'))) ORDER BY o.list_sequence DESC LIMIT 501`,status??"",status??"",from,from,to,to,q,like,like,like,digits,"%"+digits+"%","%"+digits+"%",like,like);
    if(orders.length>500)throw new Bad("STORE_LIMIT","符合的訂購超過 500 筆，請縮小搜尋條件",409);
    const lines=orders.length?await rows<LineRow>(c.db,"SELECT * FROM store_customer_order_lines WHERE order_id IN (SELECT value FROM json_each(?))",JSON.stringify(orders.map(o=>o.id))):[];return success(orders.map(o=>orderJson(o,lines)),requestId);
   }

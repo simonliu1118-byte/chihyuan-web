@@ -2,6 +2,8 @@
 import {phoneDigits} from "./phone";
 
 export const STORE_ORDER_STATUSES = ["REGISTERED", "ORDERED", "NOTIFIED", "PICKED_UP", "CANCELLED"] as const;
+/** 清單期間的一端（起訖日期）；空白不限，可以是未來日期，格式不對回傳 null。 */
+export const storePeriodDay=(params:URLSearchParams,key:"from"|"to"):string|null=>{const day=params.get(key)??"";return !day||/^\d{4}-\d{2}-\d{2}$/.test(day)?day:null};
 export type StoreOrderStatus = (typeof STORE_ORDER_STATUSES)[number];
 export const STORE_ORDER_STATUS_LABELS: Record<StoreOrderStatus, string> = {
   REGISTERED: "訂購", ORDERED: "已叫貨", NOTIFIED: "待取貨", PICKED_UP: "已取貨", CANCELLED: "取消",

@@ -1,3 +1,4 @@
+import {SearchInput} from "./forms/SearchInput";
 import {useMemo,useState} from "react";
 import type {OrderingSource} from "../../shared/ordering";
 import "./ordering-source-chips.css";
@@ -33,8 +34,8 @@ export function OrderingSourceChips({sources,value,onChange,draftSourceIds=[],ve
   <div className="cy-source-chips-group"><span className="cy-source-chips-label">廠商</span>
    <div className="cy-source-chips-vendors">
     <div className="cy-source-chips-find">
-     <input className="cy-op-input cy-source-chips-search" type="search" value={query} placeholder="搜尋廠商" aria-label="搜尋廠商"
-      onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();e.stopPropagation();if(vendors.length===1)onChange(vendors[0].id)}}}/>
+     <SearchInput className="cy-source-chips-search" value={query} placeholder="搜尋廠商" aria-label="搜尋廠商"
+      onChange={setQuery} onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();e.stopPropagation();if(vendors.length===1)onChange(vendors[0].id)}}}/>
      <select className="cy-op-input cy-source-chips-all" aria-label="全部廠商" value={selected?String(selected.id):""} onChange={e=>{if(e.target.value)onChange(Number(e.target.value))}}>
       <option value="">全部廠商</option>{byName.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
      </select>

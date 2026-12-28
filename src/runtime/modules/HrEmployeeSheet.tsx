@@ -1,3 +1,4 @@
+import {SearchInput} from "../../ui/forms/SearchInput";
 import {useEffect, useState, type ReactNode, type ReactElement} from "react";
 import {RecordSheet,RecordRows,type SheetRow,type RowColumn} from "../../ui/forms/RecordSheet";
 import {DateInput} from "../../ui/forms/DateInput";
@@ -228,8 +229,8 @@ function MemberPicker({members,currentEmployeeId,selectedId,onPick,onClose}:{
  const takenBy=(row:MemberOption)=>row.boundEmployee&&row.boundEmployee.id!==currentEmployeeId?row.boundEmployee:null;
  const first=found.find(row=>!takenBy(row));
  return <Dialog open size="small" title="選擇綁定使用者" onClose={onClose}>
-  <input className="cy-op-input" type="search" autoFocus aria-label="搜尋使用者" placeholder="搜尋員工編號、姓名"
-   value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();e.stopPropagation();if(q&&first)onPick(first);}}}/>
+  <SearchInput autoFocus aria-label="搜尋使用者" placeholder="搜尋員工編號、姓名"
+   value={query} onChange={setQuery} onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();e.stopPropagation();if(q&&first)onPick(first);}}}/>
   <div className="cy-hr-member-list">
    <button type="button" className="cy-hr-member-row" onClick={()=>onPick(null)}><span className="cy-hr-member-name">不綁定</span></button>
    {found.map(row=>{

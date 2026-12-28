@@ -24,7 +24,7 @@ test("customer list uses the shared two-row tools on desktop and phone alike",()
 test("list tools keep one fixed layout: three equal cells, equal heights",()=>{
  const css=readFileSync("src/ui/data/list-tools.css","utf8");
  assert.match(css,/\.cy-list-tools \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/);
- assert.match(css,/\.cy-list-tools > :is\(\.cy-op-button, \.cy-op-input\) \{ height: 40px; min-height: 40px; \}/);
+ assert.match(css,/\.cy-list-tools > :is\(\.cy-op-button, \.cy-op-input\), \.cy-list-search > input \{ height: 40px; min-height: 40px; \}/);
 });
 test("item phone list and actions share owners without changing desktop behavior",()=>{
  assert.match(item,/const compact = useCompactLayout\(\)/);
