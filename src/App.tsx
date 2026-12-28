@@ -43,6 +43,7 @@ import {MyTodosPage} from "./runtime/modules/MyTodosPage";
 import {AnnouncementsPage} from "./runtime/modules/AnnouncementsPage";
 import {NotificationBell} from "./runtime/modules/NotificationBell";
 import {ConnectionIndicator} from "./ui/shell/ConnectionIndicator";
+import { FinancePage } from "./runtime/modules/finance/FinancePage";
 import { HrOperationalPage } from "./runtime/modules/HrOperationalPage";
 import {HrAttendanceCorrections} from './runtime/modules/HrAttendanceCorrections';
 import { HrSettingsButton } from "./runtime/modules/HrSettingsButton";
@@ -50,7 +51,7 @@ import { MODULE_SWITCH_COPY, UnsavedChangesBoundary, useNavigationGuard } from "
 import { createGuardedHashNavigation } from "./ui/foundation/guarded-hash-navigation";
 import { FeedbackProvider, useFeedback, useFeedbackMessage } from "./ui/feedback/FeedbackProvider";
 
-type AppRoute = "home" | "announcements" | "my-todos" | "hr" | "customers" | "items" | "defects" | "orders" | "outsourcing" | "worklogs" | "erp-item-query" | "bot-center" | "ordering" | "store" | "audit" | "identity" | "account" | "backups" | "programs";
+type AppRoute = "home" | "announcements" | "my-todos" | "hr" | "customers" | "items" | "defects" | "orders" | "outsourcing" | "worklogs" | "erp-item-query" | "bot-center" | "ordering" | "store" | "finance" | "audit" | "identity" | "account" | "backups" | "programs";
 
 // One source of truth for the topbar titles.
 const PAGE_META: Record<AppRoute, { title: string }> = {
@@ -63,12 +64,13 @@ const PAGE_META: Record<AppRoute, { title: string }> = {
   defects: { title:"瑕疵" },
   orders: { title:"銷售工單" },
   outsourcing: { title:"委外/代工" },
+  finance: { title:"財務" },
   worklogs: { title:"工作日誌" },
   "erp-item-query": { title:"ERP 查詢" },
   "bot-center": { title:"BOT 管理中心" },
   ordering: {title:"叫貨"},
   store: {title:"門市"},
-  identity: { title:"帳號與權限" },
+  identity: { title:"帳號與系統" },
   account: { title:"我的資料" },
   audit: { title:"異動紀錄" },
   backups: { title:"備份管理" },
@@ -94,6 +96,7 @@ const baseNavigation: readonly NavigationGroup[] = [
       { key: "ordering", label: "叫貨", href: "#ordering" },
       { key: "store", label: "門市", href: "#store" },
       { key: "outsourcing", label: "委外/代工", href: "#outsourcing" },
+      { key: "finance", label: "財務", href: "#finance" },
       { key: "worklogs", label: "工作日誌", href: "#worklogs" },
       { key: "hr", label: "人事", href: "#hr" },
     ],
@@ -102,7 +105,7 @@ const baseNavigation: readonly NavigationGroup[] = [
     key: "administration", label: "系統管理",
     dividerBefore: true,
     items: [
-      { key: "identity", label: "帳號與權限", href: "#identity" },
+      { key: "identity", label: "帳號與系統", href: "#identity" },
       { key: "audit", label: "異動紀錄", href: "#audit" },
       { key: "backups", label: "備份管理", href: "#backups" },
     ],
@@ -129,6 +132,7 @@ const routes = new Set<AppRoute>([
   "defects",
   "orders",
   "outsourcing",
+  "finance",
   "worklogs",
   "erp-item-query",
   "bot-center",
@@ -382,13 +386,14 @@ function OperationalApp({
   else if (route === "my-todos") content = <MyTodosPage />;
   else if (route === "announcements") content = <AnnouncementsPage canPublishCompany={allowedModules.has("ANNOUNCEMENT_PUBLISH")} canSendPersonal={allowedModules.has("PERSONAL_NOTICE_SEND")}/>;
   else if (route === "hr") content = role==='SUPER_ADMIN'?<HrOperationalPage />:<HrAttendanceCorrections/>;
-  else if (route === "customers") content = <CustomerOperationalPage role={role} canViewOrders={allowedModules.has("ERP_CUSTOMER_QUERY")} />;
+  else if (route === "customers") content = <CustomerOperationalPage role={role} canViewOrders={allowedModules.has("ERP_CUSTOMER_QUERY")} canViewReceivables={allowedModules.has("ERP_RECEIVABLE_QUERY")} />;
   else if (route === "items" || route === "defects") content = <ItemsModulePage route={route}
     canItems={allowedModules.has("ITEMS")} canDefects={allowedModules.has("DEFECTS")}
     canViewCustomers={allowedModules.has("CUSTOMERS")} canViewCost={allowedModules.has("ITEMS_COST_MARGIN")}
     canViewErpCost={allowedModules.has("ERP_ITEM_COST")} canAdminSync={adminAllowed}
     priceDesk={priceDeskLink(verifiedProgramCatalog.programs, webAppsLoaded ? webApps : null)}/>;
   else if (route === "orders") content = <SalesOrderOperationalPage />;
+  else if (route === "finance") content = <FinancePage allowedModules={allowedModules} />;
   else if (route === "outsourcing") content = <OutsourcingOperationalPage />;
   else if (route === "worklogs") content = <WorkLogOperationalPage />;
   else if (route === "erp-item-query") content = null; // the kept ERP 查詢 page below

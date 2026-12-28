@@ -1,0 +1,90 @@
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { FINANCE_NOTE_LIMIT, FINANCE_PHOTO_BYTES, FINANCE_PHOTO_SIDE, PAYMENT_METHODS, type FinanceCustomerOption, type PaymentMethod, type ReceiptDetail, type ReceiptNotice } from "../../../../shared/finance";
+import { ApiClientError } from "../../../api/client";
+import { FeedbackBanner, useFeedbackMessage } from "../../../ui/feedback/FeedbackProvider";
+import { DateInput } from "../../../ui/forms/DateInput";
+import { Field, FormSection } from "../../../ui/forms/Field";
+import { resizeToJpeg } from "../../../ui/forms/photo-upload";
+import { enterAdvancesFields } from "../../../ui/foundation/enter-advance";
+import { useUnsavedChangesGuard } from "../../../ui/foundation/useUnsavedChangesGuard";
+import { Dialog } from "../../../ui/overlays/Dialog";
+import { useConfirmation } from "../../../ui/overlays/useConfirmation";
+import { EntityPicker } from "../../../ui/pickers/EntityPicker";
+import { SegmentedControl } from "../../../ui/primitives/SegmentedControl";
+import { taipeiToday } from "../../../../shared/erp-query-history";
+import { createReceipt, searchFinanceCustomers, updateReceipt } from "../../api/finance-client";
+import { errorText } from "./finance-events";
+
+const input = "cy-op-input";
+
+/** 新增／修改收款通知；欄位依付款方式出現。 */
+export function ReceiptFormDialog({ original, onClose, onSaved }: { original: ReceiptNotice | null; onClose: () => void; onSaved: (saved: ReceiptDetail) => void }) {
+  const [customer, setCustomer] = useState<FinanceCustomerOption | null>(original?.customerId ? { id: original.customerId, customerNo: original.customerNo, shortName: original.customerName } : null);
+  const [form, setForm] = useState(() => ({ method: original?.method ?? "TRANSFER" as PaymentMethod, amount: original ? String(original.amount) : "", receivedDate: original?.receivedDate ?? taipeiToday(),
+    accountTail: original?.accountTail ?? "", checkNo: original?.checkNo ?? "", bank: original?.bank ?? "", dueDate: original?.dueDate ?? "", billNo: original?.billNo ?? "", note: original?.note ?? "" }));
+  const [photo, setPhoto] = useState<{ blob: Blob; url: string } | null>(null), [removePhoto, setRemovePhoto] = useState(false);
+  const [busy, setBusy] = useState(false), [dirty, setDirty] = useState(false);
+  const [message, setMessage, reportError, tone] = useFeedbackMessage<string | null>(null);
+  const { confirm, confirmationDialog } = useConfirmation();
+  const file = useRef<HTMLInputElement>(null);
+  useUnsavedChangesGuard({ active: dirty, blocked: busy });
+  useEffect(() => () => { if (photo) URL.revokeObjectURL(photo.url); }, [photo]);
+  const patch = (next: Partial<typeof form>) => { setDirty(true); setForm(current => ({ ...current, ...next })); };
+  async function pick(chosen: File | undefined) {
+    if (!chosen) return;
+    setMessage(null);
+    try {
+      const blob = await resizeToJpeg(chosen, { maxSide: FINANCE_PHOTO_SIDE, quality: 0.8 });
+      if (blob.size > FINANCE_PHOTO_BYTES) throw new Error("照片過大，請重新拍攝");
+      setDirty(true); setPhoto({ blob, url: URL.createObjectURL(blob) });
+    } catch (error) { reportError(errorText(error)); }
+  }
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+    if (!customer) { reportError("請選擇客戶"); return; }
+    const payload = { ...form, customerId: customer.id, amount: Number(form.amount), dueDate: form.method === "CHECK" ? form.dueDate || null : null };
+    setBusy(true); setMessage(null);
+    try {
+      if (original) { onSaved(await updateReceipt(original.id, { ...payload, revision: original.revision, removePhoto: removePhoto && !photo }, photo?.blob ?? null)); return; }
+      try { onSaved(await createReceipt({ ...payload, confirmDuplicate: false }, photo?.blob ?? null)); }
+      catch (error) {
+        if (!(error instanceof ApiClientError) || error.code !== "RECEIPT_DUPLICATE") throw error;
+        if (await confirm({ title: "可能重複", description: error.message + "，仍要送出嗎？", confirmLabel: "仍要送出" }))
+          onSaved(await createReceipt({ ...payload, confirmDuplicate: true }, photo?.blob ?? null));
+      }
+    } catch (error) { reportError(errorText(error)); } finally { setBusy(false); }
+  }
+  const text = (key: "accountTail" | "checkNo" | "bank" | "billNo", maxLength: number, numeric = false) => <input className={input} value={form[key]} maxLength={maxLength} disabled={busy}
+    inputMode={numeric ? "numeric" : undefined} data-enter-advance="true" onChange={event => patch({ [key]: numeric ? event.target.value.replace(/\D/g, "") : event.target.value })} />;
+  const hasPhoto = photo !== null || original?.photoId && !removePhoto;
+  return <Dialog open size="small" title={original ? "修改收款通知" : "新增收款通知"} showCloseButton={false} dismissible={false} onClose={onClose}
+    footer={<div className="cy-dialog-action-row"><button type="button" className="cy-op-button" disabled={busy} onClick={onClose}>取消</button>
+      <button type="submit" form="cy-receipt-form" className="cy-op-button primary" disabled={busy} aria-busy={busy || undefined}>{original ? "儲存" : "送出"}</button></div>}>
+    <FeedbackBanner message={message} tone={tone} />
+    <form id="cy-receipt-form" onKeyDown={enterAdvancesFields} onSubmit={event => void submit(event)}>
+      <EntityPicker label="客戶" required value={customer} disabled={busy} placeholder="客戶編號或名稱" search={searchFinanceCustomers} getKey={row => row.id}
+        getLabel={row => [row.customerNo, row.shortName].filter(Boolean).join(" ")} onSelect={next => { setDirty(true); setCustomer(next); }} onSearchError={error => reportError(errorText(error))} />
+      <SegmentedControl label="付款方式" value={form.method} disabled={busy} options={PAYMENT_METHODS} onChange={method => patch({ method })} />
+      <FormSection>
+        <Field size="s" label="金額" required><input className={input} inputMode="numeric" value={form.amount} maxLength={9} disabled={busy} data-enter-advance="true"
+          onChange={event => patch({ amount: event.target.value.replace(/\D/g, "") })} /></Field>
+        <Field size="s" label={form.method === "TRANSFER" ? "匯款日期" : "收款日期"} required><DateInput density="regular" className={input} value={form.receivedDate} disabled={busy} onChange={receivedDate => patch({ receivedDate })} /></Field>
+        {form.method === "TRANSFER" ? <Field size="s" label="帳號末五碼">{text("accountTail", 5, true)}</Field> : null}
+        {form.method === "CHECK" ? <>
+          <Field size="s" label="票號" required>{text("checkNo", 40)}</Field>
+          <Field size="s" label="銀行">{text("bank", 60)}</Field>
+          <Field size="s" label="到期日" required><DateInput density="regular" className={input} value={form.dueDate} disabled={busy} onChange={dueDate => patch({ dueDate })} /></Field></> : null}
+        <Field size="s" label="結帳單號">{text("billNo", 60)}</Field>
+        <Field label="備註" size="l"><textarea className={input} rows={2} value={form.note} maxLength={FINANCE_NOTE_LIMIT} disabled={busy} onChange={event => patch({ note: event.target.value })} /></Field>
+      </FormSection>
+      <div className="cy-finance-photo-field">
+        <button type="button" className="cy-op-button" disabled={busy} onClick={() => file.current?.click()}>{hasPhoto ? "更換照片" : "加照片"}</button>
+        {hasPhoto ? <button type="button" className="cy-op-button" disabled={busy} onClick={() => { setDirty(true); setPhoto(null); setRemovePhoto(true); }}>移除照片</button> : null}
+        {photo ? <img src={photo.url} alt="要上傳的照片" /> : hasPhoto ? <span>已有照片</span> : null}
+        <input ref={file} type="file" accept="image/*" hidden aria-label="選擇照片" onChange={event => { const chosen = event.target.files?.[0]; event.target.value = ""; void pick(chosen); }} />
+      </div>
+    </form>
+    {confirmationDialog}
+  </Dialog>;
+}

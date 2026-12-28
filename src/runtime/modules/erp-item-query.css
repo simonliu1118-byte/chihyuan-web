@@ -59,7 +59,7 @@
 .cy-op-table.cy-erp-receivable-table>tbody>tr.cy-erp-receivable-detail>td{max-width:0;overflow:hidden;padding:6px 8px;background:var(--cy-surface)}
 .cy-erp-receivable-detail .cy-erp-result-list{min-width:0;max-width:100%}
 .cy-erp-receivable-detail .cy-erp-table-scroller{max-width:100%;overflow-x:auto}
-.cy-erp-receivable-detail .cy-op-table{table-layout:fixed;min-width:1350px}
+.cy-erp-receivable-detail .cy-op-table{table-layout:fixed;min-width:1120px}
 .cy-erp-receivable-detail .cy-op-table .num{white-space:nowrap;font-variant-numeric:tabular-nums}
 .cy-erp-receivable-detail .cy-erp-vouchers>span{display:block}
 .cy-erp-receivable-detail .cy-erp-item-link,.cy-erp-receivable-detail .cy-erp-voucher-meta{white-space:nowrap}

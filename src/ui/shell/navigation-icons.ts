@@ -10,6 +10,7 @@ const navIconPaths: Record<string, string[]> = {
   outsourcing: ["M10 17h4V5H2v12h3","M14 9h4l4 4v4h-3","M5 17a2 2 0 1 0 4 0 2 2 0 0 0-4 0","M15 17a2 2 0 1 0 4 0 2 2 0 0 0-4 0","M14 17V9"],
   // Every nav item has its own glyph; add one here when adding a module (no fallback reuse).
   ordering: ["M3 4h2l2.2 11h10.6L20 7H6.2","M9 20a1 1 0 1 0 0-.01","M17 20a1 1 0 1 0 0-.01"],
+  finance: ["M3 6h18v12H3z","M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6","M6 9.5v0M18 14.5v0"],
   store: ["M3 9 4.5 4h15L21 9","M3 9h18","M5 9v11h14V9","M10 20v-5h4v5"],
   worklogs: ["M5 3h11v18H5z","M8 7h5","M8 11h5","m14 18 5-5 2 2-5 5h-2z"],
   hr: ["M3 5h18v14H3z","M9 10a2 2 0 1 0 0-.01","M6 16c.6-1.6 1.7-2.4 3-2.4s2.4.8 3 2.4","M14 10h4","M14 14h4"],

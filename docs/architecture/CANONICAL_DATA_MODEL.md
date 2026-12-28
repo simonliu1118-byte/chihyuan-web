@@ -819,3 +819,5 @@ V0.33.16（0098）人事月結：`hr_month_closes(store_id,month)`（`closed_at`
 `0122_ordering_source_supplier.sql`（V0.34.43）：`ordering_sources` 新增 `supplier_id`（FK `suppliers`，可空；部分唯一索引 `idx_ordering_sources_supplier`，一家供應商最多一個叫貨廠商）。有值時名稱、付款條件、備註由供應商來；公司內部來源為空。
 
 `0123_item_erp_batches.sql`（V0.34.48）：新增 `item_erp_batches(item_id PK→items ON DELETE CASCADE, rows_json, read_at)`，`rows_json` 為 `[{batchNo,quantity,inDate,expiryDate}]`；`item_erp_warehouses` 新增 `last_count_date`、`last_in_date`、`last_out_date`。
+
+`0124_finance.sql`（V0.35.0）：`finance_erp_snapshots`（兩種 ERP 複本的更新狀況）、`finance_receivables`（一位客戶一列）、`finance_payables`（一張應付單一列）是可重做的 ERP 複本；`finance_payable_marks`、`finance_receipt_notices`、`finance_receipt_events` 是人工資料。`app_member_module_access` 加三個財務權限代碼。規則見 `FINANCE_MODULE_CONTRACT.md`。

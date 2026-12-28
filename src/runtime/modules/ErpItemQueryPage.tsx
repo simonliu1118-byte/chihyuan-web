@@ -12,7 +12,6 @@ import { ErpPageVisibleContext, runningStatus, useErpJob, type ErpJob } from "./
 import { ErpQueueSidePanel } from "./ErpQueuePanel";
 import { useCompactLayout } from "../../ui/foundation/useCompactLayout";
 import { ModuleSections } from "../../ui/mobile/ModuleSections";
-import { ErpReceivableQuery } from "./ErpReceivableQuery";
 import "./erp-item-query.css";
 
 /**
@@ -20,7 +19,6 @@ import "./erp-item-query.css";
  */
 const CATEGORIES = [
   { key: "ITEM", label: ERP_QUERY_TYPE_LABELS.ITEM_NO, module: "ERP_ITEM_QUERY", types: ["ITEM_NO", "ITEM_NAME"] },
-  { key: "RECEIVABLE", label: ERP_QUERY_TYPE_LABELS.RECEIVABLE, module: "ERP_RECEIVABLE_QUERY", types: ["RECEIVABLE"] },
 ] as const satisfies readonly { key: string; label: string; module: CyWebModuleCode; types: readonly ErpQueryType[] }[];
 type Category = (typeof CATEGORIES)[number]["key"];
 
@@ -120,7 +118,7 @@ function CategoryJob({ category, onBusy, children }: {
 }
 
 /**
- * ERP 查詢: one entry for 商品／未收款 (客戶 and 供應商 moved to their own pages, user 2026-12-29);
+ * ERP 查詢: only 商品 is left (客戶, 供應商 and 未收款 moved to their own pages, user 2026-12-29);
  * the Agent's queue opens in a side panel at the right that leaves the page usable (user 2026-10-28).
  * Desktop and phone share one tab list; on narrow screens the tabs scroll horizontally.
  * Every category stays mounted with its own query, form and result; a query keeps running while another
@@ -163,8 +161,7 @@ export function ErpItemQueryPage({ allowedModules }: { allowedModules: ReadonlyS
       <button type="button" className={"cy-op-button cy-erp-queue-button"+(compact?" mini soft":"")} aria-label="排程佇列" aria-expanded={queueOpen} onClick={() => setQueueOpen(open => !open)}>{compact?"佇列":"排程佇列"}</button>
     </div>
     {categories.map(c => panel(c.key, <CategoryJob category={c} onBusy={onBusy}>{job =>
-      c.key === "ITEM" ? <ErpItemQuery job={job} />
-      : <ErpReceivableQuery job={job} />}</CategoryJob>))}
+      <ErpItemQuery job={job} />}</CategoryJob>))}
     {queueOpen && pageVisible && <ErpQueueSidePanel onClose={() => setQueueOpen(false)} />}
   </section>;
 }

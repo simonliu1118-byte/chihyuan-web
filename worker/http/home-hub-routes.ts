@@ -5,6 +5,7 @@ import {readJsonObject,RequestInputError} from "./request";
 import {failure,success} from "./response";
 import type {IdentityPrincipal} from "../identity/contract";
 import {bankChangePending} from "../hr/hr-bank-account";
+import {financePending,type FinancePending} from "../finance/receipts";
 import {legalProposalPending} from "../hr/hr-legal-proposals";
 import {legalSchedulePending} from "../hr/hr-legal-schedule";
 import {markPriceDeskSeen,NO_PRICE_DESK,priceDeskPending,PriceDeskAlertInputError,type PriceDeskPending} from "../item/item-price-desk-alerts";
@@ -103,13 +104,15 @@ async function priceDeskAllowed(db:Db,principal:IdentityPrincipal):Promise<boole
 type BankPending={count:number;names:string[]};
 const NO_BANK:BankPending={count:0,names:[]};
 const NO_LEGAL:BankPending=NO_BANK;
+const NO_FINANCE:FinancePending={reconcile:0,replied:0,due:0,bounced:0,mine:[]};
+const financeTotal=(f:FinancePending)=>f.reconcile+f.replied+f.due+f.bounced+f.mine.length;
 /** BOT 受阻（V0.34.8）：最後回報 blocked，且之後沒有回報、完成、送出、送審、巡視。通知有 BOT 管理中心權限的人，去找 BOT 確認。 */
 async function botBlockedList(db:Db,allowed:boolean):Promise<string[]>{
  if(!allowed)return [];
  const rows=(await db.prepare("SELECT b.label FROM bot_profiles b WHERE b.status='blocked' AND NOT EXISTS(SELECT 1 FROM bot_reports x WHERE x.bot_id=b.id AND x.reported_at>b.updated_at) AND NOT EXISTS(SELECT 1 FROM bot_completions x WHERE x.bot_id=b.id AND x.completed_at>b.updated_at) AND NOT EXISTS(SELECT 1 FROM bot_deliveries x WHERE x.bot_id=b.id AND x.sent_at>b.updated_at) AND NOT EXISTS(SELECT 1 FROM bot_drafts x WHERE x.bot_id=b.id AND x.created_at>b.updated_at) AND NOT EXISTS(SELECT 1 FROM bot_patrol_sessions x WHERE x.bot_id=b.id AND x.updated_at>b.updated_at) ORDER BY b.id").all<{label:string}>()).results??[];
  return rows.map(r=>r.label);
 }
-async function counts(db:Db,memberId:number,day:string,cutoff:string,botAllowed=false,tagPending:TagPending=NO_TAGS,price:PriceDeskPending=NO_PRICE_DESK,bank:BankPending=NO_BANK,legal:BankPending=NO_LEGAL,proposals:BankPending=NO_LEGAL):Promise<HubReminderCounts>{
+async function counts(db:Db,memberId:number,day:string,cutoff:string,botAllowed=false,tagPending:TagPending=NO_TAGS,price:PriceDeskPending=NO_PRICE_DESK,bank:BankPending=NO_BANK,legal:BankPending=NO_LEGAL,proposals:BankPending=NO_LEGAL,finance:FinancePending=NO_FINANCE):Promise<HubReminderCounts>{
  const result=await one<{overdue:number;today:number;personal:number;company:number}>(db,
  "SELECT"+
  " (SELECT COUNT(*) FROM personal_todos t WHERE t.member_id=? AND t.completed_at IS NULL AND t.due_date < ?) AS overdue,"+
@@ -120,7 +123,7 @@ async function counts(db:Db,memberId:number,day:string,cutoff:string,botAllowed=
  const c={overdue:result?.overdue??0,today:result?.today??0,personal:result?.personal??0,company:result?.company??0};
  const b=await botPending(db,day,botAllowed);
  const blocked=await botBlockedList(db,botAllowed);
- return {...c,...b,botBlocked:blocked.length,nameTags:tagPending.count,priceDesk:price.count,bankAccounts:bank.count,legalWatch:legal.count,legalProposals:proposals.count,total:c.overdue+c.today+c.personal+c.company+b.bot+blocked.length+tagPending.count+price.count+bank.count+legal.count+proposals.count};
+ return {...c,...b,botBlocked:blocked.length,nameTags:tagPending.count,priceDesk:price.count,bankAccounts:bank.count,legalWatch:legal.count,legalProposals:proposals.count,finance:financeTotal(finance),total:c.overdue+c.today+c.personal+c.company+b.bot+blocked.length+tagPending.count+price.count+bank.count+legal.count+proposals.count+financeTotal(finance)};
 }
 function remindersCursor(raw:string|null):[number,string,string]|null{
  if(!raw)return null;
@@ -128,7 +131,7 @@ function remindersCursor(raw:string|null):[number,string,string]|null{
  if(!match)throw new Problem("HUB_INVALID","提醒清單位置不正確");
  return [Number(match[1]),match[2],match[3]];
 }
-async function reminderPage(db:Db,memberId:number,day:string,raw:string|null,n:number,cutoff:string,botAllowed=false,tagPending:TagPending=NO_TAGS,price:PriceDeskPending=NO_PRICE_DESK,bank:BankPending=NO_BANK,legal:BankPending=NO_LEGAL,proposals:BankPending=NO_LEGAL){
+async function reminderPage(db:Db,memberId:number,day:string,raw:string|null,n:number,cutoff:string,botAllowed=false,tagPending:TagPending=NO_TAGS,price:PriceDeskPending=NO_PRICE_DESK,bank:BankPending=NO_BANK,legal:BankPending=NO_LEGAL,proposals:BankPending=NO_LEGAL,finance:FinancePending=NO_FINANCE){
  const cursor=remindersCursor(raw),tier=cursor?.[0]??-1,at=cursor?.[1]??"",id=cursor?.[2]??"";
  // One bounded UNION query, indexed by each source. No history downloads or whole-table JS merge.
  const sql="SELECT tier,kind,item_id,title,sort_at,subtitle FROM ("+
@@ -141,7 +144,7 @@ async function reminderPage(db:Db,memberId:number,day:string,raw:string|null,n:n
    memberId,day,memberId,memberId,cutoff,memberId,memberId,day,tier,tier,tier,at,at,id,n+1);
  const more=rows.length>n,visible=rows.slice(0,n),last=visible.at(-1);
  const items:HubReminder[]=visible.map(r=>({tier:r.tier,kind:r.kind,id:r.item_id,title:r.title,sortAt:r.sort_at,subtitle:r.subtitle}));
- const c=await counts(db,memberId,day,cutoff,botAllowed,tagPending,price,bank,legal,proposals);
+ const c=await counts(db,memberId,day,cutoff,botAllowed,tagPending,price,bank,legal,proposals,finance);
  // One summary line on the first page for BOT 待審稿件; it links to the BOT 管理中心.
  if(!raw&&c.botBlocked){const names=await botBlockedList(db,botAllowed);items.unshift({tier:-1,kind:"bot",id:"blocked",title:"BOT 受阻："+names.join("、"),sortAt:"",subtitle:"請直接找 BOT 確認狀況"})}
  if(!raw&&c.bot)items.unshift({tier:-1,kind:"bot",id:"pending",title:"BOT 待審稿件 "+c.bot+" 件",sortAt:"",subtitle:c.botOverdue?"含 "+c.botOverdue+" 件逾期":"今日送來"});
@@ -157,6 +160,13 @@ async function reminderPage(db:Db,memberId:number,day:string,raw:string|null,n:n
   subtitle:proposals.names.slice(0,3).join("、")+(proposals.count>3?" 等":"")});
  if(!raw&&legal.count)items.unshift({tier:-1,kind:"legalWatch",id:"pending",title:"法規修正待施行 "+legal.count+" 項",sortAt:"",
   subtitle:legal.names.slice(0,3).join("、")+(legal.count>3?" 等":"")});
+ // 財務：會計一種狀況一行；業務看會計的提醒與跳票（點開那筆就消失）。都開財務的收款通知。
+ if(!raw){
+  const lines:[string,number,string,string][]=[["mine",finance.mine.length,"收款通知有會計提醒",finance.mine.slice(0,3).join("、")+(finance.mine.length>3?" 等":"")],
+   ["bounced",finance.bounced,"票據跳票待結案","填寫處理結果後結案"],["due",finance.due,"票據到期待確認","今天、明天到期或已到期"],
+   ["replied",finance.replied,"業務已回覆提醒","請再確認"],["reconcile",finance.reconcile,"收款待對帳","業務通知的匯款、票據、現金"]];
+  items.unshift(...lines.filter(line=>line[1]).map(([id,count,title,subtitle]):HubReminder=>({tier:-1,kind:"finance",id,title:title+" "+count+" 筆",sortAt:"",subtitle})));
+ }
  // 價格觀測室：一件一行（只寫品名，不寫價格；分類「價格觀測室」由鈴鐺加在副標前），點了開價格觀測室那一件；超過 5 件，其餘併成一行開價格觀測室列表。
  if(!raw&&price.count){
   const lines:HubReminder[]=price.items.slice(0,PRICE_DESK_LINES).map(p=>({tier:-1,kind:"priceDesk",id:"price:"+p.itemNo,title:p.name,sortAt:"",
@@ -203,7 +213,9 @@ async function handleAuthorized(request:Request,db:Db,member:AppMemberRecord,pri
  const bank=await bankChangePending(db,forBell&&principal.workspaceRole==="SUPER_ADMIN");
  const legal=await legalSchedulePending(db,forBell&&principal.workspaceRole==="SUPER_ADMIN");
  const proposals=await legalProposalPending(db,forBell&&(await checkModuleAccess(db,principal,"HR_LEGAL_CONFIRM")).allowed);
- if(method==="GET"&&path==="/api/hub/reminders")return success(await reminderPage(db,memberId,day,url.searchParams.get("before"),limit(url.searchParams.get("limit"),5,20),cutoff,botAllowed,tagPending,price,bank,legal,proposals),requestId);
+ const financeMember=forBell&&await Promise.all([checkModuleAccess(db,principal,"FINANCE_RECONCILE"),checkModuleAccess(db,principal,"FINANCE_RECEIPT_NOTICE")]);
+ const finance=financeMember?await financePending(db,memberId,financeMember[0].allowed,financeMember[1].allowed,day):NO_FINANCE;
+ if(method==="GET"&&path==="/api/hub/reminders")return success(await reminderPage(db,memberId,day,url.searchParams.get("before"),limit(url.searchParams.get("limit"),5,20),cutoff,botAllowed,tagPending,price,bank,legal,proposals,finance),requestId);
  if(method==="POST"&&path==="/api/hub/price-desk/seen"){
   if(!await priceDeskAllowed(db,principal))return failure({code:"ACCESS_DENIED",message:"沒有價格觀測室通知"},requestId,403);
   const input=await readJsonObject(request,8192);
@@ -215,7 +227,7 @@ async function handleAuthorized(request:Request,db:Db,member:AppMemberRecord,pri
    many<TodoRow>(db,TODO_SELECT+" WHERE member_id=? AND completed_at IS NULL ORDER BY (due_date IS NULL),due_date,id DESC LIMIT 5",memberId),
    noticePage(db,memberId,"company","inbox",null,cutoff,2),
    noticePage(db,memberId,"personal","inbox",null,cutoff,2),
-   counts(db,memberId,day,cutoff,botAllowed,tagPending,price,bank,legal,proposals),
+   counts(db,memberId,day,cutoff,botAllowed,tagPending,price,bank,legal,proposals,finance),
   ]);
   const summary:HubSummary={counts:c,todos:todoData.map(todo),company:company.items,personal:personal.items};
   return success(summary,requestId);

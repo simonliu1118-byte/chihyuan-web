@@ -31,6 +31,8 @@ import { ERP_CUSTOMER_ADDRESS_KINDS, ERP_CUSTOMER_LABELS, ERP_CUSTOMER_SYNC_FIEL
   erpCustomerAddress, erpCustomerContactKeys, type ErpCustomerFieldName, type ErpCustomerProfile } from "../../../shared/customer-erp-sync";
 import { ActionBar } from "../../ui/mobile/ActionBar";
 import { FeedbackBanner, useFeedbackMessage } from "../../ui/feedback/FeedbackProvider";
+import { CustomerName, customerRowName } from "./customer/CustomerName";
+import { CustomerReceivableDialog } from "./finance/CustomerReceivableDialog";
 import { ErpPartyOrdersDialog } from "./ErpPartyOrdersDialog";
 import { FormEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { loadErpItemQuery } from "../api/erp-item-query-client";
@@ -297,7 +299,7 @@ function emptyQuoteLine(): QuoteLineDraft {
 
 const filterIds = (values: readonly string[]) => values.map(Number).filter(id => Number.isSafeInteger(id) && id > 0);
 
-export function CustomerOperationalPage({ role, canViewOrders = false }: {role:"ADMIN"|"SUPER_ADMIN"|"USER"; canViewOrders?: boolean}) {
+export function CustomerOperationalPage({ role, canViewOrders = false, canViewReceivables = false }: {role:"ADMIN"|"SUPER_ADMIN"|"USER"; canViewOrders?: boolean; canViewReceivables?: boolean}) {
   const [lookups, setLookups] = useState<CustomerModuleLookups | null>(null);
   const [searchedRows, setSearchedRows] = useState<readonly CustomerSummary[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(() => recordIdFromHash());
@@ -321,6 +323,7 @@ export function CustomerOperationalPage({ role, canViewOrders = false }: {role:"
   const [frequentAdding, setFrequentAdding] = useState(false);
   const [historyOpen,setHistoryOpen] = useState(false);
   const [ordersOpen, setOrdersOpen] = useState(false);
+  const [receivablesOpen, setReceivablesOpen] = useState(false);
   const pane = useMasterDetailPane();
   const compact = useCompactLayout();
   const [visitDraft, setVisitDraft] = useState<VisitDraft | null>(null);
@@ -927,6 +930,7 @@ export function CustomerOperationalPage({ role, canViewOrders = false }: {role:"
           <ChangeLogList role={role} customerId={selected.id}/>
         </Dialog> : null}
       {canViewOrders && selected?.customerNo && ordersOpen ? <ErpPartyOrdersDialog key={selected.id} kind="SALES" code={selected.customerNo} name={selected.shortName} onClose={() => setOrdersOpen(false)} /> : null}
+      {canViewReceivables && selected?.customerNo && receivablesOpen ? <CustomerReceivableDialog key={selected.id} code={selected.customerNo} name={selected.shortName} onClose={() => setReceivablesOpen(false)} /> : null}
       {selected && relatedView ? <SidePanel title={`${selected.shortName}　相關紀錄`} width="min(calc(100vw - 24px), 380px)"
         className="cy-customer-related-side" onClose={() => void closeRelated()}>
         <div className="cy-related-toolbar">
@@ -972,7 +976,7 @@ export function CustomerOperationalPage({ role, canViewOrders = false }: {role:"
           <div className="cy-op-list cy-customer-result-list">
             {rows.map(customer => {
               const status = lookups?.customerStatuses.find(row => row.id === customer.statusId), region = regions.find(row => row.id === customer.regionId);
-              return <ResultRow key={customer.id} lead={customer.customerNo ?? ""} leadKind="customer" name={customer.shortName} selected={selectedId === customer.id}
+              return <ResultRow key={customer.id} lead={customer.customerNo ?? ""} leadKind="customer" {...customerRowName(customer.shortName)} selected={selectedId === customer.id}
                 light={status ? { tone: lightOf(status.light), label: status.name } : null} attention={customerNeedsFix(customer)}
                 box={region ? shortRegionName(region.name) : null} boxTitle={region?.name}
                 status={customer.deleted ? <StatusChip>已刪除</StatusChip> : undefined} category={categories.find(row => row.id === customer.categoryId)?.name}
@@ -1008,7 +1012,7 @@ export function CustomerOperationalPage({ role, canViewOrders = false }: {role:"
               {/* 跟商品頁同一個樣子（使用者 2026-12-27）：一行「客戶代號｜客戶簡稱（客戶全稱）」、ERP 同步時間，右邊 立即更新／修改網站欄位／修改紀錄。 */}
               <div className="cy-record-header">
                 <div>
-                  <h2 className="cy-item-title"><span className="cy-item-title-text">{selected.customerNo ? selected.customerNo + "｜" : ""}{selected.shortName}{selected.fullName ? `（${selected.fullName}）` : ""}</span>
+                  <h2 className="cy-item-title"><span className="cy-item-title-text">{selected.customerNo ? selected.customerNo + "｜" : ""}<CustomerName name={selected.shortName} />{selected.fullName ? `（${selected.fullName}）` : ""}</span>
                     {selected.status ? <StatusPill status={lookups?.customerStatuses.find(row => row.id === selected.status?.id) ?? selected.status} /> : null}
                     {selected.erpMissingSince ? <StatusChip>ERP 已刪除</StatusChip> : null}
                     {selected.erpSyncedAt ? <small className="cy-nowrap">ERP 同步 {formatDateTime(selected.erpSyncedAt)}</small> : null}</h2>
@@ -1017,6 +1021,7 @@ export function CustomerOperationalPage({ role, canViewOrders = false }: {role:"
                   {selected.customerNo ? <button type="button" className="cy-op-button" disabled={busy || refreshing} aria-busy={refreshing || undefined}
                     onClick={() => void refreshErp()}>{refreshing ? "更新中…" : "立即更新"}</button> : null}
                   {canViewOrders && selected.customerNo ? <button type="button" className="cy-op-button" disabled={busy} onClick={() => setOrdersOpen(true)}>銷貨銷退單</button> : null}
+                  {canViewReceivables && selected.customerNo ? <button type="button" className="cy-op-button" disabled={busy} onClick={() => setReceivablesOpen(true)}>未收款</button> : null}
                   {compact ? null : <button type="button" className="cy-op-button" disabled={busy || refreshing} onClick={startEdit}>修改網站欄位</button>}
                   {role !== "USER" ? <button type="button" className="cy-op-button" disabled={busy} onClick={() => setHistoryOpen(true)}>修改紀錄</button> : null}
                 </div>

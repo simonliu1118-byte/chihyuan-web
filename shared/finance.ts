@@ -1,0 +1,75 @@
+import type { ErpReceivableBill } from "./erp-item-query";
+
+/** 財務模組（使用者 2026-12-29）：契約見 docs/architecture/FINANCE_MODULE_CONTRACT.md。 */
+export const FINANCE_NOTE_LIMIT = 500;
+export const FINANCE_PHOTO_BYTES = 1024 * 1024;
+export const FINANCE_PHOTO_SIDE = 1600;
+/** 一次最多標記幾張應付單。 */
+export const PAYABLE_MARK_LIMIT = 5000;
+/** 收款通知一次列出的上限；更早的用期間篩選。 */
+export const RECEIPT_LIST_LIMIT = 500;
+
+export type PaymentMethod = "TRANSFER" | "CHECK" | "CASH";
+export const PAYMENT_METHODS: readonly { value: PaymentMethod; label: string }[] = [
+  { value: "TRANSFER", label: "匯款" }, { value: "CHECK", label: "票據" }, { value: "CASH", label: "現金" },
+];
+export const paymentMethodLabel = (value: string | null | undefined) => PAYMENT_METHODS.find(m => m.value === value)?.label ?? "";
+
+/** ERP 複本目前的狀況；running 時畫面每幾秒問一次。 */
+export interface FinanceSync { fetchedAt: string | null; running: boolean; error: string | null }
+
+export interface ReceivableCustomer {
+  code: string; name: string; unpaid: number; bills: ErpReceivableBill[];
+  /** 這位客戶還沒處理完的收款通知（待對帳、待兌現）張數。 */ noticed: number;
+}
+export interface ReceivableList { sync: FinanceSync; customers: ReceivableCustomer[] }
+
+export type ReceiptStatus = "PENDING" | "RECONCILED" | "AWAITING" | "CLEARED" | "BOUNCED" | "CLOSED" | "WITHDRAWN";
+export const RECEIPT_STATUS_LABELS: Record<ReceiptStatus, string> = {
+  PENDING: "待對帳", RECONCILED: "已對帳", AWAITING: "待兌現", CLEARED: "已兌現", BOUNCED: "跳票", CLOSED: "跳票結案", WITHDRAWN: "已撤回",
+};
+/** 還要處理的狀態；跳票要等會計填處理結果結案。 */
+export const RECEIPT_OPEN_STATUSES: readonly ReceiptStatus[] = ["PENDING", "AWAITING", "BOUNCED"];
+
+export type ReceiptAction = "remind" | "reply" | "reconcile" | "clear" | "bounce" | "close" | "undo" | "withdraw";
+/** 會計的處理步驟：從哪個狀態到哪個狀態。對帳依付款方式決定下一步。 */
+export function nextReceiptStatus(action: ReceiptAction, status: ReceiptStatus, method: PaymentMethod): ReceiptStatus | null {
+  if (action === "remind" || action === "reply") return status === "WITHDRAWN" ? null : status;
+  if (action === "withdraw") return status === "PENDING" ? "WITHDRAWN" : null;
+  if (action === "reconcile") return status !== "PENDING" ? null : method === "CHECK" ? "AWAITING" : "RECONCILED";
+  if (action === "clear") return status === "AWAITING" ? "CLEARED" : null;
+  if (action === "bounce") return status === "AWAITING" ? "BOUNCED" : null;
+  if (action === "close") return status === "BOUNCED" ? "CLOSED" : null;
+  return status === "RECONCILED" || status === "AWAITING" ? "PENDING"
+    : status === "CLEARED" || status === "BOUNCED" ? "AWAITING" : status === "CLOSED" ? "BOUNCED" : null;
+}
+
+export interface ReceiptNotice {
+  id: number; customerId: number | null; customerNo: string; customerName: string; method: PaymentMethod; amount: number; receivedDate: string;
+  accountTail: string; checkNo: string; bank: string; dueDate: string | null; billNo: string; note: string;
+  status: ReceiptStatus; attention: "REMINDED" | "REPLIED" | null; unread: boolean; photoId: string | null;
+  createdAt: string; createdBy: number; createdByName: string; mine: boolean; revision: number;
+  /** 客戶目前的 ERP 未收款；沒有未收款權限或 ERP 沒有這位客戶的未收款時是 null。 */ customerUnpaid: number | null;
+}
+export interface ReceiptEvent { id: number; action: string; statusTo: ReceiptStatus; body: string; by: string; at: string }
+export interface ReceiptDetail extends ReceiptNotice { events: ReceiptEvent[] }
+export interface ReceiptList { rows: ReceiptNotice[]; more: boolean }
+export interface ReceiptInput {
+  customerId: number; method: PaymentMethod; amount: number; receivedDate: string; accountTail: string; checkNo: string; bank: string;
+  dueDate: string | null; billNo: string; note: string;
+}
+export interface FinanceCustomerOption { id: number; customerNo: string | null; shortName: string }
+
+export interface PayableMark { mark: "TAIPEI" | "PLANNED"; method: PaymentMethod | null; paidDate: string | null; note: string;
+  /** 標記當時的金額。 */ amount: number; markedAt: string; markedBy: string }
+export interface PayableRow {
+  payableNo: string; supplierNo: string; supplierName: string; documentDate: string; invoiceNo: string;
+  /** ERP 目前的未付金額；ERP 已無此單時是標記當時的金額。 */ amount: number;
+  /** ERP 現在的未付清單裡還有這張。 */ inErp: boolean; mark: PayableMark | null;
+}
+export interface PayableList { sync: FinanceSync; rows: PayableRow[] }
+export interface PayableMarkInput { payableNos: string[]; mark: "TAIPEI" | "PLANNED"; method: PaymentMethod | null; paidDate: string | null; note: string }
+
+/** ERP 金額和標記時不同（重新標記一次就以新金額為準）。 */
+export const payableChanged = (row: PayableRow) => row.inErp && row.mark !== null && row.mark.amount !== row.amount;
+export const isTaipeiPaid = (row: PayableRow) => row.mark?.mark === "TAIPEI";

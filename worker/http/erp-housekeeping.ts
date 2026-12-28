@@ -3,6 +3,7 @@ import { erpHousekeepingPhases } from "../../shared/erp-housekeeping";
 import { scheduleItemSync } from "../item/item-erp-sync";
 import { scheduleCustomerSync } from "../customer/customer-erp-sync";
 import { scheduleSupplierSync } from "../supplier/supplier-erp-sync";
+import { scheduleReceivableRefresh } from "../finance/erp-snapshots";
 import { healthDownloadFailureStatements, retryHealthDownload } from "../hr/hr-payroll-import";
 import { HEALTH_DOWNLOAD_PURPOSE, HEALTH_OFFLINE_TEXT, LAW_DOWNLOAD_PURPOSE } from "../../shared/official-download";
 import { LAW_OFFLINE_TEXT } from "../../shared/hr-official-updates";
@@ -145,6 +146,7 @@ export async function runErpHousekeeping(db: D1Database, scheduledTime: number, 
   await scheduleItemSync(db, scheduledTime);
   await scheduleCustomerSync(db, scheduledTime);
   await scheduleSupplierSync(db, scheduledTime);
+  await scheduleReceivableRefresh(db, scheduledTime);
   // Daily (Taiwan 03:15): ask the company PC for the 一般健保 table again while the last attempt did not finish.
   if (phases.retention) await retryHealthDownload(db, now.toISOString(), transport).catch(() => undefined);
   if (phases.retention) await retryLawDownloads(db, now.toISOString()).catch(() => undefined);

@@ -8,7 +8,7 @@ import { failure, success } from "./response";
 /**
  * Order of the registered Apps (V0.33.52). CY Web keeps its own ordered list of application ids in
  * application_display_order; CYID is untouched. Only the Workspace SUPER_ADMIN reads or changes it
- * here (the same people who see 帳號與權限 → 系統與安全); the sidebar reads it through loadApplicationOrder.
+ * here (the same people who see 帳號與系統 → 系統與安全); the sidebar reads it through loadApplicationOrder.
  *
  *   GET /api/identity/admin/application-order    { order: string[] }
  *   PUT /api/identity/admin/application-order    body { order: string[] } replaces the whole list and writes one audit event.

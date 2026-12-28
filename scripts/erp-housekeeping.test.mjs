@@ -22,6 +22,8 @@ function fixture(){
     sql.exec(readFileSync(new URL("../migrations/"+file,import.meta.url),"utf8"));
   sql.prepare("INSERT INTO app_members(identity_employee_id,employee_no,display_name,is_active,created_at,updated_at) VALUES(?,?,?,?,?,?)")
     .run("erp-synthetic","9100","合成測試人員",1,stamp(-60),stamp(-60));
+  // 今天的未收款已更新過；它的排程由 finance.test.mjs 檢查。
+  sql.prepare("INSERT INTO finance_erp_snapshots(kind,fetched_at) VALUES('RECEIVABLE',?)").run(stamp(1440));
   const statements=[];
   const db={prepare(query){
     statements.push(query);

@@ -1,3 +1,4 @@
+import { customerRowName } from "./customer/CustomerName";
 import { recordIdFromHash, replaceRouteParams } from "../navigation/route-params";
 import { DefectForm } from "./defect/DefectForm";
 import { formatItem } from "../../ui/foundation/format";
@@ -414,7 +415,7 @@ export function DefectOperationalPage() {
               sections={[statusSection((Object.keys(listStatusText) as DefectListStatus[]).map(code => ({ code, label: listStatusText[code], tone: defectTone[code] })), statusCounts)]} />
           </ListTools>
           <div className="cy-op-list">
-            {rows.map(row=><ResultRow key={row.id} lead={formatDate(row.reportedDate)} name={row.customerNameSnapshot} sub={[row.itemNoSnapshot,row.itemNameSnapshot]}
+            {rows.map(row=><ResultRow key={row.id} lead={formatDate(row.reportedDate)} {...customerRowName(row.customerNameSnapshot)} sub={[row.itemNoSnapshot,row.itemNameSnapshot]}
               status={<StatusChip tone={defectTone[row.invalidatedAt?"voided":row.statusCode]}>{row.invalidatedAt?"已作廢":statusText[row.statusCode]}</StatusChip>}
               selected={selectedId===row.id} onClick={()=>void selectDefect(row.id)}/>)}
             {!loadingList && rows.length === 0 ? <div className="cy-op-empty">沒有符合條件的瑕疵紀錄。</div> : null}

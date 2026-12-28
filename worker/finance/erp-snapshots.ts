@@ -1,0 +1,87 @@
+import { expireStaleErpQueries } from "../http/erp-housekeeping";
+import { groupBills } from "../../shared/erp-sales-links";
+import type { ErpReceivableBill } from "../../shared/erp-item-query";
+import type { FinanceSync, ReceivableCustomer } from "../../shared/finance";
+
+/** 未收款每晚整份更新（使用者 2026-12-29）：ERP 查「全部」一次，整份換掉；失敗或沒抓完整就保留前一份。 */
+const HOUR = 3600000, TAIPEI = 8 * HOUR, DAY = 24 * HOUR;
+/** 台灣時間 02:00 起，等客戶、供應商同步跑完才開始。 */
+const START = 2 * HOUR;
+const RETRY_GAP = 3 * HOUR, QUEUE_WAIT = 3 * HOUR;
+
+type SnapshotRow = { fetched_at: string | null; query_id: string | null; requested_at: string | null; error_message: string | null; status: string | null };
+const snapshot = (db: D1Database, kind: string) => db.prepare(`SELECT s.fetched_at,s.query_id,s.requested_at,s.error_message,q.status
+  FROM finance_erp_snapshots s LEFT JOIN erp_item_queries q ON q.id=s.query_id WHERE s.kind=?`).bind(kind).first<SnapshotRow>();
+const active = (status: string | null | undefined) => status === "QUEUED" || status === "RUNNING";
+
+export async function readFinanceSync(db: D1Database, kind: "RECEIVABLE" | "PAYABLE", now = Date.now()): Promise<FinanceSync> {
+  let row = await snapshot(db, kind);
+  if (row?.query_id && active(row.status)) {
+    await expireStaleErpQueries(db, now, row.query_id);
+    row = await snapshot(db, kind);
+  }
+  return { fetchedAt: row?.fetched_at ?? null, running: active(row?.status),
+    error: row?.status === "EXPIRED" ? "公司電腦沒有回應，請稍後再更新" : row?.status === "FAILED" && !row.error_message ? "ERP 更新逾時或失敗" : row?.error_message ?? null };
+}
+
+/** 查詢程式在執行工作時不會回報，所以執行中也算連線。 */
+async function agentOnline(db: D1Database, now: number) {
+  return !!await db.prepare(`SELECT 1 x WHERE EXISTS(SELECT 1 FROM erp_item_agent_status WHERE id=1 AND last_seen_at>?1)
+    OR EXISTS(SELECT 1 FROM erp_item_queries WHERE status='RUNNING')`).bind(new Date(now - 60000).toISOString()).first();
+}
+
+/** 已經有人按了更新就沿用同一次；公司電腦沒連線回 OFFLINE。 */
+export async function startReceivableRefresh(db: D1Database, now: number, owner: number | null): Promise<"STARTED" | "RUNNING" | "OFFLINE"> {
+  const row = await snapshot(db, "RECEIVABLE");
+  if (active(row?.status)) return "RUNNING";
+  if (!await agentOnline(db, now)) return "OFFLINE";
+  const id = crypto.randomUUID(), at = new Date(now).toISOString();
+  await db.batch([
+    db.prepare(`INSERT INTO erp_item_queries(id,owner_member_id,item_no,query_type,receivable_scope,status,created_at,expires_at,not_before)
+      SELECT ?1,?2,'ALL','RECEIVABLE','ALL','QUEUED',?3,?4,(SELECT hold_until FROM erp_item_agent_control WHERE id=1 AND hold_until>?3)
+      WHERE NOT EXISTS(SELECT 1 FROM finance_erp_snapshots s JOIN erp_item_queries q ON q.id=s.query_id WHERE s.kind='RECEIVABLE' AND q.status IN ('QUEUED','RUNNING'))`)
+      .bind(id, owner, at, new Date(now + QUEUE_WAIT).toISOString()),
+    db.prepare(`INSERT INTO finance_erp_snapshots(kind,query_id,requested_at) SELECT 'RECEIVABLE',?1,?2 WHERE EXISTS(SELECT 1 FROM erp_item_queries WHERE id=?1)
+      ON CONFLICT(kind) DO UPDATE SET query_id=excluded.query_id,requested_at=excluded.requested_at,error_message=NULL`)
+      .bind(id, at),
+  ]);
+  return "STARTED";
+}
+
+/** 每 5 分鐘的排程：今天 02:00 以後還沒更新成功就跑；失敗每 3 小時再試，公司電腦沒開就不排。 */
+export async function scheduleReceivableRefresh(db: D1Database, now: number) {
+  const row = await snapshot(db, "RECEIVABLE");
+  if (active(row?.status)) return;
+  const due = Math.floor((now + TAIPEI - START) / DAY) * DAY + START - TAIPEI;
+  if (row?.fetched_at && Date.parse(row.fetched_at) >= due) return;
+  if (row?.requested_at && now - Date.parse(row.requested_at) < RETRY_GAP) return;
+  if (await db.prepare(`SELECT 1 x WHERE EXISTS(SELECT 1 FROM customer_erp_sync_runs WHERE status='running') OR EXISTS(SELECT 1 FROM supplier_erp_sync_runs WHERE status='running')`).first()) return;
+  await startReceivableRefresh(db, now, null);
+}
+
+/** ERP 回傳「全部未收款」後要跟查詢結果一起寫入的內容。 */
+export async function receivableSnapshotStatements(db: D1Database, result: { status: string; bills: readonly ErpReceivableBill[]; truncated: boolean; error: string | null }, now: string) {
+  const keep = (message: string) => [db.prepare(`INSERT INTO finance_erp_snapshots(kind,error_message) VALUES('RECEIVABLE',?)
+    ON CONFLICT(kind) DO UPDATE SET error_message=excluded.error_message`).bind(message.slice(0, 300))];
+  if (result.status !== "DONE" && result.status !== "NOT_FOUND") return keep(result.error ?? "ERP 更新失敗");
+  if (result.truncated) return keep("ERP 的未收款沒有抓完整，保留前一份");
+  // 全部客戶都沒有未收款不合理，多半是 ERP 畫面沒有正確查詢；保留前一份。
+  if (!result.bills.length && await db.prepare("SELECT 1 FROM finance_receivables LIMIT 1").first()) return keep("ERP 沒有回傳任何未收款，保留前一份");
+  const rows = groupBills(result.bills).map(group => ({ c: group.customerCode, n: group.customerName, u: Math.round(group.unpaid * 100) / 100, b: group.bills }));
+  return [
+    db.prepare("DELETE FROM finance_receivables"),
+    db.prepare(`INSERT INTO finance_receivables(customer_code,customer_name,unpaid,bills_json)
+      SELECT json_extract(value,'$.c'),json_extract(value,'$.n'),json_extract(value,'$.u'),json_extract(value,'$.b') FROM json_each(?)`).bind(JSON.stringify(rows)),
+    db.prepare(`INSERT INTO finance_erp_snapshots(kind,fetched_at) VALUES('RECEIVABLE',?)
+      ON CONFLICT(kind) DO UPDATE SET fetched_at=excluded.fetched_at,error_message=NULL`).bind(now),
+  ];
+}
+
+type ReceivableRow = { customer_code: string; customer_name: string; unpaid: number; bills_json: string; noticed: number };
+export async function readReceivables(db: D1Database, code: string | null): Promise<ReceivableCustomer[]> {
+  const sql = `SELECT r.*,(SELECT COUNT(*) FROM finance_receipt_notices n WHERE n.customer_no=r.customer_code AND n.status IN ('PENDING','AWAITING')) noticed
+    FROM finance_receivables r ${code === null ? "" : "WHERE r.customer_code=?"} ORDER BY r.customer_code COLLATE NOCASE`;
+  const statement = code === null ? db.prepare(sql) : db.prepare(sql).bind(code);
+  return (await statement.all<ReceivableRow>()).results.map(row => ({ code: row.customer_code, name: row.customer_name, unpaid: row.unpaid,
+    bills: JSON.parse(row.bills_json) as ErpReceivableBill[], noticed: row.noticed }));
+}

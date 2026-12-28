@@ -67,3 +67,7 @@
 - 先前 V0.33.33 的 `legalWatch` 那一行（超級管理員）標題曾改為「人事法規有更新，待核對 N 項」，V0.34.2 再改為「法規修正待施行 N 項」（見上）。
 - 新增 `counts.legalProposals`（加入 `total`）：`hr_legal_change_proposals.status='pending'` 的筆數；對 `checkModuleAccess(HR_LEGAL_CONFIRM)` 通過的人（含 SUPER_ADMIN，可為 ADMIN／USER）；第一頁一行 `kind:"legalProposal"`「人事法規更新提案，待確認 N 項」，副標列前 3 筆提案標題、超過加「等」。拉取式，不寫 `hub_notices`。
 - 點擊：超級管理員開人事設定「人事法規」頁（同 legalWatch）；其他持有人沒有人事頁，改開獨立的「人事法規更新確認」視窗（同一個「修改提案」元件）。
+
+## V0.35.0 財務提醒
+
+- `counts.finance`（加入 `total`）：有對帳權限的人看待對帳、業務已回覆、到期票據（明天以前）、跳票；有收款通知權限的人看會計的提醒與跳票，點開該筆後消失。一種狀況一行（`kind:"finance"`），點了開財務的收款通知。

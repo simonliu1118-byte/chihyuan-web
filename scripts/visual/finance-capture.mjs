@@ -1,0 +1,53 @@
+// 財務三頁截圖（合成資料）。node scripts/visual/finance-capture.mjs <輸出目錄>
+import {createRequire} from "node:module";
+import {spawn} from "node:child_process";
+import {mkdirSync} from "node:fs";
+import {setTimeout as delay} from "node:timers/promises";
+const {chromium}=createRequire(import.meta.url)(process.env.PW??"playwright");
+const out=process.argv[2]??"artifacts/finance",port=4211,origin="http://127.0.0.1:"+port,base=origin+"/scripts/visual/finance.html";
+mkdirSync(out,{recursive:true});
+const sync={fetchedAt:"2026-12-28T18:12:00.000Z",running:false,error:null};
+const bill=(c,name,n,day,s,unpaid)=>({customerCode:c,customerName:name,date:day,billNo:"610A-2026120100"+n,salespersonCode:s,salespersonName:s==="S01"?"測試業務甲":"測試業務乙",invoiceNo:"AB1234567"+n,currency:"NTD",
+ receivable:String(unpaid),receivableTax:String(Math.round(unpaid/21)),unpaid:String(unpaid),vouchers:[{voucherNo:"231A-2026120100"+n,date:day,amount:String(unpaid),tax:"0"}]});
+const cust=(code,name,noticed,bills)=>({code,name,noticed,bills,unpaid:bills.reduce((a,b)=>a+Number(b.unpaid),0)});
+const customers=[cust("C0001","示範中醫診所",1,[bill("C0001","",1,"2026-11-05","S01",12600),bill("C0001","",2,"2026-12-05","S01",4000)]),
+ cust("C0002","<歇業>範例堂中醫",0,[bill("C0002","",3,"2026-09-02","S02",850)]),cust("C0003","名稱很長的示範醫療器材股份有限公司台中分公司",0,[bill("C0003","",4,"2026-12-10","S02",128400)])];
+const note=(id,name,method,amount,status,x={})=>({id,customerId:id,customerNo:"C000"+id,customerName:name,method,amount,receivedDate:"2026-12-2"+id,accountTail:method==="TRANSFER"?"12345":"",checkNo:method==="CHECK"?"AB123456"+id:"",
+ bank:method==="CHECK"?"示範銀行":"",dueDate:method==="CHECK"?"2027-01-15":null,billNo:"",note:"",status,attention:null,unread:false,photoId:null,createdAt:"2026-12-2"+id+"T02:00:00Z",createdBy:2,createdByName:"測試業務",mine:id===1,revision:1,customerUnpaid:16600,...x});
+const receipts=[note(1,"示範中醫診所","TRANSFER",3000,"PENDING",{attention:"REMINDED",note:"客戶說已扣手續費"}),note(2,"<歇業>範例堂中醫","CASH",850,"PENDING"),
+ note(3,"名稱很長的示範醫療器材股份有限公司台中分公司","CHECK",128400,"AWAITING"),note(4,"測試診所","CHECK",5200,"AWAITING",{dueDate:"2026-12-28"}),note(5,"示範藥局","CHECK",9900,"BOUNCED",{dueDate:"2026-12-20"})];
+const event=(id,action,body,by)=>({id,action,statusTo:"PENDING",body,by,at:"2026-12-21T0"+id+":00:00Z"});
+const detail={...receipts[0],events:[event(1,"create","","測試業務"),event(2,"remind","少匯 1,000 元，請問診所","測試會計")]};
+const pay=(n,supplier,amount,mark=null,x={})=>({payableNo:"710A-2026110100"+n,supplierNo:"B000"+n,supplierName:supplier,documentDate:"2026-11-0"+n,invoiceNo:"CD1234567"+n,amount,inErp:true,mark,...x});
+const marked=(mark,amount,x={})=>({mark,method:"TRANSFER",paidDate:mark==="TAIPEI"?"2026-12-05":null,note:"",amount,markedAt:"2026-12-05T02:00:00Z",markedBy:"測試會計",...x});
+const payables=[pay(1,"示範供應商",12000),pay(2,"名稱很長的示範醫療器材供應股份有限公司",45800,marked("PLANNED",45800,{method:"CHECK",note:"月底開票"})),pay(3,"範例出版社",-1200),
+ pay(4,"示範貿易",8800,marked("TAIPEI",8800,{note:"台北匯出"})),pay(5,"測試器材行",6400,marked("TAIPEI",6000)),pay(6,"舊供應商",3300,marked("TAIPEI",3300),{inErp:false})];
+function data(url){const p=url.pathname;
+ if(p.includes("/receivables"))return p.endsWith("/sync")?sync:{sync,customers:p.includes("/customers/")?customers.slice(0,1):customers};
+ if(p.endsWith("/payables"))return {sync,rows:payables};if(/receipts\/\d+$/.test(p))return detail;if(p.endsWith("/receipts"))return {rows:receipts,more:false};
+ if(p.endsWith("/finance/customers"))return [{id:1,customerNo:"C0001",shortName:"示範中醫診所"}];return []}
+const vite=spawn(process.execPath,["node_modules/vite/bin/vite.js","--config","scripts/visual/vite.config.ts","--port",String(port),"--strictPort"],{stdio:"ignore"});
+try{
+ for(let i=0;i<60;i++){try{await fetch(base);break}catch{await delay(500)}}
+ const browser=await chromium.launch();
+ await Promise.all([1440,390].map(async width=>{
+  const page=await browser.newPage({viewport:{width,height:width===390?844:720},deviceScaleFactor:Number(process.env.SCALE??2),locale:"zh-TW"});page.setDefaultTimeout(5000);
+  page.on("pageerror",e=>console.log("錯誤",width,e.message.slice(0,300)));
+  await page.route(origin+"/api/**",r=>r.fulfill({status:200,contentType:"application/json",body:JSON.stringify({ok:true,requestId:"v",data:data(new URL(r.request().url()))})}));
+  await page.clock.setFixedTime(new Date("2026-12-29T10:00:00+08:00"));
+  const shot=async name=>{await delay(350);await page.screenshot({path:`${out}/${name}-${width}.png`});const wide=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);if(wide>0)console.log("橫向溢出",name,width,wide)};
+  await page.goto(base);await page.getByRole("tab",{name:"未收款"}).waitFor();await delay(1200);await shot("ar");
+  await page.getByRole("button",{name:/C0001 .*結帳單/}).first().click();await shot("ar-open");
+  await page.getByRole("button",{name:"篩選"}).click();await shot("ar-filter");await page.keyboard.press("Escape");
+  await page.getByRole("tab",{name:"收款通知"}).click();await shot("notes");
+  await page.getByRole("button",{name:/^查看/}).first().click();await shot("note-detail");await page.getByRole("button",{name:"關閉",exact:true}).click();
+  await page.getByRole("button",{name:/^已對帳/}).first().click();await shot("note-reconcile");await page.getByRole("button",{name:"取消",exact:true}).click();
+  await page.getByRole("button",{name:"新增通知"}).click();await page.getByRole("dialog").getByText("票據",{exact:true}).click();await shot("note-form");await page.getByRole("button",{name:"取消",exact:true}).click();
+  await page.getByRole("tab",{name:"應付帳款"}).click();await shot("ap");
+  await page.getByRole("checkbox",{name:/全選/}).click();await shot("ap-picked");await page.getByRole("button",{name:"標記付款",exact:true}).first().click();await shot("ap-mark");await page.getByRole("button",{name:"取消",exact:true}).click();
+  await page.getByRole("button",{name:/^付款：/}).click();await shot("ap-taipei");
+  await page.goto(base+"?view=dialog");await delay(600);await shot("customer-dialog");
+  await page.close();
+ }));
+ await browser.close();
+}finally{vite.kill()}

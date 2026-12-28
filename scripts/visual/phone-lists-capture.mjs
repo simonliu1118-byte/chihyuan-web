@@ -27,7 +27,7 @@ const vite=spawn("npx",["vite","--config","scripts/visual/vite.config.ts","--por
 try{
  for(let i=0;i<60;i++){try{await fetch(base);break}catch{await delay(500)}}
  const browser=await chromium.launch();
- for(const width of [390,1440])for(const view of ["orders","blacklist","repairs","equipment","erp","receivable"]){
+ for(const width of [390,1440])for(const view of ["orders","blacklist","repairs","equipment","erp"]){
   const page=await browser.newPage({viewport:{width,height:844},deviceScaleFactor:scale});
   page.setDefaultTimeout(4000);page.on("pageerror",e=>console.log("E",view,e.message.slice(0,200)));
   await page.route(origin+"/api/**",r=>r.fulfill({status:200,contentType:"application/json",body:JSON.stringify({ok:true,requestId:"v",data:data(new URL(r.request().url()).pathname)})}));
@@ -41,7 +41,6 @@ try{
   if(width===390&&view==="orders"){await page.getByRole("button",{name:"展開 訂購 2"}).click();await delay(200);await page.screenshot({path:`${out}/orders-open-390.png`,fullPage:true})}
   if(width===390&&view==="orders"){await page.getByRole("button",{name:/^補登單價/}).first().click();await delay(300);await page.screenshot({path:`${out}/orders-price-390.png`,fullPage:true})}
   if(width===390&&view==="repairs"){await page.getByRole("button",{name:"展開 維修 2"}).click();await page.locator(".cy-store-register").nth(1).click();await delay(300);await page.screenshot({path:`${out}/repairs-open-390.png`,fullPage:true})}
-  if(width===390&&view==="receivable"){await page.getByRole("button",{name:/結帳單/}).first().click();await delay(300);await page.getByRole("button",{name:/610A/}).filter({visible:true}).first().click().catch(()=>{});await delay(200);await page.screenshot({path:`${out}/receivable-open-390.png`,fullPage:true})}
   if(width===390&&view==="equipment"){await page.getByRole("button",{name:/機身資料/}).first().click();await delay(300);await page.screenshot({path:`${out}/equipment-open-390.png`,fullPage:true})}
   await page.close();
  }

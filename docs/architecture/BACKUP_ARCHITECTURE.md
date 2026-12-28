@@ -404,6 +404,8 @@ V0.34.30（0118）：`CURRENT_MIGRATION` 為 `0118_supplier_erp_sync`；新增�
 
 V0.34.48（0123）：`CURRENT_MIGRATION` 為 `0123_item_erp_batches`；新增納入備份的 `item_erp_batches`，舊備份還原後為空，由下次輪替補齊。
 
+V0.35.0（0124）：`CURRENT_MIGRATION` 為 `0124_finance`。`finance_erp_snapshots`、`finance_receivables`、`finance_payables` 是 ERP 複本，列在 `EPHEMERAL_TABLES`；標記、收款通知與往來紀錄納入備份。通知照片在 R2，不在備份內。
+
 V0.34.43（0122）：`CURRENT_MIGRATION` 為 `0122_ordering_source_supplier`；`ordering_sources` 多 `supplier_id`，舊備份還原後為空。
 
 V0.34.32（0119）：`CURRENT_MIGRATION` 為 `0119_backup_parts`；備份改為分檔（`formatVersion 3`，見第 4 節）。新增 `backup_chunks`、`backup_rehearsals` 都是暫存或進度，不備份；`backup_sets`／`backup_copies` 多進度欄位。不需資料升級；舊的單檔備份照舊可還原。

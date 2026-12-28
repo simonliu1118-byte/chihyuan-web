@@ -8,7 +8,7 @@ const it=(key:string,label:string)=>({key,label,href:"#"+key});
 const nav:NavigationGroup[]=[
  {key:"erp-query",label:"",items:[it("account","我的資料"),it("announcements","公告與通知"),it("erp-item-query","ERP 查詢")]},
  {key:"business",label:"業務",items:[it("customers","客戶"),it("items","商品"),it("ordering","叫貨"),it("store","門市"),it("hr","人事")]},
- {key:"administration",label:"管理",items:[it("bot-center","BOT 管理中心"),it("identity","帳號與權限"),it("settings","系統設定")]},
+ {key:"administration",label:"管理",items:[it("bot-center","BOT 管理中心"),it("identity","帳號與系統"),it("settings","系統設定")]},
 ] as NavigationGroup[];
 function App(){const [key,setKey]=useState("hr");const title=nav.flatMap(g=>g.items).find(i=>i.key===key)?.label??"首頁";
  return <AppShell appName="志遠企業管理系統" subtitle="CY Web" pageTitle={title} navigation={nav} activeNavigationKey={key}

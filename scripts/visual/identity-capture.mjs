@@ -6,7 +6,7 @@ const {chromium}=createRequire(import.meta.url)(process.env.PW??"playwright");
 const out=process.argv[2]??"artifacts/identity-matrix",port=Number(process.env.PORT??4391),base="http://127.0.0.1:"+port+"/scripts/visual/identity.html";
 mkdirSync(out,{recursive:true});
 const MODS=[["CUSTOMERS","客戶"],["ITEMS","商品"],["ITEMS_COST_MARGIN","商品－成本及毛利分析"],["ITEMS_NAME_TAG_NOTICE","商品－品名標籤通知"],["DEFECTS","瑕疵"],["ORDERS","銷售工單"],["OUTSOURCING","委外/代工"],["WORKLOGS","工作日誌"],
- ["ERP_ITEM_QUERY","ERP 商品查詢"],["ERP_CUSTOMER_QUERY","客戶－銷貨銷退單"],["ERP_RECEIVABLE_QUERY","ERP 未收款查詢"],["ERP_SUPPLIER_QUERY","供應商－進貨退貨單"],["ERP_RESTOCK_ASSIST","進貨輔助"],
+ ["ERP_ITEM_QUERY","ERP 商品查詢"],["ERP_CUSTOMER_QUERY","客戶－銷貨銷退單"],["ERP_RECEIVABLE_QUERY","財務－未收款"],["ERP_SUPPLIER_QUERY","供應商－進貨退貨單"],["ERP_RESTOCK_ASSIST","進貨輔助"],
  ["ORDERING","叫貨"],["ORDERING_CN_PURCHASE","叫貨－中國貨採購"],["STORE_CUSTOMER_ORDERS","門市顧客訂購"],["STORE_REPAIRS","門市售後維修"],["STORE_STOCKTAKE","門市庫存盤點"],["STORE_MONTHLY_TODOS","門市月度待辦"],
  ["ERP_ITEM_COST","ERP 商品成本"],["BOT_CENTER","BOT 管理中心"],["ANNOUNCEMENT_PUBLISH","公司公告－發布管理"],["PERSONAL_NOTICE_SEND","個人通知－發送管理"]];
 const emp=(id,no,name,o={})=>({employee_id:id,employee_no:no,name,email_normalized:`${no}@example.test`,email_verified_at:"2026-01-01",enabled:1,role_key:"USER",workspace_role:"USER",identity_admin:0,activated_at:"2026-01-01",credential_present:1,revision:1,...o});
