@@ -44,7 +44,7 @@ export function ErpPurchaseOrders({ orders, total, truncated }: { orders: readon
               ["扣款金額", erpNumber(order.deduction) ? erpMoney(order.deduction) : ""], ["稅額", erpMoney(order.tax)], ["結帳", order.settled],
             ].filter(([, value]) => value).map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
           </dl>
-          <ErpOrderLines label={order.orderNo + " 明細"} columns={LINE_COLUMNS} phone={["品號", "品名", "數量", "金額"]} numeric={["序號", "數量", "驗收數量", "驗退數量", "單價", "金額"]}
+          <ErpOrderLines isReturn={order.kind === "退貨"} label={order.orderNo + " 明細"} columns={LINE_COLUMNS} phone={["品號", "品名", "數量", "金額"]} numeric={["序號", "數量", "驗收數量", "驗退數量", "單價", "金額"]}
             rows={order.lines.map(l => [String(l.seq), l.itemCode, l.itemName, l.specification, l.quantity, l.acceptedQuantity,
               l.returnedQuantity, l.unit, erpMoney(l.unitPrice), erpMoney(l.amount), l.warehouse, l.batch, formatDate(l.acceptDate),
               l.purchaseOrderNo, l.note, l.sourceOrder])} />

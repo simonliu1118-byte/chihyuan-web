@@ -7,10 +7,17 @@ const LINE_WIDTHS: Readonly<Record<string, string>> = {
   類型: "50px", "贈/備品量": "50px", 庫別: "98px", 批號: "84px", 驗收日期: "86px", 採購單號: "130px", 備註: "76px", 原銷貨單: "124px", 原進貨單: "124px",
 };
 
-/** One order's lines. Every column always shows, empty ones as 「—」 (user 2026-12-29: 資料不能減少). */
-export function ErpOrderLines({ label, columns, phone, numeric, rows }: {
-  label: string; columns: readonly string[]; phone: readonly string[]; numeric: readonly string[]; rows: readonly (readonly string[])[];
+/**
+ * One order's lines. Every column always shows, empty ones as 「—」 (user 2026-12-29: 資料不能減少), except the
+ * last one, 原銷貨單／原進貨單: only a 銷退單／退貨單 has it, so the others leave it out when it is empty.
+ */
+export function ErpOrderLines({ label, isReturn, columns: allColumns, phone, numeric, rows: allRows }: {
+  label: string; isReturn: boolean; columns: readonly string[]; phone: readonly string[]; numeric: readonly string[]; rows: readonly (readonly string[])[];
 }) {
+  const last = allColumns.length - 1;
+  const full = isReturn || allRows.some(row => row[last]);
+  const columns = full ? allColumns : allColumns.slice(0, last);
+  const rows = full ? allRows : allRows.map(row => row.slice(0, last));
   const at = (names: readonly string[]) => names.map(name => columns.indexOf(name));
   return <ErpQueryRows label={label} columns={columns} tableMode="shared" columnWidths={columns.map(name => LINE_WIDTHS[name] ?? "auto")}
     numericColumns={at(numeric)} phoneColumns={at(phone)} phoneEmptyDetails rows={rows} />;

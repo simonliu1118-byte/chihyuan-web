@@ -44,7 +44,7 @@ export function ErpSalesOrders({ orders, total, truncated, defaultOpen = false }
               ["備註", order.note], ["銷退原因", order.reason]].filter(([, value]) => value).map(([name, value]) =>
               <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
           </dl>
-          <ErpOrderLines label={order.orderNo + " 明細"} columns={LINE_COLUMNS} phone={["品號", "品名", "數量", "金額"]} numeric={["序號", "數量", "單價", "金額", "贈/備品量"]}
+          <ErpOrderLines isReturn={order.kind === "銷退"} label={order.orderNo + " 明細"} columns={LINE_COLUMNS} phone={["品號", "品名", "數量", "金額"]} numeric={["序號", "數量", "單價", "金額", "贈/備品量"]}
             rows={order.lines.map(l => [String(l.seq), l.itemCode, l.itemName, l.specification, l.quantity, l.unit, erpMoney(l.unitPrice),
               erpMoney(l.amount), l.giftType, l.giftQuantity, l.warehouse, l.batch, l.note, l.sourceOrder])} />
         </div>
