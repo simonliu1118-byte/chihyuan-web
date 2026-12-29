@@ -23,7 +23,8 @@ import {validateSyncResult,validateWriteResult,syncStatements,writeResultStateme
 import {stocktakeArchiveStatements} from "./stocktake-records";
 import type {StocktakeKnownSheet} from "../../shared/stocktake";
 import type {StocktakeWriteRow} from "../../shared/stocktake";
-import { receivableSnapshotStatements } from "../finance/erp-snapshots";
+import { payableSnapshotStatements, receivableSnapshotStatements } from "../finance/erp-snapshots";
+import { PAYABLE_BILL_LIMIT, type ErpPayableBill, type PayableVoucher } from "../../shared/finance";
 import { salesHistoryStatements } from "./erp-sales-history";
 import { HistoryRangeError, daysInclusive, resolveDateRange, resolveHistoryRange, resolveRestockRange } from "../../shared/erp-query-history";
 import { erpNameContains, parseErpCode, parseErpNameKeyword, parseErpOrderNo } from "../../shared/erp-name-search";
@@ -58,7 +59,7 @@ const MODULES_FOR_TYPE: Record<ErpQueryType, readonly CyWebModuleCode[]> = {
   ITEM_NO: ["ERP_ITEM_QUERY"], ITEM_NAME: ["ERP_ITEM_QUERY"],
   CUSTOMER_NO: ["ERP_CUSTOMER_QUERY"], CUSTOMER_NAME: ["ERP_CUSTOMER_QUERY", "ERP_RECEIVABLE_QUERY"], SALES: ["ERP_CUSTOMER_QUERY"],
   SUPPLIER_NO: ["ERP_SUPPLIER_QUERY"], SUPPLIER_NAME: ["ERP_SUPPLIER_QUERY"], PURCHASES: ["ERP_SUPPLIER_QUERY"],
-  RECEIVABLE: ["ERP_RECEIVABLE_QUERY"], ORDER: ["ERP_CUSTOMER_QUERY", "ERP_RECEIVABLE_QUERY"],
+  RECEIVABLE: ["ERP_RECEIVABLE_QUERY"], PAYABLE: [], ORDER: ["ERP_CUSTOMER_QUERY", "ERP_RECEIVABLE_QUERY"],
   RESTOCK: ["ERP_RESTOCK_ASSIST"],
   STOCKTAKE_SYNC: ["STORE_STOCKTAKE"], STOCKTAKE_WRITE: ["STORE_STOCKTAKE"],
   ITEM_SYNC: [],
@@ -72,7 +73,7 @@ const ERP_QUERY_MODULES: readonly CyWebModuleCode[] = ["ERP_ITEM_QUERY", "ERP_CU
  * Report types run whole ERP reports (COPR15+COPR16, PURR18+PURR22, ACRR18) and may take minutes;
  * RESTOCK also reads every 品號's 庫存 afterwards.
  */
-const REPORT_TYPES = new Set<ErpQueryType>(["SALES", "PURCHASES", "RECEIVABLE", "ORDER", "RESTOCK", "STOCKTAKE_SYNC", "STOCKTAKE_WRITE"]);
+const REPORT_TYPES = new Set<ErpQueryType>(["SALES", "PURCHASES", "RECEIVABLE", "PAYABLE", "ORDER", "RESTOCK", "STOCKTAKE_SYNC", "STOCKTAKE_WRITE"]);
 /** Types with a 單據日期 range in history_from／history_to. */
 const DATED_TYPES = new Set<ErpQueryType>(["SALES", "PURCHASES", "RESTOCK"]);
 const NAME_TYPES = new Set<ErpQueryType>(["ITEM_NAME", "CUSTOMER_NAME", "SUPPLIER_NAME"]);
@@ -88,13 +89,13 @@ const QUEUE_WAIT_MAX_MS = 3600000;
  * The Agent runs one query at a time, in the order they were sent (user 2026-10-27); the claim and
  * the queue the members see use the same order.
  */
-// 每晚自動更新未收款和商品同步一樣，排在有人按的查詢後面。
-const QUEUE_ORDER = "(q.item_sync_run_id IS NOT NULL OR (q.query_type='RECEIVABLE' AND q.owner_member_id IS NULL)), q.created_at, q.id";
+// 每晚自動更新未收款、應付帳款和商品同步一樣，排在有人按的查詢後面。
+const QUEUE_ORDER = "(q.item_sync_run_id IS NOT NULL OR (q.query_type IN ('RECEIVABLE','PAYABLE') AND q.owner_member_id IS NULL)), q.created_at, q.id";
 const MASTER_REFRESH = "ITEM_MASTER_REFRESH";
 /** Seconds a query type takes when there is no recent query of it to go by (the queue's estimate). */
 const DEFAULT_SECONDS: Record<ErpQueryType, number> = {
   ITEM_NO: 40, ITEM_NAME: 30, CUSTOMER_NO: 30, CUSTOMER_NAME: 30, SUPPLIER_NO: 30, SUPPLIER_NAME: 30,
-  PURCHASES: 120, SALES: 120, RECEIVABLE: 90, ORDER: 60, RESTOCK: 400,
+  PURCHASES: 120, SALES: 120, RECEIVABLE: 90, PAYABLE: 90, ORDER: 60, RESTOCK: 400,
   STOCKTAKE_SYNC: 600, STOCKTAKE_WRITE: 900,
   ITEM_SYNC: 90, CUSTOMER_SYNC: 90, SUPPLIER_SYNC: 90, OFFICIAL_DOWNLOAD: 30,
 };
@@ -369,6 +370,30 @@ function parseReceivables(body: Record<string, unknown>, job: JobRow) {
   });
   return { bills, ...totals(body, bills.length, "結帳單") };
 }
+/**
+ * 應付帳款（ACPR12，使用者 2026-12-30）：整份存進 finance_payables，查詢紀錄只留張數、不另存一份。
+ * 金額是數字，憑證是 [號碼, 日期, 未稅, 稅額]，省下回報大小與檢查時間。
+ */
+function parsePayables(body: Record<string, unknown>, outcome: "FOUND" | "NOT_FOUND" | "FAILED") {
+  const raw = body.payables ?? [];
+  if (!Array.isArray(raw) || raw.length > PAYABLE_BILL_LIMIT) return bad("INVALID_AGENT_RESULT", "應付憑單的筆數不正確");
+  if (outcome === "FOUND" ? !raw.length : raw.length) return bad("INVALID_AGENT_RESULT", "應付憑單的筆數與查詢結果不符");
+  const money = (value: unknown) => typeof value === "number" && Number.isFinite(value), day = /^\d{4}-\d{2}-\d{2}$/;
+  const seen = new Set<string>();
+  const payables = raw.map((entry: unknown): ErpPayableBill => {
+    const bill = object(entry, "應付憑單"), s = (name: string, max: number) => limitedString(bill[name], "應付憑單" + name, max).trim();
+    const vouchers = list(bill.vouchers, "憑證", MAX_VOUCHERS) as PayableVoucher[];
+    const row = { supplierNo: s("supplierNo", 40), supplierName: s("supplierName", 200), date: s("date", 10), payableNo: s("payableNo", 60), invoiceNo: s("invoiceNo", 60),
+      tax: bill.tax as number, unpaid: bill.unpaid as number, vouchers };
+    if (!row.supplierNo || !row.payableNo || !day.test(row.date) || !money(row.tax) || !money(row.unpaid) || seen.has(row.payableNo)
+      || vouchers.some(v => !Array.isArray(v) || v.length !== 4 || typeof v[0] !== "string" || v[0].length > 60 || typeof v[1] !== "string" || v[1] !== "" && !day.test(v[1]) || !money(v[2]) || !money(v[3])))
+      return bad("INVALID_AGENT_RESULT", "應付憑單的內容不正確");
+    seen.add(row.payableNo);
+    return row;
+  });
+  const truncated = outcome === "FOUND" && totals(body, payables.length, "應付憑單").truncated;
+  return { ...EMPTY, resultCount: payables.length, truncated, payables };
+}
 const QUANTITY = /^-?\d{1,12}(\.\d{1,6})?$/;
 function quantity(value: unknown, what: string): string {
   const text = limitedString(value, what, 20);
@@ -417,6 +442,7 @@ type ParsedResult = {
   fieldsJson: string | null; warehousesJson: string | null; batchManaged: number | null; batchesJson: string | null;
   historyJson: string | null; itemsJson: string | null; resultJson: string | null;
   resultCount: number; truncated: boolean; errorCode: ErpQueryErrorCode | null; errorMessage: string | null; elapsedMs: number;
+  /** PAYABLE 才有：直接存進財務，不留在查詢紀錄。 */ payables?: ErpPayableBill[];
 };
 const EMPTY = { fieldsJson: null, warehousesJson: null, batchManaged: null, batchesJson: null, historyJson: null, itemsJson: null, resultJson: null };
 /** Item details (ITEM_NO) or an item-name list (ITEM_NAME), the original contract. */
@@ -523,7 +549,7 @@ function parseResult(body: Record<string, unknown>, job: JobRow): ParsedResult {
   const parsed = job.query_type === "STOCKTAKE_SYNC" || job.query_type === "STOCKTAKE_WRITE" || job.query_type === "ITEM_SYNC" || job.query_type === "CUSTOMER_SYNC" || job.query_type === "SUPPLIER_SYNC" || job.query_type === "OFFICIAL_DOWNLOAD"
     ? { ...EMPTY, resultCount: 0, truncated: false }
     : job.query_type === "ITEM_NO" || job.query_type === "ITEM_NAME"
-      ? parseItemResult(body, job, outcome) : parseBusinessResult(body, job, outcome);
+      ? parseItemResult(body, job, outcome) : job.query_type === "PAYABLE" ? parsePayables(body, outcome) : parseBusinessResult(body, job, outcome);
   let errorCode: ErpQueryErrorCode | null = null;
   if (outcome === "FAILED") {
     if (typeof body.errorCode !== "string" || !VALID_AGENT_ERRORS.has(body.errorCode))
@@ -599,7 +625,7 @@ const KEYS: Record<ErpQueryType, readonly string[]> = {
   SUPPLIER_NAME: ["queryType", "keyword"],
   PURCHASES: ["queryType", "supplierCode", "dateFrom", "dateTo"],
   SALES: ["queryType", "customerCode", "dateFrom", "dateTo"],
-  RECEIVABLE: ["queryType", "scope", "code"],
+  RECEIVABLE: ["queryType", "scope", "code"], PAYABLE: ["queryType"],
   ORDER: ["queryType", "orderNo"],
   RESTOCK: ["queryType", "dateFrom", "dateTo"],
   STOCKTAKE_SYNC: ["queryType"], STOCKTAKE_WRITE: ["queryType"],
@@ -638,6 +664,7 @@ function parseRequest(queryType: ErpQueryType, body: Record<string, unknown>): N
       case "ITEM_SYNC": return bad("INVALID_QUERY", "全量同步只能從商品設定提出");
       case "CUSTOMER_SYNC": return bad("INVALID_QUERY", "客戶全量同步只能從客戶設定提出");
       case "SUPPLIER_SYNC": return bad("INVALID_QUERY", "供應商全量同步只能從叫貨的供應商頁提出");
+      case "PAYABLE": return bad("INVALID_QUERY", "應付帳款只能從財務的應付帳款提出");
       case "OFFICIAL_DOWNLOAD": return bad("INVALID_QUERY", "官方檔案代下載只能由法定級距更新提出");
       case "RESTOCK": {
         const range = resolveRestockRange(body.dateFrom, body.dateTo, ERP_RESTOCK_MAX_DAYS);
@@ -690,6 +717,7 @@ function queueTarget(row: QueueRow): string | null {
     case "RESTOCK": return range;
     case "STOCKTAKE_SYNC": return "門市盤點更新";
     case "STOCKTAKE_WRITE": return row.target_code;
+    case "PAYABLE": return "全部廠商";
     case "RECEIVABLE": return row.receivable_scope === "ALL" ? "全部客戶" : `${row.receivable_scope === "CUSTOMER" ? "客戶" : "業務員"} ${row.target_code ?? ""}`;
     default: return row.target_code;
   }
@@ -958,6 +986,7 @@ function claimedJob(job: ClaimRow) {
     case "PURCHASES": return { ...base, supplierCode: job.target_code, dateFrom: job.history_from, dateTo: job.history_to };
     case "SALES": return { ...base, customerCode: job.target_code, dateFrom: job.history_from, dateTo: job.history_to };
     case "RECEIVABLE": return { ...base, scope: job.receivable_scope, code: job.target_code };
+    case "PAYABLE": return base;
     case "ORDER": return { ...base, orderNo: job.target_code };
     case "RESTOCK": return { ...base, dateFrom: job.history_from, dateTo: job.history_to };
     case "OFFICIAL_DOWNLOAD": { const v = officialDownloadParams(job.keyword);
@@ -1158,6 +1187,9 @@ async function agentRoutes(request: Request, env: ErpBridgeEnv, requestId: strin
     if (row.query_type === "RECEIVABLE" && row.receivable_scope === "ALL")
       itemSync = await receivableSnapshotStatements(env.DB, { status: result.status, truncated: result.truncated, error: result.errorMessage,
         bills: parsedJson<{ bills?: ErpReceivableBill[] }>(result.resultJson)?.bills ?? [] }, completedAt);
+    if (row.query_type === "PAYABLE")
+      itemSync = await payableSnapshotStatements(env.DB, { status: result.status, truncated: result.truncated, error: result.errorMessage,
+        bills: result.payables ?? [] }, completedAt);
     // A bad shelf code or an oversized sheet fails the sync with its reason, shown in the toast
     // (the sheet can then be ignored), instead of a 400 the Agent cannot act on.
     let syncStmts: D1PreparedStatement[] = [];

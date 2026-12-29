@@ -151,6 +151,27 @@ test("RECEIVABLE checks scope, code and bill ownership", async () => {
   } finally { sql.close(); }
 });
 
+test("PAYABLE is only queued by 財務, stores every 應付憑單 and leaves no copy on the query", async () => {
+  const { sql, user, agent } = fixture("SUPER_ADMIN");
+  try {
+    assert.equal((await user.create({ queryType: "PAYABLE" })).status, 403);
+    const queue = id => sql.prepare("INSERT INTO erp_item_queries(id,item_no,query_type,receivable_scope,status,created_at,expires_at) VALUES(?,'ALL','PAYABLE','ALL','QUEUED',?,?)").run(id, new Date().toISOString(), new Date(Date.now() + 3600000).toISOString());
+    const [first, second] = ["00000000-0000-4000-8000-0000000000a1", "00000000-0000-4000-8000-0000000000a2"];
+    queue(first); assert.equal((await agent.claim(ALL_TYPES)).body.data.job, null, "舊版查詢程式領不到");
+    const job = (await agent.claim([...ALL_TYPES, "PAYABLE"])).body.data.job; assert.deepEqual([job.id, job.queryType], [first, "PAYABLE"]);
+    const row = { supplierNo: "V1", supplierName: "假廠商", date: "2026-01-05", payableNo: "904A-20260105001", invoiceNo: "", tax: 5, unpaid: 105.5, vouchers: [["905A-20260101001", "2026-01-01", 100.5, 5]] };
+    const base = { outcome: "FOUND", total: 1, truncated: false };
+    assert.equal((await agent.complete(first, { ...base, total: 2, payables: [row, row] })).status, 400, "單號重複");
+    assert.equal((await agent.complete(first, { ...base, payables: [{ ...row, unpaid: "105" }] })).status, 400);
+    assert.equal((await agent.complete(first, { ...base, payables: [row] })).status, 200);
+    assert.deepEqual({ ...sql.prepare("SELECT supplier_no,amount,tax FROM finance_payables").get() }, { supplier_no: "V1", amount: 105.5, tax: 5 });
+    assert.equal(sql.prepare("SELECT result_json FROM erp_item_queries WHERE id=?").get(first).result_json, null);
+    queue(second); await agent.claim(["PAYABLE"]);
+    assert.equal((await agent.complete(second, { outcome: "FAILED", errorCode: "ERP_STATE" })).status, 200);
+    assert.equal(sql.prepare("SELECT COUNT(*) n FROM finance_payables").get().n, 1); assert.ok(sql.prepare("SELECT error_message m FROM finance_erp_snapshots WHERE kind='PAYABLE'").get().m);
+  } finally { sql.close(); }
+});
+
 test("未收款 finds its customer by name with its own grant only", async () => {
   const { sql, user, grant } = fixture();
   try {

@@ -121,16 +121,30 @@ export interface ReceiptInput extends CheckBank {
 /** `lastBank`：這個客戶最近一張票據的銀行與分行，新增票據時自動帶入；沒有就是 null。 */
 export interface FinanceCustomerOption { id: number; customerNo: string | null; shortName: string; lastBank?: CheckBank | null }
 
-export interface PayableMark { mark: "TAIPEI" | "PLANNED"; method: PaymentMethod | null; paidDate: string | null; note: string;
+/** 已對帳＝還沒付；已付款＝等 ERP 沖帳，沖掉就跟單子一起消失；台北代付＝ERP 不會沖，網站一直記著（使用者 2026-12-30）。 */
+export type PayableMarkKind = "RECONCILED" | "PAID" | "TAIPEI";
+export const PAYABLE_MARKS: readonly { value: PayableMarkKind; label: string }[] = [
+  { value: "RECONCILED", label: "已對帳" }, { value: "PAID", label: "已付款" }, { value: "TAIPEI", label: "台北代付" },
+];
+export const payableMarkLabel = (mark: PayableMarkKind | undefined) => PAYABLE_MARKS.find(option => option.value === mark)?.label ?? "";
+/** 憑單包含的進貨單、退貨單：[號碼, 日期, 未稅, 稅額]。 */
+export type PayableVoucher = [no: string, date: string, amount: number, tax: number];
+/** 查詢程式從 ACPR12 讀回的一張應付憑單。 */
+export interface ErpPayableBill { supplierNo: string; supplierName: string; date: string; payableNo: string; invoiceNo: string; tax: number; unpaid: number; vouchers: PayableVoucher[] }
+export const PAYABLE_BILL_LIMIT = 3000;
+/** 會查 ACPR12 的查詢程式版本；舊版不排工作，免得一直等。 */
+export const PAYABLE_AGENT_VERSION = "1.4.10";
+export interface PayableMark { mark: PayableMarkKind; method: PaymentMethod | null; paidDate: string | null; note: string;
   /** 標記當時的金額。 */ amount: number; markedAt: string; markedBy: string }
 export interface PayableRow {
   payableNo: string; supplierNo: string; supplierName: string; documentDate: string; invoiceNo: string;
-  /** ERP 目前的未付金額；ERP 已無此單時是標記當時的金額。 */ amount: number;
+  /** ERP 目前的未付金額（含稅）；ERP 已無此單時是標記當時的金額。 */ amount: number; /** 應付稅額。 */ tax: number; vouchers: PayableVoucher[];
   /** ERP 現在的未付清單裡還有這張。 */ inErp: boolean; mark: PayableMark | null;
 }
-export interface PayableList { sync: FinanceSync; rows: PayableRow[] }
-export interface PayableMarkInput { payableNos: string[]; mark: "TAIPEI" | "PLANNED"; method: PaymentMethod | null; paidDate: string | null; note: string }
+export interface PayableList { sync: FinanceSync; rows: PayableRow[]; /** 跟一般廠商分開列的廠商編號。 */ separate: string[] }
+export interface PayableMarkInput { payableNos: string[]; mark: PayableMarkKind; method: PaymentMethod | null; paidDate: string | null; note: string }
 
 /** ERP 金額和標記時不同（重新標記一次就以新金額為準）。 */
 export const payableChanged = (row: PayableRow) => row.inErp && row.mark !== null && row.mark.amount !== row.amount;
-export const isTaipeiPaid = (row: PayableRow) => row.mark?.mark === "TAIPEI";
+/** 已付款、台北代付都不算未付。 */
+export const isPayablePaid = (row: PayableRow) => row.mark !== null && row.mark.mark !== "RECONCILED";

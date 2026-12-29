@@ -15,8 +15,8 @@ import { loadReceivables, loadReceivableSync, refreshReceivables } from "../../a
 import { CustomerName, customerRowName } from "../customer/CustomerName";
 import { errorText } from "./finance-events";
 import { ReceivableBills } from "./ReceivableBills";
+import { useErpRefresh } from "./useErpRefresh";
 
-const POLL_MS = 5000;
 const inPeriod = (day: string, period: Period) => (!period.from || day >= period.from) && (!period.to || day <= period.to);
 const isoDay = (day: string) => day.slice(0, 10).replaceAll("/", "-");
 
@@ -27,29 +27,14 @@ export function ReceivablesTab() {
   const [q, setQ] = useState(""), [sales, setSales] = useState<string[]>([]), [period, setPeriod] = useState(NO_PERIOD);
   const [code, setCode] = useState<string | null>(null);
   const pane = useMasterDetailPane();
-  const [busy, setBusy] = useState(false);
   const [message, setMessage, reportError, tone] = useFeedbackMessage<string | null>(null);
   const alive = useRef(true);
   const load = useCallback(async () => {
     try { const next = await loadReceivables(); if (alive.current) setData(next); } catch (error) { if (alive.current) reportError(errorText(error)); }
   }, [reportError]);
   useEffect(() => { alive.current = true; void load(); return () => { alive.current = false; }; }, [load]);
-  const running = data?.sync.running ?? false;
-  useEffect(() => {
-    if (!running) return;
-    const timer = window.setInterval(() => void loadReceivableSync().then(async sync => {
-      if (!alive.current || sync.running) return;
-      window.clearInterval(timer);
-      await load();
-      if (!sync.error) setMessage("未收款已更新");
-    }).catch(() => undefined), POLL_MS);
-    return () => window.clearInterval(timer);
-  }, [running, load, setMessage]);
-  async function refresh() {
-    setBusy(true); setMessage(null);
-    try { const sync = await refreshReceivables(); setData(current => current ? { ...current, sync } : current); }
-    catch (error) { reportError(errorText(error)); } finally { setBusy(false); }
-  }
+  const { updating, refresh } = useErpRefresh({ sync: data?.sync, start: refreshReceivables, check: loadReceivableSync, reload: load,
+    onSync: sync => { setMessage(null); setData(current => current ? { ...current, sync } : current); }, onDone: () => setMessage("未收款已更新"), onError: reportError });
   const people = useMemo(() => {
     const found = new Map<string, string>();
     for (const customer of data?.customers ?? []) for (const bill of customer.bills) if (bill.salespersonCode) found.set(bill.salespersonCode, bill.salespersonName || bill.salespersonCode);
@@ -66,11 +51,11 @@ export function ReceivablesTab() {
     });
   }, [data, q, sales, period]);
   const selected = rows.find(row => row.code === code) ?? (compact ? null : rows[0] ?? null);
-  const updating = busy || running, total = rows.reduce((sum, row) => sum + row.unpaid, 0), bills = rows.reduce((sum, row) => sum + row.bills.length, 0);
+  const total = rows.reduce((sum, row) => sum + row.unpaid, 0), bills = rows.reduce((sum, row) => sum + row.bills.length, 0);
   const empty = !data?.sync.fetchedAt ? "還沒有從 ERP 讀入未收款。" : data.customers.length ? "沒有符合的未收款。" : "目前沒有未收款。";
   return <div className="cy-finance-panel">
     <FeedbackBanner message={message} tone={tone} />
-    {data?.sync.error && !running ? <p className="cy-notice cy-notice-warning">最近一次更新沒有成功：{data.sync.error}</p> : null}
+    {data?.sync.error && !updating ? <p className="cy-notice cy-notice-warning">最近一次更新沒有成功：{data.sync.error}</p> : null}
     <div className="cy-md" data-pane={pane.pane}>
       <section className="cy-op-panel cy-md-list" aria-label="未收款客戶清單">
         <ListTools count={rows.length} loading={!data} search={{ value: q, onChange: setQ, label: "搜尋未收款", placeholder: "客戶編號、名稱、結帳單號、發票" }}>

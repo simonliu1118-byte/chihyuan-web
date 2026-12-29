@@ -828,4 +828,6 @@ V0.33.16（0098）人事月結：`hr_month_closes(store_id,month)`（`closed_at`
 
 `0125_receipt_bank_branch.sql`（V0.35.3）：`finance_receipt_notices` 新增 `bank_code`、`branch_code`、`branch`、`receipt_no` 與部分索引 `idx_finance_receipts_last_bank`；新增 `hr_bank_directory_lists(bank_code, bank_name PK, branch_count, options_json)`，是官方清單整理好的選單：代碼、名稱空白的一列是全部銀行，其他每家銀行一列是它的分行，下載時一起更新。
 
+`0129_finance_settlement.sql`（V0.35.10）：`finance_receipt_notices` 加 `bills_json`、`difference_as`、`erp_check`、`erp_left`；`finance_receipt_events.action` 多 `difference`；`finance_payables` 加 `tax`、`vouchers_json`；`finance_payable_marks.mark` 改為 `RECONCILED`／`PAID`／`TAIPEI`（原 `PLANNED` 轉 `RECONCILED`）；`finance_settings` 加 `separate_suppliers_json`；`erp_item_queries.query_type` 多 `PAYABLE`、`BATCH_STOCK`（後者預留）。
+
 `0124_finance.sql`（V0.35.0）：`finance_erp_snapshots`（兩種 ERP 複本的更新狀況）、`finance_receivables`（一位客戶一列）、`finance_payables`（一張應付單一列）是可重做的 ERP 複本；`finance_payable_marks`、`finance_receipt_notices`、`finance_receipt_events` 是人工資料。`app_member_module_access` 加三個財務權限代碼。規則見 `FINANCE_MODULE_CONTRACT.md`。

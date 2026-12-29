@@ -1,7 +1,7 @@
 // Durable portable-backup columns; regenerated from the forward migration chain.
 export const BACKUP_COLUMNS: Record<string, string[]> = {
   "erp_missing_reviews": ["decided_at","decided_by","decision","entity","missing_since","record_id"],
-  "finance_settings": ["document_kinds_json","id","revision","updated_at","updated_by"],
+  "finance_settings": ["document_kinds_json","id","revision","separate_suppliers_json","updated_at","updated_by"],
   "finance_payable_marks": ["amount","document_date","invoice_no","mark","marked_at","marked_by","method","note","paid_date","payable_no","supplier_name","supplier_no"],
   "finance_receipt_notices": ["account_tail","amount","attention","bank","bank_code","bill_no","bills_json","bounce_count","branch","branch_code","check_no","created_at","created_by","customer_id","customer_name","customer_no","difference_as","due_date","erp_check","erp_left","id","method","note","owner_unread","photo_id","receipt_no","received_date","replaces_id","revision","status","updated_at"],
   "finance_receipt_events": ["action","body","id","member_id","notice_id","occurred_at","status_to"],

@@ -50,3 +50,6 @@ export function readFinanceBanks(bank?: { code: string; name: string }): Promise
   list.then(rows => { if (!rows.length) bankLists.delete(query); }, () => bankLists.delete(query));
   return list;
 }
+export const loadPayableSync = () => apiRequest<FinanceSync>(`${BASE}/payables/sync`);
+export const refreshPayables = () => apiRequest<FinanceSync>(`${BASE}/payables/refresh`, { method: "POST" });
+export const saveSeparateSuppliers = (supplierNos: string[]) => apiRequest<string[]>(`${BASE}/payables/separate`, { method: "POST", json: { supplierNos } });

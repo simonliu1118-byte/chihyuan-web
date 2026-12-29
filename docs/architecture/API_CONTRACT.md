@@ -218,8 +218,10 @@ Every route below resolves the current CYID session and requires the matching **
 | GET／PATCH | `/api/business/finance/receipts/:id` | V0.35.0：明細含 `events`；修改同新增格式並帶 `revision` |
 | POST | `/api/business/finance/receipts/:id/actions`、`/seen` | V0.35.0：`{revision,action,note}`；V0.35.5 `represent`（重新提示）另帶 `dueDate`；`seen` 清掉業務的提醒 |
 | GET | `/api/business/finance/receipts/:id/photo`、`/customers?q=` | V0.35.0：照片；選客戶（20 筆） |
-| GET | `/api/business/finance/payables` | V0.35.0：`{sync,rows}` |
-| POST | `/api/business/finance/payables/marks`、`/marks/clear` | V0.35.0：`{payableNos,mark,method,paidDate,note}`，一次最多 5,000 張 |
+| GET | `/api/business/finance/receipts/:id/bills` | V0.35.10：對帳可勾的結帳單 `[{no,unpaid,date,invoiceNo}]` |
+| GET | `/api/business/finance/payables`、`/payables/sync` | V0.35.10：`{sync,rows,separate}`；`rows[]` 含 `tax` 與 `vouchers:[[號碼,日期,未稅,稅額]]` |
+| POST | `/api/business/finance/payables/refresh`、`/payables/separate` | V0.35.10：立即同步回 202 `sync`（409 `ERP_AGENT_OFFLINE`／`ERP_AGENT_OUTDATED`）；分開列的廠商 `{supplierNos}`，最多 20 家，整份取代 |
+| POST | `/api/business/finance/payables/marks`、`/marks/clear` | V0.35.10：`{payableNos,mark:"RECONCILED"\|"PAID"\|"TAIPEI",method,paidDate,note}`，一次最多 5,000 張 |
 | GET／POST | `/api/business/ordering/supplier-sync` | V0.34.30：供應商全量同步紀錄（`runs`、`agentVersion`）與手動開始（202 `{id}`；已有在跑 409 `SUPPLIER_SYNC_ACTIVE`）。模組 `ORDERING` 且為管理員 |
 
 > **商品唯讀（V0.33.0 起）：** 商品資料由高雄 ERP 同步，`POST /api/business/items`、`POST|PUT|DELETE /api/business/items/:itemId`、`.../number` 一律回 403 `ERP_ITEM_READ_ONLY`（「商品請在 ERP 修改」），超級管理員亦同。`PATCH /api/business/items/:itemId` 只接受網站欄位（`expectedRevision`、`costTaxMode`、`clinicPrice`、`notes`、`unitConversions`、`wholesalePrices`、`onlinePrices`、`platformFeeCategories`）；`wholesalePrices[]` 每筆 `{condition?, unit, price, sortOrder}`（V0.33.39：`condition` 為文字、可省略、≤200 字；`unit` 為銷售單位；同一 condition＋unit 不可重複，回 422 `wholesalePrices.N.unit`）；其他欄位（含 `storePrice`，V0.33.4 起由 ERP 售價定價一帶入）回 403。成本與 ERP 成本欄位仍依 `ERP_ITEM_COST`／`ITEMS_COST_MARGIN` 過濾。同步與單筆「立即更新」（`POST /api/erp/item-queries` 帶 `refreshItemMaster:true`）才會寫入 ERP 欄位。

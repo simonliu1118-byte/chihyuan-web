@@ -9,7 +9,7 @@ const tsx=files("src",".tsx"),css=files("src",".css");
 const OWNER=join("src","ui","data","result-row.css"),shared=read(OWNER);
 /** 有 cy-md-list 但內容是多欄表格，不是清單。 */
 const TABLES=new Set(["HrLeavePanel.tsx","SharedIdentityPage.tsx"]);
-const LISTS={"ReceivablesTab.tsx":1,"CustomerOperationalPage.tsx":1,"ItemOperationalPage.tsx":1,"SalesOrderOperationalPage.tsx":1,"DefectOperationalPage.tsx":1,"WorkLogOperationalPage.tsx":1,"OrderingPage.tsx":1,"StoreStocktake.tsx":1,
+const LISTS={"ReceivablesTab.tsx":1,"PayablesTab.tsx":1,"CustomerOperationalPage.tsx":1,"ItemOperationalPage.tsx":1,"SalesOrderOperationalPage.tsx":1,"DefectOperationalPage.tsx":1,"WorkLogOperationalPage.tsx":1,"OrderingPage.tsx":1,"StoreStocktake.tsx":1,
  "OutsourcingOperationalPage.tsx":2,"OutsourcingMasterData.tsx":2,"HrOperationalPage.tsx":1,"SupplierPage.tsx":1};
 const base=path=>path.split(/[\\/]/).at(-1);
 

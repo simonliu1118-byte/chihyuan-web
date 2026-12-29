@@ -878,4 +878,6 @@ ERP 查不到與財務設定（V0.35.4，0126）：`erp_missing_reviews(entity I
 
 票據銀行（V0.35.3，0125）：`finance_receipt_notices.bank` 簡稱、`bank_code`、`branch`、`branch_code`、`receipt_no`；`hr_bank_directory_lists(bank_code, bank_name, branch_count, options_json)`。
 
+財務對帳與應付（V0.35.10，0129）：`finance_receipt_notices.bills_json` 對帳時勾的結帳單與未收金額、`difference_as` 差額處理（OPEN／CREDIT／REFUND／PARTIAL／DEDUCT）、`erp_check` WAIT／OVERDUE、`erp_left` 更新後的剩餘未收；`finance_payables.tax` 應付稅額、`vouchers_json` 進退貨單；`finance_payable_marks.mark` RECONCILED 已對帳／PAID 已付款／TAIPEI 台北代付；`finance_settings.separate_suppliers_json` 應付分開列的廠商編號。
+
 財務（V0.35.0，0124）：`finance_erp_snapshots(kind PK, fetched_at, query_id, requested_at, error_message)`；`finance_receivables(customer_code PK, customer_name, unpaid, bills_json)`；`finance_payables(payable_no PK, supplier_no, supplier_name, document_date, invoice_no, amount)`；`finance_payable_marks(payable_no PK, mark, method, paid_date, note, 標記當時的單據欄位與 amount, marked_at, marked_by)`；`finance_receipt_notices`（`method` TRANSFER／CHECK／CASH，`status` PENDING／RECONCILED／AWAITING／CLEARED／BOUNCED／CLOSED／WITHDRAWN，`attention` REMINDED／REPLIED，`owner_unread`，`revision`）；`finance_receipt_events(notice_id, action, status_to, body, member_id, occurred_at)`。

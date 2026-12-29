@@ -11,7 +11,7 @@ before(async () => {
   folder = await mkdtemp(join(process.cwd(), ".tmp-finance-"));
   await build({ stdin: { contents: `export { handleFinanceRoute } from "./worker/http/finance-routes";
     export { handleHomeHubRoute } from "./worker/http/home-hub-routes";
-    export { receivableSnapshotStatements, scheduleReceivableRefresh, readReceivables, readFinanceSync } from "./worker/finance/erp-snapshots";
+    export { receivableSnapshotStatements, scheduleFinanceRefresh, payableSnapshotStatements, readReceivables, readFinanceSync } from "./worker/finance/erp-snapshots";
     export { matchesBank, shortBankName } from "./shared/bank-names";
     export { splitCustomerNameTag } from "./shared/customer-name-tag";`, resolveDir: resolve("."), loader: "ts" },
     outfile: join(folder, "finance.mjs"), bundle: true, platform: "node", format: "esm", external: ["cloudflare:workers"] });
@@ -39,7 +39,7 @@ function setup() {
 }
 /** 對帳一定要有收款單號（V0.35.8）；單別先放進財務設定。 */
 const RC = { bills: [], receiptNo: "X09A-20261215003" };
-const kindsReady = f => f.sql.exec(`INSERT INTO finance_settings VALUES(1,'{"bill":[],"receipt":[{"code":"X09A","name":"","isActive":true}]}',1,'2026-12-01',NULL)`);
+const kindsReady = f => f.sql.exec(`INSERT INTO finance_settings(id,document_kinds_json,revision,updated_at,updated_by) VALUES(1,'{"bill":[],"receipt":[{"code":"X09A","name":"","isActive":true}]}',1,'2026-12-01',NULL)`);
 const directory = f => f.sql.exec("INSERT INTO hr_bank_directory VALUES('007','0937','第一商業銀行','營業部'),('007','0948','第一商業銀行','安和分行'),('614','0111','二林鎮農會','本會'),('614','0222','秀水鄉農會','本會')");
 const bill = (customerCode, customerName, billNo, unpaid) => ({ customerCode, customerName, date: "2026-12-01", billNo, salespersonCode: "S1", salespersonName: "業務甲", invoiceNo: "AB1",
   currency: "NTD", receivable: unpaid, receivableTax: "0", unpaid, vouchers: [{ voucherNo: "231A-20261201001", date: "2026-12-01", amount: unpaid, tax: "0" }] });
@@ -83,8 +83,8 @@ test("立即更新共用同一個工作；公司電腦沒連線不會排進去",
 
 test("每晚自動更新：今天成功過就不再跑，失敗隔三小時再試", async () => {
   const f = setup(), jobs = () => f.sql.prepare("SELECT COUNT(*) n FROM erp_item_queries").get().n;
-  const at = iso => { f.sql.prepare("INSERT OR REPLACE INTO erp_item_agent_status(id,last_seen_at,agent_version,erp_state) VALUES(1,?,'1.4.9','READY')").run(iso); return api.scheduleReceivableRefresh(f.db, Date.parse(iso)); };
-  await api.scheduleReceivableRefresh(f.db, Date.parse("2026-12-29T18:05:00.000Z")); assert.equal(jobs(), 0, "電腦沒開不排");
+  const at = iso => { f.sql.prepare("INSERT OR REPLACE INTO erp_item_agent_status(id,last_seen_at,agent_version,erp_state) VALUES(1,?,'1.4.9','READY')").run(iso); return api.scheduleFinanceRefresh(f.db, "RECEIVABLE", Date.parse(iso)); };
+  await api.scheduleFinanceRefresh(f.db, "RECEIVABLE", Date.parse("2026-12-29T18:05:00.000Z")); assert.equal(jobs(), 0, "電腦沒開不排");
   await at("2026-12-29T18:10:00.000Z"); assert.equal(jobs(), 1);
   await at("2026-12-29T18:15:00.000Z"); assert.equal(jobs(), 1, "還在跑");
   f.sql.prepare("UPDATE erp_item_queries SET status='EXPIRED'").run();
@@ -345,14 +345,46 @@ test("應付：人工標記台北代付、金額變動提示、ERP 已無此單�
   assert.equal((await mark(["P1"], { paidDate: "" })).status, 422); assert.equal((await mark(["沒有"])).status, 409);
   let rows = (await mark(["P1", "P2"])).data.rows;
   assert.deepEqual(rows.map(r => r.mark?.mark ?? null), ["TAIPEI", "TAIPEI", null]);
-  assert.equal((await mark(["P3"], { mark: "PLANNED", method: null })).status, 422);
-  rows = (await mark(["P3"], { mark: "PLANNED", method: "CHECK", paidDate: null })).data.rows; assert.equal(rows[2].mark.paidDate, null);
+  assert.equal((await mark(["P3"], { mark: "PLANNED" })).status, 422);
+  rows = (await mark(["P3"], { mark: "RECONCILED", method: "CHECK", paidDate: null })).data.rows; assert.equal(rows[2].mark.paidDate, null);
   f.sql.exec("UPDATE finance_payables SET amount=150 WHERE payable_no='P1'; DELETE FROM finance_payables WHERE payable_no IN ('P2','P3')");
   rows = (await f.send("payables")).data.rows;
-  assert.deepEqual(rows.map(r => [r.payableNo, r.amount, r.inErp, r.mark.amount]), [["P1", 150, true, 100], ["P2", -20, false, -20]], "只記付款方式的，ERP 沒有了就不列");
+  assert.deepEqual(rows.map(r => [r.payableNo, r.amount, r.inErp, r.mark.amount]), [["P1", 150, true, 100], ["P2", -20, false, -20]], "已對帳的，ERP 沒有了就不列");
   rows = (await mark(["P1"])).data.rows; assert.equal(rows[0].mark.amount, 150);
   rows = (await f.post("payables/marks/clear", { payableNos: ["P1", "P2"] })).data.rows; assert.deepEqual(rows.map(r => [r.payableNo, r.mark]), [["P1", null]]);
   assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM audit_events WHERE entity_type='finance_payable'").get().n, 4);
+});
+
+const payable = (payableNo, unpaid, extra = {}) => ({ supplierNo: "S1", supplierName: "供應商甲", date: "2026-11-01", payableNo, invoiceNo: "", tax: 5, unpaid, vouchers: [["341X-20261101001", "2026-11-01", 95, 5]], ...extra });
+test("應付整份更新：沖掉的單子連同已對帳、已付款標記一起消失，台北代付留著；失敗保留前一份", async () => {
+  const f = setup(); f.grant("FINANCE_PAYABLE");
+  const store = async result => f.db.batch(await api.payableSnapshotStatements(f.db, { status: "DONE", truncated: false, error: null, bills: [], ...result }, "2026-12-29T18:10:00.000Z"));
+  await store({ bills: [payable("P1", 100), payable("P2", 200), payable("P3", -30), payable("P4", 40)] });
+  for (const [no, mark] of [["P1", "RECONCILED"], ["P2", "PAID"], ["P3", "TAIPEI"]])
+    assert.equal((await f.post("payables/marks", { payableNos: [no], mark, method: null, paidDate: mark === "RECONCILED" ? null : "2026-12-01", note: "" })).status, 200, mark);
+  assert.equal((await f.post("payables/marks", { payableNos: ["P1"], mark: "PAID", method: null, paidDate: null, note: "" })).status, 422, "已付款要有日期");
+  await store({ status: "FAILED", error: "ERP 沒有開啟" }); await store({ truncated: true, bills: [payable("P9", 1)] }); await store({ status: "NOT_FOUND" });
+  let list = (await f.send("payables")).data;
+  assert.equal(list.rows.length, 4); assert.match(list.sync.error, /保留前一份/); assert.deepEqual(list.rows[0].vouchers, [["341X-20261101001", "2026-11-01", 95, 5]]); assert.equal(list.rows[0].tax, 5);
+  await store({ bills: [payable("P4", 40)] }); list = (await f.send("payables")).data;
+  assert.deepEqual(list.rows.map(r => [r.payableNo, r.inErp, r.mark?.mark ?? null]), [["P3", false, "TAIPEI"], ["P4", true, null]]); assert.equal(list.sync.error, null);
+  assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM finance_payable_marks").get().n, 1);
+});
+test("應付立即同步：查詢程式太舊不排，新版才排；排程也一樣", async () => {
+  const f = setup(); f.grant("FINANCE_PAYABLE");
+  const jobs = () => f.sql.prepare("SELECT COUNT(*) n FROM erp_item_queries WHERE query_type='PAYABLE'").get().n;
+  const agent = version => f.sql.prepare("INSERT OR REPLACE INTO erp_item_agent_status(id,last_seen_at,agent_version,erp_state) VALUES(1,?,?,'IDLE')").run(new Date().toISOString(), version);
+  agent("1.4.9"); assert.equal((await f.post("payables/refresh", {})).status, 409); assert.equal(jobs(), 0);
+  agent("1.4.10"); const started = await f.post("payables/refresh", {}); assert.equal(started.status, 202); assert.equal(started.data.running, true); assert.equal(jobs(), 1);
+  assert.equal((await f.post("payables/refresh", {})).status, 202); assert.equal(jobs(), 1, "已經在跑就共用");
+  assert.equal(f.sql.prepare("SELECT kind FROM finance_erp_snapshots").get().kind, "PAYABLE");
+});
+test("分開列的廠商由設定決定，收款單別不受影響", async () => {
+  const f = setup(); f.grant("FINANCE_PAYABLE", "FINANCE_RECONCILE");
+  assert.deepEqual((await f.post("payables/separate", { supplierNos: ["S2", "S1", "S2"] })).data, ["S2", "S1"]);
+  assert.deepEqual((await f.send("payables")).data.separate, ["S2", "S1"]);
+  assert.equal((await f.send("document-kinds")).status, 200); assert.deepEqual((await f.send("document-kinds")).data.receipt, []);
+  f.revoke("FINANCE_PAYABLE"); assert.equal((await f.post("payables/separate", { supplierNos: [] })).status, 403);
 });
 
 test("客戶簡稱開頭的 <歇業> 拆成標籤", () => {

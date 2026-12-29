@@ -31,7 +31,7 @@ export const actionLabels: Record<string,string> = {
   "finance_setting.updated":"修改財務設定",
   "item.erp_missing_kept":"ERP 查不到，保留商品","item.erp_missing_deleted":"標為 ERP 已刪除","item.erp_missing_restored":"復原誤標的 ERP 已刪除","customer.erp_missing_kept":"ERP 查不到，保留客戶","customer.erp_missing_deleted":"標為 ERP 已刪除",
   "supplier.erp_missing_kept":"ERP 查不到，保留供應商","supplier.erp_missing_deleted":"標為 ERP 已刪除",
-  "finance_payable.taipei_paid":"標記台北代付","finance_payable.planned":"標記付款方式","finance_payable.unmarked":"取消付款標記",
+  "finance_payable.taipei_paid":"標記台北代付","finance_payable.reconciled":"標記已對帳","finance_payable.paid":"標記已付款","finance_payable.unmarked":"取消標記",
   "store_equipment.created":"新增出機紀錄","store_equipment.updated":"修改出機紀錄","store_maintenance.updated":"修改維護紀錄",
   "store_monthly.settings_updated":"修改月度待辦設定","store_order.auto_ordered":"叫貨單送出自動登記已叫貨","store_order.ordering_linked":"門市訂購加入叫貨單","store_order.ordering_unlinked":"門市訂購移出叫貨單","store_repair.print_settings_updated":"修改維修單列印設定",
   "store_monthly.cell_updated":"修改月度待辦辦理紀錄",

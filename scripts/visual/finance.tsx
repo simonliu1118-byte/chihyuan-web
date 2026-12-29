@@ -16,5 +16,5 @@ import "../../src/ui/mobile/mobile.css";
 const view=new URLSearchParams(location.search).get("view");
 const modules=new Set(["ERP_RECEIVABLE_QUERY","FINANCE_RECEIPT_NOTICE","FINANCE_RECONCILE","FINANCE_PAYABLE"] as const);
 createRoot(document.getElementById("root")!).render(<FeedbackProvider><UnsavedChangesBoundary><main className="cy-shell-main">
- {view==="settings"?<FinanceSettingsButton/>:view==="missing"?<div style={{display:"flex",justifyContent:"flex-end"}}><NotificationBell isSuperAdmin onNavigate={()=>{}}/></div>:view==="dialog"?<CustomerReceivableDialog code="C0001" name="示範中醫診所" onClose={()=>{}}/>:view==="customers"?<CustomerOperationalPage role="ADMIN" canViewOrders canViewReceivables/>:<FinancePage allowedModules={modules}/>}
+ {view==="settings"?<FinanceSettingsButton allowedModules={modules}/>:view==="missing"?<div style={{display:"flex",justifyContent:"flex-end"}}><NotificationBell isSuperAdmin onNavigate={()=>{}}/></div>:view==="dialog"?<CustomerReceivableDialog code="C0001" name="示範中醫診所" onClose={()=>{}}/>:view==="customers"?<CustomerOperationalPage role="ADMIN" canViewOrders canViewReceivables/>:<FinancePage allowedModules={modules}/>}
 </main></UnsavedChangesBoundary></FeedbackProvider>);
