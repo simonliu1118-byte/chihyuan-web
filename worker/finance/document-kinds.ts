@@ -5,12 +5,13 @@ import { FinanceError, oneOf, text } from "./input";
 /** 財務設定只有一列，每次讀取一列。 */
 export async function readDocumentKinds(db: D1Database): Promise<DocumentKinds> {
   const row = await db.prepare("SELECT document_kinds_json,revision FROM finance_settings WHERE id=1").first<{ document_kinds_json: string; revision: number }>();
-  return { bill: [], receipt: [], ...(row ? JSON.parse(row.document_kinds_json) as Partial<DocumentKinds> : {}), revision: row?.revision ?? 0 };
+  // 舊資料裡的結帳單單別不再使用：結帳單改從 ERP 未收款勾（使用者 2026-12-30）。
+  return { receipt: row ? (JSON.parse(row.document_kinds_json) as Partial<DocumentKinds>).receipt ?? [] : [], revision: row?.revision ?? 0 };
 }
 
 /** 整份取代其中一種單別（新增、修改、排序、停用、刪除都用這支）；已填的單號是文字，不受影響。 */
 export async function saveDocumentKinds(db: D1Database, body: Record<string, unknown>, context: { actor: number; now: string; requestId: string }): Promise<DocumentKinds> {
-  const list: DocumentKindList = oneOf(body.list, ["bill", "receipt"] as const, "單據種類"), old = await readDocumentKinds(db);
+  const list: DocumentKindList = oneOf(body.list, ["receipt"] as const, "單據種類"), old = await readDocumentKinds(db);
   if (body.revision !== old.revision) throw new FinanceError("設定剛被更新過，請重新整理", "VERSION_CONFLICT", 409);
   if (!Array.isArray(body.rows) || body.rows.length > DOCUMENT_KIND_LIMIT) throw new FinanceError(`單別最多 ${DOCUMENT_KIND_LIMIT} 個`);
   const rows = body.rows.map((raw): DocumentKind => {
@@ -20,7 +21,7 @@ export async function saveDocumentKinds(db: D1Database, body: Record<string, unk
   });
   const twice = rows.find((row, index) => rows.findIndex(other => other.code === row.code) !== index);
   if (twice) throw new FinanceError(`單別「${twice.code}」已經有了`);
-  const next = { bill: old.bill, receipt: old.receipt, [list]: rows };
+  const next = { [list]: rows };
   const shown = (kinds: readonly DocumentKind[]) => kinds.map(kind => kind.code + (kind.name ? " " + kind.name : "") + (kind.isActive ? "" : "（停用）")).join("、");
   const result = await db.batch([
     db.prepare(`INSERT INTO finance_settings(id,document_kinds_json,revision,updated_at,updated_by) VALUES(1,?1,1,?2,?3)

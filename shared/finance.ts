@@ -48,9 +48,9 @@ export function nextReceiptStatus(action: ReceiptAction, status: ReceiptStatus, 
 
 /** ERP 單別由財務設定維護（使用者 2026-12-29），不寫在程式裡；`name` 是對應的門市或用途。 */
 export interface DocumentKind { code: string; name: string; isActive: boolean }
-export interface DocumentKinds { bill: DocumentKind[]; receipt: DocumentKind[]; revision: number }
-export type DocumentKindList = "bill" | "receipt";
-export const DOCUMENT_KIND_LABELS: Record<DocumentKindList, string> = { bill: "結帳單", receipt: "收款單" };
+export interface DocumentKinds { receipt: DocumentKind[]; revision: number }
+export type DocumentKindList = "receipt";
+export const DOCUMENT_KIND_LABELS: Record<DocumentKindList, string> = { receipt: "收款單" };
 export const DOCUMENT_KIND_LIMIT = 50;
 export const DOCUMENT_KIND_NAME_LIMIT = 40;
 export const isDocumentKindCode = (code: string) => /^[0-9A-Z]{3,4}$/.test(code);

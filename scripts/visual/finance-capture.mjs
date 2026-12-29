@@ -25,7 +25,7 @@ const pay=(n,supplier,amount,mark=null,x={})=>({payableNo:"710A-2026110100"+n,su
 const marked=(mark,amount,x={})=>({mark,method:"TRANSFER",paidDate:mark==="TAIPEI"?"2026-12-05":null,note:"",amount,markedAt:"2026-12-05T02:00:00Z",markedBy:"測試會計",...x});
 const payables=[pay(1,"示範供應商",12000),pay(2,"名稱很長的示範醫療器材供應股份有限公司",45800,marked("PLANNED",45800,{method:"CHECK",note:"月底開票"})),pay(3,"範例出版社",-1200),
  pay(4,"示範貿易",8800,marked("TAIPEI",8800,{note:"台北匯出"})),pay(5,"測試器材行",6400,marked("TAIPEI",6000)),pay(6,"舊供應商",3300,marked("TAIPEI",3300),{inErp:false})];
-const kinds={bill:[{code:"X01A",name:"示範門市",isActive:true},{code:"X02A",name:"",isActive:true}],receipt:[{code:"X09A",name:"",isActive:true}],revision:1};
+const kinds={receipt:[{code:"X09A",name:"示範門市",isActive:true},{code:"X08A",name:"",isActive:true}],revision:1};
 const missing=[["ITEM","T00401","示範商品甲",false],["ITEM","T00402","名稱很長的示範商品名稱會超過欄位寬度要折行",false],["CUSTOMER","C0009","示範中醫診所",false],["SUPPLIER","B0009","舊供應商",true]].map(([entity,code,name,kept],i)=>({entity,id:i+1,code,name,missingSince:"2026-12-28T18:40:00.000Z",kept}));
 function data(url){const p=url.pathname;
  if(p.includes("/receivables"))return p.endsWith("/sync")?sync:{sync,customers:p.includes("/customers/")?customers.slice(0,1):customers};
