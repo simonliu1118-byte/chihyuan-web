@@ -65,6 +65,7 @@ EXPECTED_MIGRATIONS = {
     "0124_finance.sql",
     "0125_receipt_bank_branch.sql",
     "0126_erp_missing_reviews_finance_settings.sql",
+    "0127_receipt_bounce.sql",
 }
 
 

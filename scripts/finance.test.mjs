@@ -136,6 +136,52 @@ test("票據保留到兌現；跳票通知業務並等會計結案", async () =>
   assert.equal((await f.send("receipts?scope=done")).data.rows.length, 1);
 });
 
+async function bouncedCheck(f) {
+  const id = f.customer("C1", "甲診所");
+  const act = async (row, action, extra = {}) => f.post(`receipts/${row.id}/actions`, { revision: row.revision, action, note: "", ...extra });
+  const made = (await f.send("receipts", { method: "POST", body: f.form(notice(id, { method: "CHECK", checkNo: "AA1", dueDate: "2026-12-28" })) })).data;
+  const waiting = (await act(made, "reconcile")).data, row = (await act(waiting, "bounce")).data;
+  const replace = (old, extra = {}) => f.send("receipts", { method: "POST", body: f.form(notice(id, { replaces: { id: old.id, revision: old.revision }, ...extra })) });
+  return { id, act, row, replace, read: async key => (await f.send("receipts/" + key)).data };
+}
+test("跳票重新提示：換新日期回到待兌現，記次數；回上一步逐步退回", async () => {
+  const f = setup(); f.grant("FINANCE_RECEIPT_NOTICE", "FINANCE_RECONCILE"); const { act, row } = await bouncedCheck(f);
+  assert.equal(row.bounceCount, 1);
+  assert.equal((await act(row, "represent")).status, 422, "提示日期必填");
+  const again = (await act(row, "represent", { dueDate: "2027-01-10", note: "客戶已補款" })).data;
+  assert.equal(again.status, "AWAITING"); assert.equal(again.dueDate, "2027-01-10"); assert.equal(again.bounceCount, 1);
+  assert.equal(again.events.at(-1).body, "提示日期 2027/01/10　客戶已補款");
+  const twice = (await act(again, "bounce")).data; assert.equal(twice.bounceCount, 2);
+  let back = (await act(twice, "undo")).data; assert.deepEqual([back.status, back.bounceCount], ["AWAITING", 1]);
+  back = (await act(back, "undo")).data; assert.deepEqual([back.status, back.bounceCount], ["BOUNCED", 1], "重新提示過的票退回跳票，不是待對帳");
+  back = (await act(back, "undo")).data; assert.deepEqual([back.status, back.bounceCount], ["AWAITING", 0]);
+  assert.equal((await act(back, "undo")).data.status, "PENDING");
+});
+test("跳票改匯款補收：原票結案、兩筆相連；撤回補收原票回到跳票", async () => {
+  const f = setup(); f.grant("FINANCE_RECEIPT_NOTICE", "FINANCE_RECONCILE"); const { act, row, replace, read } = await bouncedCheck(f);
+  assert.equal((await replace({ ...row, revision: row.revision - 1 })).status, 409);
+  const made = await replace(row, { customerId: 999999 });
+  assert.equal(made.status, 201, "同客戶同金額不算重複，客戶沿用原票"); assert.deepEqual(made.data.replaces, { id: row.id, checkNo: "AA1", receiptNo: "" }); assert.equal(made.data.customerName, "甲診所");
+  let old = await read(row.id); assert.equal(old.status, "CLOSED"); assert.deepEqual(old.replacedBy, { id: made.data.id, method: "TRANSFER" });
+  assert.equal((await replace(old)).error.code, "RECEIPT_STATE", "同一張跳票不能補收兩次");
+  assert.match((await act(old, "undo")).error.message, /先撤回/);
+  await act(made.data, "withdraw"); old = await read(row.id);
+  assert.equal(old.status, "BOUNCED"); assert.equal(old.replacedBy, null); assert.equal(old.events.at(-1).body, "補收的通知已撤回");
+  assert.equal((await replace(old, { method: "CASH" })).status, 201, "撤回後可以再補收");
+  assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM finance_receipt_notices").get().n, 3);
+});
+test("補收跳票的權限：會計代填仍算原業務的；業務不能重新提示或結案，也不能動別人的", async () => {
+  const f = setup(); f.grant("FINANCE_RECEIPT_NOTICE", "FINANCE_RECONCILE"); const { act, row, replace } = await bouncedCheck(f);
+  f.revoke("FINANCE_RECONCILE");
+  assert.equal((await act(row, "represent", { dueDate: "2027-01-10" })).status, 403); assert.equal((await act(row, "close", { note: "x" })).status, 403);
+  const other = Number(f.sql.prepare("INSERT INTO app_members(identity_employee_id,employee_no,display_name,is_active,created_at,updated_at) VALUES('other','Z9','別的業務',1,'2026-01-01','2026-01-01') RETURNING id").get().id);
+  f.sql.prepare("UPDATE finance_receipt_notices SET created_by=?").run(other);
+  assert.equal((await replace(row)).status, 404);
+  f.revoke("FINANCE_RECEIPT_NOTICE"); f.grant("FINANCE_RECONCILE");
+  const made = await replace(row); assert.equal(made.status, 201); assert.equal(made.data.createdBy, other);
+  assert.equal((await f.send("receipts", { method: "POST", body: f.form(notice(1)) })).status, 403, "只有對帳權限不能新增一般通知");
+});
+
 test("選客戶時帶出最近一張票據的銀行與分行；撤回的、匯款的、別的客戶的不算", async () => {
   const f = setup(); f.grant("FINANCE_RECEIPT_NOTICE"); directory(f);
   const a = f.customer("C1", "甲診所"), b = f.customer(null, "甲未建檔"), check = { method: "CHECK", accountTail: "", dueDate: "2027-01-31" };

@@ -404,6 +404,8 @@ V0.34.30（0118）：`CURRENT_MIGRATION` 為 `0118_supplier_erp_sync`；新增�
 
 V0.34.48（0123）：`CURRENT_MIGRATION` 為 `0123_item_erp_batches`；新增納入備份的 `item_erp_batches`，舊備份還原後為空，由下次輪替補齊。
 
+V0.35.5（0127）：`CURRENT_MIGRATION` 為 `0127_receipt_bounce`；收款通知多跳票次數、補收的原票。
+
 V0.35.4（0126）：`CURRENT_MIGRATION` 為 `0126_erp_missing_reviews_finance_settings`；`erp_missing_reviews`、`finance_settings` 都列入備份。
 
 V0.35.3（0125）：`CURRENT_MIGRATION` 為 `0125_receipt_bank_branch`；收款通知多銀行代碼、分行，`hr_bank_directory_lists` 可重建、列在 `EPHEMERAL_TABLES`。

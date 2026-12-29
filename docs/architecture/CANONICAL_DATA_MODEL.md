@@ -820,6 +820,8 @@ V0.33.16（0098）人事月結：`hr_month_closes(store_id,month)`（`closed_at`
 
 `0123_item_erp_batches.sql`（V0.34.48）：新增 `item_erp_batches(item_id PK→items ON DELETE CASCADE, rows_json, read_at)`，`rows_json` 為 `[{batchNo,quantity,inDate,expiryDate}]`；`item_erp_warehouses` 新增 `last_count_date`、`last_in_date`、`last_out_date`。
 
+`0127_receipt_bounce.sql`（V0.35.5）：`finance_receipt_notices` 新增 `bounce_count`、`replaces_id`（FK 自己，部分唯一索引 `idx_finance_receipts_replaces`）；`finance_receipt_events.action` 多 `represent`。
+
 `0126_erp_missing_reviews_finance_settings.sql`（V0.35.4）：`erp_missing_reviews`（ERP 同步查不到、等超級管理員決定的商品／客戶／供應商，每筆一列；標為已刪除或 ERP 又查得到就刪列）、`finance_settings`（固定一列，結帳單與收款單的單別）。Migration 不帶任何單別。
 
 `0125_receipt_bank_branch.sql`（V0.35.3）：`finance_receipt_notices` 新增 `bank_code`、`branch_code`、`branch`、`receipt_no` 與部分索引 `idx_finance_receipts_last_bank`；新增 `hr_bank_directory_lists(bank_code, bank_name PK, branch_count, options_json)`，是官方清單整理好的選單：代碼、名稱空白的一列是全部銀行，其他每家銀行一列是它的分行，下載時一起更新。

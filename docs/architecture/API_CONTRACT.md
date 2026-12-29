@@ -212,9 +212,9 @@ Every route below resolves the current CYID session and requires the matching **
 | POST | `/api/business/ordering/suppliers/:id/erp-refresh` | V0.34.30：單一供應商立即更新，排入 `SUPPLIER_SYNC`（`{codes:[廠商代號]}`）回 202 `{id}`，用 `GET /api/erp/item-queries/:id` 輪詢；query 程式版本太舊 409 `ERP_AGENT_OUTDATED`。ERP 查無不標刪除。模組 `ORDERING` |
 | GET | `/api/business/finance/receivables`、`/receivables/customers/:code`、`/receivables/sync` | V0.35.0：未收款 `{sync,customers}`；`sync` 為 `{fetchedAt,running,error}` |
 | POST | `/api/business/finance/receivables/refresh` | V0.35.0：立即更新，回 202 `sync`；公司電腦沒連線回 409 `ERP_AGENT_OFFLINE` |
-| GET／POST | `/api/business/finance/receipts` | V0.35.0：`?scope=open\|done\|all&from&to`，最多 500 筆；新增為 multipart（`payload` JSON、選填 `photo`），可能重複回 409 `RECEIPT_DUPLICATE`，帶 `confirmDuplicate:true` 重送 |
+| GET／POST | `/api/business/finance/receipts` | V0.35.0：`?scope=open\|done\|all&from&to`，最多 500 筆；新增為 multipart（`payload` JSON、選填 `photo`），可能重複回 409 `RECEIPT_DUPLICATE`，帶 `confirmDuplicate:true` 重送。V0.35.5：補收跳票帶 `replaces:{id,revision}`，原票同時結案；只有對帳權限也可以 |
 | GET／PATCH | `/api/business/finance/receipts/:id` | V0.35.0：明細含 `events`；修改同新增格式並帶 `revision` |
-| POST | `/api/business/finance/receipts/:id/actions`、`/seen` | V0.35.0：`{revision,action,note}`；`seen` 清掉業務的提醒 |
+| POST | `/api/business/finance/receipts/:id/actions`、`/seen` | V0.35.0：`{revision,action,note}`；V0.35.5 `represent`（重新提示）另帶 `dueDate`；`seen` 清掉業務的提醒 |
 | GET | `/api/business/finance/receipts/:id/photo`、`/customers?q=` | V0.35.0：照片；選客戶（20 筆） |
 | GET | `/api/business/finance/payables` | V0.35.0：`{sync,rows}` |
 | POST | `/api/business/finance/payables/marks`、`/marks/clear` | V0.35.0：`{payableNos,mark,method,paidDate,note}`，一次最多 5,000 張 |

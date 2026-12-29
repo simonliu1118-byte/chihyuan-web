@@ -20,12 +20,16 @@ type Row = {
   account_tail: string; check_no: string; bank: string; bank_code: string; branch_code: string; branch: string; due_date: string | null; bill_no: string; receipt_no: string; note: string; status: ReceiptStatus;
   attention: "REMINDED" | "REPLIED" | null; owner_unread: number; photo_id: string | null; created_at: string; created_by: number; revision: number;
   created_by_name: string | null; customer_unpaid: number | null;
+  bounce_count: number; replaces_id: number | null; old_check_no: string | null; old_receipt_no: string | null; new_id: number | null; new_method: PaymentMethod | null;
 };
-const SELECT = `SELECT n.*,COALESCE(m.display_name,m.employee_no) created_by_name,r.unpaid customer_unpaid FROM finance_receipt_notices n
-  LEFT JOIN app_members m ON m.id=n.created_by LEFT JOIN finance_receivables r ON r.customer_code=n.customer_no AND n.customer_no<>''`;
+const SELECT = `SELECT n.*,COALESCE(m.display_name,m.employee_no) created_by_name,r.unpaid customer_unpaid,
+    o.check_no old_check_no,o.receipt_no old_receipt_no,p.id new_id,p.method new_method FROM finance_receipt_notices n
+  LEFT JOIN app_members m ON m.id=n.created_by LEFT JOIN finance_receivables r ON r.customer_code=n.customer_no AND n.customer_no<>''
+  LEFT JOIN finance_receipt_notices o ON o.id=n.replaces_id LEFT JOIN finance_receipt_notices p ON p.replaces_id=n.id AND p.status<>'WITHDRAWN'`;
 const OPEN = RECEIPT_OPEN_STATUSES.map(status => `'${status}'`).join(",");
 const METHODS = PAYMENT_METHODS.map(m => m.value);
-const ACTIONS = ["remind", "reply", "reconcile", "clear", "bounce", "close", "undo", "withdraw"] as const satisfies readonly ReceiptAction[];
+const ACTIONS = ["remind", "reply", "reconcile", "clear", "bounce", "represent", "close", "undo", "withdraw"] as const satisfies readonly ReceiptAction[];
+const REPLACED: Record<PaymentMethod, string> = { CHECK: "換票，另開新的收款通知", TRANSFER: "改匯款，另開新的收款通知", CASH: "改現金，另開新的收款通知" };
 const photoKey = (id: string) => `finance/receipts/${id}.jpg`;
 const missing = () => new FinanceError("找不到這筆收款通知", "NOT_FOUND", 404);
 const conflict = () => new FinanceError("這筆通知剛被更新過，請重新整理", "VERSION_CONFLICT", 409);
@@ -35,6 +39,8 @@ const view = (row: Row, viewer: ReceiptViewer): ReceiptNotice => ({
   receivedDate: row.received_date, accountTail: row.account_tail, checkNo: row.check_no, bankCode: row.bank_code, bank: row.bank, branchCode: row.branch_code, branch: row.branch, dueDate: row.due_date, billNo: row.bill_no, receiptNo: row.receipt_no,
   note: row.note, status: row.status, attention: row.attention, unread: row.created_by === viewer.id && row.owner_unread === 1, photoId: row.photo_id,
   createdAt: row.created_at, createdBy: row.created_by, createdByName: row.created_by_name ?? "", mine: row.created_by === viewer.id, revision: row.revision,
+  bounceCount: row.bounce_count, replaces: row.replaces_id === null ? null : { id: row.replaces_id, checkNo: row.old_check_no ?? "", receiptNo: row.old_receipt_no ?? "" },
+  replacedBy: row.new_id === null ? null : { id: row.new_id, method: row.new_method! },
   customerUnpaid: viewer.receivable ? row.customer_unpaid : null,
 });
 
@@ -141,22 +147,46 @@ async function withPhoto(bucket: R2Bucket | undefined, bytes: Uint8Array | null,
 const audited = (f: Awaited<ReturnType<typeof fields>>) => ({ customerId: f.customerId, method: f.method, amount: f.amount, receivedDate: f.receivedDate, accountTail: f.accountTail,
   checkNo: f.checkNo, bank: f.bank, branch: f.branch, dueDate: f.dueDate, note: f.note });
 
+/** 補收跳票：填原票的業務，或會計，才能替它開新的通知。 */
+async function bouncedOriginal(db: D1Database, value: unknown, ctx: Context): Promise<Row | null> {
+  if (value === undefined || value === null) return null;
+  const { id, revision } = value as { id?: unknown; revision?: unknown };
+  if (!Number.isSafeInteger(id)) throw missing();
+  const old = await find(db, ctx.viewer, id as number);
+  if (!ctx.viewer.reconcile && !(ctx.viewer.submit && old.created_by === ctx.viewer.id)) throw missing();
+  if (old.revision !== revision) throw conflict();
+  if (old.status !== "BOUNCED") throw new FinanceError("這張票據目前不是跳票狀態", "RECEIPT_STATE", 409);
+  return old;
+}
+
+/** 補收跳票時，同一批把原票結案並連在一起；新通知仍屬於原本的業務。 */
 export async function createReceipt(db: D1Database, bucket: R2Bucket | undefined, input: Awaited<ReturnType<typeof readReceiptForm>>, ctx: Context) {
-  const f = await fields(db, input.body);
+  const old = await bouncedOriginal(db, input.body.replaces, ctx), owner = old?.created_by ?? ctx.viewer.id;
+  if (!old && !ctx.viewer.submit) throw new FinanceError("沒有收款通知權限", "ACCESS_DENIED", 403);
+  const f = await fields(db, old ? { ...input.body, customerId: old.customer_id } : input.body);
   if (input.body.confirmDuplicate !== true) {
-    const same = await db.prepare(`SELECT received_date FROM finance_receipt_notices WHERE customer_no=?1 AND customer_name=?2 AND amount=?3 AND status<>'WITHDRAWN'
-      AND abs(julianday(received_date)-julianday(?4))<=7 ORDER BY id DESC LIMIT 1`).bind(f.customerNo, f.customerName, f.amount, f.receivedDate).first<{ received_date: string }>();
+    const same = await db.prepare(`SELECT received_date FROM finance_receipt_notices WHERE customer_no=?1 AND customer_name=?2 AND amount=?3 AND status<>'WITHDRAWN' AND id<>?5
+      AND abs(julianday(received_date)-julianday(?4))<=7 ORDER BY id DESC LIMIT 1`).bind(f.customerNo, f.customerName, f.amount, f.receivedDate, old?.id ?? 0).first<{ received_date: string }>();
     if (same) throw new FinanceError(`${same.received_date.replaceAll("-", "/")} 已有同一客戶、同金額的收款通知`, "RECEIPT_DUPLICATE", 409);
   }
   let id = 0;
   await withPhoto(bucket, input.photo, async photoId => {
-    const result = await db.batch<{ id: number }>([
-      db.prepare(`INSERT INTO finance_receipt_notices(customer_id,customer_no,customer_name,method,amount,received_date,account_tail,check_no,bank,due_date,note,photo_id,created_at,created_by,updated_at,bank_code,branch_code,branch)
-        VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?13,?15,?16,?17) RETURNING id`)
-        .bind(f.customerId, f.customerNo, f.customerName, f.method, f.amount, f.receivedDate, f.accountTail, f.checkNo, f.bank, f.dueDate, f.note, photoId, ctx.now, ctx.viewer.id, f.bankCode, f.branchCode, f.branch),
-      db.prepare("INSERT INTO finance_receipt_events(notice_id,action,status_to,member_id,occurred_at) SELECT MAX(id),'create','PENDING',?1,?2 FROM finance_receipt_notices WHERE created_by=?1").bind(ctx.viewer.id, ctx.now),
+    const closing = old ? [
+      db.prepare("UPDATE finance_receipt_notices SET status='CLOSED',attention=NULL,owner_unread=0,updated_at=?1,revision=revision+1 WHERE id=?2 AND revision=?3 AND status='BOUNCED'").bind(ctx.now, old.id, old.revision),
+      db.prepare("INSERT INTO finance_receipt_events(notice_id,action,status_to,body,member_id,occurred_at) SELECT ?1,'close','CLOSED',?2,?3,?4 WHERE changes()=1")
+        .bind(old.id, REPLACED[f.method], ctx.viewer.id, ctx.now),
+      new AuditService(db).prepareRecord({ entityType: "finance_receipt", entityKey: String(old.id), action: "finance_receipt.close", actorEmployeeId: ctx.viewer.id, occurredAt: ctx.now,
+        requestId: ctx.requestId, statusFrom: "BOUNCED", statusTo: "CLOSED", after: { message: REPLACED[f.method] } }, { sql: "changes()=1" }),
+    ] : [];
+    const result = await db.batch<{ id: number }>([...closing,
+      db.prepare(`INSERT INTO finance_receipt_notices(customer_id,customer_no,customer_name,method,amount,received_date,account_tail,check_no,bank,due_date,note,photo_id,created_at,created_by,updated_at,bank_code,branch_code,branch,replaces_id)
+        SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?13,?15,?16,?17,?18 WHERE ?18 IS NULL OR changes()=1 RETURNING id`)
+        .bind(f.customerId, f.customerNo, f.customerName, f.method, f.amount, f.receivedDate, f.accountTail, f.checkNo, f.bank, f.dueDate, f.note, photoId, ctx.now, owner, f.bankCode, f.branchCode, f.branch, old?.id ?? null),
+      db.prepare("INSERT INTO finance_receipt_events(notice_id,action,status_to,member_id,occurred_at) SELECT last_insert_rowid(),'create','PENDING',?1,?2 WHERE changes()=1").bind(ctx.viewer.id, ctx.now),
     ]);
-    id = result[0].results[0].id;
+    const made = result[closing.length].results[0];
+    if (!made) throw conflict();
+    id = made.id;
   });
   await new AuditService(db).record({ entityType: "finance_receipt", entityKey: String(id), action: "finance_receipt.created", actorEmployeeId: ctx.viewer.id,
     occurredAt: ctx.now, requestId: ctx.requestId, statusTo: "PENDING", after: audited(f) });
@@ -198,10 +228,14 @@ export async function actOnReceipt(db: D1Database, id: number, body: Record<stri
   const owner = action === "reply" || action === "withdraw";
   if (owner ? !mine : !ctx.viewer.reconcile) throw new FinanceError(owner ? "只有填寫這筆通知的人可以操作" : "沒有對帳權限", "ACCESS_DENIED", 403);
   if (old.revision !== body.revision) throw conflict();
-  const status = nextReceiptStatus(action, old.status, old.method);
+  const status = nextReceiptStatus(action, old.status, old.method, old.bounce_count);
   if (!status) throw new FinanceError("目前的狀態不能做這個操作", "RECEIPT_STATE", 409);
+  if (action === "undo" && old.new_id !== null) throw new FinanceError("這張跳票已改用另一筆通知補收，請先撤回那一筆", "RECEIPT_STATE", 409);
   const required = action === "remind" ? "提醒內容" : action === "reply" ? "回覆內容" : action === "close" ? "處理結果" : null;
-  const message = text(body.note, required ?? "說明", FINANCE_NOTE_LIMIT, required !== null);
+  const typed = text(body.note, required ?? "說明", FINANCE_NOTE_LIMIT, required !== null);
+  const dueDate = action === "represent" ? day(body.dueDate, "提示日期") : old.due_date;
+  const message = action === "represent" ? [`提示日期 ${dueDate!.replaceAll("-", "/")}`, typed].filter(Boolean).join("　").slice(0, FINANCE_NOTE_LIMIT) : typed;
+  const bounces = old.bounce_count + (action === "bounce" ? 1 : action === "undo" && old.status === "BOUNCED" ? -1 : 0);
   const kinds = action === "reconcile" || action === "clear" ? await readDocumentKinds(db) : null;
   const usable = (list: DocumentKind[]) => list.filter(kind => kind.isActive).map(kind => kind.code);
   const numbers = kinds ? { billNo: erpNumbers(body.billNo, old.bill_no, "結帳單號", usable(kinds.bill)), receiptNo: erpNumbers(body.receiptNo, old.receipt_no, "收款單號", usable(kinds.receipt)) } : null;
@@ -209,13 +243,20 @@ export async function actOnReceipt(db: D1Database, id: number, body: Record<stri
   const attention = action === "remind" ? "REMINDED" : action === "reply" ? "REPLIED" : action === "undo" ? old.attention : null;
   const unread = action === "remind" || action === "bounce" ? 1 : owner ? 0 : old.owner_unread;
   const result = await db.batch([
-    db.prepare("UPDATE finance_receipt_notices SET status=?1,attention=?2,owner_unread=?3,updated_at=?4,revision=revision+1,bill_no=?7,receipt_no=?8 WHERE id=?5 AND revision=?6")
-      .bind(status, attention, unread, ctx.now, id, old.revision, numbers?.billNo ?? old.bill_no, numbers?.receiptNo ?? old.receipt_no),
+    db.prepare("UPDATE finance_receipt_notices SET status=?1,attention=?2,owner_unread=?3,updated_at=?4,revision=revision+1,bill_no=?7,receipt_no=?8,due_date=?9,bounce_count=?10 WHERE id=?5 AND revision=?6")
+      .bind(status, attention, unread, ctx.now, id, old.revision, numbers?.billNo ?? old.bill_no, numbers?.receiptNo ?? old.receipt_no, dueDate, bounces),
     db.prepare("INSERT INTO finance_receipt_events(notice_id,action,status_to,body,member_id,occurred_at) SELECT ?1,?2,?3,?4,?5,?6 WHERE changes()=1")
       .bind(id, action, status, message, ctx.viewer.id, ctx.now),
     new AuditService(db).prepareRecord({ entityType: "finance_receipt", entityKey: String(id), action: "finance_receipt." + action, actorEmployeeId: ctx.viewer.id, occurredAt: ctx.now,
       requestId: ctx.requestId, statusFrom: old.status, statusTo: status,
-      before: changed ? { billNo: old.bill_no, receiptNo: old.receipt_no } : null, after: message || changed ? { ...(message ? { message } : {}), ...(changed ? numbers : {}) } : null }, { sql: "changes()=1" }),
+      before: changed ? { billNo: old.bill_no, receiptNo: old.receipt_no } : action === "represent" ? { dueDate: old.due_date } : null, after: action === "represent" ? { dueDate, ...(typed ? { message: typed } : {}) } : message || changed ? { ...(message ? { message } : {}), ...(changed ? numbers : {}) } : null }, { sql: "changes()=1" }),
+    // 撤回補收的通知，原本那張跳票要回來等處理。
+    ...(action === "withdraw" && old.replaces_id !== null ? [
+      db.prepare("UPDATE finance_receipt_notices SET status='BOUNCED',updated_at=?1,revision=revision+1 WHERE id=?2 AND status='CLOSED' AND changes()=1").bind(ctx.now, old.replaces_id),
+      db.prepare("INSERT INTO finance_receipt_events(notice_id,action,status_to,body,member_id,occurred_at) SELECT ?1,'undo','BOUNCED','補收的通知已撤回',?2,?3 WHERE changes()=1").bind(old.replaces_id, ctx.viewer.id, ctx.now),
+      new AuditService(db).prepareRecord({ entityType: "finance_receipt", entityKey: String(old.replaces_id), action: "finance_receipt.undo", actorEmployeeId: ctx.viewer.id, occurredAt: ctx.now,
+        requestId: ctx.requestId, statusFrom: "CLOSED", statusTo: "BOUNCED", after: { message: "補收的通知已撤回" } }, { sql: "changes()=1" }),
+    ] : []),
   ]);
   if (result[0].meta.changes !== 1) throw conflict();
 }
