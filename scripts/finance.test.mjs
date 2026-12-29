@@ -134,6 +134,25 @@ test("票據保留到兌現；跳票通知業務並等會計結案", async () =>
   assert.equal((await f.send("receipts?scope=done")).data.rows.length, 1);
 });
 
+test("選客戶時帶出最近一張票據的銀行；撤回的、匯款的、別的客戶的不算", async () => {
+  const f = setup(); f.grant("FINANCE_RECEIPT_NOTICE");
+  const a = f.customer("C1", "甲診所"), b = f.customer(null, "甲未建檔"), check = { method: "CHECK", accountTail: "", dueDate: "2027-01-31" };
+  const bankOf = async id => (await f.send("customers?q=" + encodeURIComponent("甲"))).data.find(c => c.id === id).lastBank;
+  const add = async (id, extra) => (await f.send("receipts", { method: "POST", body: f.form(notice(id, extra)) })).data;
+  assert.equal(await bankOf(a), null);
+  await add(a, { ...check, checkNo: "A1", bank: "示範銀行北分行", amount: 100 });
+  await add(a, { amount: 200 });
+  await add(a, { ...check, checkNo: "A2", bank: "", amount: 300 });
+  assert.equal(await bankOf(a), "示範銀行北分行");
+  assert.equal(await bankOf(b), null);
+  await add(b, { ...check, checkNo: "B1", bank: "範例銀行", amount: 400 });
+  assert.equal(await bankOf(b), "範例銀行");
+  const latest = await add(a, { ...check, checkNo: "A3", bank: "新銀行", amount: 500 });
+  assert.equal(await bankOf(a), "新銀行");
+  f.sql.prepare("UPDATE finance_receipt_notices SET status='WITHDRAWN' WHERE id=?").run(latest.id);
+  assert.equal(await bankOf(a), "示範銀行北分行");
+});
+
 test("業務只看得到自己的通知", async () => {
   const f = setup(); f.grant("FINANCE_RECEIPT_NOTICE"); await f.send("receipts");
   const other = Number(f.sql.prepare("INSERT INTO app_members(identity_employee_id,employee_no,display_name,created_at,updated_at) VALUES('other','E9','乙','2026-01-01','2026-01-01') RETURNING id").get().id);

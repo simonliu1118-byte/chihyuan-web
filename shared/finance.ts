@@ -58,7 +58,8 @@ export interface ReceiptInput {
   customerId: number; method: PaymentMethod; amount: number; receivedDate: string; accountTail: string; checkNo: string; bank: string;
   dueDate: string | null; billNo: string; note: string;
 }
-export interface FinanceCustomerOption { id: number; customerNo: string | null; shortName: string }
+/** `lastBank`：這個客戶最近一張票據填的銀行，新增票據時自動帶入；沒有就是 null。 */
+export interface FinanceCustomerOption { id: number; customerNo: string | null; shortName: string; lastBank?: string | null }
 
 export interface PayableMark { mark: "TAIPEI" | "PLANNED"; method: PaymentMethod | null; paidDate: string | null; note: string;
   /** 標記當時的金額。 */ amount: number; markedAt: string; markedBy: string }

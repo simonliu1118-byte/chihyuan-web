@@ -25,7 +25,7 @@ const payables=[pay(1,"示範供應商",12000),pay(2,"名稱很長的示範醫�
 function data(url){const p=url.pathname;
  if(p.includes("/receivables"))return p.endsWith("/sync")?sync:{sync,customers:p.includes("/customers/")?customers.slice(0,1):customers};
  if(p.endsWith("/payables"))return {sync,rows:payables};if(/receipts\/\d+$/.test(p))return detail;if(p.endsWith("/receipts"))return {rows:receipts,more:false};
- if(p.endsWith("/finance/customers"))return [{id:1,customerNo:"C0001",shortName:"示範中醫診所"}];return []}
+ if(p.endsWith("/finance/customers"))return [{id:1,customerNo:"C0001",shortName:"示範中醫診所",lastBank:"示範銀行北分行"}];return []}
 const vite=spawn(process.execPath,["node_modules/vite/bin/vite.js","--config","scripts/visual/vite.config.ts","--port",String(port),"--strictPort"],{stdio:"ignore"});
 try{
  for(let i=0;i<60;i++){try{await fetch(base);break}catch{await delay(500)}}

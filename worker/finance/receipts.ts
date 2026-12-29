@@ -60,7 +60,10 @@ export async function seenReceipt(db: D1Database, viewer: ReceiptViewer, id: num
 export async function searchCustomers(db: D1Database, query: string): Promise<FinanceCustomerOption[]> {
   const keyword = text(query, "搜尋文字", 60);
   if (!keyword) return [];
-  return (await db.prepare(`SELECT id,customer_no customerNo,short_name shortName FROM customers WHERE erp_missing_since IS NULL
+  return (await db.prepare(`SELECT id,customer_no customerNo,short_name shortName,
+      (SELECT n.bank FROM finance_receipt_notices n WHERE n.customer_no=COALESCE(customers.customer_no,'') AND n.customer_id=customers.id
+        AND n.method='CHECK' AND n.bank<>'' AND n.status<>'WITHDRAWN' ORDER BY n.id DESC LIMIT 1) lastBank
+    FROM customers WHERE erp_missing_since IS NULL
     AND (instr(lower(COALESCE(customer_no,'')),lower(?1))>0 OR instr(lower(short_name),lower(?1))>0 OR instr(lower(COALESCE(full_name,'')),lower(?1))>0)
     ORDER BY customer_no IS NULL,customer_no COLLATE NOCASE,id LIMIT 20`).bind(keyword).all<FinanceCustomerOption>()).results;
 }

@@ -22,6 +22,8 @@ export function ReceiptFormDialog({ original, onClose, onSaved }: { original: Re
   const [customer, setCustomer] = useState<FinanceCustomerOption | null>(original?.customerId ? { id: original.customerId, customerNo: original.customerNo, shortName: original.customerName } : null);
   const [form, setForm] = useState(() => ({ method: original?.method ?? "TRANSFER" as PaymentMethod, amount: original ? String(original.amount) : "", receivedDate: original?.receivedDate ?? taipeiToday(),
     accountTail: original?.accountTail ?? "", checkNo: original?.checkNo ?? "", bank: original?.bank ?? "", dueDate: original?.dueDate ?? "", billNo: original?.billNo ?? "", note: original?.note ?? "" }));
+  /** 自動帶入的銀行；使用者自己改過就不再覆蓋。 */
+  const [autoBank, setAutoBank] = useState("");
   const [photo, setPhoto] = useState<{ blob: Blob; url: string } | null>(null), [removePhoto, setRemovePhoto] = useState(false);
   const [busy, setBusy] = useState(false), [dirty, setDirty] = useState(false);
   const [message, setMessage, reportError, tone] = useFeedbackMessage<string | null>(null);
@@ -30,6 +32,11 @@ export function ReceiptFormDialog({ original, onClose, onSaved }: { original: Re
   useUnsavedChangesGuard({ active: dirty, blocked: busy });
   useEffect(() => () => { if (photo) URL.revokeObjectURL(photo.url); }, [photo]);
   const patch = (next: Partial<typeof form>) => { setDirty(true); setForm(current => ({ ...current, ...next })); };
+  function chooseCustomer(next: FinanceCustomerOption | null) {
+    setCustomer(next);
+    const bank = next?.lastBank ?? "";
+    if (form.bank === autoBank) { patch({ bank }); setAutoBank(bank); } else setDirty(true);
+  }
   async function pick(chosen: File | undefined) {
     if (!chosen) return;
     setMessage(null);
@@ -62,7 +69,7 @@ export function ReceiptFormDialog({ original, onClose, onSaved }: { original: Re
   const billNo: SheetCell = { label: "結帳單號", view: "", edit: text("billNo", 60) };
   const rows: SheetRow[] = [
     { columns: full, cells: [{ label: "客戶", required: true, view: "", editGroup: <EntityPicker label="客戶" required value={customer} disabled={busy} placeholder="客戶編號或名稱" search={searchFinanceCustomers} getKey={row => row.id}
-      getLabel={row => [row.customerNo, row.shortName].filter(Boolean).join(" ")} onSelect={next => { setDirty(true); setCustomer(next); }} onSearchError={error => reportError(errorText(error))} /> }] },
+      getLabel={row => [row.customerNo, row.shortName].filter(Boolean).join(" ")} onSelect={chooseCustomer} onSearchError={error => reportError(errorText(error))} /> }] },
     { columns: full, cells: [{ label: "付款方式", view: "", editGroup: <SegmentedControl label="付款方式" value={form.method} disabled={busy} options={PAYMENT_METHODS} onChange={method => patch({ method })} /> }] },
     { columns: half, cells: [
       { label: "金額", required: true, view: "", edit: <input className={input} inputMode="numeric" value={form.amount} maxLength={9} disabled={busy} data-enter-advance="true"
