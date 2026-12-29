@@ -22,10 +22,11 @@ const bankOf = (row: CheckBank | null | undefined): CheckBank => row ? { bankCod
 const sameBank = (a: CheckBank, b: CheckBank) => a.bankCode === b.bankCode && a.bank === b.bank && a.branchCode === b.branchCode && a.branch === b.branch;
 
 /** 新增／修改收款通知；欄位依付款方式出現。 */
-export function ReceiptFormDialog({ original, onClose, onSaved }: { original: ReceiptNotice | null; onClose: () => void; onSaved: (saved: ReceiptDetail) => void }) {
-  const [customer, setCustomer] = useState<FinanceCustomerOption | null>(original?.customerId ? { id: original.customerId, customerNo: original.customerNo, shortName: original.customerName } : null);
-  const [form, setForm] = useState(() => ({ method: original?.method ?? "TRANSFER" as PaymentMethod, amount: original ? String(original.amount) : "", receivedDate: original?.receivedDate ?? taipeiToday(),
-    accountTail: original?.accountTail ?? "", checkNo: original?.checkNo ?? "", ...bankOf(original), dueDate: original?.dueDate ?? "", note: original?.note ?? "" }));
+export function ReceiptFormDialog({ original, replaces, onClose, onSaved }: { original: ReceiptNotice | null; /** 補收這張跳票：客戶固定，金額先帶原票。 */ replaces?: { row: ReceiptNotice; method: PaymentMethod }; onClose: () => void; onSaved: (saved: ReceiptDetail) => void }) {
+  const source = original ?? replaces?.row ?? null;
+  const [customer, setCustomer] = useState<FinanceCustomerOption | null>(source?.customerId ? { id: source.customerId, customerNo: source.customerNo, shortName: source.customerName } : null);
+  const [form, setForm] = useState(() => ({ method: original?.method ?? replaces?.method ?? "TRANSFER" as PaymentMethod, amount: source ? String(source.amount) : "", receivedDate: original?.receivedDate ?? taipeiToday(),
+    accountTail: original?.accountTail ?? "", checkNo: original?.checkNo ?? "", ...bankOf(source), dueDate: original?.dueDate ?? "", note: original?.note ?? "" }));
   /** 自動帶入的銀行與分行；使用者自己改過就不再覆蓋。 */
   const [autoBank, setAutoBank] = useState(NO_BANK);
   /** 官方清單還沒下載時改成手動輸入。 */
@@ -63,7 +64,7 @@ export function ReceiptFormDialog({ original, onClose, onSaved }: { original: Re
     event.preventDefault();
     if (busy) return;
     if (!customer) { reportError("請選擇客戶"); return; }
-    const payload = { ...form, customerId: customer.id, amount: Number(form.amount), dueDate: form.method === "CHECK" ? form.dueDate || null : null };
+    const payload = { ...form, customerId: customer.id, amount: Number(form.amount), dueDate: form.method === "CHECK" ? form.dueDate || null : null, ...(replaces ? { replaces: { id: replaces.row.id, revision: replaces.row.revision } } : {}) };
     setBusy(true); setMessage(null);
     try {
       if (original) { onSaved(await updateReceipt(original.id, { ...payload, revision: original.revision, removePhoto: removePhoto && !photo }, photo?.blob ?? null)); return; }
@@ -87,7 +88,7 @@ export function ReceiptFormDialog({ original, onClose, onSaved }: { original: Re
       onSelect={item => patch({ branchCode: item?.code ?? "", branch: item?.name ?? "" })} /> }];
   const dueCell: SheetCell = { label: "到期日", required: true, view: "", edit: <DateInput density="regular" className={input} value={form.dueDate} disabled={busy} onChange={dueDate => patch({ dueDate })} /> };
   const rows: SheetRow[] = [
-    { columns: pair, cells: [{ label: "客戶", span: 2, required: true, view: "", editGroup: <EntityPicker label="客戶" required value={customer} disabled={busy} placeholder="客戶編號、名稱、統編" search={searchFinanceCustomers} getKey={row => row.id}
+    { columns: pair, cells: [{ label: "客戶", span: 2, required: true, view: "", editGroup: <EntityPicker label="客戶" required value={customer} disabled={busy || !!replaces} placeholder="客戶編號、名稱、統編" search={searchFinanceCustomers} getKey={row => row.id}
       getLabel={row => [row.customerNo, row.shortName].filter(Boolean).join(" ")} onSelect={chooseCustomer} onSearchError={error => reportError(errorText(error))} /> }] },
     { columns: pair, cells: [{ label: "付款方式", span: 2, view: "", editGroup: <SegmentedControl label="付款方式" value={form.method} disabled={busy} options={PAYMENT_METHODS} onChange={method => patch({ method })} /> }] },
     { columns: pair, cells: [
@@ -104,7 +105,7 @@ export function ReceiptFormDialog({ original, onClose, onSaved }: { original: Re
       <input ref={file} type="file" accept="image/*" hidden aria-label="選擇照片" onChange={event => { const chosen = event.target.files?.[0]; event.target.value = ""; void pick(chosen); }} />
     </div> }] },
   ];
-  return <Dialog open size="medium" className="cy-receipt-form-dialog" title={original ? "修改收款通知" : "新增收款通知"} showCloseButton={false} dismissible={false} onClose={onClose}
+  return <Dialog open size="medium" className="cy-receipt-form-dialog" title={original ? "修改收款通知" : replaces ? `補收跳票 ${replaces.row.checkNo}` : "新增收款通知"} showCloseButton={false} dismissible={false} onClose={onClose}
     footer={<div className="cy-dialog-action-row"><button type="button" className="cy-op-button" disabled={busy} onClick={onClose}>取消</button>
       <button type="submit" form="cy-receipt-form" className="cy-op-button primary" disabled={busy} aria-busy={busy || undefined}>{original ? "儲存" : "送出"}</button></div>}>
     <FeedbackBanner message={message} tone={tone} />

@@ -79,7 +79,6 @@ export async function handleFinanceRoute(request: Request, env: Env, requestId: 
       if (method === "GET") return success(await listReceipts(db, viewer, url.searchParams.get("scope"),
         optionalDay(url.searchParams.get("from"), "起日"), optionalDay(url.searchParams.get("to"), "迄日")), requestId);
       if (method !== "POST") return unsupported();
-      if (!viewer.submit) return denied();
       const id = await createReceipt(db, env.ITEM_FILES, await readReceiptForm(request), ctx);
       return success(await readReceipt(db, viewer, id), requestId, { status: 201 });
     }

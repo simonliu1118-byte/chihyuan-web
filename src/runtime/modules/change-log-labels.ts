@@ -26,7 +26,7 @@ const entityNames: Record<string,string> = {
 export const entityLabel = (type: string): string => entityNames[type] ?? "資料";
 export const actionLabels: Record<string,string> = {
   "finance_receipt.created":"新增收款通知","finance_receipt.updated":"修改收款通知","finance_receipt.remind":"提醒業務","finance_receipt.reply":"回覆會計",
-  "finance_receipt.reconcile":"收款對帳","finance_receipt.clear":"票據兌現","finance_receipt.bounce":"票據跳票","finance_receipt.close":"跳票結案",
+  "finance_receipt.reconcile":"收款對帳","finance_receipt.clear":"票據兌現","finance_receipt.bounce":"票據跳票","finance_receipt.represent":"票據重新提示","finance_receipt.close":"跳票結案",
   "finance_receipt.undo":"收款通知回上一步","finance_receipt.withdraw":"撤回收款通知",
   "finance_setting.updated":"修改財務設定",
   "item.erp_missing_kept":"ERP 查不到，保留商品","item.erp_missing_deleted":"標為 ERP 已刪除","item.erp_missing_restored":"復原誤標的 ERP 已刪除","customer.erp_missing_kept":"ERP 查不到，保留客戶","customer.erp_missing_deleted":"標為 ERP 已刪除",

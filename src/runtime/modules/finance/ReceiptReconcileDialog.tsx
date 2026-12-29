@@ -41,6 +41,7 @@ export function ReceiptReconcileDialog({ row, action, onClose, onSaved }: { row:
   const rows: SheetRow[] = [
     { columns: "minmax(0,2fr) minmax(0,1fr)", cells: [{ label: "客戶", view: row.customerName }, { label: paymentMethodLabel(row.method), view: <strong>{erpMoney(row.amount)}</strong> }] },
     ...(row.customerUnpaid === null ? [] : [{ columns: full, cells: [{ label: "目前未收款", view: erpMoney(row.customerUnpaid) }] }]),
+    ...(row.replaces?.receiptNo ? [{ columns: full, cells: [{ label: "原票收款單", view: `${row.replaces.receiptNo}（ERP 要沖回）` }] }] : []),
     { columns: full, cells: [number("結帳單號", bills, setBills, "bill")] },
     { columns: full, cells: [number("收款單號", receipts, setReceipts, "receipt")] },
     { columns: full, cells: [{ label: "說明", view: "", edit: <textarea className="cy-op-input" rows={2} value={note} maxLength={FINANCE_NOTE_LIMIT} disabled={busy} onChange={event => setNote(event.target.value)} /> }] },

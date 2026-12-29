@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { PAYMENT_METHODS, paymentMethodLabel, type ReceiptAction, type ReceiptList, type ReceiptNotice } from "../../../../shared/finance";
+import { PAYMENT_METHODS, paymentMethodLabel, type PaymentMethod, type ReceiptAction, type ReceiptList, type ReceiptNotice } from "../../../../shared/finance";
 import { erpMoney } from "../../../../shared/erp-sales-links";
 import { taipeiToday } from "../../../../shared/erp-query-history";
 import { IconButton } from "../../../ui/actions/IconButton";
@@ -19,6 +19,7 @@ import { actOnReceipt, loadReceipts } from "../../api/finance-client";
 import { CustomerName } from "../customer/CustomerName";
 import { errorText } from "./finance-events";
 import { ReceiptDetailDialog } from "./ReceiptDetailDialog";
+import { ReceiptBounceDialog } from "./ReceiptBounceDialog";
 import { ReceiptFormDialog } from "./ReceiptFormDialog";
 import { ReceiptReconcileDialog } from "./ReceiptReconcileDialog";
 import { receiptButtons, receiptPrompt, ReceiptStatusChips, receiptTitle, EVENT_LABELS, type ReceiptButton } from "./receipt-actions";
@@ -33,7 +34,7 @@ export function ReceiptsTab({ canSubmit, canReconcile }: { canSubmit: boolean; c
   const compact = useCompactLayout();
   const [list, setList] = useState<ReceiptList | null>(null), [scope, setScope] = useState<Scope>("open"), [period, setPeriod] = useState(NO_PERIOD);
   const [q, setQ] = useState(""), [methods, setMethods] = useState<string[]>([]);
-  const [form, setForm] = useState<{ original: ReceiptNotice | null } | null>(null), [detail, setDetail] = useState<ReceiptNotice | null>(null), [busy, setBusy] = useState(false);
+  const [form, setForm] = useState<{ original: ReceiptNotice | null; replaces?: { row: ReceiptNotice; method: PaymentMethod } } | null>(null), [detail, setDetail] = useState<number | null>(null), [busy, setBusy] = useState(false);
   const [message, setMessage, reportError, tone] = useFeedbackMessage<string | null>(null);
   const { ask, promptDialog } = useFormPrompt();
   const serial = useRef(0);
@@ -50,7 +51,8 @@ export function ReceiptsTab({ canSubmit, canReconcile }: { canSubmit: boolean; c
       && (!keyword || [row.customerNo, row.customerName, row.accountTail, row.checkNo, row.billNo, row.receiptNo, String(row.amount), row.createdByName].some(value => value.toLowerCase().includes(keyword))));
   }, [list, q, methods]);
   const [settling, setSettling] = useState<{ row: ReceiptNotice; action: "reconcile" | "clear" } | null>(null);
-  async function act(row: ReceiptNotice, action: ReceiptAction) {
+  const [bounced, setBounced] = useState<ReceiptNotice | null>(null);
+  async function act(row: ReceiptNotice, action: Exclude<ReceiptAction, "represent" | "close">) {
     if (action === "reconcile" || action === "clear") { setSettling({ row, action }); return; }
     const answer = await ask(receiptPrompt(row, action));
     if (!answer) return;
@@ -59,10 +61,11 @@ export function ReceiptsTab({ canSubmit, canReconcile }: { canSubmit: boolean; c
     catch (error) { reportError(errorText(error)); }
     finally { setBusy(false); void load(); }
   }
-  const run = (row: ReceiptNotice, button: ReceiptButton) => button.action === "edit" ? setForm({ original: row }) : void act(row, button.action);
+  const run = (row: ReceiptNotice, button: ReceiptButton) => button.action === "edit" ? setForm({ original: row }) : button.action === "settle" ? setBounced(row)
+    : button.action === "represent" || button.action === "close" ? undefined : void act(row, button.action);
   const columns = 2 + (canReconcile ? 2 : 0) + (canSubmit ? 1 : 0) + 1;
   const actions = (row: ReceiptNotice) => <RowActions>
-    <IconButton variant="table" icon={Icons.eye} label={"查看 " + receiptTitle(row)} onClick={() => setDetail(row)} />
+    <IconButton variant="table" icon={Icons.eye} label={"查看 " + receiptTitle(row)} onClick={() => setDetail(row.id)} />
     {receiptButtons(row, canSubmit, canReconcile).map((button, index) => button ? <IconButton key={index} variant="table" icon={button.icon} tone={button.danger ? "danger" : undefined} disabled={busy}
       label={`${button.label} ${receiptTitle(row)}`} tooltip={button.label} onClick={() => run(row, button)} /> : compact ? null : <RowActionSlot key={index} />)}
   </RowActions>;
@@ -80,7 +83,7 @@ export function ReceiptsTab({ canSubmit, canReconcile }: { canSubmit: boolean; c
     </ListTools>
     {list ? <p className="cy-finance-total">合計 <strong>{erpMoney(total)}</strong>（{rows.length} 筆）{list.more ? <span>只列出最近 {list.rows.length} 筆，更早的請用期間篩選</span> : null}</p> : null}
     {!list ? <Loading /> : compact ? <CompactTable label="收款通知" empty={empty}
-      columns={[{ key: "date", label: "日期", width: 90 }, { key: "name", label: "客戶" }, { key: "amount", label: "金額", width: 80, align: "right" }, { key: "status", label: "狀態", width: 62, align: "center" }]}
+      columns={[{ key: "date", label: "日期", width: 90 }, { key: "name", label: "客戶" }, { key: "amount", label: "金額", width: 80, align: "right" }, { key: "status", label: "狀態", width: 68, align: "center" }]}
       rows={rows.map(row => ({ key: row.id, label: receiptTitle(row), tone: row.status === "BOUNCED" ? "danger" : undefined, struck: row.status === "WITHDRAWN",
         cells: { date: formatDate(row.receivedDate), name: <CustomerName name={row.customerName} />, amount: erpMoney(row.amount), status: <ReceiptStatusChips row={row} /> },
         actions: <><span className="cy-ct-step">{[paymentMethodLabel(row.method), row.dueDate ? "到期 " + formatDate(row.dueDate) : reference(row)].filter(Boolean).join("　")}</span>{dueChip(row)}{actions(row)}</>,
@@ -95,8 +98,11 @@ export function ReceiptsTab({ canSubmit, canReconcile }: { canSubmit: boolean; c
           <td className="is-center"><ReceiptStatusChips row={row} /></td><td>{actions(row)}</td></tr>)}
           {rows.length ? null : <tr><td colSpan={HEADS.length}>{empty}</td></tr>}</tbody>
       </ListTable>}
-    {form ? <ReceiptFormDialog original={form.original} onClose={() => setForm(null)} onSaved={saved => { setForm(null); setMessage(`${saved.customerName}：${form.original ? "已儲存" : "已通知會計"}`); void load(); }} /> : null}
-    {detail ? <ReceiptDetailDialog key={detail.id} row={detail} onClose={() => setDetail(null)} onSeen={() => void load()} /> : null}
+    {form ? <ReceiptFormDialog original={form.original} replaces={form.replaces} onClose={() => setForm(null)} onSaved={saved => { setForm(null); setMessage(`${saved.customerName}：${form.original ? "已儲存" : "已通知會計"}`); void load(); }} /> : null}
+    {detail !== null ? <ReceiptDetailDialog key={detail} id={detail} onOpen={setDetail} onClose={() => setDetail(null)} onSeen={() => void load()} /> : null}
+    {bounced ? <ReceiptBounceDialog row={bounced} canReconcile={canReconcile} onClose={() => setBounced(null)}
+      onReplace={method => { setForm({ original: null, replaces: { row: bounced, method } }); setBounced(null); }}
+      onSaved={action => { setMessage(`${bounced.customerName}：${EVENT_LABELS[action]}`); setBounced(null); void load(); }} /> : null}
     {settling ? <ReceiptReconcileDialog row={settling.row} action={settling.action} onClose={() => setSettling(null)}
       onSaved={() => { setMessage(`${settling.row.customerName}：${EVENT_LABELS[settling.action]}`); setSettling(null); void load(); }} /> : null}
     {promptDialog}

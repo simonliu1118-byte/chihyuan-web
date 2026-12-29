@@ -31,16 +31,17 @@ export const RECEIPT_STATUS_LABELS: Record<ReceiptStatus, string> = {
 /** 還要處理的狀態；跳票要等會計填處理結果結案。 */
 export const RECEIPT_OPEN_STATUSES: readonly ReceiptStatus[] = ["PENDING", "AWAITING", "BOUNCED"];
 
-export type ReceiptAction = "remind" | "reply" | "reconcile" | "clear" | "bounce" | "close" | "undo" | "withdraw";
-/** 會計的處理步驟：從哪個狀態到哪個狀態。對帳依付款方式決定下一步。 */
-export function nextReceiptStatus(action: ReceiptAction, status: ReceiptStatus, method: PaymentMethod): ReceiptStatus | null {
+export type ReceiptAction = "remind" | "reply" | "reconcile" | "clear" | "bounce" | "represent" | "close" | "undo" | "withdraw";
+/** 會計的處理步驟：從哪個狀態到哪個狀態。對帳依付款方式決定下一步；跳票後重新提示的票，回上一步是回到跳票。 */
+export function nextReceiptStatus(action: ReceiptAction, status: ReceiptStatus, method: PaymentMethod, bounceCount = 0): ReceiptStatus | null {
   if (action === "remind" || action === "reply") return status === "WITHDRAWN" ? null : status;
   if (action === "withdraw") return status === "PENDING" ? "WITHDRAWN" : null;
   if (action === "reconcile") return status !== "PENDING" ? null : method === "CHECK" ? "AWAITING" : "RECONCILED";
   if (action === "clear") return status === "AWAITING" ? "CLEARED" : null;
   if (action === "bounce") return status === "AWAITING" ? "BOUNCED" : null;
+  if (action === "represent") return status === "BOUNCED" ? "AWAITING" : null;
   if (action === "close") return status === "BOUNCED" ? "CLOSED" : null;
-  return status === "RECONCILED" || status === "AWAITING" ? "PENDING"
+  return status === "RECONCILED" || status === "AWAITING" ? (bounceCount > 0 ? "BOUNCED" : "PENDING")
     : status === "CLEARED" || status === "BOUNCED" ? "AWAITING" : status === "CLOSED" ? "BOUNCED" : null;
 }
 
@@ -74,6 +75,9 @@ export interface ReceiptNotice extends CheckBank {
   accountTail: string; checkNo: string; dueDate: string | null; note: string;
   /** 會計對帳時填的 ERP 單號，多張以「、」分開。 */ billNo: string; receiptNo: string;
   status: ReceiptStatus; attention: "REMINDED" | "REPLIED" | null; unread: boolean; photoId: string | null;
+  /** 跳票過幾次。 */ bounceCount: number;
+  /** 這筆是補收哪一張跳票；`receiptNo` 是原票在 ERP 的收款單號，要沖回。 */ replaces: { id: number; checkNo: string; receiptNo: string } | null;
+  /** 這張跳票改用哪一筆通知補收。 */ replacedBy: { id: number; method: PaymentMethod } | null;
   createdAt: string; createdBy: number; createdByName: string; mine: boolean; revision: number;
   /** 客戶目前的 ERP 未收款；沒有未收款權限或 ERP 沒有這位客戶的未收款時是 null。 */ customerUnpaid: number | null;
 }
@@ -83,6 +87,7 @@ export interface ReceiptList { rows: ReceiptNotice[]; more: boolean }
 export interface ReceiptInput extends CheckBank {
   customerId: number; method: PaymentMethod; amount: number; receivedDate: string; accountTail: string; checkNo: string;
   dueDate: string | null; note: string;
+  /** 補收跳票時：原票的編號與版本。 */ replaces?: { id: number; revision: number };
 }
 /** `lastBank`：這個客戶最近一張票據的銀行與分行，新增票據時自動帶入；沒有就是 null。 */
 export interface FinanceCustomerOption { id: number; customerNo: string | null; shortName: string; lastBank?: CheckBank | null }
