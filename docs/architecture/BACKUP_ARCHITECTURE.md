@@ -416,6 +416,8 @@ V0.35.10（0129）：`CURRENT_MIGRATION` 為 `0129_finance_settlement`；收款�
 
 V0.35.12（0131）：`CURRENT_MIGRATION` 為 `0131_erp_sync_schedules`；新增納入備份的 `erp_sync_schedules`、`erp_sync_times`。較早的備份沒有這兩張表，還原後用預設時間。
 
+V0.35.13（0132）：`CURRENT_MIGRATION` 為 `0132_member_navigation_orders`；新增納入備份的 `member_navigation_orders`。較早的備份沒有這張表，還原後用預設順序。
+
 V0.35.11（0130）：`CURRENT_MIGRATION` 為 `0130_customer_erp_codes`；`regions` 種子少一筆（23 `CYX`），新增納入備份的 `erp_salesperson_codes`。0130 之前的備份沒有這張表，還原後是空的；備份裡沒有客戶使用的 `CYX` 一併移除。
 
 V0.35.0（0124）：`CURRENT_MIGRATION` 為 `0124_finance`。`finance_erp_snapshots`、`finance_receivables`、`finance_payables` 是 ERP 複本，列在 `EPHEMERAL_TABLES`；標記、收款通知與往來紀錄納入備份。通知照片在 R2，不在備份內。

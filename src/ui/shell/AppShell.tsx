@@ -18,6 +18,7 @@ export interface AppShellProps {
   notifications?: ReactNode;
   onHome?: () => void;
   onNavigate?: (item: NavigationItem) => void;
+  onReorderNavigation?: (group: string, keys: string[]) => void;
 }
 
 export function AppShell({
@@ -33,6 +34,7 @@ export function AppShell({
   notifications,
   onHome,
   onNavigate,
+  onReorderNavigation,
   children,
 }: PropsWithChildren<AppShellProps>) {
   const compact = useCompactLayout();
@@ -52,7 +54,7 @@ export function AppShell({
         跳到主要內容
       </a>
 
-      <SideNav appName={appName} subtitle={subtitle} navigation={groups} activeKey={activeNavigationKey} onHome={onHome} onNavigate={follow} />
+      <SideNav appName={appName} subtitle={subtitle} navigation={groups} activeKey={activeNavigationKey} onHome={onHome} onNavigate={follow} onReorder={onReorderNavigation} />
 
       <div className="cy-shell-workspace">
         <header className="cy-shell-topbar">

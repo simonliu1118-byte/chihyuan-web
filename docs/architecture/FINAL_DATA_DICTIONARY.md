@@ -882,6 +882,8 @@ ERP 查不到與財務設定（V0.35.4，0126）：`erp_missing_reviews(entity I
 
 ERP 同步時間（V0.35.12，0131）：`erp_sync_schedules.kind` 同步項目、`start_time` 台灣時間 `HH:mm`；`erp_sync_times.run_id` 同步紀錄或工作編號、`kind`、`manual` 手動、`succeeded` 成功、`started_at` 查詢程式開始、`completed_at` 完成、`error_message` 失敗原因。
 
+業務模組順序（V0.35.13，0132）：`member_navigation_orders.business_keys_json` 模組鍵陣列，例如 `["customers","store"]`。
+
 業務代號（V0.35.11，0130）：`erp_salesperson_codes.code` ERP 業務人員／採購人員代號（大寫）、`name` 顯示名稱（1～20 字，不是個人的代號）、`member_id` 對到的網站成員；兩者擇一。與成員工號相同的代號不用設定。
 
 財務（V0.35.0，0124）：`finance_erp_snapshots(kind PK, fetched_at, query_id, requested_at, error_message)`；`finance_receivables(customer_code PK, customer_name, unpaid, bills_json)`；`finance_payables(payable_no PK, supplier_no, supplier_name, document_date, invoice_no, amount)`；`finance_payable_marks(payable_no PK, mark, method, paid_date, note, 標記當時的單據欄位與 amount, marked_at, marked_by)`；`finance_receipt_notices`（`method` TRANSFER／CHECK／CASH，`status` PENDING／RECONCILED／AWAITING／CLEARED／BOUNCED／CLOSED／WITHDRAWN，`attention` REMINDED／REPLIED，`owner_unread`，`revision`）；`finance_receipt_events(notice_id, action, status_to, body, member_id, occurred_at)`。

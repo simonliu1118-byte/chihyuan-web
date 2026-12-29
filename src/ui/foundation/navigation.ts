@@ -13,6 +13,8 @@ export interface NavigationGroup {
   key: string;
   label?: string;
   dividerBefore?: boolean;
+  /** The person may put the items in their own order (業務模組 only, user 2026-12-30). */
+  sortable?: boolean;
   items: readonly NavigationItem[];
 }
 
