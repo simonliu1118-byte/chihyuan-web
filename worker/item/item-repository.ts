@@ -1,3 +1,4 @@
+import {describePhotoAudit} from "./item-photos";
 import { itemVendorCodesStatement } from "./item-vendor-codes";
 import { formatScaled4 } from "../../shared/fixed-point";
 import { ITEM_ERP_DELETED, ITEM_NAME_TAG_NONE } from "../../shared/item-name-tag";
@@ -262,13 +263,13 @@ export class ItemRepository {
   /** Website edits only: ERP sync keeps its history in ERP and writes no 修改紀錄 (user 2026-12-09). */
   async listPriceHistory(itemId:number):Promise<readonly ItemPriceHistoryRecord[]> {
     const result=await this.db.prepare(`SELECT id,action,occurred_at,before_json,after_json FROM audit_events
-      WHERE entity_type='item' AND entity_key=?1 AND action IN ('item.price.changed','item.vendor_codes_changed')
+      WHERE entity_type='item' AND entity_key=?1 AND action IN ('item.price.changed','item.vendor_codes_changed','item.photos_changed')
       ORDER BY id DESC LIMIT 100`)
       .bind(String(itemId)).all<{id:number;action:string;occurred_at:string;before_json:string|null;after_json:string|null}>();
     return (result.results??[]).map(row=>({
       id:row.id,action:row.action,occurredAt:row.occurred_at,
-      before:row.before_json?JSON.parse(row.before_json) as Record<string,string|null>:{},
-      after:row.after_json?JSON.parse(row.after_json) as Record<string,string|null>:{},
+      ...(row.action==="item.photos_changed"?{before:{},after:{"商品照片":describePhotoAudit(JSON.parse(row.after_json??"{}"))}}:{before:row.before_json?JSON.parse(row.before_json) as Record<string,string|null>:{},
+      after:row.after_json?JSON.parse(row.after_json) as Record<string,string|null>:{}}),
     }));
   }
 
