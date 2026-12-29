@@ -3,7 +3,7 @@ import { FINANCE_NOTE_LIMIT, FINANCE_PHOTO_BYTES, FINANCE_PHOTO_SIDE, PAYMENT_ME
 import { ApiClientError } from "../../../api/client";
 import { FeedbackBanner, useFeedbackMessage } from "../../../ui/feedback/FeedbackProvider";
 import { DateInput } from "../../../ui/forms/DateInput";
-import { Field, FormSection } from "../../../ui/forms/Field";
+import { RecordSheet, type SheetCell, type SheetRow } from "../../../ui/forms/RecordSheet";
 import { resizeToJpeg } from "../../../ui/forms/photo-upload";
 import { enterAdvancesFields } from "../../../ui/foundation/enter-advance";
 import { useUnsavedChangesGuard } from "../../../ui/foundation/useUnsavedChangesGuard";
@@ -58,32 +58,34 @@ export function ReceiptFormDialog({ original, onClose, onSaved }: { original: Re
   const text = (key: "accountTail" | "checkNo" | "bank" | "billNo", maxLength: number, numeric = false) => <input className={input} value={form[key]} maxLength={maxLength} disabled={busy}
     inputMode={numeric ? "numeric" : undefined} data-enter-advance="true" onChange={event => patch({ [key]: numeric ? event.target.value.replace(/\D/g, "") : event.target.value })} />;
   const hasPhoto = photo !== null || original?.photoId && !removePhoto;
+  const half = "minmax(0,1fr) minmax(0,1fr)", full = "minmax(0,1fr)";
+  const billNo: SheetCell = { label: "結帳單號", view: "", edit: text("billNo", 60) };
+  const rows: SheetRow[] = [
+    { columns: full, cells: [{ label: "客戶", required: true, view: "", editGroup: <EntityPicker label="客戶" required value={customer} disabled={busy} placeholder="客戶編號或名稱" search={searchFinanceCustomers} getKey={row => row.id}
+      getLabel={row => [row.customerNo, row.shortName].filter(Boolean).join(" ")} onSelect={next => { setDirty(true); setCustomer(next); }} onSearchError={error => reportError(errorText(error))} /> }] },
+    { columns: full, cells: [{ label: "付款方式", view: "", editGroup: <SegmentedControl label="付款方式" value={form.method} disabled={busy} options={PAYMENT_METHODS} onChange={method => patch({ method })} /> }] },
+    { columns: half, cells: [
+      { label: "金額", required: true, view: "", edit: <input className={input} inputMode="numeric" value={form.amount} maxLength={9} disabled={busy} data-enter-advance="true"
+        onChange={event => patch({ amount: event.target.value.replace(/\D/g, "") })} /> },
+      { label: form.method === "TRANSFER" ? "匯款日期" : "收款日期", required: true, view: "", edit: <DateInput density="regular" className={input} value={form.receivedDate} disabled={busy} onChange={receivedDate => patch({ receivedDate })} /> }] },
+    ...(form.method === "TRANSFER" ? [{ columns: half, cells: [{ label: "帳號末五碼", view: "", edit: text("accountTail", 5, true) }, billNo] }]
+      : form.method === "CHECK" ? [{ columns: half, cells: [{ label: "票號", required: true, view: "", edit: text("checkNo", 40) }, { label: "銀行", view: "", edit: text("bank", 60) }] },
+        { columns: half, cells: [{ label: "到期日", required: true, view: "", edit: <DateInput density="regular" className={input} value={form.dueDate} disabled={busy} onChange={dueDate => patch({ dueDate })} /> }, billNo] }]
+      : [{ columns: full, cells: [billNo] }]),
+    { columns: full, cells: [{ label: "備註", view: "", edit: <textarea className={input} rows={2} value={form.note} maxLength={FINANCE_NOTE_LIMIT} disabled={busy} onChange={event => patch({ note: event.target.value })} /> }] },
+    { columns: full, cells: [{ label: "照片", view: "", editGroup: <div className="cy-finance-photo-field">
+      <button type="button" className="cy-op-button compact" disabled={busy} onClick={() => file.current?.click()}>{hasPhoto ? "更換照片" : "加照片"}</button>
+      {hasPhoto ? <button type="button" className="cy-op-button compact" disabled={busy} onClick={() => { setDirty(true); setPhoto(null); setRemovePhoto(true); }}>移除照片</button> : null}
+      {photo ? <img src={photo.url} alt="要上傳的照片" /> : hasPhoto ? <span>已有照片</span> : null}
+      <input ref={file} type="file" accept="image/*" hidden aria-label="選擇照片" onChange={event => { const chosen = event.target.files?.[0]; event.target.value = ""; void pick(chosen); }} />
+    </div> }] },
+  ];
   return <Dialog open size="small" title={original ? "修改收款通知" : "新增收款通知"} showCloseButton={false} dismissible={false} onClose={onClose}
     footer={<div className="cy-dialog-action-row"><button type="button" className="cy-op-button" disabled={busy} onClick={onClose}>取消</button>
       <button type="submit" form="cy-receipt-form" className="cy-op-button primary" disabled={busy} aria-busy={busy || undefined}>{original ? "儲存" : "送出"}</button></div>}>
     <FeedbackBanner message={message} tone={tone} />
     <form id="cy-receipt-form" onKeyDown={enterAdvancesFields} onSubmit={event => void submit(event)}>
-      <EntityPicker label="客戶" required value={customer} disabled={busy} placeholder="客戶編號或名稱" search={searchFinanceCustomers} getKey={row => row.id}
-        getLabel={row => [row.customerNo, row.shortName].filter(Boolean).join(" ")} onSelect={next => { setDirty(true); setCustomer(next); }} onSearchError={error => reportError(errorText(error))} />
-      <SegmentedControl label="付款方式" value={form.method} disabled={busy} options={PAYMENT_METHODS} onChange={method => patch({ method })} />
-      <FormSection>
-        <Field size="s" label="金額" required><input className={input} inputMode="numeric" value={form.amount} maxLength={9} disabled={busy} data-enter-advance="true"
-          onChange={event => patch({ amount: event.target.value.replace(/\D/g, "") })} /></Field>
-        <Field size="s" label={form.method === "TRANSFER" ? "匯款日期" : "收款日期"} required><DateInput density="regular" className={input} value={form.receivedDate} disabled={busy} onChange={receivedDate => patch({ receivedDate })} /></Field>
-        {form.method === "TRANSFER" ? <Field size="s" label="帳號末五碼">{text("accountTail", 5, true)}</Field> : null}
-        {form.method === "CHECK" ? <>
-          <Field size="s" label="票號" required>{text("checkNo", 40)}</Field>
-          <Field size="s" label="銀行">{text("bank", 60)}</Field>
-          <Field size="s" label="到期日" required><DateInput density="regular" className={input} value={form.dueDate} disabled={busy} onChange={dueDate => patch({ dueDate })} /></Field></> : null}
-        <Field size="s" label="結帳單號">{text("billNo", 60)}</Field>
-        <Field label="備註" size="l"><textarea className={input} rows={2} value={form.note} maxLength={FINANCE_NOTE_LIMIT} disabled={busy} onChange={event => patch({ note: event.target.value })} /></Field>
-      </FormSection>
-      <div className="cy-finance-photo-field">
-        <button type="button" className="cy-op-button" disabled={busy} onClick={() => file.current?.click()}>{hasPhoto ? "更換照片" : "加照片"}</button>
-        {hasPhoto ? <button type="button" className="cy-op-button" disabled={busy} onClick={() => { setDirty(true); setPhoto(null); setRemovePhoto(true); }}>移除照片</button> : null}
-        {photo ? <img src={photo.url} alt="要上傳的照片" /> : hasPhoto ? <span>已有照片</span> : null}
-        <input ref={file} type="file" accept="image/*" hidden aria-label="選擇照片" onChange={event => { const chosen = event.target.files?.[0]; event.target.value = ""; void pick(chosen); }} />
-      </div>
+      <RecordSheet label="收款通知" editing rows={rows} />
     </form>
     {confirmationDialog}
   </Dialog>;

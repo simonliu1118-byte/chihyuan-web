@@ -1,3 +1,4 @@
+import { ErpSyncHistory } from "../ErpSyncHistory";
 import { useEffect, useId, useState } from "react";
 import { createPortal } from "react-dom";
 import type { ItemSyncRun } from "../../../../shared/item-erp-sync";
@@ -106,15 +107,8 @@ export function ItemErpSyncPanel({footerHost,onDirtyChange}:{footerHost?:HTMLEle
         </form>
         <p>{detailRun?runLine(detailRun):"尚未輪替"}　最舊資料 <span className="cy-nowrap">{formatDate(snapshot.oldestCheckedAt)}</span></p>
       </section>
-      {history.length?<details className="cy-item-sync-history">
-        <summary>最近紀錄（{history.length}）</summary>
-        <ul>{history.map(run=><li key={run.id}>
-          <span className="cy-nowrap">{formatDateTime(run.started_at)}</span>
-          <span>{kinds[run.kind]}{run.trigger_type==="manual"?"（手動）":""}</span>
-          <StatusChip tone={tone[run.status]}>{status[run.status]}</StatusChip>
-          <span className="cy-item-sync-history-text">{run.status==="running"?"已讀取 "+run.read_count+" 筆":summary(run)}{run.error_message?"・"+run.error_message:""}</span>
-        </li>)}</ul>
-      </details>:null}
+      <ErpSyncHistory rows={history.map(run => ({ id: run.id, startedAt: run.started_at, kind: kinds[run.kind], manual: run.trigger_type === "manual", status: run.status,
+        result: (run.status === "running" ? "已讀取 " + run.read_count + " 筆" : summary(run)) + (run.error_message ? "・" + run.error_message : "") }))} />
     </div>}
     {snapshot&&draft?footerHost?createPortal(save,footerHost):<div className="cy-op-form-footer">{save}</div>:null}
   </>;

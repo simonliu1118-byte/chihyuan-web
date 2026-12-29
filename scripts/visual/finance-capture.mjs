@@ -42,7 +42,7 @@ try{
   await page.getByRole("tab",{name:"收款通知"}).click();await shot("notes");
   await page.getByRole("button",{name:/^查看/}).first().click();await shot("note-detail");await page.getByRole("button",{name:"關閉",exact:true}).click();
   await page.getByRole("button",{name:/^已對帳/}).first().click();await shot("note-reconcile");await page.getByRole("button",{name:"取消",exact:true}).click();
-  await page.getByRole("button",{name:"新增通知"}).click();await page.getByRole("dialog").getByText("票據",{exact:true}).click();await shot("note-form");await page.getByRole("button",{name:"取消",exact:true}).click();
+  await page.getByRole("button",{name:"新增通知"}).click();await shot("note-form-transfer");await page.getByRole("dialog").getByRole("combobox").first().fill("示範");await delay(500);await shot("note-form-picker");await page.getByRole("option").first().click();await page.getByRole("dialog").getByText("票據",{exact:true}).click();await shot("note-form");await page.getByRole("button",{name:"取消",exact:true}).click();
   await page.getByRole("tab",{name:"應付帳款"}).click();await shot("ap");
   await page.getByRole("checkbox",{name:/全選/}).click();await shot("ap-picked");await page.getByRole("button",{name:"標記付款",exact:true}).first().click();await shot("ap-mark");await page.getByRole("button",{name:"取消",exact:true}).click();
   await page.getByRole("button",{name:/^付款：/}).click();await shot("ap-taipei");

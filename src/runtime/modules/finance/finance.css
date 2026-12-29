@@ -15,7 +15,7 @@
 .cy-op-table.cy-finance-table tr[data-overdue]>td{background:var(--cy-danger-soft)}
 .cy-op-table.cy-finance-table .cy-finance-center{text-align:center}
 .cy-finance-table .is-struck>td{color:var(--cy-text-muted);text-decoration:line-through}
-.cy-finance-photo-field{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}
+.cy-finance-photo-field{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:5px 8px}
 .cy-finance-photo-field>img{width:64px;height:64px;object-fit:cover;border:1px solid var(--cy-border);border-radius:var(--cy-radius-sm)}
 #cy-receipt-form,#cy-payable-mark{display:grid;gap:12px}
 .cy-finance-detail{display:grid;gap:12px;justify-items:start}

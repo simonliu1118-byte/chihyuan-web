@@ -1,3 +1,4 @@
+import { ErpSyncHistory } from "../ErpSyncHistory";
 import { useEffect, useState } from "react";
 import { agentSupportsCustomerSync, CUSTOMER_SYNC_MIN_AGENT_VERSION, CUSTOMER_SYNC_TIME, newCustomerSyncCodes, type CustomerSyncCode, type CustomerSyncRun } from "../../../../shared/customer-erp-sync";
 import { apiRequest } from "../../../api/client";
@@ -82,15 +83,8 @@ export function CustomerErpSyncPanel() {
         <p>{ready ? "排程每天 " + CUSTOMER_SYNC_TIME
           : "公司電腦的查詢程式要更新到 " + CUSTOMER_SYNC_MIN_AGENT_VERSION + " 以上才會同步客戶" + (snapshot.agentVersion ? "（目前 " + snapshot.agentVersion + "）" : "")}</p>
       </section>
-      {snapshot.runs.length ? <details className="cy-item-sync-history">
-        <summary>最近紀錄（{Math.min(snapshot.runs.length, 10)}）</summary>
-        <ul>{snapshot.runs.slice(0, 10).map(run => <li key={run.id}>
-          <span className="cy-nowrap">{formatDateTime(run.started_at)}</span>
-          <span>全量同步{run.trigger_type === "manual" ? "（手動）" : ""}</span>
-          <StatusChip tone={tone[run.status]}>{status[run.status]}</StatusChip>
-          <span className="cy-item-sync-history-text">{run.status === "running" ? "已讀取 " + run.read_count + " 筆" : summary(run)}{run.error_message ? "・" + run.error_message : ""}</span>
-        </li>)}</ul>
-      </details> : null}
+      <ErpSyncHistory rows={snapshot.runs.slice(0, 10).map(run => ({ id: run.id, startedAt: run.started_at, kind: "全量同步", manual: run.trigger_type === "manual", status: run.status,
+        result: (run.status === "running" ? "已讀取 " + run.read_count + " 筆" : summary(run)) + (run.error_message ? "・" + run.error_message : "") }))} />
     </div>}
   </>;
 }
