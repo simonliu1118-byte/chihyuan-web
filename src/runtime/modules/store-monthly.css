@@ -4,9 +4,7 @@
 .cy-monthly-scroll{min-width:0;max-width:100%;max-height:70vh;overflow:auto}
 .cy-monthly-table{font-size:var(--cy-fs-sm)}
 .cy-monthly-table th,.cy-monthly-table td{vertical-align:middle;text-align:center;padding:4px 6px}
-.cy-monthly-table>tbody{--cy-monthly-row-bg:var(--cy-surface)}
-.cy-monthly-table>tbody:nth-of-type(even){--cy-monthly-row-bg:var(--cy-surface-muted)}
-.cy-monthly-table>tbody>tr>td{background-color:var(--cy-monthly-row-bg)}
+.cy-monthly-table>tbody>tr>td{background-color:var(--cy-row-bg,var(--cy-surface))}
 .cy-monthly-table>tbody:not(:last-child)>tr:last-child>td{border-bottom:2px solid var(--cy-border)}
 .cy-monthly-table thead th{position:sticky;top:0;z-index:3;white-space:normal}
 .cy-monthly-table .cy-monthly-month,.cy-monthly-table .cy-monthly-store{position:sticky;z-index:2;white-space:nowrap}

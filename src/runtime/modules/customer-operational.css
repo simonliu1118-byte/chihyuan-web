@@ -161,7 +161,6 @@
 .cy-customer-card-table th { background: var(--cy-surface-muted); color: var(--cy-text-muted); font-weight: 600; white-space: nowrap; }
 .cy-customer-price-line { display: block; white-space: nowrap; }
 .cy-customer-related-list tbody tr { cursor: pointer; }
-.cy-customer-related-list tbody tr:hover, .cy-customer-related-list tbody tr.active { background: var(--cy-accent-soft); }
 .cy-customer-related-list tbody tr:focus-visible { outline: 2px solid var(--cy-accent); outline-offset: -2px; }
 .cy-customer-related-side .cy-related-toolbar { flex-wrap: wrap; gap: 8px; }
 .cy-customer-related-side .cy-related-toolbar > :is(.cy-op-input, .cy-search-input) { flex: 1 1 10em; width: auto; margin-left: 0; }

@@ -28,6 +28,7 @@
 | 兩三個選項輪流切換 | `CycleButton`（`src/ui/data/ListTools.tsx`，V0.34.34） | 按一下換下一個，下方小點表示第幾個（例：全部客戶／有客戶代號／無客戶代號） |
 | 狀態燈號 | `StatusLight`（`src/ui/primitives/StatusLight.tsx`，V0.34.34） | 色點＋必填狀態名稱。清單用 `ResultRow` 的 `light`；同一列可用 `box`（方框短字，寬 46）與 `attention`（資料要補，橘字 `--cy-attention`） |
 | 一般資料表 | `.cy-op-table`（app.css） | 項次欄、精簡內距；需要展開時用同表格內展開（見修改紀錄 `ChangeLogList`） |
+| 表格外觀 | `src/app.css`「表格外觀」一段 | V0.35.4（使用者 2026-12-29）：全站表格同一種外框、格線、標題、斑馬紋、滑過與選取顏色，只在這一段決定，模組不得自訂；`scripts/table-look-shared.test.mjs` 把關。一筆佔好幾列時每筆一個 `tbody`、表格加 `cy-group-table`；固定欄底色用 `var(--cy-row-bg)`。輸入用的 `EntryTable` 只有斑馬紋；設定表、班表、大陸採購、毛利表維持自己的底色 |
 | 唯讀作業清單 | `ListTable`（`src/ui/data/ListTable.tsx`） | V0.35.4：和門市、叫貨清單同一套外框、格線、斑馬紋、列高；財務三頁使用。手機用 `CompactTable` |
 | 作業清單（叫貨、門市各頁） | `OrderingGrid`、`.cy-ordering-grid`、門市 `store.css` | 叫貨與門市樣式使用者已定，不要動，除非使用者點名 |
 | 列印 | `store-repair-print.ts` | 產生獨立 HTML，用隱藏 iframe 叫瀏覽器列印視窗；只用黑線、不用底色（點陣式／熱感紙）；`@page size` 指定紙張；店名、電話等業務資訊一律從設定讀，**不得寫死在程式碼**（repo 是 public） |

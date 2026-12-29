@@ -109,7 +109,7 @@ export function AccessOverviewTable({ rows, columns, showGroup, allowed, roleLab
     </tr>
   </>;
   return <div className="cy-identity-matrix-scroll">
-    <table className="cy-op-table cy-identity-matrix">
+    <table className="cy-op-table cy-group-table cy-identity-matrix">
       <colgroup>
         <col className="cy-col-person" />
         <col className="cy-col-state" />

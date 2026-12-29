@@ -16,12 +16,11 @@
 .cy-identity-access-table thead tr:first-child th { box-sizing: border-box; height: 33px; }
 .cy-identity-access-table thead tr + tr th { top: 33px; }
 .cy-identity-access-table th, .cy-identity-access-table td { border-bottom: 1px solid var(--cy-border); }
-.cy-identity-access-table .cy-access-person { position: sticky; left: 0; z-index: 1; min-width: 150px; background: var(--cy-surface); text-align: left; border-right: 1px solid var(--cy-border); }
+.cy-identity-access-table .cy-access-person { position: sticky; left: 0; z-index: 1; min-width: 150px; background: var(--cy-row-bg, var(--cy-surface)); text-align: left; border-right: 1px solid var(--cy-border); }
 .cy-identity-access-table thead .cy-access-person { z-index: 3; background: var(--cy-surface-muted); }
 .cy-identity-access-table .cy-access-group { text-align: center; color: var(--cy-text-muted); font-size: var(--cy-fs-xs); border-left: 1px solid var(--cy-border); }
 .cy-identity-access-table .cy-access-col { padding: 4px 6px; text-align: center; }
 .cy-identity-access-table .cy-access-cell { text-align: center; min-width: 76px; }
-.cy-identity-access-table tbody tr:hover > * { background: var(--cy-surface-muted); }
 .cy-identity-access-table .cy-access-cell input { width: 18px; height: 18px; cursor: pointer; }
 .cy-identity-access-table .cy-access-cell input:disabled { cursor: not-allowed; }
 .cy-identity-access-table .cy-access-cell .cy-loading-spinner { display: inline-block; width: 14px; height: 14px; }
@@ -228,12 +227,11 @@
 .cy-identity-matrix .cy-matrix-edit { text-align: center; }
 .cy-identity-matrix .cy-matrix-edit, .cy-identity-matrix thead .cy-matrix-edit { border-left: 1px solid var(--cy-border); }
 .cy-identity-matrix .cy-matrix-cell { text-align: center; padding: 8px 2px; }
-.cy-identity-matrix tbody th.cy-matrix-person { text-align: left; font-weight: 400; color: var(--cy-text); background: var(--cy-surface); }
+.cy-identity-matrix tbody th.cy-matrix-person { text-align: left; font-weight: 400; color: var(--cy-text); background: var(--cy-row-bg, var(--cy-surface)); }
 .cy-identity-matrix .cy-matrix-person-line { display: flex; align-items: baseline; gap: 6px; min-width: 0; white-space: nowrap; }
 .cy-identity-matrix .cy-matrix-person-line strong { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
 .cy-identity-matrix .cy-matrix-no { color: var(--cy-text-muted); font-size: var(--cy-fs-xs); }
 .cy-identity-matrix tbody.is-openable { cursor: pointer; }
-.cy-identity-matrix tbody.is-openable:hover > tr > * { background: var(--cy-surface-muted); }
 .cy-identity-matrix tbody .cy-matrix-r1 > .cy-matrix-cell { border-bottom: 1px dashed color-mix(in srgb, var(--cy-border) 70%, transparent); }
 .cy-identity-matrix tbody:last-of-type > tr > * { border-bottom: 0; }
 .cy-identity-matrix .cy-status-chip { white-space: nowrap; }
@@ -277,11 +275,10 @@
 .cy-identity-matrix .cy-col-person { width: 120px; }
 .cy-identity-matrix .cy-matrix-cell { padding: 6px 2px; }
 .cy-identity-matrix .cy-matrix-cell .cy-grant-dot { width: 16px; height: 16px; }
-.cy-identity-matrix .cy-matrix-person { position: sticky; left: 0; z-index: 2; background: var(--cy-surface); box-shadow: inset -1px 0 0 var(--cy-border); }
+.cy-identity-matrix .cy-matrix-person { position: sticky; left: 0; z-index: 2; background: var(--cy-row-bg, var(--cy-surface)); box-shadow: inset -1px 0 0 var(--cy-border); }
 .cy-identity-matrix thead .cy-matrix-person { z-index: 3; background: var(--cy-surface-muted); }
-.cy-identity-matrix .cy-matrix-edit { position: sticky; right: 0; z-index: 2; background: var(--cy-surface); box-shadow: inset 1px 0 0 var(--cy-border); }
+.cy-identity-matrix .cy-matrix-edit { position: sticky; right: 0; z-index: 2; background: var(--cy-row-bg, var(--cy-surface)); box-shadow: inset 1px 0 0 var(--cy-border); }
 .cy-identity-matrix thead .cy-matrix-edit { z-index: 3; background: var(--cy-surface-muted); }
-.cy-identity-matrix tbody.cy-matrix-user:hover .cy-matrix-person, .cy-identity-matrix tbody.cy-matrix-user:hover .cy-matrix-edit { background: var(--cy-surface-muted); }
 /* One row per user: permission cells draw the same solid line between users as the other columns (user 2026-12-11: 超級管理員那列上框線不見). */
 .cy-identity-matrix tbody .cy-matrix-r1 > .cy-matrix-cell { border-bottom: 1px solid var(--cy-border); }
 .cy-identity-matrix tbody:last-of-type .cy-matrix-r1 > .cy-matrix-cell { border-bottom: 0; }

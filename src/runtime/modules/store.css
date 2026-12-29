@@ -330,9 +330,6 @@
 .cy-store-entry-table th.cy-store-head-center{text-align:center}
 .cy-store-workflow-table .cy-store-item-continuation>td:first-child{text-align:left;color:var(--cy-text)}
 .cy-store-workflow-table .cy-store-item-continuation>td:last-child{border-right:1px solid var(--cy-border)}
-.cy-store-workflow-table>tbody>tr{background:transparent}
-.cy-store-workflow-table>tbody>tr>td,.cy-store-blacklist-table>tbody>tr>td{background-color:var(--cy-surface)}
-.cy-store-workflow-table>tbody:nth-of-type(even)>tr>td,.cy-store-blacklist-table>tbody:nth-of-type(even)>tr>td{background-color:var(--cy-surface-muted)}
 .cy-store-workflow-table>tbody>tr[data-overdue]>td{background-color:var(--cy-danger-soft)}
 
 .cy-store-workflow-table td.cy-store-milestone,.cy-store-workflow-table th.cy-store-head-center.cy-grid-divider-before{padding-left:2px!important;padding-right:2px!important}

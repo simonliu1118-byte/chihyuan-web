@@ -19,7 +19,7 @@ export function ReceivableBills({ code, bills }: { code: string; bills: readonly
   const values = (b: ErpReceivableBill) => [b.billNo, formatDate(b.date), [b.salespersonCode, b.salespersonName].filter(Boolean).join(" "), b.invoiceNo, erpMoney(b.receivable), erpMoney(b.receivableTax), erpMoney(b.unpaid)];
   const money = (index: number) => index >= 4 && index <= 6;
   return <>
-    {compact ? <ErpQueryRows label={code + " 結帳單"} columns={COLUMNS} phoneColumns={[0, 6, 7]} tableMode="shared" numericColumns={[4, 5, 6]}
+    {compact ? <ErpQueryRows label={code + " 結帳單"} columns={COLUMNS} phoneColumns={[0, 6, 7]} numericColumns={[4, 5, 6]}
       phoneDetails={row => bills[row].vouchers.map(v => ({ label: "憑證", wide: true, value: v.voucherNo + "　" + formatDate(v.date) + "　" + erpMoney(v.amount) }))}
       rows={bills.map(b => [...values(b), b.vouchers.map(v => v.voucherNo).join("\n")])}
       cell={(row, column) => column !== 7 ? undefined : <span className="cy-erp-vouchers">{bills[row].vouchers.map(v => <span key={v.voucherNo}>{voucherLink(v.voucherNo)}</span>)}</span>} />

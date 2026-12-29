@@ -19,7 +19,7 @@ export function ErpOrderLines({ label, isReturn, columns: allColumns, phone, num
   const columns = full ? allColumns : allColumns.slice(0, last);
   const rows = full ? allRows : allRows.map(row => row.slice(0, last));
   const at = (names: readonly string[]) => names.map(name => columns.indexOf(name));
-  return <ErpQueryRows label={label} columns={columns} tableMode="shared" columnWidths={columns.map(name => LINE_WIDTHS[name] ?? "auto")}
+  return <ErpQueryRows label={label} columns={columns} columnWidths={columns.map(name => LINE_WIDTHS[name] ?? "auto")}
     numericColumns={at(numeric)} phoneColumns={at(phone)} phoneEmptyDetails rows={rows} />;
 }
 
