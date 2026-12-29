@@ -55,7 +55,7 @@ const written={
   "store_monthly_row":"completed completionDate itemName",
   "store_order":"items kind lines orderingOrderId",
   "store_repair":"accessories bytes cancelReason cancelled cancelledAt carrier closedAt closed_at createdAt customerCode customerName date dates fault height honorific id inspectProblem inspectResult inspect_problem inspect_result inspected_date lineName mobile note notifiedAt notified_at notified_date phone photoId productKind productText purchaseDate receivedDate repairId repaired_date returnCarrier returnMethod returnTracking return_carrier return_method return_tracking returned_date sendCarrier sendTracking send_carrier send_tracking sentAt sent_at sent_date sequence serialNo status step tracking updatedAt version width",
-  "finance_receipt":"accountTail amount bank billNo checkNo customerId dueDate message method note receivedDate",
+  "finance_receipt":"accountTail amount bank billNo branch checkNo customerId dueDate message method note receiptNo receivedDate",
   "finance_payable":"method note paidDate payableNos",
   "supplier":"orderingConditions siteNote supplierNo",
   "work_log":"revision statusCode",

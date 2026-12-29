@@ -5,6 +5,8 @@ import { failure } from "../http/response";
 export const SNAPSHOT_PART_SIZE = 1500;
 /** 打開頁面要補讀的列超過這個數就重做完整清單。 */
 export const SNAPSHOT_REBUILD_CHANGES = 200;
+/** 伺服器搜尋每次都要補讀變動，超過這個數就先重做，之後每次只讀幾列。 */
+const SEARCH_REBUILD_CHANGES = 50;
 /** 剛做好的清單先不重做：ERP 大量同步時，往前多抓的時間內都是變動。 */
 const REBUILD_GAP_MS = 10*60000;
 /** 寫入的時間在送進資料庫之前就決定了，補讀時往前多抓這段時間才不會漏。 */
@@ -53,6 +55,20 @@ async function changesSince(db: D1Database, kind: ListSnapshotKind, since: strin
   const row = await db.prepare(`SELECT COUNT(*) AS n,json_group_array(json(v)) AS body FROM (SELECT ${source.row} AS v FROM ${source.from}
     WHERE ${source.changedAt}>=? AND ${source.where})`).bind(from).first<{ n: number; body: string }>();
   return row ?? { n: 0, body: "[]" };
+}
+
+/** 伺服器自己搜尋用：完整清單加上變動，只讀幾列，不掃整張表。回傳的欄位順序同 SOURCES。 */
+export async function readSnapshotRows(db: D1Database, kind: ListSnapshotKind, now: string): Promise<unknown[][]> {
+  const read = async () => (await db.prepare("SELECT built_at,body FROM list_snapshots WHERE kind=? ORDER BY part").bind(kind).all<{ built_at: string; body: string }>()).results;
+  let parts = await read();
+  let changes = parts.length ? await changesSince(db, kind, parts[0].built_at) : null;
+  if (!changes || changes.n > SEARCH_REBUILD_CHANGES && Date.parse(now)-Date.parse(parts[0].built_at) > REBUILD_GAP_MS) {
+    await rebuild(db, kind, now);
+    [parts, changes] = [await read(), await changesSince(db, kind, now)];
+  }
+  const rows = new Map<unknown, unknown[]>();
+  for (const body of [...parts.map(part => part.body), changes.body]) for (const row of JSON.parse(body) as unknown[][]) rows.set(row[0], row);
+  return [...rows.values()];
 }
 
 const raw = (data: string, requestId: string) => new Response(`{"ok":true,"data":${data},"requestId":${JSON.stringify(requestId)}}`,

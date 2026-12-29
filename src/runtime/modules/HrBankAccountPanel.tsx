@@ -4,27 +4,11 @@ import {apiRequest} from "../../api/client";
 import {RecordSheet,type SheetRow} from "../../ui/forms/RecordSheet";
 import {useUnsavedChangesGuard} from "../../ui/foundation/useUnsavedChangesGuard";
 import {BANK_ACCOUNT_REVEAL_SECONDS,type BankAccountInput,type BankAccountResponse,type BankOption} from "../../../shared/hr-bank";
-import {EntityPicker} from "../../ui/pickers/EntityPicker";
+import {BankDirectoryPicker} from "./BankDirectoryPicker";
 import {NationalIdReveal} from "./NationalIdReveal";
 import "./hr-bank-account.css";
 
 const labelOf=(item:BankOption)=>item.code+" "+item.name;
-const normalize=(text:string)=>text.normalize("NFKC").replaceAll("臺","台").replace(/\s/g,"");
-function DirectoryPicker({label,url,code,name,disabled,onSelect}:{
- label:string;url:string;code:string;name:string;disabled:boolean;onSelect:(item:BankOption|null)=>void;
-}){
- const cache=useRef<BankOption[]|null>(null);
- const selected=code?{code,name}:null;
- return <EntityPicker<BankOption> className="cy-bank-picker" label={label} value={selected} disabled={disabled}
-  minQueryLength={0} debounceMs={80} getKey={labelOf} getLabel={labelOf} onSelect={onSelect}
-  placeholder={disabled&&!code?"請先選擇銀行":"選擇或搜尋"+label}
-  search={async(query,signal)=>{
-   const items=cache.current??await apiRequest<BankOption[]>(url,{signal});
-   if(!signal.aborted)cache.current=items;
-   const term=normalize(query);
-   return !term||selected&&query===labelOf(selected)?items:items.filter(item=>normalize(labelOf(item)).includes(term));
-  }}/>;
-}
 const BLANK:BankAccountInput={bankCode:"",bankName:"",branchCode:"",branchName:"",accountNo:"",accountName:""};
 const digits=(v:string,max:number)=>v.replace(/\D/g,"").slice(0,max);
 const message=(e:unknown,fallback:string)=>e instanceof Error?e.message:fallback;
@@ -75,11 +59,11 @@ export function HrBankAccountPanel({base,lookupUrl,resetKey,hr=false,defaultName
  const rows:SheetRow[]=[{columns:useDirectory?"minmax(0,1.4fr) minmax(0,1.4fr) minmax(0,1fr) minmax(0,.8fr)":"minmax(0,.8fr) minmax(0,1.4fr) minmax(0,.8fr) minmax(0,1.4fr) minmax(0,1.6fr) minmax(0,1.2fr)",cells:[
   ...(useDirectory?[
    {label:"銀行",required:true,view:account?account.bankCode+" "+account.bankName:"",
-    editGroup:<DirectoryPicker label="銀行" key={lookupUrl} url={lookupUrl+"?options=1"} code={draft.bankCode} name={draft.bankName}
-     disabled={busy} onSelect={item=>change({bankCode:item?.code??"",bankName:item?.name??"",branchCode:"",branchName:""})}/>},
+    editGroup:<BankDirectoryPicker label="銀行" bank key={lookupUrl} load={signal=>apiRequest(lookupUrl+"?options=1",{signal})} labelOf={labelOf}
+     value={draft.bankCode?{code:draft.bankCode,name:draft.bankName}:null} disabled={busy} onSelect={item=>change({bankCode:item?.code??"",bankName:item?.name??"",branchCode:"",branchName:""})}/>},
    {label:"分行",required:true,view:account?account.branchCode+" "+account.branchName:"",
-    editGroup:<DirectoryPicker label="分行" key={branchUrl} url={branchUrl} code={draft.branchCode} name={draft.branchName}
-     disabled={busy||!draft.bankCode} onSelect={item=>change({branchCode:item?.code??"",branchName:item?.name??""})}/>},
+    editGroup:<BankDirectoryPicker label="分行" bank={false} key={branchUrl} load={signal=>apiRequest(branchUrl,{signal})} labelOf={labelOf}
+     value={draft.branchCode?{code:draft.branchCode,name:draft.branchName}:null} disabled={busy} waiting={!draft.bankCode} onSelect={item=>change({branchCode:item?.code??"",branchName:item?.name??""})}/>},
   ]:[
   {label:"銀行代碼",view:account?.bankCode??"",edit:input("bankCode","銀行代碼",3,true),required:true,mono:true},
   {label:"銀行名稱",view:account?.bankName??"",edit:input("bankName","銀行名稱",60),required:true},

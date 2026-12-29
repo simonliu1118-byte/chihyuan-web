@@ -870,4 +870,6 @@ V0.32.0：migration `0091_outsourcing_flow_v2.sql` 委外代工改版（收回�
 
 `list_snapshots`：`(kind,part)` 複合主鍵；`kind` 為 `items`／`customers`、`part` 段號、`built_at` 製作時間（同一版各段相同）、`row_count`、`body`（JSON 陣列）。暫存資料，不進備份。
 
+票據銀行（V0.35.3，0125）：`finance_receipt_notices.bank` 簡稱、`bank_code`、`branch`、`branch_code`、`receipt_no`；`hr_bank_directory_lists(bank_code, bank_name, branch_count, options_json)`。
+
 財務（V0.35.0，0124）：`finance_erp_snapshots(kind PK, fetched_at, query_id, requested_at, error_message)`；`finance_receivables(customer_code PK, customer_name, unpaid, bills_json)`；`finance_payables(payable_no PK, supplier_no, supplier_name, document_date, invoice_no, amount)`；`finance_payable_marks(payable_no PK, mark, method, paid_date, note, 標記當時的單據欄位與 amount, marked_at, marked_by)`；`finance_receipt_notices`（`method` TRANSFER／CHECK／CASH，`status` PENDING／RECONCILED／AWAITING／CLEARED／BOUNCED／CLOSED／WITHDRAWN，`attention` REMINDED／REPLIED，`owner_unread`，`revision`）；`finance_receipt_events(notice_id, action, status_to, body, member_id, occurred_at)`。

@@ -13,7 +13,7 @@ const cust=(code,name,noticed,bills)=>({code,name,noticed,bills,unpaid:bills.red
 const customers=[cust("C0001","示範中醫診所",1,[bill("C0001","",1,"2026-11-05","S01",12600),bill("C0001","",2,"2026-12-05","S01",4000)]),
  cust("C0002","<歇業>範例堂中醫",0,[bill("C0002","",3,"2026-09-02","S02",850)]),cust("C0003","名稱很長的示範醫療器材股份有限公司台中分公司",0,[bill("C0003","",4,"2026-12-10","S02",128400)])];
 const note=(id,name,method,amount,status,x={})=>({id,customerId:id,customerNo:"C000"+id,customerName:name,method,amount,receivedDate:"2026-12-2"+id,accountTail:method==="TRANSFER"?"12345":"",checkNo:method==="CHECK"?"AB123456"+id:"",
- bank:method==="CHECK"?"示範銀行":"",dueDate:method==="CHECK"?"2027-01-15":null,billNo:"",note:"",status,attention:null,unread:false,photoId:null,createdAt:"2026-12-2"+id+"T02:00:00Z",createdBy:2,createdByName:"測試業務",mine:id===1,revision:1,customerUnpaid:16600,...x});
+ bank:method==="CHECK"?"第一銀行":"",dueDate:method==="CHECK"?"2027-01-15":null,bankCode:"",branchCode:"",branch:method==="CHECK"?"安和分行":"",billNo:status==="PENDING"?"":"611A-20261201001、612A-20261203002",receiptNo:status==="PENDING"?"":"631A-20261215003",note:"",status,attention:null,unread:false,photoId:null,createdAt:"2026-12-2"+id+"T02:00:00Z",createdBy:2,createdByName:"測試業務",mine:id===1,revision:1,customerUnpaid:16600,...x});
 const receipts=[note(1,"示範中醫診所","TRANSFER",3000,"PENDING",{attention:"REMINDED",note:"客戶說已扣手續費"}),note(2,"<歇業>範例堂中醫","CASH",850,"PENDING"),
  note(3,"名稱很長的示範醫療器材股份有限公司台中分公司","CHECK",128400,"AWAITING"),note(4,"測試診所","CHECK",5200,"AWAITING",{dueDate:"2026-12-28"}),note(5,"示範藥局","CHECK",9900,"BOUNCED",{dueDate:"2026-12-20"})];
 const event=(id,action,body,by)=>({id,action,statusTo:"PENDING",body,by,at:"2026-12-21T0"+id+":00:00Z"});
@@ -25,7 +25,8 @@ const payables=[pay(1,"示範供應商",12000),pay(2,"名稱很長的示範醫�
 function data(url){const p=url.pathname;
  if(p.includes("/receivables"))return p.endsWith("/sync")?sync:{sync,customers:p.includes("/customers/")?customers.slice(0,1):customers};
  if(p.endsWith("/payables"))return {sync,rows:payables};if(/receipts\/\d+$/.test(p))return detail;if(p.endsWith("/receipts"))return {rows:receipts,more:false};
- if(p.endsWith("/finance/customers"))return [{id:1,customerNo:"C0001",shortName:"示範中醫診所",lastBank:"示範銀行北分行"}];return []}
+ if(p.endsWith("/finance/banks"))return url.searchParams.get("bank")?[["0937","營業部"],["0948","安和分行"],["0959","中山分行"]].map(([code,name])=>({code,name})):[["004","臺灣銀行"],["005","土地銀行"],["006","合作金庫"],["007","第一銀行"],["008","華南銀行"],["822","中國信託"]].map(([code,name])=>({code,name}));
+ if(p.endsWith("/finance/customers"))return [{id:1,customerNo:"C0001",shortName:"示範中醫診所",lastBank:{bankCode:"007",bank:"第一銀行",branchCode:"0948",branch:"安和分行"}}];return []}
 const vite=spawn(process.execPath,["node_modules/vite/bin/vite.js","--config","scripts/visual/vite.config.ts","--port",String(port),"--strictPort"],{stdio:"ignore"});
 try{
  for(let i=0;i<60;i++){try{await fetch(base);break}catch{await delay(500)}}
@@ -42,7 +43,7 @@ try{
   await page.getByRole("tab",{name:"收款通知"}).click();await shot("notes");
   await page.getByRole("button",{name:/^查看/}).first().click();await shot("note-detail");await page.getByRole("button",{name:"關閉",exact:true}).click();
   await page.getByRole("button",{name:/^已對帳/}).first().click();await shot("note-reconcile");await page.getByRole("button",{name:"取消",exact:true}).click();
-  await page.getByRole("button",{name:"新增通知"}).click();await shot("note-form-transfer");await page.getByRole("dialog").getByRole("combobox").first().fill("示範");await delay(500);await shot("note-form-picker");await page.getByRole("option").first().click();await page.getByRole("dialog").getByText("票據",{exact:true}).click();await shot("note-form");await page.getByRole("button",{name:"取消",exact:true}).click();
+  await page.getByRole("button",{name:"新增通知"}).click();await shot("note-form-transfer");await page.getByRole("dialog").getByRole("combobox").first().fill("示範");await delay(500);await shot("note-form-picker");await page.getByRole("option").first().click();await page.getByRole("dialog").getByText("票據",{exact:true}).click();await shot("note-form");const boxes=page.getByRole("dialog").getByRole("combobox");await boxes.nth(1).fill("一銀");await delay(400);await shot("note-form-bank");await page.getByRole("option").first().click();await boxes.nth(2).click();await delay(400);await shot("note-form-branch");await page.keyboard.press("Escape");await page.getByRole("button",{name:"取消",exact:true}).click();
   await page.getByRole("tab",{name:"應付帳款"}).click();await shot("ap");
   await page.getByRole("checkbox",{name:/全選/}).click();await shot("ap-picked");await page.getByRole("button",{name:"標記付款",exact:true}).first().click();await shot("ap-mark");await page.getByRole("button",{name:"取消",exact:true}).click();
   await page.getByRole("button",{name:/^付款：/}).click();await shot("ap-taipei");

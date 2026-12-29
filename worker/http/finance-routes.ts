@@ -3,7 +3,7 @@ import { requireIdentity } from "../auth/guard";
 import { FinanceError } from "../finance/input";
 import { clearPayableMarks, markPayables, readPayables } from "../finance/payables";
 import { readFinanceSync, readReceivables, startReceivableRefresh } from "../finance/erp-snapshots";
-import { actOnReceipt, createReceipt, editReceipt, listReceipts, optionalDay, readReceipt, readReceiptForm, receiptPhoto, searchCustomers, seenReceipt, type ReceiptViewer } from "../finance/receipts";
+import { actOnReceipt, createReceipt, editReceipt, listReceipts, optionalDay, readReceipt, readReceiptForm, receiptPhoto, searchBanks, searchBranches, searchCustomers, seenReceipt, type ReceiptViewer } from "../finance/receipts";
 import { identityClient, type IdentityRuntimeEnv } from "./auth-routes";
 import { readJsonObject, RequestInputError } from "./request";
 import { failure, success } from "./response";
@@ -56,12 +56,17 @@ export async function handleFinanceRoute(request: Request, env: Env, requestId: 
       else return failure({ code: "NOT_FOUND", message: "找不到資料" }, requestId, 404);
       return success({ rows: await readPayables(db) }, requestId);
     }
-    if (path !== "customers" && path !== "receipts" && !path.startsWith("receipts/")) return failure({ code: "NOT_FOUND", message: "找不到資料" }, requestId, 404);
+    if (path !== "customers" && path !== "banks" && path !== "receipts" && !path.startsWith("receipts/")) return failure({ code: "NOT_FOUND", message: "找不到資料" }, requestId, 404);
     const [submit, reconcile, receivable] = await Promise.all([access("FINANCE_RECEIPT_NOTICE"), access("FINANCE_RECONCILE"), access("ERP_RECEIVABLE_QUERY")]);
     if (!submit.allowed && !reconcile.allowed) return denied();
     const viewer: ReceiptViewer = { id: submit.member.id, submit: submit.allowed, reconcile: reconcile.allowed, receivable: receivable.allowed };
     const ctx = { viewer, now, requestId };
-    if (path === "customers") return method === "GET" ? success(await searchCustomers(db, url.searchParams.get("q") ?? ""), requestId) : unsupported();
+    if (path === "customers") return method === "GET" ? success(await searchCustomers(db, url.searchParams.get("q") ?? "", now), requestId) : unsupported();
+    if (path === "banks") {
+      if (method !== "GET") return unsupported();
+      const code = url.searchParams.get("bank");
+      return success(code === null ? await searchBanks(db) : await searchBranches(db, code, url.searchParams.get("name") ?? ""), requestId);
+    }
     if (path === "receipts") {
       if (method === "GET") return success(await listReceipts(db, viewer, url.searchParams.get("scope"),
         optionalDay(url.searchParams.get("from"), "起日"), optionalDay(url.searchParams.get("to"), "迄日")), requestId);

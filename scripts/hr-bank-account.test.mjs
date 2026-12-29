@@ -139,6 +139,9 @@ test('bank list: strict parse of the official CSV fixture (no network), atomic r
   const done=await updateBankDirectory(f.db,now,1,ok);assert.equal(done.ok,true);assert.equal(done.count,1201);assert.deepEqual(urls,[BANK_DIRECTORY_URL]);
   assert.equal(f.sql.prepare('SELECT COUNT(*) n FROM hr_bank_directory').get().n,1201);
   r=await call(f,'GET','/bank-directory?bank=004&branch=0037').then(x=>x.json());assert.deepEqual(r.data,{bankName:'臺灣銀行',branchName:'營業部',directoryCount:1201});
+  const summary=f.sql.prepare("SELECT branch_count,options_json FROM hr_bank_directory_lists WHERE bank_code=''").get(),banks=JSON.parse(summary.options_json);
+  assert.equal(summary.branch_count,1201);assert.deepEqual(banks,f.sql.prepare('SELECT DISTINCT bank_code code,bank_name name FROM hr_bank_directory ORDER BY code,name').all().map(x=>({...x})),'one row replaces scanning every branch');
+  const one=f.sql.prepare("SELECT branch_count,options_json FROM hr_bank_directory_lists WHERE bank_code='100'").get();assert.equal(one.branch_count,50);assert.deepEqual(JSON.parse(one.options_json)[0],{code:'1000',name:'合成分行1000'});
   assert.equal((await lookupBank(f.db,'999',null)).bankName,null);
   assert.equal((await call(f,'GET','/bank-directory?bank=4')).status,422);
   // A failing or truncated download keeps the good list and records the error.

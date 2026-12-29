@@ -12,6 +12,7 @@ before(async () => {
   await build({ stdin: { contents: `export { handleFinanceRoute } from "./worker/http/finance-routes";
     export { handleHomeHubRoute } from "./worker/http/home-hub-routes";
     export { receivableSnapshotStatements, scheduleReceivableRefresh, readReceivables, readFinanceSync } from "./worker/finance/erp-snapshots";
+    export { matchesBank, shortBankName } from "./shared/bank-names";
     export { splitCustomerNameTag } from "./shared/customer-name-tag";`, resolveDir: resolve("."), loader: "ts" },
     outfile: join(folder, "finance.mjs"), bundle: true, platform: "node", format: "esm", external: ["cloudflare:workers"] });
   api = await import(pathToFileURL(join(folder, "finance.mjs")).href);
@@ -36,6 +37,7 @@ function setup() {
   const customer = (no, name) => Number(f.sql.prepare("INSERT INTO customers(customer_no,short_name,created_at,updated_at) VALUES(?,?,'2026-01-01','2026-01-01') RETURNING id").get(no, name).id);
   return { ...f, db, files, send, post, form, grant, revoke, customer, member };
 }
+const directory = f => f.sql.exec("INSERT INTO hr_bank_directory VALUES('007','0937','第一商業銀行','營業部'),('007','0948','第一商業銀行','安和分行'),('614','0111','二林鎮農會','本會'),('614','0222','秀水鄉農會','本會')");
 const bill = (customerCode, customerName, billNo, unpaid) => ({ customerCode, customerName, date: "2026-12-01", billNo, salespersonCode: "S1", salespersonName: "業務甲", invoiceNo: "AB1",
   currency: "NTD", receivable: unpaid, receivableTax: "0", unpaid, vouchers: [{ voucherNo: "231A-20261201001", date: "2026-12-01", amount: unpaid, tax: "0" }] });
 const store = async (f, result, now = "2026-12-29T18:00:00.000Z") => f.db.batch(await api.receivableSnapshotStatements(f.db, { status: "DONE", truncated: false, error: null, bills: [], ...result }, now));
@@ -134,23 +136,86 @@ test("票據保留到兌現；跳票通知業務並等會計結案", async () =>
   assert.equal((await f.send("receipts?scope=done")).data.rows.length, 1);
 });
 
-test("選客戶時帶出最近一張票據的銀行；撤回的、匯款的、別的客戶的不算", async () => {
-  const f = setup(); f.grant("FINANCE_RECEIPT_NOTICE");
+test("選客戶時帶出最近一張票據的銀行與分行；撤回的、匯款的、別的客戶的不算", async () => {
+  const f = setup(); f.grant("FINANCE_RECEIPT_NOTICE"); directory(f);
   const a = f.customer("C1", "甲診所"), b = f.customer(null, "甲未建檔"), check = { method: "CHECK", accountTail: "", dueDate: "2027-01-31" };
   const bankOf = async id => (await f.send("customers?q=" + encodeURIComponent("甲"))).data.find(c => c.id === id).lastBank;
-  const add = async (id, extra) => (await f.send("receipts", { method: "POST", body: f.form(notice(id, extra)) })).data;
+  const add = async (id, extra) => { const r = await f.send("receipts", { method: "POST", body: f.form(notice(id, extra)) }); assert.ok(r.data, JSON.stringify(r.error)); return r.data; };
+  const first = { bankCode: "007", bank: "第一銀行", branchCode: "0948", branch: "安和分行" };
   assert.equal(await bankOf(a), null);
-  await add(a, { ...check, checkNo: "A1", bank: "示範銀行北分行", amount: 100 });
+  await add(a, { ...check, checkNo: "A1", ...first, amount: 100 });
   await add(a, { amount: 200 });
   await add(a, { ...check, checkNo: "A2", bank: "", amount: 300 });
-  assert.equal(await bankOf(a), "示範銀行北分行");
+  assert.deepEqual(await bankOf(a), first);
   assert.equal(await bankOf(b), null);
-  await add(b, { ...check, checkNo: "B1", bank: "範例銀行", amount: 400 });
-  assert.equal(await bankOf(b), "範例銀行");
-  const latest = await add(a, { ...check, checkNo: "A3", bank: "新銀行", amount: 500 });
-  assert.equal(await bankOf(a), "新銀行");
+  const latest = await add(a, { ...check, checkNo: "A3", bankCode: "614", bank: "二林鎮農會", branchCode: "", branch: "", amount: 500 });
+  assert.equal((await bankOf(a)).bank, "二林鎮農會");
   f.sql.prepare("UPDATE finance_receipt_notices SET status='WITHDRAWN' WHERE id=?").run(latest.id);
-  assert.equal(await bankOf(a), "示範銀行北分行");
+  assert.deepEqual(await bankOf(a), first);
+  const plan = f.sql.prepare("EXPLAIN QUERY PLAN SELECT n.bank FROM finance_receipt_notices n WHERE n.customer_id=1 AND n.method='CHECK' AND n.bank<>'' AND n.status<>'WITHDRAWN' ORDER BY n.id DESC LIMIT 1").all();
+  assert.match(JSON.stringify(plan), /idx_finance_receipts_last_bank/); assert.doesNotMatch(JSON.stringify(plan), /TEMP B-TREE/);
+});
+
+test("銀行用簡稱、分行跟著銀行；同代碼的農會分得開，對不上清單就擋", async () => {
+  const f = setup(); assert.equal((await f.send("banks")).status, 403); f.grant("FINANCE_RECEIPT_NOTICE");
+  assert.deepEqual((await f.send("banks")).data, []);
+  const id = f.customer("C1", "甲"), check = { method: "CHECK", accountTail: "", dueDate: "2027-01-31", checkNo: "A1" };
+  const add = extra => f.send("receipts", { method: "POST", body: f.form(notice(id, { ...check, ...extra })) });
+  assert.equal((await add({ bank: "手寫銀行", branch: "手寫分行", amount: 1 })).data.branch, "手寫分行");
+  directory(f);
+  assert.deepEqual((await f.send("banks")).data.map(b => [b.code, b.name]), [["007", "第一銀行"], ["614", "二林鎮農會"], ["614", "秀水鄉農會"]]);
+  const branches = (code, name) => f.send("banks?" + new URLSearchParams({ bank: code, name }));
+  assert.deepEqual((await branches("007", "第一銀行")).data.map(b => b.name), ["營業部", "安和分行"]);
+  assert.deepEqual((await branches("614", "秀水鄉農會")).data.map(b => b.code), ["0222"]);
+  assert.equal((await branches("007", "第二銀行")).status, 422);
+  assert.equal((await add({ bankCode: "007", bank: "第一商業銀行", amount: 2 })).status, 422);
+  assert.equal((await add({ bankCode: "614", bank: "二林鎮農會", branchCode: "0222", amount: 3 })).status, 422);
+  const saved = (await add({ bankCode: "614", bank: "秀水鄉農會", branchCode: "0222", branch: "亂填", amount: 4 })).data;
+  assert.deepEqual([saved.bank, saved.branch], ["秀水鄉農會", "本會"]);
+});
+
+test("搜尋客戶與選銀行不掃整張表", async () => {
+  const f = setup(); f.grant("FINANCE_RECEIPT_NOTICE"); directory(f); f.customer("C1", "甲診所"); const gone = f.customer("C2", "甲已刪");
+  f.sql.prepare("UPDATE customers SET erp_missing_since='2026-01-02' WHERE id=?").run(gone);
+  f.sql.exec(`INSERT INTO hr_bank_directory_lists VALUES('','',4,'[{"code":"007","name":"第一商業銀行"}]'),('007','第一商業銀行',2,'[{"code":"0948","name":"安和分行"}]')`);
+  await f.send("customers?q=" + encodeURIComponent("甲"));
+  const seen = [], prepare = f.env.DB.prepare.bind(f.env.DB); f.env.DB.prepare = sql => { seen.push(sql); return prepare(sql); };
+  assert.deepEqual((await f.send("customers?q=" + encodeURIComponent("甲"))).data.map(c => c.customerNo), ["C1"]);
+  const added = f.customer("C3", "甲新增"); f.sql.prepare("UPDATE customers SET updated_at=? WHERE id=?").run(new Date().toISOString(), added);
+  assert.deepEqual((await f.send("customers?q=" + encodeURIComponent("甲"))).data.map(c => c.customerNo), ["C1", "C3"], "剛新增的客戶也找得到");
+  assert.equal((await f.send("banks")).data.length, 1);
+  assert.deepEqual((await f.send("banks?" + new URLSearchParams({ bank: "007", name: "第一銀行" }))).data.map(b => b.name), ["安和分行"]);
+  for (const sql of seen.filter(s => /customers|list_snapshots|hr_bank/.test(s) && /^\s*SELECT/.test(s))) {
+    const plan = f.sql.prepare("EXPLAIN QUERY PLAN " + sql).all().map(row => row.detail).join("\n");
+    assert.doesNotMatch(plan, /SCAN (t|customers|hr_bank_directory|n|finance_receipt_notices)\b(?!.*USING)/, sql + "\n" + plan);
+  }
+  assert.ok(!seen.some(sql => /FROM hr_bank_directory\b/.test(sql)));
+});
+
+test("結帳單號、收款單號由會計對帳時填，業務新增時不收", async () => {
+  const f = setup(); f.grant("FINANCE_RECEIPT_NOTICE"); f.grant("FINANCE_RECONCILE");
+  const made = (await f.send("receipts", { method: "POST", body: f.form(notice(f.customer("C1", "甲"), { billNo: "611A-20261201001" })) })).data;
+  assert.equal(made.billNo, "");
+  const act = (row, action, extra) => f.post(`receipts/${row.id}/actions`, { revision: row.revision, action, note: "", ...extra });
+  for (const bad of [{ billNo: "631A-20261201001" }, { billNo: "20261201001" }, { billNo: "611A-20261301001" }, { receiptNo: "611A-20261201001" }, { receiptNo: "631A-2026120100" }])
+    assert.equal((await act(made, "reconcile", bad)).status, 422, JSON.stringify(bad));
+  const done = (await act(made, "reconcile", { billNo: "611a20261201001，613A-20261201002", receiptNo: "20261215003" })).data;
+  assert.deepEqual([done.status, done.billNo, done.receiptNo], ["RECONCILED", "611A-20261201001、613A-20261201002", "631A-20261215003"]);
+  const audit = JSON.parse(f.sql.prepare("SELECT after_json FROM audit_events WHERE action='finance_receipt.reconcile'").get().after_json);
+  assert.equal(audit.receiptNo, "631A-20261215003");
+  const back = (await act(done, "undo")).data; assert.equal(back.receiptNo, "631A-20261215003", "回上一步保留單號，可以再改");
+  assert.equal((await act(back, "reconcile")).data.billNo, done.billNo);
+});
+
+test("銀行簡稱與俗稱搜尋", () => {
+  for (const [code, full, short] of [["007", "第一商業銀行", "第一銀行"], ["013", "國泰世華商業銀行", "國泰世華銀行"], ["017", "兆豐國際商業銀行", "兆豐銀行"], ["081", "匯豐（台灣）商業銀行", "匯豐銀行"],
+    ["020", "日商瑞穗銀行台北分行", "瑞穗銀行"], ["022", "美國銀行台北分行", "美國銀行"], ["029", "新加坡商大華銀行台北分行", "大華銀行"], ["380", "大陸商中國銀行臺北分行", "中國銀行"], ["053", "台中商業銀行", "台中銀行"],
+    ["060", "兆豐票券金融股份有限公司", "兆豐票券"], ["700", "中華郵政股份有限公司", "郵局"], ["624", "澎湖縣農會信用部", "澎湖縣農會"], ["119", "淡水第一信用合作社", "淡水第一信合社"], ["004", "臺灣銀行", "臺灣銀行"]])
+    assert.equal(api.shortBankName(code, full), short);
+  const first = { code: "007", name: "第一銀行", fullName: "第一商業銀行" };
+  for (const query of ["第一", "一銀", "007", "第一商業銀行"]) assert.ok(api.matchesBank(first, query, true), query);
+  assert.ok(api.matchesBank({ code: "004", name: "臺灣銀行" }, "台灣銀行", true));
+  assert.equal(api.matchesBank(first, "二銀", true), false);
 });
 
 test("業務只看得到自己的通知", async () => {
