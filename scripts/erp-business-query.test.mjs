@@ -540,6 +540,16 @@ test("ERP_SEATS_FULL is accepted and shown as 人數已滿", async () => {
   } finally { sql.close(); }
 });
 
+test("an administrator without any ERP grant may open the connection, queue and pause (帳號與系統 › ERP 連線)", async () => {
+  const { sql, user } = fixture("ADMIN");
+  try {
+    assert.equal((await user.agentStatus()).status, 200);
+    assert.equal((await user.queue()).status, 200);
+    assert.equal((await user.control({ action: "CLOSE", minutes: 15 })).status, 200);
+    assert.equal((await user.create({ queryType: "ITEM_NO", itemNo: "X0001", includeHistory: false })).status, 403, "queries still need their own grant");
+  } finally { sql.close(); }
+});
+
 test("ERP close and hold: any ERP grant may ask; the Agent sees it on claim and reports back", async () => {
   const { sql, user, agent, grant } = fixture();
   try {

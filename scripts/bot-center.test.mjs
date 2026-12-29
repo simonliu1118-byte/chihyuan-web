@@ -247,14 +247,14 @@ test("review and audit still roll back together when recording the audit fails",
   } finally { sql.close(); }
 });
 
-test("the shell registers the page under ERP 查詢 and review does not publish", () => {
+test("the shell registers the page beside 公告與通知 and review does not publish", () => {
   const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
   const modules = readFileSync(new URL("../shared/modules.ts", import.meta.url), "utf8");
   const route = readFileSync(new URL("../worker/http/bot-center-routes.ts", import.meta.url), "utf8");
   assert.match(modules, /code: "BOT_CENTER", route: "bot-center", label: "BOT 管理中心"/);
   assert.doesNotMatch(modules, /BOT_CENTER: \[|BOT_CENTER": \[/);
   const group = app.slice(app.indexOf('key: "erp-query"'), app.indexOf('key: "business"'));
-  assert.match(group, /ERP 查詢[\s\S]*BOT 管理中心/);
+  assert.match(group, /公告與通知[\s\S]*BOT 管理中心/);
   assert.equal(group.includes("#bot-center"), true);
   assert.doesNotMatch(route, /fetch\(\s*["']https?:|enqueue\(|auto-?reply/i);
   assert.match(route, /review_status=\?/);

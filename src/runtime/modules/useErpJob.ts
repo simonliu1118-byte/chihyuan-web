@@ -3,8 +3,11 @@ import { ApiClientError } from "../../api/client";
 import type { ErpQueryResult, ErpQueryStatus, ErpQueryType } from "../../../shared/erp-item-query";
 import { useFeedbackMessage } from "../../ui/feedback/FeedbackProvider";
 import { createErpQuery, loadErpItemQuery, loadRecentErpJobs, type ErpQueryRequest, type RecentErpJob } from "../api/erp-item-query-client";
-import { ERP_QUERY_FAILED_EVENT, type ErpQueryFailedDetail } from "./ErpAgentCredentialControl";
 import { erpResultForDisplay } from "./erp-result-cache";
+
+/** Raised when a query fails on screen; ErpFailedPrompt asks whether to force-close ERP. */
+export const ERP_QUERY_FAILED_EVENT = "cy-erp-query-failed";
+export type ErpQueryFailedDetail = { code: string | null; message: string };
 
 export const runningStatus = (status: ErpQueryStatus) => status === "QUEUED" || status === "RUNNING";
 
@@ -115,7 +118,7 @@ export function useErpJob(home?: ErpJobHome) {
         if (!failed) return;
         if (visibleRef.current) {
           setError(message);
-          // The header ERP control offers a force-close for failures that may mean ERP is stuck.
+          // ErpFailedPrompt offers a force-close for failures that may mean ERP is stuck.
           window.dispatchEvent(new CustomEvent<ErpQueryFailedDetail>(ERP_QUERY_FAILED_EVENT, {
             detail: { code: job.status === "EXPIRED" ? "AGENT_TIMEOUT" : job.errorCode, message: message! } }));
         }

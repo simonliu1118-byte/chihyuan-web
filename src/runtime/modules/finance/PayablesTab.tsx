@@ -96,10 +96,10 @@ export function PayablesTab() {
       rows={visible.map(row => ({ key: row.payableNo, label: row.payableNo, cells: { tick: tick(row), name: row.supplierName, date: formatDate(row.documentDate), amount: amount(row) },
         actions: <><span className="cy-ct-step">{state(row)}</span>{row.mark ? <span className="cy-ct-step">{paid(row)}</span> : null}{actions(row)}</>,
         details: [{ label: "應付單", value: row.payableNo, wide: true }, { label: "廠商", value: row.supplierNo }, { label: "發票", value: row.invoiceNo }, { label: "備註", value: row.mark?.note, wide: true }] }))} />
-      : <div className="cy-ordering-grid-scroll"><table className="cy-ordering-grid cy-store-workflow-table cy-finance-table" aria-label="應付帳款">
-        <colgroup>{[38, 82, undefined, 140, 110, 92, 112, 92, 130, undefined, rowActionsWidth(2)].map((width, index) => <col key={index} style={width ? { width } : undefined} />)}</colgroup>
-        <thead><tr><th scope="col" className="cy-store-head-center">{tickAll}</th>{HEADS.map((head, index) => <th key={head} scope="col" className={index === 5 ? "cy-store-head-money" : [4, 6, 9].includes(index) ? "cy-store-head-center" : undefined}>{head}</th>)}</tr></thead>
-        <tbody>{visible.map(row => <tr key={row.payableNo}><td>{tick(row)}</td><td>{row.supplierNo}</td><td>{row.supplierName}</td><td>{row.payableNo}</td><td>{row.invoiceNo || "—"}</td>
+      : <div className="cy-op-table-wrap"><table className="cy-op-table cy-finance-table" aria-label="應付帳款">
+        <colgroup>{[38, 82, undefined, 152, 110, 92, 112, 92, 130, undefined, rowActionsWidth(2)].map((width, index) => <col key={index} style={width ? { width } : undefined} />)}</colgroup>
+        <thead><tr><th scope="col" className="cy-finance-center">{tickAll}</th>{HEADS.map((head, index) => <th key={head} scope="col" className={index === 5 ? "cy-num" : [4, 6, 9].includes(index) ? "cy-finance-center" : undefined}>{head}</th>)}</tr></thead>
+        <tbody>{visible.map(row => <tr key={row.payableNo}><td className="cy-finance-center">{tick(row)}</td><td>{row.supplierNo}</td><td>{row.supplierName}</td><td>{row.payableNo}</td><td>{row.invoiceNo || "—"}</td>
           <td className="cy-finance-center">{formatDate(row.documentDate)}</td><td className="cy-num">{amount(row)}</td><td className="cy-finance-center">{state(row)}</td><td>{paid(row)}</td><td>{row.mark?.note || "—"}</td><td>{actions(row)}</td></tr>)}
           {rows.length ? null : <tr><td colSpan={HEADS.length + 1}>{empty}</td></tr>}</tbody>
       </table></div>}
