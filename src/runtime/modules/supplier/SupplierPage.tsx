@@ -1,3 +1,4 @@
+import { ErpMenu, RecordActions, RecordMeta } from "../../../ui/actions/RecordActions";
 import { ErpSyncHistory } from "../ErpSyncHistory";
 import { ErpPartyOrdersDialog } from "../ErpPartyOrdersDialog";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -170,6 +171,9 @@ export function SupplierPage({ role, canViewOrders = false, focus = null }: { ro
     <button type="button" className="cy-op-button primary" disabled={busy} aria-busy={busy || undefined} onClick={() => void save()}>儲存修改</button>
   </>;
 
+  // 手機放在「返回」列最右邊，不另佔一行。
+  const erpMenu = selected ? <ErpMenu busy={refreshing} disabled={busy} items={[{ label: "立即同步", onClick: () => void refreshErp() },
+    ...(canViewOrders ? [{ label: "查進貨退貨單", onClick: () => setOrdersOpen(true) }] : [])]} /> : null;
   return <div className="cy-supplier-op">
     {syncOpen ? <Dialog open size="medium" title="供應商 ERP 同步" onClose={() => { setSyncOpen(false); setListEpoch(n => n + 1); }}>
       <SupplierErpSyncPanel /></Dialog> : null}
@@ -191,7 +195,7 @@ export function SupplierPage({ role, canViewOrders = false, focus = null }: { ro
         </div>
       </section>
       <section className="cy-op-panel cy-md-detail">
-        <MasterDetailBack label="供應商清單" onBack={() => { setEditing(false); pane.close(); }} disabled={busy} />
+        <MasterDetailBack trailing={compact && !editing ? erpMenu : undefined} label="供應商清單" onBack={() => { setEditing(false); pane.close(); }} disabled={busy} />
         {loadingDetail && selected?.id !== selectedId ? <Loading /> : selected ? <div>
           <div className="cy-record-header">
             <div>
@@ -200,24 +204,19 @@ export function SupplierPage({ role, canViewOrders = false, focus = null }: { ro
                 {selected.ordering ? selected.ordering.active ? <StatusChip tone="success">叫貨廠商</StatusChip> : <StatusChip>已停止叫貨</StatusChip> : null}
                 <small className="cy-nowrap">ERP 同步 {formatDateTime(selected.erpSyncedAt)}</small></h2>
             </div>
-            <div className="cy-record-actions">
-              {editing ? (compact ? null : editButtons) : <>
-                {orderingAction ? <button type="button" className="cy-op-button" disabled={busy || refreshing}
-                  onClick={() => void changeOrdering(orderingAction[0])}>{orderingAction[1]}</button> : null}
-                <button type="button" className="cy-op-button" disabled={busy || refreshing} aria-busy={refreshing || undefined}
-                  onClick={() => void refreshErp()}>{refreshing ? "更新中…" : "立即更新"}</button>
-                {canViewOrders ? <button type="button" className="cy-op-button" disabled={busy} onClick={() => setOrdersOpen(true)}>進貨退貨單</button> : null}
-                {compact ? null : <button type="button" className="cy-op-button" disabled={busy || refreshing}
-                  onClick={startEdit}>修改網站欄位</button>}
-              </>}
-            </div>
+            {editing ? (compact ? null : <div className="cy-record-actions">{editButtons}</div>) : <RecordActions
+              erp={compact ? null : erpMenu}>
+              {orderingAction ? <button type="button" className="cy-op-button" disabled={busy || refreshing}
+                onClick={() => void changeOrdering(orderingAction[0])}>{orderingAction[1]}</button> : null}
+              {compact ? null : <button type="button" className="cy-op-button primary" disabled={busy || refreshing} onClick={startEdit}>修改網站欄位</button>}
+            </RecordActions>}
           </div>
           {compact ? <ActionBar>{editing ? editButtons : <button type="button" className="cy-op-button primary" disabled={busy || refreshing}
             onClick={startEdit}>修改網站欄位</button>}</ActionBar> : null}
           <SupplierSheet supplier={selected} editing={editing} note={note} onNote={setNote} conditions={conditions} onConditions={setConditions}
             busy={busy} />
           <ErpSupplierSection supplier={selected} />
-          <p className="cy-record-meta">最後修改：{formatDateTime(selected.updatedAt)}{selected.updatedBy ? ` · ${selected.updatedBy}` : ""}</p>
+          <RecordMeta>最後修改：{formatDateTime(selected.updatedAt)}{selected.updatedBy ? ` · ${selected.updatedBy}` : ""}</RecordMeta>
         </div> : <MasterDetailEmpty title="尚未選擇供應商" />}
       </section>
     </div>

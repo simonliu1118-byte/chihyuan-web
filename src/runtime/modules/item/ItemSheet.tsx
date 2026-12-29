@@ -79,7 +79,7 @@ function BatchStock({item}:{item:ItemDetail}){
   {open?<Dialog open size="medium" title={`批號庫存｜${item.itemNo}`} description={stored?`高雄 ERP 同步 ${formatDateTime(stored.readAt)}`:undefined} onClose={()=>setOpen(false)}>
    {stored?.rows.length?<ErpQueryRows label="批號庫存" columns={["批號","庫存數量","入庫日","有效日期"]} columnWidths={["auto","110px","130px","130px"]} numericColumns={[1]}
      rows={stored.rows.map(b=>[b.batchNo,b.quantity,b.inDate,b.expiryDate])}/>
-    :<p>{stored?"目前沒有批號庫存。":"還沒有讀過批號庫存，今晚同步後或按「立即更新」就會有。"}</p>}
+    :<p>{stored?"目前沒有批號庫存。":"還沒有讀過批號庫存，今晚同步後或按「ERP操作」的「立即同步」就會有。"}</p>}
   </Dialog>:null}
  </>;
 }

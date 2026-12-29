@@ -3,10 +3,6 @@ import { apiRequest } from "../../api/client";
 
 const base = (itemId: number) => "/api/business/items/" + encodeURIComponent(String(itemId)) + "/photos";
 
-export async function loadItemPhotos(itemId: number): Promise<readonly ItemPhoto[]> {
-  return (await apiRequest<{ photos: ItemPhoto[] }>(base(itemId), { method: "GET" })).photos;
-}
-
 export type ItemPhotoUpload = { full: Blob; thumb: Blob };
 export type ItemPhotoDraftSlot = { id: string } | { upload: ItemPhotoUpload };
 

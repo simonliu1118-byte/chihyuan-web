@@ -24,7 +24,7 @@ test("customer list uses the shared two-row tools on desktop and phone alike",()
 test("list tools keep one fixed layout: three equal cells, equal heights",()=>{
  const css=readFileSync("src/ui/data/list-tools.css","utf8");
  assert.match(css,/\.cy-list-tools \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/);
- assert.match(css,/\.cy-list-tools > :is\(\.cy-op-button, \.cy-op-input\), \.cy-list-search > input \{ height: 40px; min-height: 40px; \}/);
+ assert.match(css,/\.cy-list-tools > :is\(\.cy-op-button, \.cy-op-input\), \.cy-list-tools > \.cy-overflow > \.cy-op-button, \.cy-list-search > input \{ height: 40px; min-height: 40px; \}/);
 });
 test("item phone list and actions share owners without changing desktop behavior",()=>{
  assert.match(item,/const compact = useCompactLayout\(\)/);
@@ -32,9 +32,9 @@ test("item phone list and actions share owners without changing desktop behavior
  assert.match(item,/<ListTools search=/);assert.doesNotMatch(item,/DataViewToolbar|cy-md-toolbar|CheckFilter/);
  assert.match(item,/<FilterMenu label="分類"/);assert.match(item,/<FilterMenu label="標籤"/);
  assert.match(item,/<ResultRow key=\{row\.id\}/);
- assert.match(item,/\{compact\?<OverflowMenu items=/);
+ assert.match(item,/<RecordActions\s+erp=\{compact \? null : erpMenu\}/);assert.doesNotMatch(item,/OverflowMenu/);
  assert.match(item,/修改網站欄位/);
- assert.match(item,/立即更新/);
+ assert.match(item,/立即同步/);
  assert.doesNotMatch(item,/toggleActive|changeItemNumberRequest|新增商品/);
  assert.match(item,/<ActionBar><button type="button" className="cy-op-button primary"/);
 });

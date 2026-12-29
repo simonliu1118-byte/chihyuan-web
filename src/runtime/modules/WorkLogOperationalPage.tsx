@@ -1,3 +1,4 @@
+import { RecordActions } from "../../ui/actions/RecordActions";
 import {CompactTable} from "../../ui/data/CompactTable";
 import { MonthPicker } from "../../ui/forms/MonthPicker";
 import { SelectField } from "../../ui/primitives/SelectField";
@@ -617,12 +618,13 @@ export function WorkLogOperationalPage() {
   const actions=current&&selected&&!editing?<>{own&&selected.statusCode==="created"&&<>
     <Button type="button" tone="secondary" disabled={busy} onClick={startEdit}>修改</Button>
     <Button type="button" disabled={busy} onClick={()=>track("submit",submit())}>送出</Button>
-    <OverflowMenu items={[{label:"刪除",danger:true,disabled:busy,onClick:()=>track("deleteDraft",deleteDraft())}]}/></>}
+    {compact?<OverflowMenu items={[{label:"刪除",danger:true,disabled:busy,onClick:()=>track("deleteDraft",deleteDraft())}]}/>:null}</>}
     {own&&selected.statusCode==="pending_review"&&<Button tone="secondary" disabled={busy} onClick={withdraw}>撤回</Button>}
     {reviewer&&selected.statusCode==="pending_review"&&<Button tone="secondary" disabled={busy} onClick={returnForEdit}>退回…</Button>}
     {reviewer&&selected.statusCode==="pending_review"&&<Button type="button" disabled={busy} onClick={review}>{scored?"確認與計分":"確認"}</Button>}
     {reviewer&&selected.statusCode==="reviewed"&&<Button tone="danger" disabled={busy} onClick={cancelReview}>取消確認</Button>}
     </>:null;
+  const deleteButton=own&&selected?.statusCode==="created"?<button type="button" className="cy-op-button danger" disabled={busy} onClick={()=>track("deleteDraft",deleteDraft())}>刪除</button>:null;
   return (
     <div className="cy-worklog-op">
       {showStats&&<ModuleSections label="工作日誌功能" value={tab} disabled={busy} sections={[
@@ -743,7 +745,7 @@ export function WorkLogOperationalPage() {
           <MasterDetailBack label="工作日誌清單" disabled={busy} onBack={async () => { if (editing) { if (busy || !await canLeave()) return; setEditing(false); setCreating(false); setDraft(null); } pane.close(); }} />
           {current?<form onKeyDown={enterAdvancesFields} onSubmit={e=>{e.preventDefault();if(editing)void save(e)}}>
             <div className="cy-record-header"><h2>{creating?"新增工作日誌":formatDate(current.logDate)}　{name} {selected&&<StatusChip tone={workLogTone[selected.statusCode]}>{statusText[selected.statusCode]}</StatusChip>}</h2>
-            <div className="cy-record-actions">{editing?<><Button type="button" tone="secondary" disabled={busy} onClick={()=>void cancelEdit()}>取消</Button><Button type="submit" disabled={busy}>儲存</Button></>:compact?null:actions}</div></div>
+            {editing?<div className="cy-record-actions"><Button type="button" tone="secondary" disabled={busy} onClick={()=>void cancelEdit()}>取消</Button><Button type="submit" disabled={busy}>儲存</Button></div>:compact?null:<RecordActions danger={deleteButton}>{actions}</RecordActions>}</div>
             {!creating&&selected?.statusCode==="created"&&selected.returnReason&&<div className="wl-returned" role="note">
               主管退回：{selected.returnReason}（{selected.returnedByName}，{selected.returnedAt&&dateTime(selected.returnedAt)}）</div>}
             <fieldset disabled={busy} className="wl-fields">

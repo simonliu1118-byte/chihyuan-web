@@ -1,3 +1,4 @@
+import { RecordActions } from "../../ui/actions/RecordActions";
 import {useCallback,useEffect,useRef,useState,type FormEvent} from "react";
 import {apiRequest,ApiClientError} from "../../api/client";
 import {Field,FormSection} from "../../ui/forms/Field";
@@ -324,17 +325,17 @@ export function StoreStocktake({role}:{role:string}){
        <StatusChip tone={STOCKTAKE_STATUS_TONE[currentSheet.status]}>{STOCKTAKE_LABELS[currentSheet.status]}</StatusChip>
        <span className="cy-ordering-title-meta">{currentSheet.sheetDate?formatDate(currentSheet.sheetDate)+"盤點":"尚無日期"}<span className="cy-stocktake-sheet-progress"> · 商品 {filledCount}/{totalCount} 已填</span></span>
       </div>
-      <div className="cy-record-actions">
+      <RecordActions view={<>
        {manager&&currentSheet.status==="COUNTING"&&currentSheet.detailReadAt?
         <button className="cy-op-button" disabled={busy} type="button" onClick={()=>void afterConfirm("refresh")}>重新整理</button>:null}
-       {manager?<button className="cy-op-button" type="button" onClick={()=>{setManualOpen(true);void loadManual(currentSheet.sheetNo).catch(e=>reportError(errorOf(e)))}}>ERP 儲位待手動修改</button>:null}
+       {manager?<button className="cy-op-button" type="button" onClick={()=>{setManualOpen(true);void loadManual(currentSheet.sheetNo).catch(e=>reportError(errorOf(e)))}}>ERP 儲位待手動修改</button>:null}</>}>
        {manager&&currentSheet.status==="COUNTING"&&currentSheet.detailReadAt?
         <button className="cy-op-button primary" disabled={busy} type="button" onClick={()=>void afterConfirm("first-confirm")}>初盤確認</button>:null}
        {manager&&currentSheet.status==="RECOUNTING"?
         <button className="cy-op-button primary" disabled={busy} type="button" onClick={()=>void afterConfirm("second-confirm")}>複盤確認</button>:null}
        {manager&&currentSheet.status==="WRITE_FAILED"?
         <button className="cy-op-button primary" disabled={busy} type="button" onClick={()=>void afterConfirm("retry-write")}>重新寫回</button>:null}
-      </div>
+      </RecordActions>
      </header>
      {currentSheet.status==="WRITE_FAILED"?<section className="cy-stocktake-write-failure" role="alert">
        <h4>ERP 寫回未完成，盤點尚未確認</h4>

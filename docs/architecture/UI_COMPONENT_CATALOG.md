@@ -68,6 +68,9 @@
 - `actions/icons.tsx`：`Icons.*` 唯一圖示來源（edit、cancel、back、history、camera、print、check、close、add、remove、retry、verify、chevronRight、grip、settings、eye、wrench、undo）。**新圖示加在這裡**，不要在模組內寫 inline SVG。
 - 一般按鈕：`cy-op-button`（`primary`、`compact`；`quiet` 透明文字按鈕；`soft` 淡底色無框，用於列內次要動作，例如「指定結案」「移除」「修改」「載入更多」）。`quiet` 只留給本來就該像文字的地方：返回連結、工具列切換、展開／收合、灰底標題列上的按鈕（灰底上 `soft` 會看不出來）。不要再新增沒有底色也沒有框的一般按鈕。
 - 卡片／面板標題列上的小動作（「查看全部 ›」「＋ 新增待辦」）：`cy-op-button mini soft cy-header-action`（主動作用 `mini primary cy-header-action`），22px 高，不撐高標題列（2026-11-09）。
+- **明細標題列的按鈕**一律用 `RecordActions`（V0.35.9，使用者 2026-12-30），順序固定：`erp`（ERP操作）│ `view`（匯出、附件）│ `danger`（刪除、作廢）→ `children`（修改 → 下一步）。沒有的組不顯示；主色只有一顆，放最右邊。
+- **會叫公司電腦向 ERP 查資料的功能**收進 `ErpMenu`（「ERP操作 ▾」），第一下只打開選單；項目名稱用「立即同步」和「查…」。手機放在「返回」列（`MasterDetailBack trailing`）。例外：商品庫存數量旁的「即時庫存查詢」刻意直接顯示，給同仁快速使用。
+- **修改紀錄**最少用，放明細最下方：`RecordMeta`（「最後修改…」＋「查看修改紀錄」按鈕），不放標題列。
 - 手機明細頁的 ⋯ 可放在「返回」列最右邊：`MasterDetailBack trailing={<OverflowMenu …/>}`（V0.34.17，叫貨單採用），不在標題下另佔一行。
 - 浮出選單與提醒視窗必須留在畫面內：⋯ 一律用共用 `OverflowMenu`（依畫面定位），不要自己寫 `position:absolute; right:0` 的下拉。
 - 整列刪除線：在 `<tr>` 加 `cy-row-struck`（整列一條橫線、文字變灰），用於已移出的黑名單、已指定結案的叫貨品項等「保留顯示但已失效」的列。忙碌中的按鈕用 `feedback/usePendingAction`。

@@ -15,7 +15,6 @@
 .cy-customer-frequent-form { margin-bottom: 12px; }
 
 /* Related records: three summary cards (shared RelatedCard styles are used by Item and HR). */
-.cy-record-meta { margin-top: 4px; color: var(--cy-text-muted); font-size: var(--cy-fs-sm); }
 .cy-customer-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 4px 0 12px; }
 .cy-customer-related-card { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 12px; }
 .cy-customer-related-card-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -41,7 +40,6 @@
 .cy-customer-identity { display: block; }
 .cy-customer-identity > * { vertical-align: baseline; }
 .cy-customer-identity-no { margin-right: 12px; font-size: .9em; }
-.cy-customer-updated { margin: 0; text-align: right; }
 .cy-record-title-note {
   margin-left: 4px;
   color: var(--cy-text);

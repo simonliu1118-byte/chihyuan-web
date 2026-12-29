@@ -10,7 +10,7 @@ const GAP=8;
  * The menu is placed against the viewport (position: fixed): right-aligned under ⋯, moved left/right
  * so it never leaves the screen and never gets clipped by a scrolling table or panel (user 2026-11-09).
  */
-export function OverflowMenu({label="更多操作",items,disabled=false,triggerText}:{label?:string;items:readonly OverflowItem[];disabled?:boolean;triggerText?:string}){
+export function OverflowMenu({label="更多操作",items,disabled=false,triggerText,triggerClassName="cy-overflow-text-trigger",busy=false}:{label?:string;items:readonly OverflowItem[];disabled?:boolean;triggerText?:string;triggerClassName?:string;busy?:boolean}){
  const [open,setOpen]=useState(false);
  const root=useRef<HTMLDivElement>(null),trigger=useRef<HTMLButtonElement>(null),menu=useRef<HTMLDivElement|null>(null);
  useEffect(()=>{if(!open)return;
@@ -45,7 +45,7 @@ export function OverflowMenu({label="更多操作",items,disabled=false,triggerT
   const index=options.findIndex(option=>option===document.activeElement);
   options[(index+step+options.length)%options.length]?.focus();
  }}>
-  <button ref={trigger} type="button" className={triggerText?"cy-overflow-text-trigger":"cy-op-button compact cy-icon-button"} aria-label={label} data-tooltip={triggerText?undefined:label} aria-haspopup="menu" aria-expanded={open} disabled={disabled} onClick={()=>setOpen(v=>!v)}>{triggerText?<><span>{triggerText}</span><span aria-hidden="true">▾</span></>:Icons.more}</button>
+  <button ref={trigger} type="button" className={triggerText?triggerClassName:"cy-op-button compact cy-icon-button"} aria-label={label} data-tooltip={triggerText?undefined:label} aria-haspopup="menu" aria-expanded={open} aria-busy={busy||undefined} disabled={disabled} onClick={()=>setOpen(v=>!v)}>{triggerText?<><span>{triggerText}</span><span aria-hidden="true">▾</span></>:Icons.more}</button>
   {open?<div ref={place} className="cy-overflow-menu" role="menu" aria-label={label} style={{visibility:"hidden"}}>
    {shown.map(item=><button key={item.label} type="button" role={item.selected===undefined?"menuitem":"menuitemradio"} aria-checked={item.selected} className={item.danger?"danger":undefined} disabled={item.disabled} onClick={()=>{setOpen(false);if(triggerText)trigger.current?.focus();item.onClick()}}>{item.label}</button>)}
   </div>:null}

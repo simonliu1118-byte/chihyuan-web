@@ -1,3 +1,4 @@
+import { RecordActions } from "../../ui/actions/RecordActions";
 import {SearchInput} from "../../ui/forms/SearchInput";
 import {CompactTable} from "../../ui/data/CompactTable";
 import {useEffect,useId,useState,type FormEvent} from "react";
@@ -66,7 +67,7 @@ const scaledQty=(text:string)=>{try{return text.trim()===""?0:parseScaled4(text.
 const newLine=():ItemDraft=>({key:++nextKey,item:null,quantity:"",unit:"",bomId:null});
 const newMaterial=():MaterialDraft=>({key:++nextKey,item:null,quantity:"",unit:""});
 /** Record header actions: same compact buttons as 叫貨／門市. */
-const button=(text:string,fn:()=>void,busy:boolean,primary=false)=><button type="button" className={"cy-op-button compact"+(primary?" primary":"")} disabled={busy} onClick={fn}>{text}</button>;
+const button=(text:string,fn:()=>void,busy:boolean,tone:boolean|"danger"=false)=><button type="button" className={"cy-op-button compact"+(tone==="danger"?" danger":tone?" primary":"")} disabled={busy} onClick={fn}>{text}</button>;
 /** Row-level actions inside tables: small soft buttons. */
 function unitSelect(item:OutsourcingItemOption|null,unit:string,change:(s:string)=>void,busy:boolean){
  return <select className="cy-sheet-input" disabled={busy||!item} value={unit} onChange={e=>change(e.target.value)}>
@@ -213,8 +214,8 @@ export function OutsourcingOperationalPage(){
    ...(o.closed_at?[{label:"重新開啟",disabled:busy,onClick:reopen}]:[{label:"結案",disabled:busy,onClick:()=>begin("close")}]),
    ...(canDelete?[{label:"刪除代工單",danger:true,disabled:busy,onClick:del}]:[])]}/>;
   return <>
-   {o.closed_at?button("重新開啟",reopen,busy):button("結案",()=>begin("close"),busy)}
    {canDelete?<button type="button" className="cy-op-button compact danger" disabled={busy} onClick={del}>刪除</button>:null}
+   {o.closed_at?button("重新開啟",reopen,busy):button("結案",()=>begin("close"),busy)}
   </>;
  }
  const run=async(task:()=>Promise<unknown>,after?:()=>void,onError?:(e:unknown)=>void)=>{
@@ -438,14 +439,10 @@ export function OutsourcingOperationalPage(){
     </section>
     <section className="cy-op-panel cy-md-detail"><MasterDetailBack label="對帳單清單" onBack={()=>statementPane.close()} disabled={busy}/>{statement?<div>
       <div className="cy-record-header"><div><h2>{statement.contractor_name} {chip(statementState(statement))}</h2><p>{statement.period_month?statement.period_month.replace("-","/")+" 月結":"單次對帳"} · 對帳日期 {formatDate(statement.statement_date)}</p></div>
-      <div className="cy-record-actions">{statement.status_code==="draft"?<>
-        {button("修改單價與費用",()=>begin("statement-edit"),busy)}
-        {button("確認對帳",()=>void run(()=>flowApi.confirmStatement(statement.id,statement.revision)),busy,true)}
-        {button("刪除草稿",()=>void confirmRun("刪除對帳單草稿","刪除後，這些交貨明細會回到未對帳。","刪除",()=>flowApi.deleteStatement(statement.id,statement.revision),()=>{setStatementId(null);statementPane.close();}),busy)}
-      </>:<>
-        {button("＋ 付款",()=>begin("payment"),busy,true)}
-        {statement.payments.length===0?button("取消確認",()=>void confirmRun("取消確認對帳","對帳單會回到草稿，可以再修改單價與費用。","取消確認",()=>flowApi.unconfirmStatement(statement.id,statement.revision)),busy):null}
-      </>}</div></div>
+      <RecordActions danger={statement.status_code==="draft"?button("刪除草稿",()=>void confirmRun("刪除對帳單草稿","刪除後，這些交貨明細會回到未對帳。","刪除",()=>flowApi.deleteStatement(statement.id,statement.revision),()=>{setStatementId(null);statementPane.close();}),busy,"danger")
+        :statement.payments.length===0?button("取消確認",()=>void confirmRun("取消確認對帳","對帳單會回到草稿，可以再修改單價與費用。","取消確認",()=>flowApi.unconfirmStatement(statement.id,statement.revision)),busy):null}>
+        {statement.status_code==="draft"?<>{button("修改單價與費用",()=>begin("statement-edit"),busy)}{button("確認對帳",()=>void run(()=>flowApi.confirmStatement(statement.id,statement.revision)),busy,true)}</>:button("＋ 付款",()=>begin("payment"),busy,true)}
+      </RecordActions></div>
       <RecordSheet label="對帳單表頭" editing={false} rows={[{columns:"2fr 1fr 1fr",cells:[
        {label:"廠商",view:statement.contractor_name},{label:"對帳日期",view:formatDate(statement.statement_date)},{label:"對帳月份",view:statement.period_month?statement.period_month.replace("-","/"):"單次"}
       ]}]}/>

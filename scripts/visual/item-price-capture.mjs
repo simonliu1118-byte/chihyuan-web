@@ -111,7 +111,7 @@ try{
     };
     await page.goto(origin+"/scripts/visual/item-price.html");
     await page.getByRole("button",{name:/DEMO-001.*示範醫療用品/}).click();
-    await page.getByRole("button",{name:"立即更新",exact:true}).waitFor();
+    await page.getByRole("button",{name:"ERP操作",exact:true}).waitFor();
     const gap=()=>page.evaluate(()=>{const h=document.querySelector(".cy-item-op .cy-record-header").getBoundingClientRect(),t=document.querySelector(".cy-item-erp-sheet .cy-item-section-title").getBoundingClientRect();return Math.round(t.top-h.bottom)});
     console.log(width,"gap 標題列→基本資料 (unscrolled)",await gap());
     await take("detail-top");

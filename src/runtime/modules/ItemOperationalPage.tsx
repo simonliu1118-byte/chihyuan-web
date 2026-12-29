@@ -1,3 +1,4 @@
+import { ErpMenu, RecordActions, RecordMeta } from "../../ui/actions/RecordActions";
 import {SearchInput} from "../../ui/forms/SearchInput";
 import {CompactTable} from "../../ui/data/CompactTable";
 import { ItemMarginPanel } from "./item/ItemMarginPanel";
@@ -44,7 +45,6 @@ import { FilterMenu, type FilterSection } from "../../ui/data/FilterMenu";
 import { ListTools } from "../../ui/data/ListTools";
 import { ResultRow } from "../../ui/data/ResultRow";
 import { ActionBar } from "../../ui/mobile/ActionBar";
-import { OverflowMenu } from "../../ui/mobile/OverflowMenu";
 import { FeedbackBanner, useFeedbackMessage } from "../../ui/feedback/FeedbackProvider";
 import { useUnsavedChangesGuard } from "../../ui/foundation/useUnsavedChangesGuard";
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -180,7 +180,7 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
   // 進出編輯不重抓清單；載入完成時若正在編輯，就不改選取的那一筆。
   const formOpen = useRef(false);
   formOpen.current = editing;
-  const photos = useItemPhotos(selected?.id ?? null, refreshEpoch);
+  const photos = useItemPhotos(selected?.id ?? null, selected?.photos);
   // 完整清單（V0.34.41）：搜尋、篩選在畫面上做，只向資料庫補讀 ERP 有變動的商品。
   const nameTags = lookups?.nameTags;
   const matchItems = useCallback((all: readonly ItemListRow[]) =>
@@ -193,7 +193,7 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
     onError: error => reportError(errorMessage(error)) });
   const fallback = list.status === "fallback";
   const rows = useMemo(() => fallback ? searchedRows.map(itemRowFromSummary) : list.rows, [fallback, searchedRows, list.rows]);
-  // 點進去讀到的資料和清單不同（剛有人立即更新）：補讀一次，清單那一列一起換掉。
+  // 點進去讀到的資料和清單不同（剛有人立即同步）：補讀一次，清單那一列一起換掉。
   useEffect(() => {
     const row = selected && list.all.find(item => item.id === selected.id);
     if (row && (row.name !== selected.name || row.isActive !== selected.isActive || row.categoryName !== (selected.erpCategoryName ?? selected.category?.name ?? null))) list.check();
@@ -510,6 +510,8 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
 
   if (!listReady) return <Loading />;
   const syncedAt = selected ? [selected.erpLatestSuccessfulSyncAt,selected.erpSyncedAt,selected.erpSingleCheckedAt].filter(Boolean).sort().at(-1) : undefined;
+  // 手機放在「返回」列最右邊，不另佔一行。
+  const erpMenu = selected ? <ErpMenu busy={refreshing} disabled={busy} items={[{label:"立即同步",onClick:()=>void refreshErp()},{label:"查歷史異動",onClick:()=>setErpHistoryOpen(true)}]}/> : null;
   return <ItemNameTagsContext.Provider value={lookups?.nameTags ?? null}><div className="cy-item-op">
     {confirmationDialog}
     {selected && relatedDialog === "defectCreate" && canViewDefects ? <DefectForm key={selected.id} mode="create"
@@ -611,7 +613,7 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
       </section>
 
       <section className="cy-op-panel cy-md-detail">
-        <MasterDetailBack label="商品清單" disabled={busy} onBack={async () => { if (editing) { if (!(await canLeave())) return; setEditing(false); setDraft(null); photos.discard(); } pane.close(); }} />
+        <MasterDetailBack trailing={compact && !editing ? erpMenu : undefined} label="商品清單" disabled={busy} onBack={async () => { if (editing) { if (!(await canLeave())) return; setEditing(false); setDraft(null); photos.discard(); } pane.close(); }} />
         {editing && draft ? (
           <form onKeyDown={enterAdvancesFields} className="cy-op-form" onSubmit={(event) => void save(event)}>
             <div className="cy-record-header cy-edit-header">
@@ -625,12 +627,12 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
             <ItemSheet editing item={selected} draft={draft}
               busy={busy} canViewCost={canViewCost} canViewErpCost={canViewErpCost} platforms={platforms}
               photoBox={selected&&photos.slots?<ItemPhotoEditor itemId={selected.id} slots={photos.slots} busy={busy}
-                onChange={photos.setSlots} onPreparing={photos.setPreparing} onError={reportError}/>:<div className="cy-item-photo-body"><p className="cy-item-photo-notice" role="status">{photos.status==="failed"?"照片載入失敗，這次不能改照片":"照片載入中"}</p></div>}
+                onChange={photos.setSlots} onPreparing={photos.setPreparing} onError={reportError}/>:<div className="cy-item-photo-body"><p className="cy-item-photo-notice" role="status">照片載入中</p></div>}
               onPatch={patch}/>
 
   </form>
         ) : loadingDetail && selected?.id !== selectedId ? (
-          // 立即更新 refreshes in the background (user 2026-12-12): the page stays and the new data swaps in.
+          // 立即同步 refreshes in the background (user 2026-12-12): the page stays and the new data swaps in.
           <Loading />
         ) : selected ? (
           <div>
@@ -641,15 +643,10 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
                   {!selected.isActive ? <StatusChip>ERP 已刪除</StatusChip> : null}
                   {syncedAt ? <small className="cy-nowrap">高雄 ERP 同步 {formatDateTime(syncedAt)}</small> : null}</h2>
               </div>
-              <div className="cy-record-actions">
-                <button type="button" className="cy-op-button" disabled={busy||refreshing} aria-busy={refreshing||undefined}
-                  onClick={()=>void refreshErp()}>{refreshing?"更新中…":"立即更新"}</button>
-                {compact?<OverflowMenu items={[{label:"歷史異動",onClick:()=>setErpHistoryOpen(true)},{label:"修改紀錄",onClick:()=>setHistoryOpen(true)}]}/>:<>
-                  <button type="button" className="cy-op-button" disabled={busy||refreshing} onClick={()=>setErpHistoryOpen(true)}>歷史異動</button>
-                  <button type="button" className="cy-op-button" disabled={busy||refreshing} onClick={startEdit}>修改網站欄位</button>
-                  <button type="button" className="cy-op-button" disabled={busy} onClick={()=>setHistoryOpen(true)}>修改紀錄</button>
-                </>}
-              </div>
+              <RecordActions
+                erp={compact ? null : erpMenu}>
+                {compact?null:<button type="button" className="cy-op-button primary" disabled={busy||refreshing} onClick={startEdit}>修改網站欄位</button>}
+              </RecordActions>
             </div>
             {compact?<ActionBar><button type="button" className="cy-op-button primary" disabled={busy||refreshing} onClick={startEdit}>修改網站欄位</button></ActionBar>:null}
             <div className="cy-item-detail-body">
@@ -680,6 +677,7 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
                   </span>)} /> : null}
               </section> : null}
               {canViewCost && selected.margin ? <ItemMarginPanel result={selected.margin} platforms={platforms}/>:null}
+              <RecordMeta onHistory={()=>setHistoryOpen(true)} disabled={busy}/>
             </div>
           </div>
         ) : (

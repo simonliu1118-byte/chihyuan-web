@@ -107,7 +107,7 @@ try{
       let data;
       switch(url.pathname){
         case "/api/business/items": data={items:[summary],nextCursor:null}; break;
-        case "/api/business/items/1": data=detail; break;
+        case "/api/business/items/1": data={...detail,photos:stored}; break;
         case "/api/business/items/lookups": data={itemCategories:[],erpCategories:[{code:"D01",name:"示範分類"}]}; break;
         case "/api/business/items/platforms": data=platforms; break;
         case "/api/business/items/platform-margin-rules/1": data=margin; break;
@@ -119,7 +119,7 @@ try{
     const open=async()=>{
       await page.goto(origin+"/scripts/visual/item-price.html");
       await page.getByRole("button",{name:/DEMO-001.*示範醫療用品/}).click();
-      await page.getByRole("button",{name:"立即更新",exact:true}).waitFor();
+      await page.getByRole("button",{name:"ERP操作",exact:true}).waitFor();
     };
     const take=async(name,locator)=>{
       await page.evaluate(()=>document.fonts.ready);

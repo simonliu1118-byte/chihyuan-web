@@ -1,3 +1,4 @@
+import { RecordActions } from "../../ui/actions/RecordActions";
 import { LIST_GATHER_MS } from "../../ui/forms/search-wait";
 import {SearchInput} from "../../ui/forms/SearchInput";
 import {useRowReorder} from "../../ui/actions/useRowReorder";
@@ -677,18 +678,17 @@ export function OrderingPage({canRestock=false,canOpenItem=false,canCnPurchase=f
        <div className="cy-ordering-title"><h2>{current.sourceName}</h2><StatusChip tone={STATUS_TONE[current.status]}>{ORDERING_STATUS_LABELS[current.status]}</StatusChip>
         {editable?<OrderingSaveStatus states={currentSaveStates}/>
          :current.sentAt?<span className="cy-ordering-title-meta">送出 {displayTime(current.sentAt)}・版本 {current.revision}{revisingNow?(vendorOnly?"・修改中（部分到貨，只能改廠商品號、廠商品名）":"・修改中"):""}</span>:null}</div>
-       {compact?null:<div className="cy-record-actions">
-        {revisingNow?<><button type="button" className="cy-op-button" onClick={()=>void cancelRevision()} disabled={busy}>取消</button>
-         <button type="button" className="cy-op-button primary" onClick={()=>void saveRevision()} disabled={busy}>儲存</button></>:<>
+       {compact?null:revisingNow?<div className="cy-record-actions"><button type="button" className="cy-op-button" onClick={()=>void cancelRevision()} disabled={busy}>取消</button>
+         <button type="button" className="cy-op-button primary" onClick={()=>void saveRevision()} disabled={busy}>儲存</button></div>
+       :<RecordActions view={<button type="button" className="cy-op-button" onClick={()=>void exportOrder(current)}>匯出 Excel</button>}
+         danger={current.storedStatus==="DRAFT"?<button type="button" className="cy-op-button danger" onClick={()=>void deleteDraft()}>刪除</button>
+         :current.storedStatus==="SENT"?<button type="button" className="cy-op-button danger" onClick={()=>void voidOrder()}>作廢</button>:null}>
         {current.storedStatus==="DRAFT"?<button type="button" className="cy-op-button" onClick={()=>void saveDraftNow()} disabled={busy}>儲存草稿</button>:null}
         {current.storedStatus!=="DRAFT"?<button type="button" className="cy-op-button" onClick={()=>void openDraft(current.sourceId)}>回到草稿</button>:null}
-        <button type="button" className="cy-op-button" onClick={()=>void exportOrder(current)}>匯出 Excel</button>
-        {current.storedStatus==="DRAFT"?<button type="button" className="cy-op-button danger" onClick={()=>void deleteDraft()}>刪除</button>
-         :current.storedStatus==="SENT"?<button type="button" className="cy-op-button danger" onClick={()=>void voidOrder()}>作廢</button>:null}
         {revisable?<button type="button" className="cy-op-button" onClick={startRevision}>修改</button>:null}
         {current.storedStatus==="SENT"&&openLines.length&&!showCn?<button type="button" className="cy-op-button primary" onClick={startReceipt}>登記到貨</button>:null}
-        {current.storedStatus==="DRAFT"?<button type="button" className="cy-op-button primary" onClick={()=>void sent()}>送出</button>:null}</>}
-       </div>}
+        {current.storedStatus==="DRAFT"?<button type="button" className="cy-op-button primary" onClick={()=>void sent()}>送出</button>:null}
+       </RecordActions>}
       </div>
       {compact&&(revisingNow||editable||(current.storedStatus==="SENT"&&openLines.length))?<ActionBar>
        {revisingNow?<><button type="button" className="cy-op-button" disabled={busy} onClick={()=>void cancelRevision()}>取消修改</button>

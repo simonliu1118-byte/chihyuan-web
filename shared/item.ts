@@ -1,3 +1,4 @@
+import type { ItemPhoto } from "./item-photo";
 import type {ItemPlatformFeeSelection, PlatformFeeCategoryOption} from './item-platform-fee-categories';
 import type { ItemMarginResult } from "./item-margin";
 import type { ErpItemProfile } from "./item-erp-sync";
@@ -62,6 +63,8 @@ export interface ItemDetail extends ItemSummary {
   wholesalePrices: readonly ItemWholesalePrice[];
   onlinePrices: readonly ItemOnlinePrice[];
   vendorCodes?: readonly ItemVendorCode[];
+  /** 照片清單（不含圖檔）跟著商品一起回來，商品頁不另外再讀一次（V0.35.9）。 */
+  photos?: readonly ItemPhoto[];
 }
 
 export interface ItemErpWarehouse {

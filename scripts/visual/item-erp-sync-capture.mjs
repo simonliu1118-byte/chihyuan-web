@@ -104,7 +104,7 @@ try{
     await page.goto(origin+"/scripts/visual/item-erp-sync.html");
     try { await page.getByRole("button",{name:/DEMO-001.*示範醫療用品/}).click(); }
     catch(error) { throw new Error(JSON.stringify({caption:await page.locator("body").innerText(),errors}),{cause:error}); }
-    await page.getByRole("button",{name:"立即更新",exact:true}).waitFor();
+    await page.getByRole("button",{name:"ERP操作",exact:true}).waitFor();
     await take("item-detail");
     const selected=async locator=>{
       await locator.evaluate(el=>{const range=document.createRange();range.selectNodeContents(el);const sel=getSelection();sel.removeAllRanges();sel.addRange(range);});
@@ -148,7 +148,7 @@ try{
     await conversion.getByRole("button",{name:"取消",exact:true}).click();
     await page.getByRole("button",{name:"取消",exact:true}).click();
     await page.getByRole("button",{name:"放棄修改",exact:true}).click();
-    await page.getByRole("button",{name:"立即更新",exact:true}).click();
+    await page.getByRole("button",{name:"ERP操作",exact:true}).click();await take("item-erp-menu");await page.getByRole("menuitem",{name:"立即同步"}).click();
     const stock=page.getByRole("button",{name:"即時庫存查詢",exact:true});
     assert.equal(await stock.isDisabled(),true);
     assert.equal(refreshes,1);
