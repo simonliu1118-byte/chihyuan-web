@@ -192,9 +192,30 @@ test("只重查查不到的：不掃全部品號，查得到的恢復，已刪�
     const state=(await f.items("/erp-sync")).data;
     assert.equal(state.notFound,1);assert.equal(state.runs[0].status,"succeeded");assert.equal(state.runs[0].recheck,1);assert.equal(state.runs[0].restored_count,1);
     assert.equal(state.latestFull.read_count,4,"重查不算最近一次全量");
-    // 對照品號也沒回：重問，不改任何一筆。
-    await f.items("/erp-sync?scope=missing","POST");await f.page(await f.claim(),[]);
-    assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM erp_item_queries WHERE status='QUEUED' AND not_before IS NOT NULL").get().n,1);
+    assert.equal((await f.items("/erp-sync?scope=missing","POST")).status,202,"還是查不到可以再按一次");
+  }finally{f.sql.close()}
+});
+
+test("重查按一次全部問完，每批 50 筆依序送；ERP 沒回覆的一批跳過，再按才重問",async()=>{
+  const f=setup();
+  try{
+    const all=Array.from({length:121},(_,i)=>"Y"+String(i).padStart(4,"0"));
+    await f.items("/erp-sync","POST");await f.page(await f.claim(),all.map(no=>fields(no)));
+    f.sql.prepare("UPDATE items SET erp_missing_since='2026-12-29T09:00:00.000Z',is_active=0 WHERE item_no<>?").run("Y0120");
+    await f.items("/erp-sync?scope=missing","POST");
+    const asked=[];
+    for(const answer of [true,false,true]){
+      const job=await f.claim();
+      asked.push(job.codes.slice(0,-1)); // 最後一筆是對照品號
+      await f.page(job,answer?[...job.codes].sort().map(no=>fields(no)):[]);
+    }
+    assert.deepEqual(asked,[all.slice(0,50),all.slice(50,100),all.slice(100,120)]);
+    const run=(await f.items("/erp-sync")).data;
+    assert.deepEqual([run.runs[0].status,run.runs[0].restored_count,run.runs[0].failed_count,run.notFound],["succeeded",70,50,50]);
+    assert.match(run.runs[0].error_message,/再按一次/);
+    assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM erp_item_queries WHERE status='QUEUED'").get().n,0,"不自動重問");
+    await f.items("/erp-sync?scope=missing","POST");
+    assert.deepEqual((await f.claim()).codes.slice(0,50),all.slice(50,100));
   }finally{f.sql.close()}
 });
 
@@ -414,7 +435,7 @@ test("門市價跟隨 ERP 售價定價一：0 為空、設定不同即回填、�
 const T={"批號管理":"T:需要且檢查庫存量","有效天數":"1095"};
 const batchRow=(no,qty,inDate,expiry)=>[field("批號",no),field("庫存數量",qty),field("入庫日",inDate),field("有效日期",expiry)];
 
-test("批號庫存與庫別日期：每晚先更新全部批號管理商品（不佔上限），改成非批號管理時清掉",async()=>{
+test("批號庫存與庫別日期：每晚先更新有變動的批號管理商品（不佔上限），改成非批號管理時清掉",async()=>{
   const f=setup();
   try{
     await f.items("/erp-sync","POST");
@@ -435,6 +456,19 @@ test("批號庫存與庫別日期：每晚先更新全部批號管理商品（�
     assert.deepEqual([detail.erpWarehouses[0].last_count_date,detail.erpWarehouses[0].last_in_date,detail.erpWarehouses[0].last_out_date],["2026/11/30","2026/12/20","2026/12/27"]);
     assert.equal((await f.claim()).itemNo,"D4");
     f.sql.prepare("UPDATE erp_item_queries SET status='EXPIRED' WHERE status='RUNNING'").run();
+    // 沒變動的批號商品當晚不重查，排進一般輪替；全量同步讀到庫存數量變了才重查。
+    const nightly=async day=>{
+      f.sql.exec("UPDATE item_erp_sync_runs SET status='failed',completed_at=started_at WHERE status='running'");
+      await code.startItemSync(f.db,new Date().toISOString(),"scheduled",null,day,1);
+      const work=JSON.parse(f.sql.prepare("SELECT work_json FROM item_erp_sync_runs WHERE scheduled_day=?").get(day).work_json);
+      f.sql.exec("UPDATE item_erp_sync_runs SET status='failed',completed_at=started_at WHERE status='running'; UPDATE erp_item_queries SET status='EXPIRED' WHERE status='QUEUED'");
+      return work;
+    };
+    assert.deepEqual(await nightly("2098-01-01"),["D4","A1"]);
+    await new Promise(done=>setTimeout(done,5));
+    await f.items("/erp-sync","POST");
+    await f.page(await f.claim(),[fields("A1"),fields("B2",{...T,"庫存數量":"91"}),fields("C3",{"批號管理":"N:不需要"}),fields("D4",{"批號管理":"W:需要僅警告"})]);
+    assert.deepEqual((await nightly("2098-01-02")).slice(0,2).sort(),["B2","D4"]);
     // 舊版 Agent 沒回報批號：保留；回報非批號管理：清掉。
     for(const [extra,expected] of [[{},2],[{batchManaged:false,batches:[]},null]]){
       assert.equal((await f.refresh("B2")).status,202);

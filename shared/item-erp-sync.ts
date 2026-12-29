@@ -4,6 +4,8 @@ export class ErpSyncInputError extends Error {}
 
 export const ITEM_SYNC_PAGE_LIMIT = 500;
 export const ITEM_SYNC_COMPARE_LIMIT = 100;
+/** 「重查查不到的」分批送，一批幾筆（使用者 2026-12-29）。 */
+export const ITEM_RECHECK_LIMIT = 50;
 export const ITEM_SYNC_FIRST_CODE = "0";
 export const ITEM_SYNC_LAST_CODE = "z".repeat(40);
 export const ITEM_DETAIL_DEFAULT_LIMIT = 300;
