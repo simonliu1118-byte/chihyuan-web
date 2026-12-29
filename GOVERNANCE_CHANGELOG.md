@@ -1,5 +1,10 @@
 # CY Web Governance Changelog
 
+## 1.1.42 — 2026/12/30
+
+- 同步 CYID 契約鏡像 `docs/contracts/cyid/`（CYapps #753：CYID 0.8.0，左邊目錄分組可選擇開放自行排序，consumer 契約 1.8.0 §23，向下相容）。
+- `CYID_CONSUMER_VERSION` 1.7.0 → 1.8.0：CY Web V0.35.13 起「業務模組」使用。
+
 ## 1.1.41 — 2026/12/29
 
 - `PROJECT_RULES.md` §4：全站表格只有一種外觀，顏色與框線集中在共用樣式一處（使用者指示）；列出既有例外，新增例外須先取得使用者同意。
