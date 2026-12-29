@@ -1,5 +1,9 @@
 # CY Web Governance Changelog
 
+## 1.1.41 — 2026/12/29
+
+- `PROJECT_RULES.md` §4：全站表格只有一種外觀，顏色與框線集中在共用樣式一處（使用者指示）；列出既有例外，新增例外須先取得使用者同意。
+
 ## 1.1.40 — 2026/12/28
 
 - 同步 CYID 契約鏡像 `docs/contracts/cyid/`（CYapps #749：CYID 0.7.0，唯讀帳號紀錄 `account-log`，consumer 契約 1.7.0 §17.3，向下相容）。
