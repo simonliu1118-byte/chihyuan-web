@@ -1,4 +1,4 @@
-import { itemByCode } from "../item/item-by-code";
+import { itemByCode, itemUnits } from "../item/item-by-code";
 import {requireModuleAccess} from "../auth/guard";
 import {identityClient,type IdentityRuntimeEnv} from "./auth-routes";
 import {success,failure} from "./response";
@@ -323,6 +323,7 @@ async function orderingRoute(request:Request,env:OrderingEnv,requestId:string,ti
    const code=must(url.searchParams.get("itemCode"),"品號",40);
    return success(await itemByCode(ctx.db,code),requestId);
   }
+  if(path==="item-units"&&method==="GET")return success(await itemUnits(ctx.db,must(url.searchParams.get("itemCode"),"品號",40)),requestId);
   m=/^orders\/(\d+)(?:\/(.*))?$/.exec(path);
   if(m){const id=int(Number(m[1]),"單據"),action=m[2]??"",o=await one<Ord>(ctx.db,"SELECT * FROM ordering_orders WHERE id=?",id);if(!o)throw new Bad("ORDERING_NOT_FOUND","叫貨單不存在",404);
    if(!action&&method==="GET")return success(await getOrder(ctx,id,o),requestId);
@@ -456,7 +457,10 @@ async function orderingRoute(request:Request,env:OrderingEnv,requestId:string,ti
      if(!orderingSections(kind).some(s=>s.key===next.section))throw new Bad("ORDERING_INVALID","區段不正確");
      const name=next.item_name||typedVendorName||next.item_code||"第 "+(index+1)+" 列";
      if(!orderingLineHasName(kind,{itemName:next.item_name,vendorItemName:typedVendorName})||!next.quantity_text.trim())throw new Bad("ORDERING_INVALID",name+"：品名（一般／廠商來源亦可填廠商品名）、數量必填");
-     const parsed=parseQuantity(next.quantity_text),unit=next.unit||("quantityText" in raw?parsed.unit:"");
+     // 數量新打成「3箱」就以數量裡的單位為準，數量只留 3。
+     const parsed=parseQuantity(next.quantity_text),retyped=!!parsed.unit&&next.quantity_text!==(old?.quantity_text??"");
+     const unit=retyped?parsed.unit:next.unit||("quantityText" in raw?parsed.unit:"");
+     if(retyped)next.quantity_text=parsed.text;
      if(vendorOnly){
       if(!old)throw vendorOnlyError();
       const changed=(["item_code","item_name","spec","publisher","author","quantity_text","note","section"] as const).some(k=>String(old[k]??"")!==String(next[k]))||String(old.unit??"")!==String(unit)
@@ -513,7 +517,7 @@ async function orderingRoute(request:Request,env:OrderingEnv,requestId:string,ti
     const raw=(v.line??{}) as Record<string,unknown>;
     const field=(key:string,fallback:string,max:number)=>key in raw?must(raw[key],key,max):fallback;
     const itemCode=field("itemCode",old?.item_code??"",40),itemName=field("itemName",old?.item_name??"",200);
-    const qt=field("quantityText",old?.quantity_text??"",40);
+    let qt=field("quantityText",old?.quantity_text??"",40);
     // A partially entered DRAFT line is saved immediately. /send validates completeness.
     // Reject only a completely empty new row (no phantom draft records).
     if(!old&&!["itemCode","itemName","vendorItemCode","vendorItemName","spec","publisher","author","quantityText","unit","note"]
@@ -535,6 +539,8 @@ async function orderingRoute(request:Request,env:OrderingEnv,requestId:string,ti
      if(before&&!("unit" in raw)&&unit===before.unit)unit="";
     }
     // A field sent empty on a saved line was cleared on purpose: nothing fills it back in.
+    // 數量打「3箱」：確定輸入時以數量裡的單位為準，數量只留 3（使用者 2026-12-30）。
+    if(final&&"quantityText" in raw&&parsed.unit){unit=parsed.unit;qt=parsed.text}
     const cleared=(key:string)=>!!old&&key in raw&&!String(raw[key]??"").trim();
     if(!unit&&"quantityText" in raw&&!cleared("unit"))unit=parsed.unit;
     // ERP fills only what is missing, and only when this request carries the 品號 (it was just

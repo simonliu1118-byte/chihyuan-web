@@ -36,7 +36,7 @@ import {ActionBar} from "../../ui/mobile/ActionBar";
 import {OverflowMenu} from "../../ui/mobile/OverflowMenu";
 import {SegmentedControl} from "../../ui/primitives/SegmentedControl";
 import {CnPurchasePanel,type CnOrder} from "./CnPurchasePanel";
-import {itemSuggestions} from "./ordering-item-suggestions";
+import {itemSuggestions,itemUnitOptions} from "./ordering-item-suggestions";
 import {OrderingLinePhoto} from "./OrderingLinePhoto";
 import {orderSheet} from "../../../shared/ordering-export";
 import "./erp-item-query.css";
@@ -746,7 +746,7 @@ export function OrderingPage({canRestock=false,canOpenItem=false,canCnPurchase=f
         <OrderingGrid kind={current.sourceKind} section={group.key as OrderingSection} key={gridKey} lines={revisingNow?revising!.lines:current.lines} busy={busy} readOnly={!editable&&!revisingNow} {...gridBindings(gridKey)}
          warnRow={editable?pendingWarning:undefined} onCommit={revisingNow?reviseCommit:lineCommit} onDelete={revisingNow?reviseDelete:removeLine} confirmDelete={revisingNow?undefined:confirmRemoveLine} onReorder={revisingNow?reviseReorder:editable?reorderLines:undefined} vendorOnly={revisingNow&&vendorOnly}
          onCloseLine={current.storedStatus==="SENT"&&!revisingNow?row=>setClosing({id:row.id,kind:"SHORTAGE",reason:""}):undefined}
-         photoCell={photoOf&&!revisingNow?row=>photoOf(row.id):undefined} suggestItems={itemSuggestions}/></section>})}
+         photoCell={photoOf&&!revisingNow?row=>photoOf(row.id):undefined} suggestItems={itemSuggestions} unitOptions={itemUnitOptions}/></section>})}
       {!editable&&(current.note||(revisingNow&&!vendorOnly))?<div className="cy-ordering-order-note">
         <span className="cy-ordering-order-note-label">單據備註</span>
         {revisingNow&&!vendorOnly?<input className="cy-op-input" aria-label="單據備註" maxLength={300} value={revising!.note} onChange={e=>setRevising({...revising!,note:e.target.value})}/>:<span className="cy-ordering-order-note-text">{current.note}</span>}

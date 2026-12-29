@@ -8,7 +8,7 @@ import {useCompactLayout} from "./foundation/useCompactLayout";
 import {ListRow} from "./mobile/ListRow";
 import {BottomSheet} from "./overlays/Dialog";
 import {Field,FormSection} from "./forms/Field";
-import {ItemNameSuggest,type ItemSuggestion} from "./ItemNameSuggest";
+import {CellSuggest,type CellOption,type ItemSuggestion} from "./CellSuggest";
 export interface GridLine{ id:number;section:OrderingSection;sortOrder:number;itemCode:string;itemName:string;vendorItemCode:string;vendorItemName:string;spec:string;publisher?:string;author?:string;quantityText:string;unit:string;note:string;vendorNameFollows?:boolean;quantity?:number|null;received?:number;closedAs?:OrderingClosedAs|null;closedNote?:string; }
 const columns={
  GENERAL:[["itemCode","品號"],["itemName","品名"],["vendorItemCode","廠商品號"],["vendorItemName","廠商品名"],["quantityText","數量"],["unit","單位"],["note","備註"]],
@@ -40,10 +40,12 @@ type Props={kind:OrderingSourceKind;section:OrderingSection;lines:GridLine[];bus
  /** 自訂中國貨: the 照片 cell of a saved line (user 2026-11-11). */
  photoCell?:(row:GridLine)=>ReactNode;
  /** 打品名時的商品候選；沒有給就只能自己打。點進品號、品名格會先用空白呼叫一次，讓清單先載入。 */
- suggestItems?:(text:string)=>readonly ItemSuggestion[]};
+ suggestItems?:(text:string)=>readonly ItemSuggestion[];
+ /** 這個品號能選的單位（基本單位＋單位換算）；點進單位格才問。 */
+ unitOptions?:(itemCode:string)=>Promise<readonly CellOption[]>};
 const SORTABLE_BASE=["itemCode","itemName","vendorItemCode","vendorItemName"];
 const collator=new Intl.Collator("zh-Hant",{numeric:true,sensitivity:"base"});
-export function OrderingGrid({kind,section,lines,busy,readOnly=false,onCommit,onDelete,confirmDelete,onRegister,onStateChange,onReorder,onCloseLine,vendorOnly=false,warnRow,photoCell,suggestItems}:Props){
+export function OrderingGrid({kind,section,lines,busy,readOnly=false,onCommit,onDelete,confirmDelete,onRegister,onStateChange,onReorder,onCloseLine,vendorOnly=false,warnRow,photoCell,suggestItems,unitOptions}:Props){
  const compact=useCompactLayout();
  const [mobileRowId,setMobileRowId]=useState<number|null>(null);
  // View-only sort by a header click (ascending, descending, off); with it off, 項次 drags reorder the saved rows.
@@ -87,7 +89,8 @@ export function OrderingGrid({kind,section,lines,busy,readOnly=false,onCommit,on
  const endLookup=(id:number,token:number)=>{if(lookupLatest.current.get(id)!==token)return;lookupLatest.current.delete(id);dropLookup(id)};
  const cancelLookup=(id:number)=>{lookupLatest.current.delete(id);dropLookup(id)};
  // Rows whose delete was confirmed and is waiting for the server: they stay in place, dimmed, until the answer comes.
- const [suggest,setSuggest]=useState<{row:number;anchor:HTMLElement;items:readonly ItemSuggestion[];active:number}|null>(null);
+ const [suggest,setSuggest]=useState<{row:number;field:string;anchor:HTMLElement;options:readonly CellOption[];active:number}|null>(null);
+ const unitFocus=useRef<object|null>(null);
  const [deleting,setDeleting]=useState<Record<number,true>>({});
  const clearDeleting=(id:number)=>setDeleting(prev=>{if(!(id in prev))return prev;const next={...prev};delete next[id];return next});
  const setEdits=(update:(previous:Record<string,string>)=>Record<string,string>)=>{editingRef.current=update(editingRef.current);setEditing(editingRef.current)};
@@ -234,6 +237,11 @@ export function OrderingGrid({kind,section,lines,busy,readOnly=false,onCommit,on
  const commitCell=(row:GridLine,field:keyof GridLine,value:string,final=true):Promise<boolean>=>{
   cancelTimer(row.id+"|"+field);
   if(readOnly)return Promise.resolve(false);
+  if(final&&field==="quantityText"){
+   // 數量打「3箱」就是 3 箱：拆成數量與單位，原本帶出的單位換掉（使用者 2026-12-30）。
+   const typed=parseQuantity(value);
+   if(typed.unit&&(row.id<0||value!==getValue(row,field)||unfinal.current.get(row.id)?.has(field)))return commitFields(row,{quantityText:typed.text,unit:typed.unit});
+  }
   if(row.id<0){setDraftValue(row,field,value);return commitNew(row,final)}
   const key=row.id+"|"+field,queued=cellSaves.current.get(key);
   if(queued?.value===value){
@@ -258,28 +266,44 @@ export function OrderingGrid({kind,section,lines,busy,readOnly=false,onCommit,on
    });
   cellSaves.current.set(key,{value,final,promise});setDrafts([...draftsRef.current]);return promise;
  };
- /** 選了商品候選：品號、品名一次存；單位、廠商品號由伺服器依品號帶入。 */
- const pickItem=(row:GridLine,item:ItemSuggestion)=>{
-  const patch={itemCode:item.itemNo,itemName:item.name},keys=Object.keys(patch) as (keyof typeof patch)[];
-  setSuggest(null);
-  for(const field of keys)cancelTimer(row.id+"|"+field);
-  setEdits(prev=>({...prev,...Object.fromEntries(keys.map(field=>[row.id+"|"+field,patch[field]]))}));
-  if(row.id<0){for(const field of keys)setDraftValue(row,field,patch[field]);void commitNew(row)}
-  else{
-   setSaveError(false);
-   for(const field of keys){markFinal(row.id,field);lastSent.current.set(row.id+"|"+field,patch[field])}
-   const lookup=beginLookup(row.id);
-   const promise=onCommit(row,withTypedVendor(row,patch),true).then(()=>{setEdits(prev=>{
-     const n={...prev};for(const field of keys)if(n[row.id+"|"+field]===patch[field])delete n[row.id+"|"+field];return n;
-    });return true}).catch(()=>{setSaveError(true);return false}).finally(()=>{
-     endLookup(row.id,lookup);
-     for(const field of keys)if(cellSaves.current.get(row.id+"|"+field)?.promise===promise)cellSaves.current.delete(row.id+"|"+field);
-     setDrafts([...draftsRef.current]);
-    });
-   for(const field of keys)cellSaves.current.set(row.id+"|"+field,{value:patch[field],final:true,promise});
-   setDrafts([...draftsRef.current]);
+ /** 一次改同一列的好幾格（選商品：品號＋品名；數量打「3箱」：數量＋單位），只存一次。 */
+ const commitFields=(row:GridLine,patch:Partial<Record<"itemCode"|"itemName"|"quantityText"|"unit",string>>):Promise<boolean>=>{
+  if(readOnly)return Promise.resolve(false);
+  const entries=Object.entries(patch) as [string,string][];
+  for(const [field] of entries)cancelTimer(row.id+"|"+field);
+  if(row.id<0){
+   setEdits(prev=>({...prev,...Object.fromEntries(entries.map(([field,value])=>[row.id+"|"+field,value]))}));
+   for(const [field,value] of entries)setDraftValue(row,field,value);
+   return commitNew(row);
   }
-  const next=fields[fields.findIndex(([field])=>field==="itemName")+1];if(next)focus(row.id,next[0]);
+  setEdits(prev=>({...prev,...Object.fromEntries(entries.map(([field,value])=>[row.id+"|"+field,value]))}));
+  setSaveError(false);
+  for(const [field,value] of entries){markFinal(row.id,field);lastSent.current.set(row.id+"|"+field,value)}
+  const lookup=patch.itemCode?beginLookup(row.id):0;
+  const promise=onCommit(row,withTypedVendor(row,patch),true).then(()=>{setEdits(prev=>{
+    const n={...prev};for(const [field,value] of entries)if(n[row.id+"|"+field]===value)delete n[row.id+"|"+field];return n;
+   });return true}).catch(()=>{setSaveError(true);return false}).finally(()=>{
+    if(lookup)endLookup(row.id,lookup);
+    for(const [field] of entries)if(cellSaves.current.get(row.id+"|"+field)?.promise===promise)cellSaves.current.delete(row.id+"|"+field);
+    setDrafts([...draftsRef.current]);
+   });
+  for(const [field,value] of entries)cellSaves.current.set(row.id+"|"+field,{value,final:true,promise});
+  setDrafts([...draftsRef.current]);return promise;
+ };
+ const focusAfter=(row:GridLine,field:string)=>{const next=fields[fields.findIndex(([f])=>f===field)+1];if(next)focus(row.id,next[0])};
+ /** 選了候選：商品的品號、品名一次存，單位、廠商品號由伺服器依品號帶入；單位只存這一格。 */
+ const pickOption=(row:GridLine,field:string,option:CellOption)=>{
+  setSuggest(null);
+  void commitFields(row,field==="unit"?{unit:option.value}:{itemCode:option.value,itemName:option.text});
+  focusAfter(row,field);
+ };
+ /** 點進單位格：商品有兩種以上單位才跳選單。 */
+ const openUnits=(row:GridLine,anchor:HTMLElement)=>{
+  const token=unitFocus.current={},code=(editingRef.current[row.id+"|itemCode"]??row.itemCode).trim();
+  if(!code||!unitOptions)return;
+  void unitOptions(code).then(options=>{
+   if(unitFocus.current===token&&options.length>1)setSuggest({row:mobileKey(row),field:"unit",anchor,options,active:-1});
+  }).catch(()=>undefined);
  };
  /** Re-sends a saved row's own vendor values as final, after it was only autosaved. */
  const commitFinal=(row:GridLine)=>{
@@ -379,27 +403,30 @@ export function OrderingGrid({kind,section,lines,busy,readOnly=false,onCommit,on
     setEdits(prev=>({...prev,[liveKey]:value}));
     if(live.id<0)setDraftValue(live,field,value);
     scheduleSave(live,field,value);
-    if(field==="itemName"&&suggestItems){const items=suggestItems(value);setSuggest(items.length?{row:mobileKey(live),anchor:e.currentTarget,items,active:-1}:null)}
+    if(field==="itemName"&&suggestItems){const items=suggestItems(value);setSuggest(items.length?{row:mobileKey(live),field,anchor:e.currentTarget,options:items.map(item=>({value:item.itemNo,code:item.itemNo,text:item.name})),active:-1}:null)}
    },
-   onFocus:()=>{if(field==="itemCode"||field==="itemName")suggestItems?.("")},
+   onFocus:(e:FocusEvent<HTMLInputElement|HTMLTextAreaElement>)=>{
+    if(field==="itemCode"||field==="itemName")suggestItems?.("");
+    if(field==="unit")openUnits(liveRow(row),e.currentTarget);
+   },
    onBlur:(e:FocusEvent<HTMLInputElement|HTMLTextAreaElement>)=>{
     const live=liveRow(row),id=live.id+"|"+field;
-    if(field==="itemName")setSuggest(null);
+    if(field==="itemName"||field==="unit"){unitFocus.current=null;setSuggest(null)}
     if(skipBlur.current.delete(id)||skipBlur.current.delete(row.id+"|"+field)){cancelTimer(id);return}
     void commitCell(live,field,e.currentTarget.value);
    },
    onKeyDown:(e:KeyboardEvent<HTMLInputElement|HTMLTextAreaElement>)=>{
-    if(field==="itemName"&&suggest?.row===mobileKey(row)&&!e.nativeEvent.isComposing){
-     const count=suggest.items.length;
+    if(suggest?.field===field&&suggest.row===mobileKey(row)&&!e.nativeEvent.isComposing){
+     const count=suggest.options.length;
      if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();setSuggest({...suggest,active:e.key==="ArrowDown"?Math.min(count-1,suggest.active+1):Math.max(-1,suggest.active-1)});return}
      if(e.key==="Escape"){e.preventDefault();e.stopPropagation();setSuggest(null);return}
-     if(e.key==="Enter"){const chosen=suggest.items[suggest.active];if(chosen){e.preventDefault();pickItem(liveRow(row),chosen);return}setSuggest(null)}
+     if(e.key==="Enter"){const chosen=suggest.options[suggest.active];if(chosen){e.preventDefault();pickOption(liveRow(row),field,chosen);return}setSuggest(null)}
     }
     enter(e,liveRow(row),col);
    },
   };
-  const list=field==="itemName"&&suggest?.row===mobileKey(row)?<ItemNameSuggest anchor={suggest.anchor} items={suggest.items} active={suggest.active} onPick={item=>pickItem(liveRow(row),item)} onClose={()=>setSuggest(null)}/>:null;
-  return multiline?<><textarea {...props} rows={1} ref={element=>{if(element){element.style.height="34px";element.style.height=Math.min(176,Math.max(34,element.scrollHeight))+"px"}}}/>{list}</>:<input {...props}/>;
+  const list=suggest?.field===field&&suggest.row===mobileKey(row)?<CellSuggest label={field==="unit"?"單位":"商品候選"} minWidth={field==="unit"?110:320} anchor={suggest.anchor} options={suggest.options} active={suggest.active} onPick={option=>pickOption(liveRow(row),field,option)} onClose={()=>setSuggest(null)}/>:null;
+  return multiline?<><textarea {...props} rows={1} ref={element=>{if(element){element.style.height="34px";element.style.height=Math.min(176,Math.max(34,element.scrollHeight))+"px"}}}/>{list}</>:<><input {...props}/>{list}</>;
  };
  const closeMobileSheet=()=>{
   if(readOnly){setMobileRowId(null);return}
