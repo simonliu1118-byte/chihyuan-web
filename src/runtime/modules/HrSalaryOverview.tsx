@@ -129,7 +129,7 @@ export function HrSalaryOverview({onRaise,refreshToken}:{onRaise:(id:number,name
       rows={shown.map(row=>{const current=todaySalary(row,today),hourly=current?.payment_type==="hourly";return {key:row.id,label:row.name+"薪資紀錄與計薪／投保設定",
        cells:{name:<strong>{row.name}</strong>,kind:!current?<StatusChip tone="warning">未設定</StatusChip>:hourly?"時薪":"月薪",sum:!current?"—":hourly?money(current.base_amount)+"/時":money(total(current)),act:rowActions(row)},
        expanded:expanded.has(row.id),onToggle:()=>toggle(row.id),expansion:<div className="cy-ct-extra">{expansion(row)}</div>};})}/>
-        :<table className="cy-op-table cy-rt cy-rt-list cy-hr-salary-table">
+        :<table className="cy-op-table cy-group-table cy-rt cy-rt-list cy-hr-salary-table">
       <colgroup><col style={{width:EXPAND_COLUMN_WIDTH}}/><col/><col/><col/><col/><col/><col className="cy-hr-salary-mobile-meta"/><col style={{width:rowActionsWidth(2)}}/></colgroup>
       <thead><tr><th aria-label="展開"/><th>員工</th><th>門市・職稱</th><th>計薪</th><th className="num">月薪合計</th><th>生效日</th><th className="cy-hr-salary-mobile-meta">手機摘要</th><th className="cy-hr-salary-actions-head">操作</th></tr></thead>
       {shown.map(row=>{

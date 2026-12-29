@@ -1,12 +1,15 @@
 import type { ErpField } from "../../shared/erp-item-query";
 import {
-  ErpSyncInputError, ERP_WAREHOUSE_SETTING_FIELDS, ITEM_DETAIL_DEFAULT_LIMIT, ITEM_DETAIL_DEFAULT_TIME, ITEM_SYNC_COMPARE_LIMIT,
+  ErpSyncInputError, ERP_WAREHOUSE_SETTING_FIELDS, ITEM_DETAIL_DEFAULT_LIMIT, ITEM_DETAIL_DEFAULT_TIME, ITEM_RECHECK_LIMIT, ITEM_SYNC_COMPARE_LIMIT,
   ITEM_SYNC_FIRST_CODE, ITEM_SYNC_LAST_CODE, ITEM_SYNC_PAGE_LIMIT, erpComparable, erpProfileValue,
   parseErpItemProfile, parseItemSyncTarget, parseWarehouseSettings,
   type ErpItemProfile, type ItemSyncRun, type ItemSyncTarget,
 } from "../../shared/item-erp-sync";
 import { nameTagDetectionStatements } from "./item-name-tags";
+import { foundAgainStatement } from "./erp-missing";
+import { SYNC_UNREADABLE, retryRead, untrustedRead } from "./erp-sync-retry";
 
+const RECHECK_UNREADABLE = "有幾批 ERP 沒有回覆，可以再按一次";
 const RANGE = { codeFrom: ITEM_SYNC_FIRST_CODE, codeTo: ITEM_SYNC_LAST_CODE };
 type Range = typeof RANGE;
 type Run = ItemSyncRun & {work_json: string | null};
@@ -70,12 +73,13 @@ function scaledStorePrice(profile: ErpItemProfile): number | null {
 export async function itemMasterStatements(db: D1Database, profiles: readonly ErpItemProfile[], now: string) {
   const statements: D1PreparedStatement[] = [];
   let added = 0, updated = 0, restored = 0;
-  const writtenNames: string[] = [];
+  const writtenNames: string[] = [], known: number[] = [];
   for (let i=0;i<profiles.length;i+=ITEM_SYNC_COMPARE_LIMIT) {
     const page = profiles.slice(i,i+ITEM_SYNC_COMPARE_LIMIT);
     const stored = await db.prepare(`SELECT id,item_no,name,base_unit,spec,cost,store_price,erp_profile_json,erp_missing_since
       FROM items WHERE item_no IN (${page.map(()=>"?").join(",")})`).bind(...page.map(codeOf)).all<Stored>();
     const byCode = new Map(stored.results.map(row=>[row.item_no,row]));
+    known.push(...stored.results.map(row=>row.id));
     const writes = [];
     for (const incoming of page) {
       const code = codeOf(incoming), old = byCode.get(code);
@@ -121,6 +125,7 @@ export async function itemMasterStatements(db: D1Database, profiles: readonly Er
       WHERE NOT EXISTS(SELECT 1 FROM item_erp_detail_checks c WHERE c.item_id=i.id)`)
       .bind(JSON.stringify(newCodes)));
   }
+  if (known.length) statements.push(foundAgainStatement(db,"ITEM",known));
   // 品名標籤偵測（V0.33.22）：用這批剛寫入的品名，新標籤成待確認並通知；接在商品寫入之後同一批。
   statements.push(...await nameTagDetectionStatements(db, writtenNames, now));
   return {statements, added, updated, restored, read:profiles.length};
@@ -164,13 +169,15 @@ export function batchStatements(db: D1Database, code: string, report: ErpBatchRe
 /** 批號管理代碼不是 N（與公司電腦程式的判斷相同）。 */
 const BATCH_MANAGED = `COALESCE(json_extract(i.erp_profile_json,'$.fields."批號管理".code'),'N')<>'N'`;
 const ROTATABLE = `i.is_active=1 AND length(i.item_no) BETWEEN 1 AND 40 AND i.item_no NOT GLOB '*[^!-~]*' AND instr(i.item_no,char(39))=0`;
-/** 要批號管理的商品每晚全部更新，不佔輪替上限。 */
+/** 批號商品還沒讀過批號，或讀過之後 ERP 資料（含庫存數量）有變動；erp_synced_at 只在有變動時更新。 */
+const BATCH_CHANGED = `(${BATCH_MANAGED} AND (b.item_id IS NULL OR i.erp_synced_at>b.read_at))`;
+/** 有變動的批號商品當晚更新，不佔輪替上限；沒變動的跟其他商品一起輪替（使用者 2026-12-29）。 */
 const batchManagedByAge = (db:D1Database) => db.prepare(`
-  SELECT i.item_no FROM items i JOIN item_erp_detail_checks c ON c.item_id=i.id
-  WHERE ${ROTATABLE} AND ${BATCH_MANAGED} ORDER BY c.attempted_at,c.item_id`).all<{item_no:string}>();
+  SELECT i.item_no FROM items i JOIN item_erp_detail_checks c ON c.item_id=i.id LEFT JOIN item_erp_batches b ON b.item_id=i.id
+  WHERE ${ROTATABLE} AND ${BATCH_CHANGED} ORDER BY c.attempted_at,c.item_id`).all<{item_no:string}>();
 const detailByAge = (db:D1Database,limit:number) => db.prepare(`
   SELECT i.item_no FROM item_erp_detail_checks c INDEXED BY idx_item_erp_detail_rotation
-  JOIN items i ON i.id=c.item_id WHERE ${ROTATABLE} AND NOT ${BATCH_MANAGED}
+  JOIN items i ON i.id=c.item_id LEFT JOIN item_erp_batches b ON b.item_id=i.id WHERE ${ROTATABLE} AND NOT ${BATCH_CHANGED}
   ORDER BY c.attempted_at,c.item_id LIMIT ?`).bind(limit).all<{item_no:string}>();
 
 function queue(db: D1Database, run: string, type: "ITEM_SYNC"|"ITEM_NO", now: string, owner: number|null, target: Range|string, notBefore: string|null=null) {
@@ -195,6 +202,31 @@ export async function startItemSync(db:D1Database, now:string, trigger:"manual"|
     queue(db,id,targets?"ITEM_NO":"ITEM_SYNC",now,owner,targets?.[0]??RANGE),
   ]);
   return result[0].meta.changes===1 ? id : null;
+}
+
+/** 已標成 ERP 已刪除、或還在待確認清單的商品。 */
+const NOT_FOUND_IDS = `SELECT id FROM items WHERE erp_missing_since IS NOT NULL
+  UNION SELECT record_id FROM erp_missing_reviews WHERE entity='ITEM'`;
+export const itemsNotFoundCount = async (db:D1Database) => (await db.prepare(`SELECT COUNT(*) n FROM (${NOT_FOUND_IDS})`).first<{n:number}>())?.n ?? 0;
+
+/**
+ * 只重查查不到的商品（使用者 2026-12-29）：手動按一次全部問完，每批 50 筆依序送，不重跑全部品號。
+ * 當成一次沒有範圍頁的全量同步，直接用品號確認。查得到的自動恢復，還是查不到的維持原狀，可以再按。
+ * work_json 有值就是這種重查。
+ */
+export async function startItemRecheck(db:D1Database, now:string): Promise<"started"|"active"|"none"> {
+  if (await db.prepare("SELECT 1 FROM item_erp_sync_runs WHERE kind='ITEM_SYNC' AND status='running'").first()) return "active";
+  if (!await itemsNotFoundCount(db)) return "none";
+  const id = crypto.randomUUID();
+  const result = await db.batch([
+    db.prepare(`INSERT INTO item_erp_sync_runs(id,kind,trigger_type,started_at,status,work_json)
+      VALUES(?,'ITEM_SYNC','manual',?,'running','{"recheck":true}') ON CONFLICT DO NOTHING`).bind(id,now),
+    db.prepare(`INSERT INTO item_erp_sync_pages(run_id,lower_code,upper_code,codes_json)
+      SELECT r.id,?2,?3,(SELECT json_group_array(id) FROM (${NOT_FOUND_IDS})) FROM item_erp_sync_runs r WHERE r.id=?1`)
+      .bind(id,ITEM_SYNC_FIRST_CODE,ITEM_SYNC_LAST_CODE),
+    ...verifyOrFinish(db,id,now,now,ITEM_RECHECK_LIMIT),
+  ]);
+  return result[0].meta.changes===1 ? "started" : "active";
 }
 
 export async function itemSyncSettings(db:D1Database) {
@@ -251,7 +283,7 @@ export function readSyncPage(body:Record<string,unknown>, expected:ItemSyncTarge
 
 export async function completeItemSyncRun(db:D1Database, id:string, type:"ITEM_SYNC"|"ITEM_NO", code:string,
   targetJson:string|null, status:string, error:string|null, body:Record<string,unknown>, now:string,
-  fields:ErpField[], warehouses:ErpField[][], errorCode:string|null=null, batches?:ErpBatchReport) {
+  fields:ErpField[], warehouses:ErpField[][], errorCode:string|null=null, batches?:ErpBatchReport): Promise<D1PreparedStatement[]> {
   const run = await db.prepare("SELECT * FROM item_erp_sync_runs WHERE id=? AND status='running'").bind(id).first<Run>();
   if (!run) throw new ErpSyncInputError("ERP 同步已結束");
   if (type==="ITEM_NO") {
@@ -290,10 +322,15 @@ export async function completeItemSyncRun(db:D1Database, id:string, type:"ITEM_S
   const target = parseItemSyncTarget(JSON.parse(targetJson??"{}"));
   if (status==="FAILED") return [db.prepare(`UPDATE item_erp_sync_runs SET status='failed',completed_at=?2,error_message=?3 WHERE id=?1`).bind(id,now,error),
     db.prepare("DELETE FROM item_erp_sync_pages WHERE run_id=?").bind(id)];
+  const page = readSyncPage(body,target);
+  const untrusted = untrustedRead(targetJson,page.codes);
+  if (untrusted && !run.work_json) {
+    const again = await retryRead(db,id,targetJson,now);
+    return again ? [again] : completeItemSyncRun(db,id,type,code,targetJson,"FAILED",SYNC_UNREADABLE,body,now,fields,warehouses);
+  }
   if ("codes" in target) {
-    // Retire check (V0.33.2): candidates the range pages did not return are asked for by 品號 before retiring.
+    // Candidates the range pages did not return are asked for once more by 品號 (V0.33.2).
     // ERP's collation can order 品號 with symbols differently from ours, so a page seam may skip one.
-    const page = readSyncPage(body,target);
     const changes = await itemMasterStatements(db,page.profiles,now);
     const returned = new Set(page.codes.map(code=>code.toUpperCase()));
     const absent = target.codes.filter(code=>!returned.has(code.toUpperCase()));
@@ -301,16 +338,20 @@ export async function completeItemSyncRun(db:D1Database, id:string, type:"ITEM_S
       db.prepare(`UPDATE item_erp_sync_runs SET read_count=read_count+?2,added_count=added_count+?3,
         updated_count=updated_count+?4,restored_count=restored_count+?5 WHERE id=?1`)
         .bind(id,changes.read,changes.added,changes.updated,changes.restored),
-      db.prepare(`UPDATE items SET erp_missing_since=?3,erp_synced_at=?3,is_active=0,revision=revision+1,updated_at=?3,updated_by=NULL
-        WHERE item_no IN (SELECT value FROM json_each(?4)) AND id IN (SELECT id FROM (${CANDIDATES}))`)
+      // 重查遇到 ERP 沒回覆的一批：跳過，繼續問下一批，由使用者再按一次。
+      ...(untrusted ? [db.prepare("UPDATE item_erp_sync_runs SET failed_count=failed_count+?2,error_message=?3 WHERE id=?1")
+        .bind(id,absent.length-1,RECHECK_UNREADABLE)] : []),
+      // 不自動標已刪除，列為待確認，由超級管理員決定（使用者 2026-12-29）。已在清單上的不重複計。
+      db.prepare(`INSERT INTO erp_missing_reviews(entity,record_id,missing_since) SELECT DISTINCT 'ITEM',id,?3 FROM (${CANDIDATES})
+        WHERE erp_missing_since IS NULL AND item_no IN (SELECT value FROM json_each(?4)) ON CONFLICT DO NOTHING`)
         .bind(id,run.started_at,now,JSON.stringify(absent)),
       db.prepare("UPDATE item_erp_sync_runs SET retired_count=retired_count+changes() WHERE id=?1").bind(id),
       db.prepare(`UPDATE item_erp_sync_pages SET codes_json=(SELECT json_group_array(c.value) FROM json_each(item_erp_sync_pages.codes_json) c
         WHERE c.value NOT IN (SELECT id FROM items WHERE item_no IN (SELECT value FROM json_each(?2)))) WHERE run_id=?1`)
         .bind(id,JSON.stringify(target.codes)),
-      ...verifyOrFinish(db,id,run.started_at,now)];
+      ...verifyOrFinish(db,id,run.started_at,now,run.work_json ? ITEM_RECHECK_LIMIT : ITEM_SYNC_COMPARE_LIMIT-1)];
   }
-  const page = readSyncPage(body,target), last = page.codes.at(-1);
+  const last = page.codes.at(-1);
   if (page.truncated && (!last || last.toUpperCase()<=target.codeFrom.toUpperCase() || last.toUpperCase()>=target.codeTo.toUpperCase()
     || page.codes.at(-2)?.toUpperCase()===last.toUpperCase())) throw new ErpSyncInputError("ERP 同步接續品號無法前進");
   const first = target.codeFrom===ITEM_SYNC_FIRST_CODE;
@@ -333,23 +374,27 @@ export async function completeItemSyncRun(db:D1Database, id:string, type:"ITEM_S
   return [...result,...verifyOrFinish(db,id,run.started_at,now)];
 }
 
-/** Active items a range page did not return (?1 run, ?2 run start): retire candidates still to confirm. */
-const CANDIDATES = `SELECT i.id,i.item_no FROM item_erp_sync_pages p CROSS JOIN json_each(p.codes_json) candidates
-  JOIN items i ON i.id=candidates.value WHERE p.run_id=?1 AND i.is_active=1
+/** Active items a range page did not return (?1 run, ?2 run start): still to be asked for by 品號. */
+const CANDIDATES = `SELECT i.id,i.item_no,i.erp_missing_since FROM item_erp_sync_pages p CROSS JOIN json_each(p.codes_json) candidates
+  JOIN items i ON i.id=candidates.value WHERE p.run_id=?1 AND (i.is_active=1 OR i.erp_missing_since IS NOT NULL)
     AND (i.erp_synced_at IS NULL OR i.erp_synced_at<=?2) AND NOT EXISTS(
       SELECT 1 FROM item_erp_detail_checks c WHERE c.item_id=i.id AND c.checked_at>?2)`;
 
 /**
- * Nothing is retired from a range sweep alone: up to 100 remaining candidates are queued as one
- * ITEM_SYNC by 品號, and only those ERP then does not return are retired. With none left the run ends.
+ * A range sweep alone proves nothing: up to 99 remaining candidates are queued as one ITEM_SYNC by 品號, and
+ * only those ERP then does not return wait for the Super Admin (erp_missing_reviews). With none left the run ends.
+ * One 品號 the sweep did return goes along as `control`: an answer without it proves nothing (erp-sync-retry.ts).
  */
-function verifyOrFinish(db:D1Database, id:string, startedAt:string, now:string) {
+function verifyOrFinish(db:D1Database, id:string, startedAt:string, now:string, limit=ITEM_SYNC_COMPARE_LIMIT-1) {
   const job = crypto.randomUUID(), expires = new Date(Date.parse(now)+60*60000).toISOString();
   return [
     db.prepare(`INSERT INTO erp_item_queries(id,owner_member_id,item_no,query_type,keyword,status,created_at,expires_at,include_cost,item_sync_run_id)
-      SELECT ?3,NULL,json_extract(codes,'$[0]'),'ITEM_SYNC',json_object('codes',json(codes)),'QUEUED',?4,?5,1,?1
+      SELECT ?3,NULL,json_extract(codes,'$[0]'),'ITEM_SYNC',CASE WHEN control IS NULL THEN json_object('codes',json(codes))
+        ELSE json_object('codes',json_insert(codes,'$[#]',control),'control',control) END,'QUEUED',?4,?5,1,?1
       FROM (SELECT json_group_array(item_no) codes,count(*) n FROM (SELECT DISTINCT item_no FROM (${CANDIDATES})
-        ORDER BY upper(item_no) LIMIT ${ITEM_SYNC_COMPARE_LIMIT}))
+        ORDER BY upper(item_no) LIMIT ${limit})),
+        (SELECT (SELECT item_no FROM items WHERE is_active=1 AND erp_missing_since IS NULL AND erp_profile_json IS NOT NULL
+          AND id NOT IN (SELECT value FROM item_erp_sync_pages p CROSS JOIN json_each(p.codes_json) WHERE p.run_id=?1) ORDER BY id LIMIT 1) control)
       WHERE n>0 AND EXISTS(SELECT 1 FROM item_erp_sync_runs WHERE id=?1 AND status='running')`).bind(id,startedAt,job,now,expires),
     db.prepare(`UPDATE item_erp_sync_runs SET status='succeeded',completed_at=?2 WHERE id=?1 AND status='running'
       AND NOT EXISTS(SELECT 1 FROM erp_item_queries WHERE id=?3)`).bind(id,now,job),

@@ -1,5 +1,5 @@
 import { apiRequest } from "../../api/client";
-import type { FinanceBankOption, FinanceCustomerOption, FinanceSync, PayableList, PayableMarkInput, PayableRow, ReceiptAction, ReceiptDetail, ReceiptInput, ReceiptList, ReceivableList } from "../../../shared/finance";
+import type { FinanceBankOption, FinanceCustomerOption, FinanceSync, DocumentKind, DocumentKindList, DocumentKinds, PayableList, PayableMarkInput, PayableRow, ReceiptAction, ReceiptDetail, ReceiptInput, ReceiptList, ReceivableList } from "../../../shared/finance";
 
 const BASE = "/api/business/finance";
 export const loadReceivables = (signal?: AbortSignal) => apiRequest<ReceivableList>(`${BASE}/receivables`, { signal });
@@ -25,6 +25,9 @@ export const updateReceipt = (id: number, input: ReceiptInput & { revision: numb
   apiRequest<ReceiptDetail>(`${BASE}/receipts/${id}`, { method: "PATCH", body: receiptForm(input, photo) });
 export const actOnReceipt = (id: number, revision: number, action: ReceiptAction, note: string, numbers?: { billNo: string; receiptNo: string }) =>
   apiRequest<ReceiptDetail>(`${BASE}/receipts/${id}/actions`, { method: "POST", json: { revision, action, note, ...numbers } });
+export const loadDocumentKinds = () => apiRequest<DocumentKinds>(`${BASE}/document-kinds`);
+export const saveDocumentKinds = (list: DocumentKindList, rows: DocumentKind[], revision: number) =>
+  apiRequest<DocumentKinds>(`${BASE}/document-kinds`, { method: "PUT", json: { list, rows, revision } });
 export const markReceiptSeen = (id: number) => apiRequest<{ seen: true }>(`${BASE}/receipts/${id}/seen`, { method: "POST" });
 /** 照片要登入才看得到，所以用 fetch 取回再轉成暫時網址；用完要 revoke。 */
 export async function loadReceiptPhoto(id: number): Promise<string> {

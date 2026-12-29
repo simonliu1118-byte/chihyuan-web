@@ -6,6 +6,7 @@ import { taipeiToday } from "../../../../shared/erp-query-history";
 import { IconButton } from "../../../ui/actions/IconButton";
 import { RowActions, RowActionSlot, rowActionsWidth } from "../../../ui/actions/RowActions";
 import { Icons } from "../../../ui/actions/icons";
+import { ListTable } from "../../../ui/data/ListTable";
 import { CompactTable } from "../../../ui/data/CompactTable";
 import { FilterMenu, NO_PERIOD } from "../../../ui/data/FilterMenu";
 import { CycleButton, ListTools } from "../../../ui/data/ListTools";
@@ -96,13 +97,12 @@ export function PayablesTab() {
       rows={visible.map(row => ({ key: row.payableNo, label: row.payableNo, cells: { tick: tick(row), name: row.supplierName, date: formatDate(row.documentDate), amount: amount(row) },
         actions: <><span className="cy-ct-step">{state(row)}</span>{row.mark ? <span className="cy-ct-step">{paid(row)}</span> : null}{actions(row)}</>,
         details: [{ label: "應付單", value: row.payableNo, wide: true }, { label: "廠商", value: row.supplierNo }, { label: "發票", value: row.invoiceNo }, { label: "備註", value: row.mark?.note, wide: true }] }))} />
-      : <div className="cy-op-table-wrap"><table className="cy-op-table cy-finance-table" aria-label="應付帳款">
-        <colgroup>{[38, 82, undefined, 152, 110, 92, 112, 92, 130, undefined, rowActionsWidth(2)].map((width, index) => <col key={index} style={width ? { width } : undefined} />)}</colgroup>
-        <thead><tr><th scope="col" className="cy-finance-center">{tickAll}</th>{HEADS.map((head, index) => <th key={head} scope="col" className={index === 5 ? "cy-num" : [4, 6, 9].includes(index) ? "cy-finance-center" : undefined}>{head}</th>)}</tr></thead>
-        <tbody>{visible.map(row => <tr key={row.payableNo}><td className="cy-finance-center">{tick(row)}</td><td>{row.supplierNo}</td><td>{row.supplierName}</td><td>{row.payableNo}</td><td>{row.invoiceNo || "—"}</td>
-          <td className="cy-finance-center">{formatDate(row.documentDate)}</td><td className="cy-num">{amount(row)}</td><td className="cy-finance-center">{state(row)}</td><td>{paid(row)}</td><td>{row.mark?.note || "—"}</td><td>{actions(row)}</td></tr>)}
+      : <ListTable label="應付帳款" minWidth={1180} widths={[38, 82, undefined, 152, 110, 92, 112, 92, 130, undefined, rowActionsWidth(2)]}
+        heads={[{ key: "on", label: tickAll, align: "center" }, ...HEADS.map((head, index) => ({ key: head, label: head, align: index === 5 ? "right" as const : [4, 6, 9].includes(index) ? "center" as const : undefined }))]}>
+        <tbody>{visible.map(row => <tr key={row.payableNo}><td className="is-center">{tick(row)}</td><td>{row.supplierNo}</td><td>{row.supplierName}</td><td>{row.payableNo}</td><td>{row.invoiceNo || "—"}</td>
+          <td className="is-center">{formatDate(row.documentDate)}</td><td className="cy-num">{amount(row)}</td><td className="is-center">{state(row)}</td><td>{paid(row)}</td><td>{row.mark?.note || "—"}</td><td>{actions(row)}</td></tr>)}
           {rows.length ? null : <tr><td colSpan={HEADS.length + 1}>{empty}</td></tr>}</tbody>
-      </table></div>}
+      </ListTable>}
     <LoadMoreRow auto hasMore={rows.length > shown} loading={false} onMore={() => setShown(count => count + PAGE)} />
     {marking ? <MarkDialog rows={marking} onClose={() => setMarking(null)} onSaved={next => { apply(next, `已標記 ${marking.length} 張`); setMarking(null); }} /> : null}
     {confirmationDialog}
@@ -136,7 +136,7 @@ function MarkDialog({ rows, onClose, onSaved }: { rows: PayableRow[]; onClose: (
       <button type="submit" form="cy-payable-mark" className="cy-op-button primary" disabled={busy}>儲存</button></div>}>
     <FeedbackBanner message={message} tone={tone} />
     <form id="cy-payable-mark" onKeyDown={enterAdvancesFields} onSubmit={event => void submit(event)}>
-      <RecordSheet label="標記付款" editing rows={sheet} />
+      <RecordSheet label="標記付款" editing labels="left" rows={sheet} />
     </form>
   </Dialog>;
 }

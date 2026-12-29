@@ -136,7 +136,7 @@ export function StocktakeGroupedDetail({detail,search,filter,drafts,saving,confl
    label={"刪除批號 "+(r.line.batch||"無")} onClick={()=>onDeleteBatch(r.line)}/>:null;
  if(!groups.length)return <p className="cy-op-empty">目前沒有符合篩選的盤點列。</p>;
  if(!compact)return <div className="cy-stocktake-lines cy-stocktake-desktop-list">
-  <div className="cy-ordering-grid-scroll"><table className={"cy-ordering-grid cy-stocktake-grouped-table cy-stocktake-list-table"+(showBookQty?" cy-stocktake-show-book":"")}>
+  <div className="cy-ordering-grid-scroll"><table className={"cy-ordering-grid cy-group-table cy-stocktake-grouped-table cy-stocktake-list-table"+(showBookQty?" cy-stocktake-show-book":"")}>
    <colgroup><col style={{width:"8%"}}/><col/>{(showBookQty?[12,9,16,11,9,9,4]:[14,9,18,12,9,4]).map((width,i)=><col key={i} style={{width:width+"%"}}/>)}<col style={{width:rowActionsWidth(2)}}/></colgroup>
    <thead><tr><th scope="col">品號</th><th scope="col">品名</th><th scope="col">規格</th><th scope="col">庫別</th><th scope="col">儲位</th>
     <th scope="col">批號</th>{showBookQty?<th scope="col" title="ERP 帳面數量為原始批號合計，不是單一儲位數量">ERP 帳面數量</th>:null}

@@ -1,3 +1,5 @@
+import { foundAgainStatement } from "../item/erp-missing";
+import { SYNC_UNREADABLE, retryRead, untrustedRead } from "../item/erp-sync-retry";
 import type { ErpField } from "../../shared/erp-item-query";
 import { ErpSyncInputError, validItemSyncCode, type ItemSyncTarget } from "../../shared/item-erp-sync";
 import {
@@ -50,6 +52,7 @@ export async function customerMasterStatements(db: D1Database, profiles: readonl
     const stored = await db.prepare(`SELECT id,customer_no,erp_profile_json,erp_synced_at,erp_missing_since FROM customers
       WHERE customer_no IN (${page.map(() => "?").join(",")})`).bind(...page.map(customerCodeOf)).all<Stored>();
     const byCode = new Map(stored.results.map(row => [row.customer_no, row]));
+    if (stored.results.length) statements.push(foundAgainStatement(db, "CUSTOMER", stored.results.map(row => row.id)));
     statements.push(...await duplicateSiteRowStatements(db, page, byCode, now));
     const writes = [];
     for (const profile of page) {
@@ -215,13 +218,13 @@ export function readCustomerSyncPage(body: Record<string, unknown>, expected: It
   return { profiles, codes, truncated: body.truncated };
 }
 
-/** ERP-managed customers a range page did not return (?1 run, ?2 run start): retire candidates still to confirm. */
+/** ERP-managed customers a range page did not return (?1 run, ?2 run start): still to be asked for by code. */
 const CANDIDATES = `SELECT c.id,c.customer_no FROM customer_erp_sync_pages p CROSS JOIN json_each(p.codes_json) candidates
   JOIN customers c ON c.id=candidates.value WHERE p.run_id=?1 AND c.erp_missing_since IS NULL
     AND c.erp_synced_at IS NOT NULL AND c.erp_synced_at<=?2`;
 
 export async function completeCustomerSyncRun(db: D1Database, id: string, targetJson: string|null, status: string,
-  error: string|null, body: Record<string, unknown>, now: string) {
+  error: string|null, body: Record<string, unknown>, now: string): Promise<D1PreparedStatement[]> {
   const run = await db.prepare("SELECT * FROM customer_erp_sync_runs WHERE id=? AND status='running'").bind(id).first<CustomerSyncRun>();
   if (!run) throw new ErpSyncInputError("ERP 客戶同步已結束");
   const target = parseCustomerSyncTarget(JSON.parse(targetJson ?? "{}"));
@@ -231,18 +234,22 @@ export async function completeCustomerSyncRun(db: D1Database, id: string, target
     db.prepare("DELETE FROM customer_erp_sync_pages WHERE run_id=?").bind(id),
   ];
   const page = readCustomerSyncPage(body, target);
+  if (untrustedRead(targetJson, page.codes)) {
+    const again = await retryRead(db, id, targetJson, now);
+    return again ? [again] : completeCustomerSyncRun(db, id, targetJson, "FAILED", SYNC_UNREADABLE, body, now);
+  }
   const counts = (changes: Awaited<ReturnType<typeof customerMasterStatements>>) =>
     db.prepare(`UPDATE customer_erp_sync_runs SET read_count=read_count+?2,added_count=added_count+?3,
       updated_count=updated_count+?4,restored_count=restored_count+?5 WHERE id=?1`)
       .bind(id, changes.read, changes.added, changes.updated, changes.restored);
   if ("codes" in target) {
-    // 退場確認：分頁沒回的候選客戶再用客戶代號問一次，ERP 仍查無才標成 ERP 已刪除。
+    // 分頁沒回的候選客戶再用客戶代號問一次，ERP 仍查無就列為待確認，由超級管理員決定要不要標成已刪除（使用者 2026-12-29）。
     const changes = await customerMasterStatements(db, page.profiles, now);
     const returned = new Set(page.codes.map(code => code.toUpperCase()));
     const absent = target.codes.filter(code => !returned.has(code.toUpperCase()));
     return [...changes.statements, counts(changes),
-      db.prepare(`UPDATE customers SET erp_missing_since=?3,revision=revision+1,updated_at=?3,updated_by=NULL
-        WHERE customer_no IN (SELECT value FROM json_each(?4)) AND id IN (SELECT id FROM (${CANDIDATES}))`)
+      db.prepare(`INSERT INTO erp_missing_reviews(entity,record_id,missing_since) SELECT DISTINCT 'CUSTOMER',id,?3 FROM (${CANDIDATES})
+        WHERE customer_no IN (SELECT value FROM json_each(?4)) ON CONFLICT DO NOTHING`)
         .bind(id, run.started_at, now, JSON.stringify(absent)),
       db.prepare("UPDATE customer_erp_sync_runs SET retired_count=retired_count+changes() WHERE id=?1").bind(id),
       db.prepare(`UPDATE customer_erp_sync_pages SET codes_json=(SELECT json_group_array(c.value) FROM json_each(customer_erp_sync_pages.codes_json) c
@@ -298,14 +305,17 @@ const MAPPED = {
   owner: `(SELECT MIN(id) FROM app_members WHERE employee_no=${erpSalespersonSql(field("業務人員"))} HAVING count(*)=1)`,
 };
 
-/** Up to 100 remaining candidates are asked for by 客戶代號 in one job; with none left the run ends. */
+/** Up to 99 remaining candidates are asked for by 客戶代號 in one job; with none left the run ends. A code the sweep did return goes along as `control` (erp-sync-retry.ts). */
 function verifyOrFinish(db: D1Database, id: string, startedAt: string, now: string) {
   const job = crypto.randomUUID(), expires = new Date(Date.parse(now)+60*60000).toISOString();
   return [
     db.prepare(`INSERT INTO erp_item_queries(id,owner_member_id,item_no,query_type,keyword,status,created_at,expires_at,item_sync_run_id)
-      SELECT ?3,NULL,json_extract(codes,'$[0]'),'CUSTOMER_SYNC',json_object('codes',json(codes)),'QUEUED',?4,?5,?1
+      SELECT ?3,NULL,json_extract(codes,'$[0]'),'CUSTOMER_SYNC',CASE WHEN control IS NULL THEN json_object('codes',json(codes))
+        ELSE json_object('codes',json_insert(codes,'$[#]',control),'control',control) END,'QUEUED',?4,?5,?1
       FROM (SELECT json_group_array(customer_no) codes,count(*) n FROM (SELECT DISTINCT customer_no FROM (${CANDIDATES})
-        ORDER BY upper(customer_no) LIMIT ${CUSTOMER_SYNC_COMPARE_LIMIT}))
+        ORDER BY upper(customer_no) LIMIT ${CUSTOMER_SYNC_COMPARE_LIMIT-1})),
+        (SELECT (SELECT customer_no FROM customers WHERE erp_missing_since IS NULL AND erp_synced_at IS NOT NULL
+          AND id NOT IN (SELECT value FROM customer_erp_sync_pages p CROSS JOIN json_each(p.codes_json) WHERE p.run_id=?1) ORDER BY id LIMIT 1) control)
       WHERE n>0 AND EXISTS(SELECT 1 FROM customer_erp_sync_runs WHERE id=?1 AND status='running')`).bind(id, startedAt, job, now, expires),
     db.prepare(`UPDATE customer_erp_sync_runs SET status='succeeded',completed_at=?2 WHERE id=?1 AND status='running'
       AND NOT EXISTS(SELECT 1 FROM erp_item_queries WHERE id=?3)`).bind(id, now, job),

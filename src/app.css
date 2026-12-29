@@ -385,26 +385,50 @@ tr.cy-row-struck > td::after { content: ""; position: absolute; top: 50%; left: 
 .cy-op-detail-grid span { color: var(--cy-text-muted); font-size: var(--cy-fs-sm); }
 .cy-op-detail-grid strong { font-size: var(--cy-fs-md); font-weight: 500; white-space: pre-wrap; overflow-wrap: anywhere; }
 
-/* ---------- Tables ---------- */
-.cy-op-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-.cy-op-table th, .cy-op-table td { padding: 8px 10px; border-bottom: 1px solid var(--cy-border); text-align: left; vertical-align: top; }
+/* ---------- 表格外觀（使用者 2026-12-29：全站統一，不要變來變去） ----------
+   外框、格線、標題、斑馬紋、滑過、選取的顏色只在這一段決定；模組只能設欄寬、對齊、換行與字級。
+   一般表格 .cy-op-table、清單表格 .cy-ordering-grid（元件 ListTable）、紀錄 .cy-sheet-table.cy-rt 都是同一種樣子。
+   一筆佔好幾列時每筆自成一個 tbody，表格加 .cy-group-table，斑馬紋與滑過以整筆計算。
+   固定住的欄（position: sticky）底色用 var(--cy-row-bg)，才會跟著整列變色。 */
+:root { --cy-row-stripe: color-mix(in srgb, var(--cy-text) 5%, var(--cy-surface)); --cy-row-hover: color-mix(in srgb, var(--cy-accent-soft) 60%, var(--cy-surface)); }
+.cy-op-table { width: 100%; border-collapse: separate; border-spacing: 0; border: 1px solid var(--cy-border); border-radius: var(--cy-radius-sm); background: var(--cy-surface); font-size: var(--cy-fs-md); font-variant-numeric: tabular-nums; }
+.cy-op-table :is(th, td) { padding: 5px 8px; border-right: 1px solid var(--cy-border); border-bottom: 1px solid var(--cy-border); text-align: left; vertical-align: middle; }
 .cy-op-table th { font-size: var(--cy-fs-sm); font-weight: 600; color: var(--cy-text-muted); background: var(--cy-surface-muted); white-space: nowrap; }
-.cy-op-table tbody tr:hover td { background: var(--cy-surface-muted); }
+.cy-op-table tr > :last-child { border-right: 0; }
+.cy-op-table tbody:last-of-type > tr:last-child > td { border-bottom: 0; }
 .cy-op-table .num { text-align: right; }
 .cy-op-table-wrap { max-width: 100%; overflow-x: auto; }
-/* V0.10.14: every general table (not 叫貨／門市／盤點, user 2026-11-03) takes the record-sheet look —
-   outer frame, cell rules, grey header, compact rows — like 備份紀錄 and 修改紀錄. */
-.cy-op-table:not(:where(.cy-ordering-page,.cy-store-page,.cy-store-stocktake) *) {
-  border-collapse: separate; border-spacing: 0; border: 1px solid var(--cy-border); border-radius: var(--cy-radius-sm);
-  background: var(--cy-surface); font-size: var(--cy-fs-md);
-}
-.cy-op-table:not(:where(.cy-ordering-page,.cy-store-page,.cy-store-stocktake) *) :is(th,td) {
-  padding: 5px 8px; border-bottom: 1px solid var(--cy-border); border-right: 1px solid var(--cy-border); vertical-align: middle;
-}
-.cy-op-table:not(:where(.cy-ordering-page,.cy-store-page,.cy-store-stocktake) *) tr > :last-child { border-right: 0; }
-.cy-op-table:not(:where(.cy-ordering-page,.cy-store-page,.cy-store-stocktake) *) tbody:last-of-type > tr:last-child > td { border-bottom: 0; }
-.cy-op-table:not(:where(.cy-ordering-page,.cy-store-page,.cy-store-stocktake) *) th { padding-block: 5px; }
 .cy-op-panel > h3 + :is(.cy-data-toolbar, .cy-op-table-wrap) { margin-top: 10px; }
+
+/* 清單表格：叫貨、門市、財務；元件 src/ui/data/ListTable.tsx。 */
+.cy-ordering-grid-scroll { max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; }
+.cy-ordering-grid { --cy-grid-divider-width:2px; --cy-grid-divider-color:var(--cy-border); table-layout: fixed; border-collapse: separate; border-spacing: 0; min-width: 800px; width: 100%; font-size: var(--cy-fs-md); border: 1px solid var(--cy-border); border-radius: var(--cy-radius-sm); }
+.cy-ordering-grid th,.cy-ordering-grid td { border-bottom: 1px solid var(--cy-border); border-right: 1px solid var(--cy-border); padding: 0; vertical-align: top; }
+.cy-ordering-grid th { padding: 5px 8px; text-align: left; font-size: var(--cy-fs-sm); font-weight: 600; color: var(--cy-text-muted); white-space: nowrap; background: var(--cy-surface-muted); }
+.cy-ordering-grid th:last-child,.cy-ordering-grid td:last-child { border-right: 0; }
+.cy-ordering-grid tbody tr:last-child td { border-bottom: 0; }
+.cy-ordering-grid td:first-child { text-align: center; vertical-align: middle; color: var(--cy-text-muted); font-variant-numeric: tabular-nums; }
+.cy-ordering-grid.cy-list-table { min-width: 0; font-size: var(--cy-fs-sm); }
+.cy-ordering-grid.cy-list-table > * > tr > * { padding: 4px 6px; vertical-align: middle; overflow-wrap: anywhere; }
+.cy-ordering-grid.cy-list-table .is-center { text-align: center; }
+.cy-ordering-grid.cy-list-table :is(.num, .cy-num) { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cy-ordering-grid.cy-list-table > tbody > tr.is-danger > td { background: var(--cy-danger-soft); }
+
+/* 純檢視的表格一律有斑馬紋與滑過變色（使用者 2026-12-29）；填寫用的不加。大陸採購已依刷卡單分色，不套。
+   範圍寫在 :where（不計權重），一筆多列與選取的規則才蓋得過去。 */
+@media (min-width: 821px) {
+  :where(.cy-op-table, .cy-ordering-grid:not([data-kind]:not([data-readonly]), .cy-entry-table), .cy-sheet-table.cy-rt, .cy-customer-card-table, .cy-restock-table, .cy-data-table, .cy-margin-grid, .cy-margin-detail-table):not(.cy-cn-table) > tbody > tr { --cy-row-bg: var(--cy-surface); background: var(--cy-row-bg); }
+  :where(.cy-op-table, .cy-ordering-grid:not([data-kind]:not([data-readonly]), .cy-entry-table), .cy-sheet-table.cy-rt, .cy-customer-card-table, .cy-restock-table, .cy-data-table, .cy-margin-grid, .cy-margin-detail-table):not(.cy-cn-table):not(.cy-group-table) > tbody > tr:nth-child(even of :not(.cy-table-expansion, .cy-change-log-sub, .cy-backup-detail)) { --cy-row-bg: var(--cy-row-stripe); }
+  table.cy-group-table > tbody:nth-of-type(even) > tr { --cy-row-bg: var(--cy-row-stripe); }
+  :where(.cy-op-table, .cy-ordering-grid:not([data-kind]:not([data-readonly]), .cy-entry-table), .cy-sheet-table.cy-rt, .cy-customer-card-table, .cy-restock-table, .cy-data-table, .cy-margin-grid, .cy-margin-detail-table):not(.cy-cn-table):not(.cy-group-table) > tbody > tr:not(.cy-table-expansion, .cy-change-log-sub, .cy-backup-detail):not(:has(> td[colspan]:only-child)):hover,
+  table.cy-group-table > tbody:hover > tr:not(.cy-table-expansion) { --cy-row-bg: var(--cy-row-hover); }
+  :is(.cy-op-table, .cy-ordering-grid, .cy-sheet-table, .cy-customer-card-table) > tbody > tr:is(.active, .is-selected, .open):not(.cy-table-expansion, .cy-change-log-sub, .cy-backup-detail) { --cy-row-bg: var(--cy-accent-soft); }
+  .cy-ordering-grid:not(.cy-group-table, .cy-cn-table) > tbody > tr:focus-within { --cy-row-bg: var(--cy-accent-soft); background: var(--cy-row-bg); }
+}
+/* 手機緊密表格：一筆一個 tbody，展開的內容有自己的底色。 */
+.cy-ct > tbody:nth-of-type(even) { background: var(--cy-row-stripe); }
+.cy-op-table-wrap + .cy-op-table-wrap { margin-top: 12px; }
+.cy-ct-wrap + .cy-ct-wrap { margin-top: 12px; }
 .cy-op-total { margin-top: 12px; font-size: var(--cy-fs-lg); font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
 
 /* ---------- Tabs (one style for every module) ---------- */
@@ -618,8 +642,6 @@ a.cy-op-button, a.cy-button { text-decoration: none; }
 .cy-change-log-table td.cy-change-log-toggle{padding-inline:6px;text-align:center}
 .cy-change-log-toggle .cy-expand-toggle{width:22px}
 .cy-change-log-row{cursor:pointer}
-.cy-change-log-row:hover>td{background:var(--cy-surface-muted)}
-.cy-change-log-row.open>td{background:var(--cy-accent-soft)}
 .cy-change-log-time{font-variant-numeric:tabular-nums}
 .cy-change-log-sub>td{height:auto;background:var(--cy-surface-muted);border-bottom-color:color-mix(in srgb,var(--cy-border) 55%,transparent)}
 .cy-change-log-sub>td:nth-child(-n+4){border-right-color:transparent}

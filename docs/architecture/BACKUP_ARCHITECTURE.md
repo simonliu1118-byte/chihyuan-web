@@ -404,6 +404,8 @@ V0.34.30（0118）：`CURRENT_MIGRATION` 為 `0118_supplier_erp_sync`；新增�
 
 V0.34.48（0123）：`CURRENT_MIGRATION` 為 `0123_item_erp_batches`；新增納入備份的 `item_erp_batches`，舊備份還原後為空，由下次輪替補齊。
 
+V0.35.4（0126）：`CURRENT_MIGRATION` 為 `0126_erp_missing_reviews_finance_settings`；`erp_missing_reviews`、`finance_settings` 都列入備份。
+
 V0.35.3（0125）：`CURRENT_MIGRATION` 為 `0125_receipt_bank_branch`；收款通知多銀行代碼、分行，`hr_bank_directory_lists` 可重建、列在 `EPHEMERAL_TABLES`。
 
 V0.35.0（0124）：`CURRENT_MIGRATION` 為 `0124_finance`。`finance_erp_snapshots`、`finance_receivables`、`finance_payables` 是 ERP 複本，列在 `EPHEMERAL_TABLES`；標記、收款通知與往來紀錄納入備份。通知照片在 R2，不在備份內。

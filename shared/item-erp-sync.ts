@@ -4,6 +4,8 @@ export class ErpSyncInputError extends Error {}
 
 export const ITEM_SYNC_PAGE_LIMIT = 500;
 export const ITEM_SYNC_COMPARE_LIMIT = 100;
+/** 「重查查不到的」分批送，一批幾筆（使用者 2026-12-29）。 */
+export const ITEM_RECHECK_LIMIT = 50;
 export const ITEM_SYNC_FIRST_CODE = "0";
 export const ITEM_SYNC_LAST_CODE = "z".repeat(40);
 export const ITEM_DETAIL_DEFAULT_LIMIT = 300;
@@ -123,6 +125,7 @@ export function erpComparable(key: string, value: ProfileValue | undefined): str
 export interface ItemSyncRun {
   id: string;
   kind: "ITEM_SYNC" | "ITEM_DETAIL_SYNC" | "ITEM_NO";
+  /** 1＝只重查查不到的商品。 */ recheck?: number;
   trigger_type: "scheduled" | "manual" | "single";
   started_at: string;
   completed_at: string | null;

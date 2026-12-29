@@ -1,0 +1,5 @@
+/* ERP 查不到的資料：只有版面，表格用共用樣式。 */
+.cy-erp-missing-bar{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-bottom:10px}
+.cy-erp-missing-bar>span{margin-right:auto}
+.cy-op-table.cy-erp-missing-table{table-layout:fixed;min-width:680px}
+.cy-erp-missing-table :is(th,td):not(:nth-child(4),:nth-child(5)){text-align:center}

@@ -64,6 +64,7 @@ EXPECTED_MIGRATIONS = {
     "0123_item_erp_batches.sql",
     "0124_finance.sql",
     "0125_receipt_bank_branch.sql",
+    "0126_erp_missing_reviews_finance_settings.sql",
 }
 
 

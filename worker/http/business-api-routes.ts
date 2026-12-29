@@ -10,7 +10,7 @@ import { CustomerRelatedService, CustomerRelatedServiceError } from "../customer
 import { DefectService, DefectServiceError } from "../defect/defect-service";
 import { handleItemPhotos } from "../item/item-photos";
 import { ItemService, ItemServiceError } from "../item/item-service";
-import { itemSyncSettings, startItemSync } from "../item/item-erp-sync";
+import { itemsNotFoundCount, itemSyncSettings, startItemRecheck, startItemSync } from "../item/item-erp-sync";
 import { listCategoryGroups, saveCategoryGroup } from "../item/item-category-groups";
 import { ItemNameTagError, listNameTags, saveNameTag } from "../item/item-name-tags";
 import { publicErpProfile, type ItemSyncRun } from "../../shared/item-erp-sync";
@@ -420,22 +420,29 @@ async function handleItems(
       return failure({code:"ACCESS_DENIED",message:"僅管理員可管理 ERP 同步"},requestId,403);
     if (request.method === "GET") {
       const columns = `id,kind,trigger_type,started_at,completed_at,status,read_count,added_count,updated_count,
-        retired_count,restored_count,failed_count,error_message`;
-      const [settings,runs,oldest,latestFull,ongoing] = await Promise.all([
+        retired_count,restored_count,failed_count,error_message,kind='ITEM_SYNC' AND work_json IS NOT NULL AS recheck`;
+      const [settings,runs,oldest,latestFull,ongoing,notFound] = await Promise.all([
         itemSyncSettings(env.DB),
         env.DB.prepare(`SELECT ${columns} FROM item_erp_sync_runs ORDER BY started_at DESC,id DESC LIMIT 50`).all<ItemSyncRun>(),
         env.DB.prepare(`SELECT c.checked_at FROM item_erp_detail_checks c INDEXED BY idx_item_erp_detail_oldest
           JOIN items i ON i.id=c.item_id WHERE i.is_active=1 ORDER BY c.checked_at,c.item_id LIMIT 1`)
           .first<{checked_at:string}>(),
-        env.DB.prepare(`SELECT ${columns} FROM item_erp_sync_runs WHERE kind='ITEM_SYNC' AND status<>'running'
+        env.DB.prepare(`SELECT ${columns} FROM item_erp_sync_runs WHERE kind='ITEM_SYNC' AND status<>'running' AND work_json IS NULL
           ORDER BY started_at DESC,id DESC LIMIT 1`).first<ItemSyncRun>(),
         env.DB.prepare(`SELECT ${columns} FROM item_erp_sync_runs WHERE status='running' ORDER BY started_at DESC,id DESC`).all<ItemSyncRun>(),
+        itemsNotFoundCount(env.DB),
       ]);
       const active=new Set(ongoing.results.map(run=>run.id));
       return success({settings,latestFull,runs:[...ongoing.results,...runs.results.filter(run=>!active.has(run.id))],
-        oldestCheckedAt:oldest?.checked_at||null},requestId);
+        oldestCheckedAt:oldest?.checked_at||null,notFound},requestId);
     }
     if (request.method === "POST") {
+      if (url.searchParams.get("scope")==="missing") {
+        const started = await startItemRecheck(env.DB,context.now);
+        if (started==="started") return success({started:true},requestId,{status:202});
+        return started==="none" ? failure({code:"ITEM_SYNC_NOTHING",message:"沒有 ERP 查不到的商品"},requestId,409)
+          : failure({code:"ITEM_SYNC_ACTIVE",message:"已有商品同步在排隊或執行中"},requestId,409);
+      }
       const id = await startItemSync(env.DB,context.now,"manual",context.actorMemberId);
       if (!id) return failure({code:"ITEM_SYNC_ACTIVE",message:"已有全量商品同步在排隊或執行中"},requestId,409);
       return success({id},requestId,{status:202});

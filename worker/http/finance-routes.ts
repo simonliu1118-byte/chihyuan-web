@@ -1,6 +1,7 @@
 import { checkModuleAccess } from "../auth/app-access";
 import { requireIdentity } from "../auth/guard";
 import { FinanceError } from "../finance/input";
+import { readDocumentKinds, saveDocumentKinds } from "../finance/document-kinds";
 import { clearPayableMarks, markPayables, readPayables } from "../finance/payables";
 import { readFinanceSync, readReceivables, startReceivableRefresh } from "../finance/erp-snapshots";
 import { actOnReceipt, createReceipt, editReceipt, listReceipts, optionalDay, readReceipt, readReceiptForm, receiptPhoto, searchBanks, searchBranches, searchCustomers, seenReceipt, type ReceiptViewer } from "../finance/receipts";
@@ -55,6 +56,13 @@ export async function handleFinanceRoute(request: Request, env: Env, requestId: 
       else if (path === "payables/marks/clear") await clearPayableMarks(db, body, ctx);
       else return failure({ code: "NOT_FOUND", message: "找不到資料" }, requestId, 404);
       return success({ rows: await readPayables(db) }, requestId);
+    }
+    // 財務設定（使用者 2026-12-29）：結帳單、收款單的單別，有對帳權限的人維護。
+    if (path === "document-kinds") {
+      const held = await access("FINANCE_RECONCILE");
+      if (!held.allowed) return denied();
+      if (method === "PUT") return success(await saveDocumentKinds(db, await readJsonObject(request, 32 * 1024), { actor: held.member.id, now, requestId }), requestId);
+      return method === "GET" ? success(await readDocumentKinds(db), requestId) : unsupported();
     }
     if (path !== "customers" && path !== "banks" && path !== "receipts" && !path.startsWith("receipts/")) return failure({ code: "NOT_FOUND", message: "找不到資料" }, requestId, 404);
     const [submit, reconcile, receivable] = await Promise.all([access("FINANCE_RECEIPT_NOTICE"), access("FINANCE_RECONCILE"), access("ERP_RECEIVABLE_QUERY")]);

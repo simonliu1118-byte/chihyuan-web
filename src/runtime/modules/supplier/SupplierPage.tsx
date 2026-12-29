@@ -308,7 +308,7 @@ function ErpSupplierSection({ supplier }: { supplier: SupplierDetail }) {
 
 const status = { running: "同步中", succeeded: "完成", failed: "失敗" } as const;
 const tones = { running: "info", succeeded: "success", failed: "danger" } as const;
-const summary = (run: SupplierSyncRun) => [["讀取", run.read_count], ["新增", run.added_count], ["更新", run.updated_count], ["ERP 已刪除", run.retired_count],
+const summary = (run: SupplierSyncRun) => [["讀取", run.read_count], ["新增", run.added_count], ["更新", run.updated_count], ["ERP 查不到", run.retired_count],
   ["恢復", run.restored_count], ["失敗", run.failed_count]].filter(([label, n]) => label === "讀取" || Number(n) > 0)
   .map(([label, n]) => label + " " + n).join("・");
 

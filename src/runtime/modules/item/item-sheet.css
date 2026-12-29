@@ -126,7 +126,9 @@
 .cy-item-sync-card p{margin:0;font-size:var(--cy-fs-sm)}
 .cy-item-sync-card-head{display:flex;align-items:center;gap:8px}
 .cy-item-sync-card-head h3{margin:0;font-size:var(--cy-fs-md)}
-.cy-item-sync-card-head .cy-op-button{margin-left:auto;white-space:nowrap}
+.cy-item-sync-card-head{flex-wrap:wrap}
+.cy-item-sync-card-head .cy-op-button{white-space:nowrap}
+.cy-item-sync-card-head :not(.cy-op-button)+.cy-op-button{margin-left:auto}
 .cy-item-sync-error{color:var(--cy-danger)}
 .cy-item-sync-history>summary{cursor:pointer;font-size:var(--cy-fs-sm);padding:4px 0}
 .cy-sync-history-table{table-layout:fixed;font-size:var(--cy-fs-sm)}

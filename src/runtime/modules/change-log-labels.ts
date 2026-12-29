@@ -4,7 +4,7 @@ import { codeLabels, hiddenFields, moreFields, repairBefore, ruleNames, settingA
 import type { AuditEvent } from "../api/settings-audit-client";
 
 const entityNames: Record<string,string> = {
-  hr_bonus:"獎金發放",finance_receipt:"收款通知",finance_payable:"應付帳款",
+  hr_bonus:"獎金發放",finance_receipt:"收款通知",finance_payable:"應付帳款",finance_setting:"財務設定",
   customer:"客戶",supplier:"供應商",customer_visit:"拜訪紀錄",customer_item_quote:"報價紀錄",customer_frequent_item:"常用商品",
   item:"商品",item_margin_rules:"平台費用與優惠",defect:"瑕疵",sales_work_order:"銷售工單",outsourcing_order:"代工單",
   outsourcing:"代工單",contractor:"協力廠商",contractor_price:"代工單價",bom_recipe:"材料清單",
@@ -28,6 +28,9 @@ export const actionLabels: Record<string,string> = {
   "finance_receipt.created":"新增收款通知","finance_receipt.updated":"修改收款通知","finance_receipt.remind":"提醒業務","finance_receipt.reply":"回覆會計",
   "finance_receipt.reconcile":"收款對帳","finance_receipt.clear":"票據兌現","finance_receipt.bounce":"票據跳票","finance_receipt.close":"跳票結案",
   "finance_receipt.undo":"收款通知回上一步","finance_receipt.withdraw":"撤回收款通知",
+  "finance_setting.updated":"修改財務設定",
+  "item.erp_missing_kept":"ERP 查不到，保留商品","item.erp_missing_deleted":"標為 ERP 已刪除","item.erp_missing_restored":"復原誤標的 ERP 已刪除","customer.erp_missing_kept":"ERP 查不到，保留客戶","customer.erp_missing_deleted":"標為 ERP 已刪除",
+  "supplier.erp_missing_kept":"ERP 查不到，保留供應商","supplier.erp_missing_deleted":"標為 ERP 已刪除",
   "finance_payable.taipei_paid":"標記台北代付","finance_payable.planned":"標記付款方式","finance_payable.unmarked":"取消付款標記",
   "store_equipment.created":"新增出機紀錄","store_equipment.updated":"修改出機紀錄","store_maintenance.updated":"修改維護紀錄",
   "store_monthly.settings_updated":"修改月度待辦設定","store_order.auto_ordered":"叫貨單送出自動登記已叫貨","store_order.ordering_linked":"門市訂購加入叫貨單","store_order.ordering_unlinked":"門市訂購移出叫貨單","store_repair.print_settings_updated":"修改維修單列印設定",

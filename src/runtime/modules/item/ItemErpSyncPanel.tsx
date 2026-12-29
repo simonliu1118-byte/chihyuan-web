@@ -13,13 +13,14 @@ import { SETTINGS_SAVED_EVENT } from "../settings-events";
 
 const PATH = "/api/business/items/erp-sync";
 type Settings = { detailLimit:number; detailTime:string };
-type Snapshot = { settings:Settings; runs:ItemSyncRun[]; oldestCheckedAt:string|null; latestFull:ItemSyncRun|null };
+type Snapshot = { settings:Settings; runs:ItemSyncRun[]; oldestCheckedAt:string|null; latestFull:ItemSyncRun|null; notFound:number };
 const status = {running:"同步中",succeeded:"完成",failed:"失敗"} as const;
 const tone = {running:"info",succeeded:"success",failed:"danger"} as const;
 const kinds = {ITEM_SYNC:"全量同步",ITEM_DETAIL_SYNC:"庫別輪替",ITEM_NO:"單筆"} as const;
 const sources = {manual:"手動",scheduled:"排程",single:"單筆"} as const;
 /** Only the counts that happened, so a run reads 「讀取 3000・新增 6・更新 37」 in a 560px dialog (user 2026-12-09). */
-const summary = (run:ItemSyncRun) => [["讀取",run.read_count],["新增",run.added_count],["更新",run.updated_count],["ERP 已刪除",run.retired_count],
+const kindOf = (run:ItemSyncRun) => run.recheck ? "重查查不到的" : kinds[run.kind];
+const summary = (run:ItemSyncRun) => [["讀取",run.read_count],["新增",run.added_count],["更新",run.updated_count],["ERP 查不到", run.retired_count],
   ["恢復",run.restored_count],["失敗",run.failed_count]].filter(([label,count])=>label==="讀取"||Number(count)>0).map(([label,count])=>label+" "+count).join("・");
 
 /** 商品設定 › ERP 同步 (V0.33.1): moved out of the item list toolbar into the module settings dialog. */
@@ -27,7 +28,7 @@ export function ItemErpSyncPanel({footerHost,onDirtyChange}:{footerHost?:HTMLEle
   const formId = useId();
   const [snapshot,setSnapshot] = useState<Snapshot|null>(null);
   const [draft,setDraft] = useState<Settings|null>(null);
-  const [busy,setBusy] = useState<"start"|"save"|null>(null);
+  const [busy,setBusy] = useState<"start"|"recheck"|"save"|null>(null);
   const [message,setMessage] = useState("");
   const [epoch,setEpoch] = useState(0);
   const running = snapshot?.runs.some(run=>run.kind==="ITEM_SYNC"&&run.status==="running") ?? false;
@@ -53,12 +54,13 @@ export function ItemErpSyncPanel({footerHost,onDirtyChange}:{footerHost?:HTMLEle
   const dirty = !!snapshot && !!draft && (draft.detailTime!==snapshot.settings.detailTime || draft.detailLimit!==snapshot.settings.detailLimit);
   useEffect(()=>{onDirtyChange?.(dirty);return ()=>onDirtyChange?.(false)},[dirty,onDirtyChange]);
 
-  async function submit(action:"start"|"save") {
-    if (busy || (action==="start" && running)) return;
+  async function submit(action:"start"|"recheck"|"save") {
+    if (busy || (action!=="save" && running)) return;
     setBusy(action);
     setMessage("");
     try {
       if (action==="start") await apiRequest(PATH,{method:"POST"});
+      else if (action==="recheck") await apiRequest(PATH+"?scope=missing",{method:"POST"});
       else {
         const settings = await apiRequest<Settings>(PATH,{method:"PUT",json:draft});
         setDraft(settings);
@@ -84,10 +86,12 @@ export function ItemErpSyncPanel({footerHost,onDirtyChange}:{footerHost?:HTMLEle
     {!snapshot||!draft?<Loading/>:<div className="cy-item-sync">
       <section className="cy-item-sync-card">
         <div className="cy-item-sync-card-head">
-          <h3>全量同步（單頭）</h3>
+          <h3>{fullRun?.recheck?"重查查不到的商品":"全量同步（單頭）"}</h3>
           {fullRun?<StatusChip tone={tone[fullRun.status]}>{status[fullRun.status]}</StatusChip>:null}
+          {snapshot.notFound?<button type="button" className="cy-op-button compact" disabled={running||!!busy}
+            aria-busy={busy==="recheck"||undefined} onClick={()=>void submit("recheck")}>只重查查不到的（{snapshot.notFound}）</button>:null}
           <button type="button" className="cy-op-button compact" disabled={running||!!busy}
-            aria-busy={running||busy==="start"||undefined} onClick={()=>void submit("start")}>全系統立即同步</button>
+            aria-busy={running&&!fullRun?.recheck||busy==="start"||undefined} onClick={()=>void submit("start")}>全系統立即同步</button>
         </div>
         <p>{fullRun?runLine(fullRun):"尚未同步"}</p>
         {fullRun?.error_message?<p className="cy-item-sync-error">{fullRun.error_message}</p>:null}
@@ -107,7 +111,7 @@ export function ItemErpSyncPanel({footerHost,onDirtyChange}:{footerHost?:HTMLEle
         </form>
         <p>{detailRun?runLine(detailRun):"尚未輪替"}　最舊資料 <span className="cy-nowrap">{formatDate(snapshot.oldestCheckedAt)}</span></p>
       </section>
-      <ErpSyncHistory rows={history.map(run => ({ id: run.id, startedAt: run.started_at, kind: kinds[run.kind], manual: run.trigger_type === "manual", status: run.status,
+      <ErpSyncHistory rows={history.map(run => ({ id: run.id, startedAt: run.started_at, kind: kindOf(run), manual: run.trigger_type === "manual", status: run.status,
         result: (run.status === "running" ? "已讀取 " + run.read_count + " 筆" : summary(run)) + (run.error_message ? "・" + run.error_message : "") }))} />
     </div>}
     {snapshot&&draft?footerHost?createPortal(save,footerHost):<div className="cy-op-form-footer">{save}</div>:null}

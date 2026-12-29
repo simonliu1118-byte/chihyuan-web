@@ -53,7 +53,7 @@ export function ItemHistoryDialog({ itemNo, onClose, onRefreshed }: { itemNo: st
         : <>
           {history.truncated ? <p className="cy-notice cy-notice-warning">共 {history.total} 筆，只顯示最新 2,000 筆，請縮小日期範圍。</p>
             : <p>共 {history.total} 筆</p>}
-          <ErpQueryRows key={result.id} label="歷史異動" tableMode="shared" columns={history.columns} rows={history.rows} phoneColumns={[0, 4, 5, 6]}
+          <ErpQueryRows key={result.id} label="歷史異動" columns={history.columns} rows={history.rows} phoneColumns={[0, 4, 5, 6]}
             columnWidths={["104px", "226px", "64px", "104px", "72px", "88px", "auto"]} numericColumns={[5]} />
         </>}
     </div> : null}

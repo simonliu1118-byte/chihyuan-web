@@ -6,9 +6,10 @@ import { AuditService } from "../audit/audit-service";
 import { inspectJpeg, JpegUploadError } from "../files/jpeg-upload";
 import {
   FINANCE_NOTE_LIMIT, FINANCE_PHOTO_BYTES, FINANCE_PHOTO_SIDE, nextReceiptStatus, PAYMENT_METHODS, RECEIPT_LIST_LIMIT, RECEIPT_OPEN_STATUSES,
-  type CheckBank, type FinanceBankOption, type FinanceCustomerOption, type PaymentMethod, type ReceiptAction, type ReceiptDetail, type ReceiptList, type ReceiptNotice, type ReceiptStatus,
-  ERP_BILL_KINDS, ERP_RECEIPT_KINDS, normalizeErpNumbers,
+  type CheckBank, type DocumentKind, type FinanceBankOption, type FinanceCustomerOption, type PaymentMethod, type ReceiptAction, type ReceiptDetail, type ReceiptList, type ReceiptNotice, type ReceiptStatus,
+  checkErpNumbers, splitErpNumbers,
 } from "../../shared/finance";
+import { readDocumentKinds } from "./document-kinds";
 import { day, FinanceError, oneOf, optionalDay, text } from "./input";
 
 /** 目前這個人能做什麼：submit＝收款通知、reconcile＝對帳、receivable＝看得到未收款。 */
@@ -111,7 +112,7 @@ async function fields(db: D1Database, body: Record<string, unknown>) {
   const check = method === "CHECK";
   return { customerId: customer.id, customerNo: customer.customer_no ?? "", customerName: customer.short_name, method, amount,
     receivedDate: day(body.receivedDate, method === "TRANSFER" ? "匯款日期" : "收款日期"), accountTail: tail,
-    checkNo: check ? text(body.checkNo, "票號", 40, true) : "", ...await checkBank(db, check ? body : {}),
+    checkNo: check ? text(body.checkNo, "支票號碼", 40, true) : "", ...await checkBank(db, check ? body : {}),
     dueDate: check ? day(body.dueDate, "到期日") : null, note: text(body.note, "備註", FINANCE_NOTE_LIMIT) };
 }
 async function photo(value: unknown) {
@@ -188,7 +189,8 @@ export async function editReceipt(db: D1Database, bucket: R2Bucket | undefined, 
 /** 沒有送單號（舊畫面）就保留原值；原值不重新檢查。 */
 function erpNumbers(value: unknown, old: string, label: string, kinds: readonly string[]) {
   if (value === undefined || value === old) return old;
-  try { return normalizeErpNumbers(text(value, label, 300), label, kinds); }
+  // 原本就有的單號，單別後來停用也照樣留著。
+  try { return checkErpNumbers(text(value, label, 300), label, [...kinds, ...splitErpNumbers(old).map(number => number.split("-")[0])]); }
   catch (error) { if (error instanceof FinanceError) throw error; throw new FinanceError((error as Error).message); }
 }
 export async function actOnReceipt(db: D1Database, id: number, body: Record<string, unknown>, ctx: Context) {
@@ -200,7 +202,9 @@ export async function actOnReceipt(db: D1Database, id: number, body: Record<stri
   if (!status) throw new FinanceError("目前的狀態不能做這個操作", "RECEIPT_STATE", 409);
   const required = action === "remind" ? "提醒內容" : action === "reply" ? "回覆內容" : action === "close" ? "處理結果" : null;
   const message = text(body.note, required ?? "說明", FINANCE_NOTE_LIMIT, required !== null);
-  const numbers = action === "reconcile" || action === "clear" ? { billNo: erpNumbers(body.billNo, old.bill_no, "結帳單號", ERP_BILL_KINDS), receiptNo: erpNumbers(body.receiptNo, old.receipt_no, "收款單號", ERP_RECEIPT_KINDS) } : null;
+  const kinds = action === "reconcile" || action === "clear" ? await readDocumentKinds(db) : null;
+  const usable = (list: DocumentKind[]) => list.filter(kind => kind.isActive).map(kind => kind.code);
+  const numbers = kinds ? { billNo: erpNumbers(body.billNo, old.bill_no, "結帳單號", usable(kinds.bill)), receiptNo: erpNumbers(body.receiptNo, old.receipt_no, "收款單號", usable(kinds.receipt)) } : null;
   const changed = numbers && (numbers.billNo !== old.bill_no || numbers.receiptNo !== old.receipt_no);
   const attention = action === "remind" ? "REMINDED" : action === "reply" ? "REPLIED" : action === "undo" ? old.attention : null;
   const unread = action === "remind" || action === "bounce" ? 1 : owner ? 0 : old.owner_unread;

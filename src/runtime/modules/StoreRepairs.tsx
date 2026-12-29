@@ -137,7 +137,7 @@ export function StoreRepairs(){
      {label:"電話",wide:true,value:r.mobile||r.phone?<span className="cy-ct-list">{r.mobile?<PhoneText value={r.mobile} kind="auto"/>:null}{r.phone?<PhoneText value={r.phone} kind="auto"/>:null}</span>:null},{label:"LINE",value:r.lineName},{label:"故障狀況",wide:true,value:r.fault},
      ...steps.filter(m=>m.content&&!m.next&&!m.active).map(m=>({label:m.label,value:<span className={"cy-ct-step"+m.tone}>{m.content}</span>}))],
     belowId:"repair-history-"+r.id,below:history===r.id?<StoreOperationHistory key={revision} path={"/repairs/"+r.id+"/history"} layout="chain" onError={reportError}/>:undefined}})}/>:
-  <div className="cy-ordering-grid-scroll"><table className="cy-ordering-grid cy-store-workflow-table cy-repair-list">
+  <div className="cy-ordering-grid-scroll"><table className="cy-ordering-grid cy-group-table cy-store-workflow-table cy-repair-list">
    {/* Designed widths (user 2026-11-04): fixed for short values, 故障狀況 takes the rest; 檢測狀況 follows 檢測; 照片 and the two print buttons (維修單, 維修資訊卡) sit before 操作. */}
    <colgroup>
     {[44,76,86,162,110,60,146,99].map((width,index)=><col key={LIST_HEADINGS[index]} style={{width}}/>)}<col/>

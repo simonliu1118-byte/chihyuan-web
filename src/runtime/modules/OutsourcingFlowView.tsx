@@ -171,16 +171,16 @@ export function OrderDetail(p:OrderDetailProps){
       {issuesOpen?(order.issues.length?compact?<CompactTable label="發料紀錄" columns={[{key:"date",label:"日期",width:50},{key:"no",label:"品號",width:62},{key:"name",label:"料件"},{key:"qty",label:"數量",width:72,align:"right"},{key:"ops",label:"操作",width:44,align:"center"}]}
         rows={order.issues.map(r=>({key:r.id,label:formatDate(r.issued_date)+" 發料",struck:!!r.cancelled_at,cells:{date:shortDate(r.issued_date),ops:issueAction(r)},lines:r.items.map(it=>({no:it.item_no,name:it.name,qty:qtyText(it.quantity)+" "+it.unit})),
           actions:r.cancelled_at||r.note?<span className="cy-ct-note">{[r.cancelled_at?"已取消":"",r.note].filter(Boolean).join("・")}</span>:undefined}))}/>
-        :<div className="cy-op-table-wrap"><table className="cy-op-table cy-rt cy-out-table" aria-label="發料紀錄">
+        :<div className="cy-op-table-wrap"><table className="cy-op-table cy-group-table cy-rt cy-out-table" aria-label="發料紀錄">
         <colgroup><col span={5}/><col style={{width:rowActionsWidth(1)}}/></colgroup>
         <thead><tr><th>日期</th><th>品號</th><th>料件</th><th className="is-number">數量</th><th>備註</th><th className="is-center">操作</th></tr></thead>
-        <tbody>{order.issues.flatMap(r=>r.items.map((it,k)=><tr key={r.id+"-"+it.id} className={r.cancelled_at?"cy-row-struck":undefined}>
+        {order.issues.map(r=><tbody key={r.id}>{r.items.map((it,k)=><tr key={r.id+"-"+it.id} className={r.cancelled_at?"cy-row-struck":undefined}>
           {k===0||compact?<td rowSpan={compact?undefined:r.items.length} data-label="日期" className="cy-nowrap">{formatDate(r.issued_date)}</td>:null}
           <td data-label="品號" className="cy-mono">{it.item_no}</td><td data-label="料件" data-priority="title">{it.name}</td>
           <td data-label="數量" className="is-number">{qtyText(it.quantity)} {it.unit}</td>
           {k===0||compact?<><td rowSpan={compact?undefined:r.items.length} data-label="備註">{r.cancelled_at?"已取消":r.note??""}</td>
             <td rowSpan={compact?undefined:r.items.length} data-label="操作" className="is-center">{issueAction(r)}</td></>:null}
-        </tr>))}</tbody></table></div>:<p className="cy-op-empty">尚未發料。</p>):null}
+        </tr>)}</tbody>)}</table></div>:<p className="cy-op-empty">尚未發料。</p>):null}
     </section>
   </div>;
 }

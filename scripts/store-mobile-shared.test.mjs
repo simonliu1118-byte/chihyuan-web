@@ -14,10 +14,10 @@ test("store lists use the shared CompactTable on phones and never the one-card-p
  for(const [name,source,count] of [["order",order,2],["repairs",repairs,1],["equipment",equipment,1],["records",records,2],["stocktake",inventory,2]]){
   assert.equal(source.match(/<CompactTable /g)?.length,count,name);assert.doesNotMatch(source,/cy-rt[ "]/,name);assert.match(source,/useCompactLayout\(\)/,name);
  }
- assert.match(order,/cy-ordering-grid cy-store-workflow-table/);
- assert.match(order,/cy-ordering-grid cy-store-blacklist-table/);
- assert.match(repairs,/cy-ordering-grid cy-store-workflow-table cy-repair-list/);
- assert.match(equipment,/cy-ordering-grid cy-store-workflow-table cy-equipment-list/);
+ assert.match(order,/cy-ordering-grid cy-group-table cy-store-workflow-table/);
+ assert.match(order,/cy-ordering-grid cy-group-table cy-store-blacklist-table/);
+ assert.match(repairs,/cy-ordering-grid cy-group-table cy-store-workflow-table cy-repair-list/);
+ assert.match(equipment,/cy-ordering-grid cy-group-table cy-store-workflow-table cy-equipment-list/);
  assert.match(order,/data-label="客戶姓名" data-priority="title"/);
  assert.match(repairs,/data-label="客戶編號\/姓名" data-priority="title"/);
  assert.match(order,/data-label="處理狀態" data-priority="title"/);

@@ -78,7 +78,6 @@
 .cy-out-inspection-table, .cy-out-stockin-table { min-width: 0; }
 .cy-out-inspection-table th, .cy-out-stockin-table th { white-space: normal; line-height: 1.3; vertical-align: middle; }
 .cy-out-inspection-table td:first-child, .cy-out-stockin-table td:first-child { text-align: left; color: var(--cy-text); }
-.cy-out-inspection-table tbody tr:nth-child(even), .cy-out-stockin-table tbody tr:nth-child(even) { background: transparent; }
 .cy-out-inspection-table td:first-child { padding: 6px 8px; line-height: 1.35; }
 .cy-out-stockin-table td:not(:has(> .cy-f-cell)) { padding: 6px 8px; }
 .cy-out-remain { font-variant-numeric: tabular-nums; }
