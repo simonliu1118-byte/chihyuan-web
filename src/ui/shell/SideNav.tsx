@@ -15,6 +15,8 @@ export interface SideNavProps {
   activeKey?: string;
   onHome?: () => void;
   onNavigate?: (item: NavigationItem) => void;
+  /** ✓ of a sortable group: its item keys in the new order. */
+  onReorder?: (group: string, keys: string[]) => void;
 }
 
 /** The module is served by the Worker at runtime (CYID via IDENTITY), so the bundler must not resolve it. Loaded once. */
@@ -41,13 +43,13 @@ const NAV_ID = "cy-side-nav";
 /** ≡ of the phone top bar (hidden on desktop by the component). */
 export function SideNavToggle() { return <cy-nav-toggle for={NAV_ID} />; }
 
-export function SideNav({ appName, subtitle, navigation, activeKey, onHome, onNavigate }: SideNavProps) {
+export function SideNav({ appName, subtitle, navigation, activeKey, onHome, onNavigate, onReorder }: SideNavProps) {
   const ref = useRef<SideNavElement>(null);
   const preference = useThemePreference();
   const items = navigation.flatMap(group => group.items);
   // Handlers change every render; the element keeps one set of listeners that reads the latest ones.
-  const latest = useRef({ items, onHome, onNavigate });
-  latest.current = { items, onHome, onNavigate };
+  const latest = useRef({ items, onHome, onNavigate, onReorder });
+  latest.current = { items, onHome, onNavigate, onReorder };
   useEffect(() => { void loadSideNav(); }, []);
 
   useEffect(() => {
@@ -60,16 +62,25 @@ export function SideNav({ appName, subtitle, navigation, activeKey, onHome, onNa
       latest.current.onNavigate(item);
     };
     const home = (event: Event) => { event.preventDefault(); latest.current.onHome?.(); };
+    const reorder = (event: Event) => {
+      const { group, keys } = (event as CustomEvent<{ group: string; keys: string[] }>).detail;
+      latest.current.onReorder?.(group, keys);
+    };
     element.addEventListener("cy-nav-select", select);
     element.addEventListener("cy-nav-home", home);
-    return () => { element.removeEventListener("cy-nav-select", select); element.removeEventListener("cy-nav-home", home); };
+    element.addEventListener("cy-nav-reorder", reorder);
+    return () => {
+      element.removeEventListener("cy-nav-select", select);
+      element.removeEventListener("cy-nav-home", home);
+      element.removeEventListener("cy-nav-reorder", reorder);
+    };
   }, []);
 
   // Set imperatively: React would treat an object value as a string attribute until the element is defined.
   useLayoutEffect(() => {
     const element = ref.current;
     if (!element) return;
-    element.groups = navigation.map(group => ({ label: group.label, items: group.items.map(item => ({
+    element.groups = navigation.map(group => ({ key: group.key, label: group.label, sortable: group.sortable, items: group.items.map(item => ({
       key: item.key, label: item.label, href: item.href, title: item.description, disabled: item.disabled, external: item.external,
       iconSrc: item.iconSrc, icon: navigationIcon(item.key),
     })) }));

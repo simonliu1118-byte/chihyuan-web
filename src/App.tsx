@@ -5,6 +5,7 @@ import { ApiClientError, apiRequest } from "./api/client";
 import { usageRatio, type D1UsageReport } from "../shared/cloudflare-usage";
 import { QUARTERLY_REMINDER_RECHECK_MS, taiwanQuarter, type QuarterlyRehearsalReminder } from "../shared/backup-quarterly";
 import { checkModuleAccess } from "./access/module-access-client";
+import { orderNavigation, useNavigationOrder } from "./runtime/navigation/navigation-order";
 import { AuthGate } from "./auth/AuthGate";
 import type { AuthSession, WorkspaceRole } from "./auth/auth-client";
 import { SharedIdentityPage } from "./identity/SharedIdentityPage";
@@ -89,7 +90,7 @@ const baseNavigation: readonly NavigationGroup[] = [
     ],
   },
   {
-    key: "business", label: "業務模組",
+    key: "business", label: "業務模組", sortable: true,
     items: [
       { key: "customers", label: "客戶", href: "#customers" },
       { key: "items", label: "商品", href: "#items" },
@@ -274,6 +275,8 @@ function OperationalApp({
     [moduleAccess],
   );
 
+  const [businessOrder, saveBusinessOrder] = useNavigationOrder(session.user.employeeId,
+    useCallback((error: unknown) => notify(`目錄順序沒有儲存：${messageOf(error)}`, "danger"), [notify]));
   const navigation = useMemo<readonly NavigationGroup[]>(() => {
     const erp = baseNavigation.find(group => group.key === "erp-query")!;
     const business = baseNavigation.find(group => group.key === "business")!;
@@ -288,11 +291,11 @@ function OperationalApp({
         : session.user.workspaceRole === "ADMIN" || session.user.workspaceRole === "SUPER_ADMIN");
     return [
       { ...erp, items: erpItems },
-      { ...business, items: businessItems },
+      { ...business, items: orderNavigation(businessItems, businessOrder) },
       { ...administration, items: adminItems },
       programsNavigation(webApps),
     ];
-  }, [allowedModules, session.user.workspaceRole,hrCorrectionAccess,webApps]);
+  }, [allowedModules, session.user.workspaceRole,hrCorrectionAccess,webApps,businessOrder]);
 
   useEffect(() => {
     const handleHashChange = () => {
@@ -514,6 +517,7 @@ function OperationalApp({
       activeNavigationKey={route==="defects"?"items":route}
       onHome={()=>navigate("home")}
        onNavigate={item => navigate(item.key)}
+       onReorderNavigation={(_group, keys) => saveBusinessOrder(keys)}
        notifications={<><ConnectionIndicator/><NotificationBell isSuperAdmin={session.user.workspaceRole==="SUPER_ADMIN"} onNavigate={navigate} priceDesk={priceDeskLink(verifiedProgramCatalog.programs, webAppsLoaded ? webApps : null)}/></>}
       account={<AccountMenu displayName={session.user.displayName}
         role={session.user.workspaceRole} roleLabel={accountPermissionLabel(session.user.workspaceRole)} compact={compact}

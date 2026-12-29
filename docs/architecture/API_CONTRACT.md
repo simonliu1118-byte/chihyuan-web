@@ -823,3 +823,8 @@ Settings creates may omit `code` (lookups, work-log types/categories/platforms):
 | `GET /api/business/{kind}/list/parts/{n}?version=` | 第 n 段；版本已被取代時回 409 `LIST_VERSION_CHANGED`，畫面重新拿一次 |
 
 伺服器比對變動時往前多抓 5 分鐘，避免寫入時間早於上次檢查的列被漏掉。`GET /api/business/items/lookups?listOptions=0` 不計算分類與使用中的標籤（改由清單算出）。原本的 `GET /api/business/{kind}` 搜尋保留，供清單載入失敗時與其他畫面使用。
+
+## V0.35.13 左邊目錄順序
+
+- `GET /api/navigation-order`：登入者自己的「業務模組」順序 `{ keys: string[] }`，沒設過為空陣列。
+- `PUT /api/navigation-order`：`{ keys }`，最多 40 個不重複的模組鍵；整份取代。只存本人的，不需要模組權限，也不給任何權限，不記異動。

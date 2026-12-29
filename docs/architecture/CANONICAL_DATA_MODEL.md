@@ -832,6 +832,8 @@ V0.33.16（0098）人事月結：`hr_month_closes(store_id,month)`（`closed_at`
 
 `0131_erp_sync_schedules.sql`（V0.35.12）：`erp_sync_schedules(kind PK, start_time, updated_at, updated_by)` 存客戶、供應商、未收款、應付帳款、商品全量的每天開始時間，沒有列就用程式預設；庫別輪替的時間與個數仍在商品同步設定。`erp_sync_times` 每次同步結束記一筆實際起訖，保留 90 天，給時間估計用。同版起，叫貨草稿與尚未確認班表的自動儲存不寫 `audit_events`；送出時記一筆品項數、數量、備註。
 
+`0132_member_navigation_orders.sql`（V0.35.13）：`member_navigation_orders(member_id PK, business_keys_json, updated_at)` 存每個人左邊目錄「業務模組」的順序；沒有紀錄用預設順序。只影響顯示，不給權限，不記異動。
+
 `0130_customer_erp_codes.sql`（V0.35.11）：沒有客戶使用時刪除 `regions` 的 `CYX`；新增 `erp_salesperson_codes(code PK, name, member_id→app_members ON DELETE CASCADE, updated_at, updated_by)`，`name` 與 `member_id` 必填其中一個。沒有種子，資料由 客戶設定 › 業務代號 維護。
 
 `0124_finance.sql`（V0.35.0）：`finance_erp_snapshots`（兩種 ERP 複本的更新狀況）、`finance_receivables`（一位客戶一列）、`finance_payables`（一張應付單一列）是可重做的 ERP 複本；`finance_payable_marks`、`finance_receipt_notices`、`finance_receipt_events` 是人工資料。`app_member_module_access` 加三個財務權限代碼。規則見 `FINANCE_MODULE_CONTRACT.md`。

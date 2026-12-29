@@ -41,6 +41,7 @@ EXPECTED_TABLES = {
     "store_blacklist_operations",
     "ordering_sources",
     "ordering_user_preferences",
+    "member_navigation_orders",
     "ordering_orders",
     "ordering_lines",
     "ordering_receipts",

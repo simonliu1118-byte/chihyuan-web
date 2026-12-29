@@ -13,6 +13,7 @@ import { handleApplicationOrderRoute } from "./http/application-order-routes";
 import { handleAuthRoute, type IdentityRuntimeEnv } from "./http/auth-routes";
 import { handleIdentityManagementRoute } from "./http/identity-management-routes";
 import { handleModuleAccessRoute } from "./http/module-access-routes";
+import { handleNavigationOrderRoute } from "./http/navigation-order-routes";
 import { groupManagedSystemAccess } from "./http/module-access-group-routes";
 import { handleCyInvoiceRecoveryRoute, type CyInvoiceRecoveryEnv } from "./http/cyinvoice-recovery-routes";
 import { handleBusinessApiRoute } from "./http/business-api-routes";
@@ -101,6 +102,9 @@ async function routeRequest(request: Request, env: Env, url: URL,ctx?:ExecutionC
 
   const moduleAccessResponse = await handleModuleAccessRoute(request, env, requestId);
   if (moduleAccessResponse) return moduleAccessResponse;
+
+  const navigationOrderResponse = await handleNavigationOrderRoute(request, env, requestId);
+  if (navigationOrderResponse) return navigationOrderResponse;
 
   const programResponse = await handleProgramCatalogRoute(request, env, requestId);
   if (programResponse) return programResponse;
