@@ -2,7 +2,7 @@ import {CompactTable} from "../../../ui/data/CompactTable";
 import {useCompactLayout} from "../../../ui/foundation/useCompactLayout";
 import { useState, type ReactNode } from "react";
 import {ITEM_FEE_CATEGORY_PLATFORMS,type ItemPlatformFeeSelection} from '../../../../shared/item-platform-fee-categories';
-import type {ItemDetail,ItemCostTaxMode,ItemUnitConversionInput,ItemWholesalePrice,ItemOnlinePrice,ItemWebPlatform} from "../../../../shared/item";
+import type {ItemDetail,ItemCostTaxMode,ItemUnitConversionInput,ItemWholesalePrice,ItemOnlinePrice,ItemWebPlatform,ItemVendorCode} from "../../../../shared/item";
 import { ERP_PROFILE_GROUPS, erpProfileValue } from "../../../../shared/item-erp-sync";
 import {RecordSheet,type SheetCell,type SheetRow} from "../../../ui/forms/RecordSheet";
 import {formatDate,formatDateTime} from "../../../ui/foundation/format";
@@ -12,6 +12,7 @@ import {Field} from "../../../ui/forms/Field";
 import {IconButton} from "../../../ui/actions/IconButton";
 import {Icons} from "../../../ui/actions/icons";
 import {ItemConversionDialog} from "./ItemConversionDialog";
+import {ItemVendorCodes,ItemVendorCodesEditor} from "./ItemVendorCodes";
 import {GroupedNumber} from "../../../ui/primitives/GroupedNumber";
 import "./item-sheet.css";
 import "./item-photo.css";
@@ -24,6 +25,7 @@ export interface ItemSheetDraft {
  wholesalePrices:ItemWholesalePrice[];
  onlinePrices:ItemOnlinePrice[];
  platformFeeCategories:ItemPlatformFeeSelection[];
+ vendorCodes?:ItemVendorCode[];
 }
 type ErpKey=keyof NonNullable<ItemDetail["erpProfile"]>["fields"];
 
@@ -286,6 +288,9 @@ export function ItemSheet({item,draft,editing,busy,photoBox,photoEditor,canViewC
      {net}
      {costRows.length?<div className="cy-item-card cost"><div className="cy-item-card-head">進價與成本</div>{costRows}</div>:null}
     </div>
+   </section>
+   <section aria-label="廠商品號"><h3 className="cy-item-section-title">廠商品號</h3>
+    {editing?<ItemVendorCodesEditor rows={draft!.vendorCodes??[]} busy={busy} onChange={next=>onPatch({vendorCodes:next})}/>:<ItemVendorCodes rows={item.vendorCodes??[]}/>}
    </section>
    <details className="cy-item-erp-more">
      <summary>更多 ERP 資料</summary>

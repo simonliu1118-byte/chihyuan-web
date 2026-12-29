@@ -6,15 +6,16 @@ import {pathToFileURL} from 'node:url';
 const folder=mkdtempSync('node_modules/.margin-ui-');
 const stubs={
  react:'export const useSyncExternalStore=(s,get,server)=>server();export const cloneElement=(node,props)=>({...node,props:{...node.props,...props}});export const isValidElement=node=>!!node?.props;export const useState=(...a)=>globalThis.marginHost.useState(...a);export const useEffect=(...a)=>globalThis.marginHost.useEffect(...a);export const useLayoutEffect=()=>{};export const useId=()=>0;export const useRef=()=>({current:null});',
- '../../api/item-runtime-client':'export const loadItemMargin=(...a)=>globalThis.marginLoad(...a);',
+ '../../api/item-runtime-client':'export const loadItemMargin=(...a)=>globalThis.marginLoad(...a);export const loadItemVendorSources=async()=>[];',
  '../../../ui/feedback/FeedbackProvider':'export const FeedbackBanner=()=>null;export const useFeedbackMessage=()=>[null,()=>{},()=>{},"danger"];',
 };
-let ItemMarginPanel,ItemSheet,OnlineMarginTables,activityFeeText;
+let ItemVendorCodesEditor,filledVendorCodes,ItemMarginPanel,ItemSheet,OnlineMarginTables,activityFeeText;
 try{
- await build({entryPoints:['src/runtime/modules/item/ItemMarginPanel.tsx','src/runtime/modules/item/ItemSheet.tsx','src/runtime/modules/item/OnlineMarginTables.tsx'],outdir:folder,bundle:true,platform:'node',format:'esm',outExtension:{'.js':'.mjs'},packages:'external',loader:{'.css':'empty'},plugins:[{name:'margin-ui-boundaries',setup(b){b.onResolve({filter:/.*/},a=>a.path in stubs?{path:a.path,namespace:'stub'}:undefined);b.onLoad({filter:/.*/,namespace:'stub'},a=>({contents:stubs[a.path]}));}}]});
+ await build({entryPoints:['src/runtime/modules/item/ItemMarginPanel.tsx','src/runtime/modules/item/ItemSheet.tsx','src/runtime/modules/item/OnlineMarginTables.tsx','src/runtime/modules/item/ItemVendorCodes.tsx'],outdir:folder,bundle:true,platform:'node',format:'esm',outExtension:{'.js':'.mjs'},packages:'external',loader:{'.css':'empty'},plugins:[{name:'margin-ui-boundaries',setup(b){b.onResolve({filter:/.*/},a=>a.path in stubs?{path:a.path,namespace:'stub'}:undefined);b.onLoad({filter:/.*/,namespace:'stub'},a=>({contents:stubs[a.path]}));}}]});
  ({ItemMarginPanel}=await import(pathToFileURL(process.cwd()+'/'+folder+'/ItemMarginPanel.mjs')));
  ({ItemSheet}=await import(pathToFileURL(process.cwd()+'/'+folder+'/ItemSheet.mjs')));
  ({OnlineMarginTables,activityFeeText}=await import(pathToFileURL(process.cwd()+'/'+folder+'/OnlineMarginTables.mjs')));
+  ({ItemVendorCodesEditor,filledVendorCodes}=await import(pathToFileURL(process.cwd()+'/'+folder+'/ItemVendorCodes.mjs')));
 }finally{rmSync(folder,{recursive:true,force:true})}
 const walk=n=>Array.isArray(n)?n.flatMap(walk):!n||typeof n!=='object'?[]:[n,...walk(n.props?.children)];
 const result=(id,revision=1)=>({itemId:id,revision,baseUnit:'個',originalCost:'100',costTaxMode:'exclusive',payment:'105.00',inputTax:'5.00',netCost:'100.00',costStatus:null,rows:[]});
@@ -184,4 +185,21 @@ test("毛利計算說明：小標加條列，內文一般字重",()=>{
  const ui=readFileSync("src/runtime/modules/item/ItemMarginPanel.tsx","utf8"),css=readFileSync("src/runtime/modules/item/item-margin.css","utf8");
  for(const h of ["計算前提","實體通路","網路平台","出貨方式","折扣與優惠券"])assert.match(ui,new RegExp("<h4>"+h));
  assert.match(css,/\.cy-margin-help\{font-weight:400/);
+});
+
+test('廠商品號 editor: a vendor already used cannot be picked twice, a stopped one stays listed, blank rows are not sent',()=>{
+ const sources=[{id:1,name:'示範甲'},{id:2,name:'示範乙'}];let calls=0,changed;
+ globalThis.marginHost={useState:initial=>[calls++===0?sources:initial,()=>{}],useEffect:()=>{}};
+ try{
+  const rows=[{sourceId:1,sourceName:'示範甲',code:'C1',name:''},{sourceId:9,sourceName:'已停止廠商',code:'C9',name:''}];
+  const tree=walk(ItemVendorCodesEditor({rows,busy:false,onChange:next=>{changed=next}}));
+  const selects=tree.filter(n=>n.type==='select'),names=n=>walk(n).filter(o=>o.type==='option').map(o=>flat(o));
+  assert.deepEqual(names(selects[0]),['請選擇','示範甲','示範乙']);
+  assert.deepEqual(names(selects[1]),['請選擇','已停止廠商','示範乙']);
+  selects[1].props.onChange({target:{value:'2'}});assert.deepEqual(changed[1],{sourceId:2,sourceName:'示範乙',code:'C9',name:''});
+  tree.filter(n=>n.type==='input')[1].props.onChange({target:{value:'廠商叫法'}});assert.equal(changed[0].name,'廠商叫法');
+  tree.find(n=>n.props?.label==='移除廠商').props.onClick();assert.deepEqual(changed.map(r=>r.sourceId),[9]);
+  tree.find(n=>n.type==='button').props.onClick();assert.equal(changed.length,3);
+  assert.deepEqual(filledVendorCodes([...rows,changed[2]]).map(r=>r.sourceId),[1,9]);
+ }finally{delete globalThis.marginHost}
 });

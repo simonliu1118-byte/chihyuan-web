@@ -34,6 +34,7 @@ export interface NormalizedItemProfile {
   unitConversions: readonly NormalizedItemUnitConversion[];
   wholesalePrices: readonly {condition:string;unit:string;priceScaled4:number;sortOrder:number}[] | null;
   onlinePrices: readonly {platformId:number;priceScaled4:number}[] | null;
+  vendorCodes: readonly {sourceId:number;code:string;name:string}[] | null;
 }
 
 export interface NormalizedCreateItemRequest extends NormalizedItemProfile {
@@ -237,6 +238,28 @@ function normalizeOnline(input: Record<string,unknown>,errors:Record<string,stri
  });
 }
 
+function normalizeVendorCodes(input: Record<string,unknown>,errors:Record<string,string>):NormalizedItemProfile["vendorCodes"] {
+ const raw=input.vendorCodes;if(raw==null)return null;
+ if(!Array.isArray(raw)||raw.length>100){errors.vendorCodes="廠商品號格式錯誤";return []}
+ const used=new Set<number>();
+ return raw.map((value,index)=>{
+  const row=(value&&typeof value==="object"&&!Array.isArray(value)?value:{}) as Record<string,unknown>;
+  const key="vendorCodes."+index,sourceId=Number(row.sourceId);
+  const text=(field:"code"|"name",label:string)=>{
+   const entry=typeof row[field]==="string"?(row[field] as string).trim():"";
+   if(row[field]!=null&&typeof row[field]!=="string")errors[key+"."+field]=label+"必須是文字";
+   else if(entry.length>200)errors[key+"."+field]=label+"最多 200 字";
+   return entry;
+  };
+  if(!Number.isSafeInteger(sourceId)||sourceId<=0)errors[key+".sourceId"]="請選擇廠商";
+  else if(used.has(sourceId))errors[key+".sourceId"]="同一家廠商不可重複";
+  used.add(sourceId);
+  const code=text("code","廠商品號"),name=text("name","廠商品名");
+  if(!code&&!name)errors[key+".code"]="請填廠商品號或廠商品名";
+  return {sourceId,code,name};
+ });
+}
+
 function normalizeFeeSelections(input: Record<string,unknown>, errors:Record<string,string>):readonly ItemPlatformFeeSelection[]|null {
  const raw=input.platformFeeCategories;if(raw==null)return null;
  if(!Array.isArray(raw)||raw.length>2){errors.platformFeeCategories='品類選擇格式錯誤';return []}
@@ -270,6 +293,7 @@ function normalizeProfile(raw: unknown, preservedCost?: PreservedItemCost): Norm
   const unitConversions = normalizeUnitConversions(input, baseUnit, errors);
   const wholesalePrices=normalizeWholesale(input,errors);
   const onlinePrices=normalizeOnline(input,errors);
+  const vendorCodes=normalizeVendorCodes(input,errors);
   const platformFeeCategories=normalizeFeeSelections(input,errors);
 
   if (Object.keys(errors).length > 0) throw new FieldValidationError(errors);
@@ -287,6 +311,7 @@ function normalizeProfile(raw: unknown, preservedCost?: PreservedItemCost): Norm
     unitConversions,
     wholesalePrices,
     onlinePrices,
+    vendorCodes,
     platformFeeCategories,
   };
 }

@@ -874,6 +874,8 @@ ERP 查不到與財務設定（V0.35.4，0126）：`erp_missing_reviews(entity I
 
 跳票處理（V0.35.5，0127）：`finance_receipt_notices.bounce_count` 跳票次數、`replaces_id` 補收的是哪一張跳票；往來紀錄動作 `represent` 為重新提示。
 
+商品 × 廠商對照（V0.35.7，0128）：`item_vendor_codes` 一個商品在一個叫貨來源最多一組；`vendor_item_code` 廠商品號、`vendor_item_name` 廠商品名（各 200 字內，至少填一個）。
+
 票據銀行（V0.35.3，0125）：`finance_receipt_notices.bank` 簡稱、`bank_code`、`branch`、`branch_code`、`receipt_no`；`hr_bank_directory_lists(bank_code, bank_name, branch_count, options_json)`。
 
 財務（V0.35.0，0124）：`finance_erp_snapshots(kind PK, fetched_at, query_id, requested_at, error_message)`；`finance_receivables(customer_code PK, customer_name, unpaid, bills_json)`；`finance_payables(payable_no PK, supplier_no, supplier_name, document_date, invoice_no, amount)`；`finance_payable_marks(payable_no PK, mark, method, paid_date, note, 標記當時的單據欄位與 amount, marked_at, marked_by)`；`finance_receipt_notices`（`method` TRANSFER／CHECK／CASH，`status` PENDING／RECONCILED／AWAITING／CLEARED／BOUNCED／CLOSED／WITHDRAWN，`attention` REMINDED／REPLIED，`owner_unread`，`revision`）；`finance_receipt_events(notice_id, action, status_to, body, member_id, occurred_at)`。

@@ -29,6 +29,8 @@ const detail={...summary,createdAt:stamp,erpSyncedAt:stamp,erpLatestSuccessfulSy
   unitConversions:[{id:1,fromUnit:"箱",toUnit:"盒",quantity:"12",sortOrder:0}],platformFeeCategories:[{platformId:1,categoryId:"c1"}],
   wholesalePrices:[{unit:"箱",price:"2400",sortOrder:0},{unit:"盒",price:"110",sortOrder:1}],
   onlinePrices:[{platformId:1,price:"139"},{platformId:2,price:"145"}],
+  vendorCodes:[{sourceId:1,sourceName:"示範廠商甲",code:"C001",name:"透氣紙膠帶 1 吋（12 入）"},{sourceId:2,sourceName:"示範廠商乙",code:"P502",name:""},
+    {sourceId:3,sourceName:"名稱比較長的示範廠商丙",code:"KS-2026-000123",name:"醫療用透氣膠帶加長型，廠商自己的品名寫得很長時換行的樣子"}],
 };
 const platforms=[{id:1,name:"蝦皮",sortOrder:1,isActive:true,updatedAt:stamp,feeCategories:[{id:"c1",name:"保健"}]},
   {id:2,name:"MO店+",sortOrder:2,isActive:true,updatedAt:stamp,feeCategories:[{id:"m1",name:"3C 配件"}]},
@@ -74,7 +76,7 @@ mkdirSync(out,{recursive:true});
 const browser=await chromium.launch(process.env.CY_CHROME?{executablePath:process.env.CY_CHROME}:{});
 try{
   for(const width of [1440,390]){
-    const page=await browser.newPage({viewport:{width,height:width===1440?1000:844},locale:"zh-TW",timezoneId:"Asia/Taipei"});
+    const page=await browser.newPage({viewport:{width,height:width===1440?1000:844},deviceScaleFactor:Number(process.env.SCALE??1),locale:"zh-TW",timezoneId:"Asia/Taipei"});
     page.setDefaultTimeout(7000);
     const errors=[];page.on("pageerror",e=>errors.push(e.message));
     await page.route("**/*",async route=>{
@@ -88,6 +90,7 @@ try{
         case "/api/business/items/1": data=detail; break;
         case "/api/business/items/lookups": data={itemCategories:[],erpCategories:[{code:"D01",name:"示範分類"}]}; break;
         case "/api/business/items/platforms": data=platforms; break;
+        case "/api/business/items/vendor-sources": data=[{id:1,name:"示範廠商甲"},{id:2,name:"示範廠商乙"},{id:3,name:"名稱比較長的示範廠商丙"},{id:4,name:"示範廠商丁"}]; break;
         case "/api/admin/settings": data={departments:[],customerCategories:[],customerStatuses:[],regions:[],itemCategories:[],
           itemPlatforms:platforms.map(p=>({id:p.id,code:"",name:p.name,sortOrder:p.sortOrder,isActive:true,updatedAt:stamp})),appTags:[],
           workLogCategories:[],workLogPlatforms:[],workLogScoringRows:[],workLogScoringConfig:null}; break;
@@ -120,6 +123,8 @@ try{
     const cards=page.locator(".cy-item-cards");
     await cards.scrollIntoViewIfNeeded();
     await take("price-view",cards);
+    const vendors=page.locator('section[aria-label="廠商品號"]');
+    await take("vendors-view",vendors);
     const area=page.locator('section[aria-label="商品毛利分析"]');
     await area.screenshot({path:`${out}/margin-${width}.png`,animations:"disabled"});console.log(width,"margin-cards");
     await page.getByRole("button",{name:"修改網站欄位",exact:true}).click();
@@ -129,6 +134,10 @@ try{
     await take("detail-top-edit");
     await cards.scrollIntoViewIfNeeded();
     await take("price-edit",cards);
+    await vendors.getByRole("button",{name:"＋ 廠商"}).click();
+    await vendors.getByRole("combobox",{name:"廠商 4"}).selectOption({label:"示範廠商丁"});
+    await vendors.getByRole("textbox",{name:"廠商品號 4"}).fill("D-88");
+    await take("vendors-edit",vendors);
     await page.mouse.wheel(0,900);await page.waitForTimeout(300);
     await page.screenshot({path:`${out}/scrolled-edit-${width}.png`,animations:"disabled"});
     await page.evaluate(()=>scrollTo(0,0));

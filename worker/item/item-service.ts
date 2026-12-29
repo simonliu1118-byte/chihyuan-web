@@ -13,6 +13,7 @@ import type {
 import { FieldValidationError } from "../validation/fields";
 import { ItemPersistence, type ItemMutationContext } from "./item-persistence";
 import { ItemRepository } from "./item-repository";
+import { itemVendorSources } from "./item-vendor-codes";
 import { erpProfileValue } from "../../shared/item-erp-sync";
 import {
   normalizeChangeItemNumberRequest,
@@ -217,6 +218,11 @@ export class ItemService {
       });
     }
     await this.validatePlatforms(input.onlinePrices,current.onlinePrices.map(p=>p.platformId));
+    if(input.vendorCodes?.length){
+      // 停止叫貨的廠商，原本就有的那一組可以留著，不能新加。
+      const allowed=new Set([...(await itemVendorSources(this.db)).map(row=>row.id),...(current.vendorCodes??[]).map(row=>row.sourceId)]);
+      if(input.vendorCodes.some(row=>!allowed.has(row.sourceId)))throw new FieldValidationError({vendorCodes:"廠商不存在或已停止叫貨，請重新選擇"});
+    }
     await this.validateFeeSelections(input.platformFeeCategories);
     return input;
   }

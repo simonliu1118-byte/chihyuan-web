@@ -87,6 +87,24 @@
 .cy-item-wtable td.ops{text-align:center}
 .cy-item-wtable td:nth-child(3) input{text-align:right}
 .cy-item-wholesale-add{padding:6px 10px}
+/* 廠商品號（V0.35.7）：廠商｜廠商品號｜廠商品名，查看與修改同樣的欄寬。 */
+.cy-item-vendors{table-layout:fixed}
+.cy-item-vendors th:nth-child(1){width:180px}.cy-item-vendors th:nth-child(2){width:240px}
+.cy-item-vendors td{overflow-wrap:anywhere}
+.cy-item-vendor-edit{border:1px solid var(--cy-border);border-radius:var(--cy-radius-md);overflow:hidden}
+.cy-item-wtable.vendors th:nth-child(1){width:180px}.cy-item-wtable.vendors th:nth-child(2){width:240px}.cy-item-wtable.vendors th:nth-child(3){width:auto}
+.cy-item-wtable.vendors td:nth-child(3) input{text-align:left}
+/* 手機修改：一家廠商兩行，品名自己一行才看得完整。 */
+@media(max-width:820px){
+ .cy-item-wtable.vendors,.cy-item-wtable.vendors :is(thead,tbody){display:block}
+ .cy-item-wtable.vendors tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 40px}
+ .cy-item-wtable.vendors :is(th,td){box-sizing:border-box;width:auto;height:auto;min-height:32px;display:flex;align-items:center}
+ .cy-item-wtable.vendors td>*{flex:1;min-width:0}
+ .cy-item-wtable.vendors :is(th,td):nth-child(3){order:4;grid-column:1/-1;border-right:0}
+ .cy-item-wtable.vendors td.ops{justify-content:center}.cy-item-wtable.vendors td.ops>*{flex:none}
+ .cy-item-wtable.vendors tbody tr{border-bottom:2px solid var(--cy-border)}
+ .cy-item-wtable.vendors tbody td:nth-child(3){border-bottom:0}
+}
 .cy-sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 /* 網路價 (V0.33.39): 平台｜售價｜品類 in view and edit; same 32px rows and cell borders as 售價; the platform column sizes to its name. */
 .cy-item-ptable{width:100%;border-collapse:collapse;font-size:var(--cy-fs-md)}

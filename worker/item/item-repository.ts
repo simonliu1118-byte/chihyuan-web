@@ -1,3 +1,4 @@
+import { itemVendorCodesStatement } from "./item-vendor-codes";
 import { formatScaled4 } from "../../shared/fixed-point";
 import { ITEM_ERP_DELETED, ITEM_NAME_TAG_NONE } from "../../shared/item-name-tag";
 import type {
@@ -9,6 +10,7 @@ import type {
   ItemSearchQuery,
   ItemSummary,
   ItemUnitConversion,
+  ItemVendorCode,
   ItemWebPlatform,
   ItemPriceHistoryRecord,
 } from "../../shared/item";
@@ -260,7 +262,7 @@ export class ItemRepository {
   /** Website edits only: ERP sync keeps its history in ERP and writes no 修改紀錄 (user 2026-12-09). */
   async listPriceHistory(itemId:number):Promise<readonly ItemPriceHistoryRecord[]> {
     const result=await this.db.prepare(`SELECT id,action,occurred_at,before_json,after_json FROM audit_events
-      WHERE entity_type='item' AND entity_key=?1 AND action='item.price.changed'
+      WHERE entity_type='item' AND entity_key=?1 AND action IN ('item.price.changed','item.vendor_codes_changed')
       ORDER BY id DESC LIMIT 100`)
       .bind(String(itemId)).all<{id:number;action:string;occurred_at:string;before_json:string|null;after_json:string|null}>();
     return (result.results??[]).map(row=>({
@@ -289,6 +291,7 @@ export class ItemRepository {
         last_count_date,last_in_date,last_out_date,read_at
         FROM item_erp_warehouses WHERE item_id=? ORDER BY warehouse_code`).bind(itemId),
       this.db.prepare("SELECT rows_json,read_at FROM item_erp_batches WHERE item_id=?").bind(itemId),
+      itemVendorCodesStatement(this.db, itemId),
     ]);
 
     const master = (results[0]?.results?.[0] ?? null) as ItemDetailRow | null;
@@ -306,6 +309,7 @@ export class ItemRepository {
       erpLatestSuccessfulSyncAt:master.latest_sync_at,
       erpWarehouses:(results[5]?.results??[]) as unknown as NonNullable<ItemDetail["erpWarehouses"]>,
       erpBatches: batches ? { readAt: batches.read_at, rows: JSON.parse(batches.rows_json) as ItemErpBatch[] } : null,
+      vendorCodes: (results[7]?.results ?? []) as unknown as ItemVendorCode[],
       createdAt: master.created_at,
       wholesalePrices: ((results[2]?.results??[]) as {condition:string;unit:string;price:number;sort_order:number}[]).map(row=>({condition:row.condition,unit:row.unit,price:formatScaled4(row.price),sortOrder:row.sort_order})),
       onlinePrices: ((results[3]?.results??[]) as {platform_id:number;price:number}[]).map(row=>({platformId:row.platform_id,price:formatScaled4(row.price)})),

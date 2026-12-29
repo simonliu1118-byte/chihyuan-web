@@ -663,3 +663,84 @@ test("品號以商品資料為準；商品沒有的才用銷貨資料；沒建�
   assert.equal(sql.prepare("SELECT base_unit u FROM items WHERE id=?").get(id).u,"盒","叫貨的單位不會改到商品");
  }finally{sql.close()}
 });
+
+const vendorRow=(sql,no,source)=>{const row=sql.prepare("SELECT vendor_item_code code,vendor_item_name name FROM item_vendor_codes c JOIN items i ON i.id=c.item_id WHERE i.item_no=? AND c.source_id=?").get(no,source);return row&&{...row}};
+const memoryRow=(sql,type,key,source)=>{const row=sql.prepare("SELECT vendor_item_code code,vendor_item_name name FROM ordering_vendor_items WHERE key_type=? AND item_key=? AND source_id=?").get(type,key,source);return row&&{...row}};
+const insertItem=(sql,no,name)=>{sql.prepare("INSERT INTO items(id,item_no,name,base_unit,created_at,updated_at) VALUES((SELECT COALESCE(MAX(id),0)+1 FROM items),?,?,?,?,?)").run(no,name,"個","2026-12-30T00:00:00Z","2026-12-30T00:00:00Z");return sql.prepare("SELECT id FROM items WHERE item_no=?").get(no).id};
+test("0128 moves remembered vendor codes onto known items and leaves the rest where they were",()=>{
+ const sql=new DatabaseSync(":memory:");sql.exec("PRAGMA foreign_keys=ON");
+ const files=readdirSync(new URL("../migrations/",import.meta.url)).filter(f=>f.endsWith(".sql")).sort(),run=f=>sql.exec(readFileSync(new URL("../migrations/"+f,import.meta.url),"utf8"));
+ try{
+  for(const f of files)if(f<"0128")run(f);
+  sql.prepare("INSERT INTO ordering_sources(id,name,kind,conditions,sort_order,created_at,updated_at) VALUES(1,'示範廠商','VENDOR','',0,'t','t')").run();
+  insertItem(sql,"T001","示範商品");
+  const add=sql.prepare("INSERT INTO ordering_vendor_items(source_id,key_type,item_key,vendor_item_code,vendor_item_name,updated_at) VALUES(1,?,?,?,?,'t')");
+  add.run("CODE","T001","C001","廠商品名甲");add.run("CODE","T999","C999","");add.run("NAME","示範商品","N001","");
+  for(const f of files)if(f>="0128")run(f);
+  assert.deepEqual(vendorRow(sql,"T001",1),{code:"C001",name:"廠商品名甲"});
+  assert.equal(memoryRow(sql,"CODE","T001",1),undefined);
+  assert.deepEqual(memoryRow(sql,"CODE","T999",1),{code:"C999",name:""},"not in items yet");
+  assert.deepEqual(memoryRow(sql,"NAME","示範商品",1),{code:"N001",name:""},"same name is never merged by itself");
+ }finally{sql.close()}
+});
+test("vendor codes typed while ordering are kept on the item, and an uncatalogued item brings its own when it gets a 品號",async()=>{
+ const {sql,call}=fixture();try{
+  const vendor=(await call("/sources")).body.data.find(x=>x.name==="永全").id;
+  insertItem(sql,"T001","示範商品甲");insertItem(sql,"T002","示範商品乙");
+  let o=(await call("/orders","POST",{sourceId:vendor})).body.data;
+  const save=async(line,lineId,final=true)=>{const r=await call("/orders/"+o.id+"/lines","POST",{expectedVersion:o.version,line,lineId,final});assert.equal(r.status,200,JSON.stringify(r.body));o=r.body.data;return o.lines.find(l=>l.id===o.savedLineId)};
+  const first=await save({itemCode:"T001",vendorItemCode:"C001",quantityText:"1"});
+  assert.deepEqual(vendorRow(sql,"T001",vendor),{code:"C001",name:""});assert.equal(memoryRow(sql,"CODE","T001",vendor),undefined);
+  await save({vendorItemName:"廠商叫法"},first.id);
+  assert.deepEqual(vendorRow(sql,"T001",vendor),{code:"C001",name:"廠商叫法"},"filling one field keeps the other");
+  await save({vendorItemCode:""},first.id);
+  assert.deepEqual(vendorRow(sql,"T001",vendor),{code:"C001",name:"廠商叫法"},"clearing one line forgets nothing");
+  const again=await save({itemCode:"T001",quantityText:"2"});
+  assert.equal(again.vendorItemCode,"C001");assert.equal(again.vendorItemName,"廠商叫法");
+  // 沒品號的新品：用品名記，填上品號時帶到商品底下；品號邊打邊存也不會掉。
+  const fresh=await save({itemName:"全新商品",vendorItemCode:"N9",vendorItemName:"新品廠商名",quantityText:"1"});
+  assert.deepEqual(memoryRow(sql,"NAME","全新商品",vendor),{code:"N9",name:"新品廠商名"});
+  await save({itemCode:"T00"},fresh.id,false);
+  const coded=await save({itemCode:"T002"},fresh.id);
+  assert.equal(coded.vendorItemCode,"N9");assert.equal(coded.vendorItemName,"新品廠商名");
+  assert.deepEqual(vendorRow(sql,"T002",vendor),{code:"N9",name:"新品廠商名"});
+  assert.equal(memoryRow(sql,"CODE","T00",vendor),undefined,"a half-typed 品號 is not remembered");
+  // 品號已有這家廠商的資料時，用商品的，不被新品的蓋掉。
+  const other=await save({itemName:"另一個新品",vendorItemCode:"N8",quantityText:"1"});
+  const known=await save({itemCode:"T001"},other.id);
+  assert.equal(known.vendorItemCode,"C001");assert.deepEqual(vendorRow(sql,"T001",vendor),{code:"C001",name:"廠商叫法"});
+  // 品號還沒同步到商品：先記著，商品進來後下次叫貨就搬過去。
+  const early=await save({itemCode:"T777",itemName:"還沒同步",vendorItemCode:"C777",quantityText:"1"});
+  assert.deepEqual(memoryRow(sql,"CODE","T777",vendor),{code:"C777",name:""});
+  insertItem(sql,"T777","還沒同步");
+  assert.equal((await call("/vendor-memory?sourceId="+vendor+"&itemCode=T777")).body.data.vendor_item_code,"C777");
+  await save({vendorItemName:"同步後補品名"},early.id);
+  assert.deepEqual(vendorRow(sql,"T777",vendor),{code:"C777",name:"同步後補品名"});assert.equal(memoryRow(sql,"CODE","T777",vendor),undefined);
+ }finally{sql.close()}
+});
+test("商品頁 edits vendor codes: one per vendor, listed in 修改紀錄, a stopped vendor stays but cannot be added",async()=>{
+ const built=await build({entryPoints:["worker/item/item-service.ts"],bundle:true,write:false,platform:"node",format:"esm"});
+ const {ItemService}=await import("data:text/javascript;base64,"+Buffer.from(built.outputFiles[0].text).toString("base64"));
+ const {sql,call,db}=fixture();try{
+  const list=(await call("/sources")).body.data,a=list.find(x=>x.name==="永全").id,b=list.find(x=>x.name==="嘉品").id;
+  const id=insertItem(sql,"T001","示範商品"),service=new ItemService(db),context={actorMemberId:1,now:"2026-12-30T01:00:00Z",requestId:"r"};
+  const save=async vendorCodes=>service.updateWebsite(id,{expectedRevision:(await service.getDetail(id)).revision,vendorCodes},context);
+  const fails=(vendorCodes,text)=>assert.rejects(save(vendorCodes),e=>JSON.stringify(e.fields).includes(text));
+  let item=await save([{sourceId:a,code:" C001 ",name:""},{sourceId:b,code:"P502",name:"嘉品叫法"}]);
+  assert.deepEqual(item.vendorCodes.map(x=>({...x})),[{sourceId:a,sourceName:"永全",code:"C001",name:""},{sourceId:b,sourceName:"嘉品",code:"P502",name:"嘉品叫法"}]);
+  await fails([{sourceId:a,code:"1",name:""},{sourceId:a,code:"2",name:""}],"同一家廠商不可重複");
+  await fails([{sourceId:a,code:" ",name:""}],"請填廠商品號或廠商品名");
+  await fails([{sourceId:0,code:"1",name:""}],"請選擇廠商");
+  await fails([{sourceId:99999,code:"1",name:""}],"廠商不存在或已停止叫貨");
+  sql.prepare("UPDATE ordering_sources SET is_active=0 WHERE id=?").run(b);
+  item=await save([{sourceId:b,code:"P503",name:"嘉品叫法"}]);
+  assert.deepEqual(item.vendorCodes.map(x=>x.code),["P503"]);
+  item=await service.updateWebsite(id,{expectedRevision:item.revision,notes:"只改備註"},context);
+  assert.equal(item.vendorCodes.length,1,"other edits leave them alone");
+  const history=await service.listPriceHistory(id);
+  assert.deepEqual(history.map(x=>[x.action,x.before,x.after]).slice(0,1),[["item.vendor_codes_changed",{"廠商品號/永全":"C001","廠商品號/嘉品":"P502 嘉品叫法"},{"廠商品號/永全":null,"廠商品號/嘉品":"P503 嘉品叫法"}]]);
+  assert.equal(history.length,2);
+  await save([]);
+  await assert.rejects(save([{sourceId:b,code:"P1",name:""}]),"a stopped vendor cannot be added again");
+ }finally{sql.close()}
+});

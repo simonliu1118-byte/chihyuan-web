@@ -1,6 +1,7 @@
 import { nextEntityIdSql } from "../persistence/entity-id";
 import { formatScaled4 } from "../../shared/fixed-point";
 import { AuditService } from "../audit/audit-service";
+import { itemVendorCodesStatement, replaceItemVendorCodes } from "./item-vendor-codes";
 import type { ItemRecordVersion } from "./item-repository";
 import type {
   NormalizedChangeItemNumberRequest,
@@ -186,6 +187,21 @@ export class ItemPersistence {
       for(const id of new Set([...previous.keys(),...next.keys()]))
         auditValue("網路價/"+(byId.get(id)??String(id)),previous.get(id)??null,next.get(id)??null,{onlinePlatformId:id});
     }
+    if(input.vendorCodes){
+      const old=(await itemVendorCodesStatement(this.db,itemId).all<{sourceId:number;sourceName:string;code:string;name:string}>()).results??[];
+      const names=new Map(((await this.db.prepare("SELECT id,name FROM ordering_sources").all<{id:number;name:string}>()).results??[]).map(row=>[row.id,row.name]));
+      const shown=(row:{code:string;name:string}|undefined)=>row?[row.code,row.name].filter(Boolean).join(" "):null;
+      const before:Record<string,string|null>={},after:Record<string,string|null>={};
+      for(const id of new Set([...old.map(row=>row.sourceId),...input.vendorCodes.map(row=>row.sourceId)])){
+        const from=old.find(row=>row.sourceId===id),to=input.vendorCodes.find(row=>row.sourceId===id);
+        if(from?.code===to?.code&&from?.name===to?.name)continue;
+        const key="廠商品號/"+(names.get(id)??"");before[key]=shown(from);after[key]=shown(to);
+      }
+      if(Object.keys(after).length)events.push(this.audit.prepareRecord({
+        entityType:"item",entityKey:String(itemId),action:"item.vendor_codes_changed",
+        actorEmployeeId:context.actorMemberId,occurredAt:context.now,requestId:context.requestId,before,after,
+      },{sql:"EXISTS (SELECT 1 FROM items WHERE id = ? AND revision = ?)",values:[itemId,input.expectedRevision+1]}));
+    }
     const previous = await this.db.prepare("SELECT cost,cost_tax_mode FROM items WHERE id=?").bind(itemId)
       .first<{cost:number|null;cost_tax_mode:string|null}>();
     if (previous) {
@@ -235,6 +251,7 @@ export class ItemPersistence {
       ...(preserveConversions?[]:updateConversionStatements(this.db, itemId, input)),
       ...updatePriceStatements(this.db,itemId,input),
       ...feeSelectionStatements(this.db,itemId,input),
+      ...(input.vendorCodes?replaceItemVendorCodes(this.db,itemId,input.vendorCodes,context.now):[]),
       ...events,
     ];
     try {

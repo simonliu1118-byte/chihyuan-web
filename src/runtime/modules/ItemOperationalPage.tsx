@@ -5,6 +5,7 @@ import { IconButton } from "../../ui/actions/IconButton";
 import { Icons } from "../../ui/actions/icons";
 import { Dialog } from "../../ui/overlays/Dialog";
 import {ItemSheet,type ItemSheetDraft} from "./item/ItemSheet";
+import {filledVendorCodes} from "./item/ItemVendorCodes";
 import {ItemPhotoBox,ItemPhotoEditor,slotViews,storedViews,useItemPhotos} from "./item/ItemPhotos";
 import type {PriceDeskLink} from "./item/price-desk-link";
 import {validateConversions} from "./item/ItemConversionDialog";
@@ -98,6 +99,7 @@ function draftFromDetail(item: ItemDetail): ItemDraft {
     wholesalePrices:[...item.wholesalePrices],
     onlinePrices:[...item.onlinePrices],
     platformFeeCategories:[...item.platformFeeCategories],
+    vendorCodes:[...item.vendorCodes??[]],
   };
 }
 
@@ -109,6 +111,7 @@ function profileFromDraft(draft: ItemDraft): Omit<UpdateItemWebsiteRequest,"expe
     wholesalePrices: draft.wholesalePrices.map((row,index)=>({condition:row.condition.trim(),unit:row.unit.trim(),price:row.price.trim(),sortOrder:index})),
     onlinePrices: draft.onlinePrices.map(row=>({platformId:row.platformId,price:row.price.trim()})),
     platformFeeCategories: draft.platformFeeCategories,
+    vendorCodes: filledVendorCodes(draft.vendorCodes ?? []),
     unitConversions: draft.unitConversions.map((row, index) => ({
       fromUnit: row.fromUnit.trim(),
       quantity: row.quantity.trim(),
@@ -444,6 +447,8 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
       const profile = { ...profileFromDraft({ ...draft, unitConversions: conversions }) };
       if (!canViewCost || profile.costTaxMode == null) delete profile.costTaxMode;
       if (!conversionsChanged) delete profile.unitConversions;
+      // 沒改就不送：修改商品的同時，叫貨可能剛好記了新的廠商品號，不能用舊的蓋掉。
+      if (JSON.stringify(profile.vendorCodes) === JSON.stringify(filledVendorCodes(selected.vendorCodes ?? []))) delete profile.vendorCodes;
       // 商品照片 are part of the same 儲存: committed first, so a failed photo save leaves every field unsaved.
       await photos.commit(selected.id);
       const saved = await updateItem(selected.id, { ...profile, expectedRevision: draftRevision });
@@ -580,7 +585,7 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
          <td data-label="時間" className="cy-nowrap">{formatDateTime(row.occurredAt)}</td>
          <td data-label="修改前">{Object.entries(row.before).map(([k,v])=>k+"："+(v??"未設定")).join("、")||"—"}</td>
          <td data-label="修改後">{Object.entries(row.after).map(([k,v])=>k+"："+(v??"已刪除")).join("、")||"—"}</td>
-        </tr>)}</tbody></table>:<p>沒有價格異動紀錄</p>}
+        </tr>)}</tbody></table>:<p>沒有修改紀錄</p>}
       </div>
      </Dialog>:null}
     <FeedbackBanner message={message} tone={messageTone} />
