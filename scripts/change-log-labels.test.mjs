@@ -32,8 +32,8 @@ test("all worker audit action literals and dynamic action choices have Chinese l
 });
 test("admin/customer shared list is human readable, not raw audit columns",()=>{
  const text=readFileSync(new URL("../src/runtime/modules/AuditOperationalPage.tsx",import.meta.url),"utf8");
- assert.match(text,/auditSentence\(item,\s*lookups\)/);
- assert.match(text,/role==="SUPER_ADMIN"/);
+ assert.match(text,/changeRows\(events, lookups\)/);
+ assert.match(text,/role === "SUPER_ADMIN"/);
  assert.match(text,/<ChangeLogList role=\{role\}/);
 });
 
@@ -45,15 +45,14 @@ test("ERP query display is server-gated and every Audit row is a single-line sen
  assert.match(query,/ae\.entity_type <> 'erp_item_query'/);
  assert.match(query,/ae\.action <> 'erp_item_query\.created'/);
  assert.match(route,/role === "SUPER_ADMIN" && query\.includeErpQueries/);
- // V0.10.10: ERP rows are a module choice only Super Admin gets; one table line per change, oldest first.
- assert.match(page,/role==="SUPER_ADMIN"\?moduleOptions:moduleOptions\.filter/);
- assert.match(page,/includeErpQueries:value===ERP_MODULES/);
- assert.match(page,/formatDateTimeSeconds\(item\.occurredAt\)/);
- assert.match(page,/const rows=events;/);
- assert.match(page,/period:"today"/);
- assert.match(page,/item\.actor\?formatPerson\(item\.actor\):"系統"/);
+ // V0.35.12: 只有超級管理員的模組篩選有 ERP 查詢；變更內容一行，放不下才展開。
+ assert.match(page,/role === "SUPER_ADMIN" \|\| !row\.superAdmin/);
+ assert.match(page,/types\.includes\("erp_item_query"\)\) query\.includeErpQueries = "true"/);
+ assert.match(page,/formatDateTimeSeconds\(row\.at\)/);
+ assert.match(page,/useState<Range>\("today"\)/);
+ assert.match(page,/formatPerson\(row\.event\.actor\) : "系統"/);
  assert.match(page,/<ExpandToggle /);
- assert.match(styles,/\.cy-change-log-sub \.cy-sheet-value\{padding:1px 8px;font-size:var\(--cy-fs-xs\)/);
+ assert.match(styles,/\.cy-change-line\{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px/);
  assert.doesNotMatch(source,/entityLabel\(event\.entityType\) \+ " #"/);
 });
 

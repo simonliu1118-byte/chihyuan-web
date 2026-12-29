@@ -69,6 +69,7 @@ EXPECTED_MIGRATIONS = {
     "0128_item_vendor_codes.sql",
     "0129_finance_settlement.sql",
     "0130_customer_erp_codes.sql",
+    "0131_erp_sync_schedules.sql",
 }
 
 

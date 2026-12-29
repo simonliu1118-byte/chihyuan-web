@@ -503,9 +503,9 @@ function OperationalApp({
       // 商品 and 瑕疵 are two tabs of one module: the header stays 「商品」 with its settings gear on both (user 2026-12-09).
       pageTitle={PAGE_META[route==="defects"?"items":route].title}
       pageTools={route === "hr" && role==='SUPER_ADMIN' ? <HrSettingsButton />
-        : route === "customers" ? <ModuleSettingsButton key={route} role={role} label="客戶" only={role==="USER"?["customer_category","customer_status","department"]:["customer_category","customer_status","department","customer_erp_sync","erp_salesperson"]} />
+        : route === "customers" ? <ModuleSettingsButton key={route} role={role} label="客戶" only={role==="USER"?["customer_category","customer_status","department"]:["customer_category","customer_status","department","erp_salesperson"]} />
         : route === "items" || route === "defects" ? <ModuleSettingsButton key="items" settingsKey="items" role={role} label="商品" allowUser={allowedModules.has("ITEMS_NAME_TAG_NOTICE")}
-          only={role==="USER"?["item_name_tag"]:["item_erp_sync","item_name_tag","item_category_group","item_platform",...(role==="SUPER_ADMIN"?["item_margin" as const]:[])]} />
+          only={role==="USER"?["item_name_tag"]:["item_name_tag","item_category_group","item_platform",...(role==="SUPER_ADMIN"?["item_margin" as const]:[])]} />
         : route === "worklogs" ? <ModuleSettingsButton key={route} role={role} label="工作日誌" settingsKey="worklogs" only={["worklog-types","worklog-categories","worklog-platforms","scoring"]} />
         : route === "finance" && (allowedModules.has("FINANCE_RECONCILE") || allowedModules.has("FINANCE_PAYABLE")) ? <FinanceSettingsButton allowedModules={allowedModules} />
         : undefined}

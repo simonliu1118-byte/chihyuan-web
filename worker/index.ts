@@ -30,6 +30,7 @@ import {ensureMonthlyRows} from "./store/monthly-service";
 import { handleUsageRoute } from "./http/usage-routes";
 import { handleBusinessApiPhase2Route } from "./http/business-api-phase2-routes";
 import { handleProgramCatalogRoute } from "./http/program-catalog-routes";
+import { handleErpSyncRoute } from "./http/erp-sync-routes";
 import { handleErpItemQueryRoute, type ErpBridgeEnv } from "./http/erp-item-query-routes";
 import { handleBotCenterRoute, cleanupReviewImages, purgeOldBotHistory } from "./http/bot-center-routes";
 import { handleHomeHubRoute } from "./http/home-hub-routes";
@@ -109,6 +110,9 @@ async function routeRequest(request: Request, env: Env, url: URL,ctx?:ExecutionC
 
   const settingsAuditResponse = await handleSettingsAuditRoute(request, env, requestId);
   if (settingsAuditResponse) return settingsAuditResponse;
+
+  const erpSyncResponse = await handleErpSyncRoute(request, env, requestId);
+  if (erpSyncResponse) return erpSyncResponse;
 
   const erpResponse = await handleErpItemQueryRoute(request, env, requestId);
   if (erpResponse) return erpResponse;

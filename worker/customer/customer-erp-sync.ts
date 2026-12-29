@@ -1,3 +1,4 @@
+import { inStartWindow, startDay, syncStart } from "../erp/sync-schedule";
 import { erpSalespersonMemberSql } from "./erp-salesperson";
 import { ERP_QUEUE_WAIT_MS } from "../erp/full-sync-first";
 import { foundAgainStatement } from "../item/erp-missing";
@@ -6,7 +7,7 @@ import type { ErpField } from "../../shared/erp-item-query";
 import { ErpSyncInputError, validItemSyncCode, type ItemSyncTarget } from "../../shared/item-erp-sync";
 import {
   agentSupportsCustomerSync,
-  CUSTOMER_SYNC_COMPARE_LIMIT, CUSTOMER_SYNC_FIRST_CODE, CUSTOMER_SYNC_LAST_CODE, CUSTOMER_SYNC_PAGE_LIMIT, CUSTOMER_SYNC_TIME,
+  CUSTOMER_SYNC_COMPARE_LIMIT, CUSTOMER_SYNC_FIRST_CODE, CUSTOMER_SYNC_LAST_CODE, CUSTOMER_SYNC_PAGE_LIMIT,
   customerAddressKey, customerCodeOf, erpChannelRegionSql, type CustomerSyncCode, customerPhoneKey, customerRegionCode, erpCustomerContactKeys, parseCustomerSyncTarget, parseErpCustomerProfile,
   type CustomerSyncRun, type ErpCustomerProfile,
 } from "../../shared/customer-erp-sync";
@@ -158,12 +159,12 @@ export async function startCustomerSync(db: D1Database, now: string, trigger: "m
 }
 
 /**
- * Every cron tick: clean up runs whose jobs are gone, start the daily run at 01:30 Taipei, and catch up
+ * Every cron tick: clean up runs whose jobs are gone, start the daily run at its set time (default 01:30 Taipei), and catch up
  * (at most every 3 hours) when no run has succeeded for 26 hours, so the first sync starts by itself
  * once CY Web and the query program both support it.
  */
 export async function scheduleCustomerSync(db: D1Database, time: number) {
-  const now = new Date(time).toISOString(), taipei = new Date(time+8*3600000).toISOString();
+  const now = new Date(time).toISOString();
   const orphaned = await db.prepare(`SELECT id FROM customer_erp_sync_runs WHERE status='running'
     AND NOT EXISTS(SELECT 1 FROM erp_item_queries q WHERE q.item_sync_run_id=customer_erp_sync_runs.id
       AND q.status IN ('QUEUED','RUNNING'))`).all<{id: string}>();
@@ -178,13 +179,12 @@ export async function scheduleCustomerSync(db: D1Database, time: number) {
     ]);
   }
   // Until the company PC runs a query program that can sync customers, scheduling a run would only
-  // leave a job waiting; an admin can still start one by hand from 客戶設定.
+  // leave a job waiting; an admin can still start one by hand from 帳號與系統 › ERP 連線.
   const agent = await db.prepare("SELECT agent_version FROM erp_item_agent_status WHERE id=1").first<{agent_version: string|null}>();
   if (!agentSupportsCustomerSync(agent?.agent_version)) return;
-  const minute = (value: string) => Number(value.slice(0, 2))*60+Number(value.slice(3, 5));
-  const distance = minute(taipei.slice(11, 16))-minute(CUSTOMER_SYNC_TIME);
-  if (distance >= 0 && distance < 30) {
-    await startCustomerSync(db, now, "scheduled", null, taipei.slice(0, 10));
+  const { time: start } = await syncStart(db, "CUSTOMER");
+  if (inStartWindow(start, time)) {
+    await startCustomerSync(db, now, "scheduled", null, startDay(start, time));
     return;
   }
   const recent = await db.prepare(`SELECT

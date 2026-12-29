@@ -100,7 +100,7 @@ test('before confirmation a PUT keeps the old audit action and nothing is red', 
  const f=botCenterFixture();try{
   const a=add(f,'A'),early=shift(f,'早');
   await new HrRosterService(f.db).put(1,MONTH,{changes:[{employeeId:a,date:'2026-12-07',kind:'shift',shiftTypeId:early}]},ctx);
-  assert.equal(audits(f,'hr_roster.updated').length,1);assert.equal(audits(f,'hr_roster.amended').length,0);
+  assert.equal(audits(f,'hr_roster.updated').length,0,'還沒確認的班表是草稿，不記異動（V0.35.12）');assert.equal(audits(f,'hr_roster.amended').length,0);
   const data=await new HrRosterService(f.db).get(1,MONTH);
   assert.equal(data.confirmation.confirmed,false);assert.deepEqual(data.snapshot,[]);
   assert.deepEqual(await changedKeys(f.db,1,MONTH),[]);
@@ -340,9 +340,9 @@ test('整個月的班表一次存得進去，異動紀錄拆成幾筆（使用�
  assert.equal((await svc.put(1,'2026-12',{changes:dec},ctx)).changedDays,155);
  const saved=await svc.put(1,'2027-01',{changes},ctx);
  assert.equal(saved.changedDays,changes.length);
+ // 草稿班表只在主管同意連續上班時記一次（V0.35.12）；有記的仍拆成放得下的幾筆。
  const rows2=audits(f,'hr_roster.updated').filter(x=>x.entity_key==='1|2027-01');
- assert.ok(rows2.length>1&&rows2.every(x=>x.after_json.length<8192));
- assert.equal(rows2.flatMap(x=>JSON.parse(x.after_json).days).length,changes.length);
+ assert.ok(rows2.every(x=>x.after_json.length<8192));
  // whole-month 班表異動 with the longest reason
  await confirm(f,'2026-11');
  const nov=ids.slice(0,7).flatMap(employeeId=>Array.from({length:30},(_,i)=>({employeeId,date:'2026-11-'+String(i+1).padStart(2,'0'),kind:'shift',shiftTypeId:sh['早']})));

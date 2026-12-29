@@ -303,7 +303,7 @@ export function ContractorWorkspace({ contractors, onChanged, onEditingChange, n
             rowKey={(c,i)=>c.id??"new-"+i}
             onInsert={i=>patch({contacts:[...draft.contacts.slice(0,i+1),{name:"",title:"",phone:"",mobile:""},...draft.contacts.slice(i+1)]})}
             onRemove={i=>patch({contacts:draft.contacts.filter((_,j)=>i!==j)})}/>
-        </form> : loadingDetail ? <Loading /> : detail ? <div>
+        </form> : loadingDetail && detail?.id !== selectedId ? <Loading /> : detail ? <div>
           <div className="cy-record-header"><div><h2>{detail.displayName} <StatusChip tone={detail.isActive ? "success" : "neutral"}>{detail.isActive ? "使用中" : "停用"}</StatusChip></h2></div>
             <RecordActions danger={detail.canDelete
                 ? <button type="button" className="cy-op-button danger" disabled={busy} onClick={() => void remove()}>刪除</button>
@@ -331,7 +331,7 @@ export function ContractorWorkspace({ contractors, onChanged, onEditingChange, n
                 {detail.pricing.length === 0 ? <tr><td colSpan={6}>尚未設定代工單價，按「＋ 設定單價」新增。</td></tr> : null}
               </tbody></table></div>}
           </div>
-        </div> : <MasterDetailEmpty title="尚未選擇協力廠商" />}
+        </div> : <MasterDetailEmpty title="尚未選擇協力廠商" loading={loadingDetail} />}
       </section>
     </div>
   </>;
@@ -502,7 +502,7 @@ export function BomWorkspace({ boms, onChanged, onEditingChange, notify, reportE
           <RecordRows title={perText(draft.outputQuantity, draft.outputUnit)} addLabel="料件" editing columns={componentColumns} rows={draft.components} rowKey={r=>r.key}
             onInsert={i=>patch({components:[...draft.components.slice(0,i+1),newComponent(),...draft.components.slice(i+1)]})}
             onRemove={i=>patch({components:draft.components.filter((_,j)=>i!==j)})}/>
-        </form> : loadingDetail ? <Loading /> : detail ? <div>
+        </form> : loadingDetail && detail?.id !== selectedId ? <Loading /> : detail ? <div>
           <div className="cy-record-header"><div><h2>{title} <StatusChip tone={detail.isActive ? "success" : "neutral"}>{detail.isActive ? "使用中" : "停用"}</StatusChip></h2></div>
             <RecordActions danger={detail.canDelete
                 ? <button type="button" className="cy-op-button danger" disabled={busy} onClick={() => void remove()}>刪除</button>
@@ -512,7 +512,7 @@ export function BomWorkspace({ boms, onChanged, onEditingChange, notify, reportE
             </RecordActions></div>
           <RecordSheet label="BOM 主檔" editing={false} rows={sheetRows(false, { finished: title, quantity: detail.outputQuantity, unit: detail.outputUnit })}/>
           <RecordRows title={perText(detail.outputQuantity, detail.outputUnit)} editing={false} columns={readComponentColumns} rows={detail.components} rowKey={r=>r.id} onInsert={()=>{}} onRemove={()=>{}}/>
-        </div> : <MasterDetailEmpty title="尚未選擇 BOM" />}
+        </div> : <MasterDetailEmpty title="尚未選擇 BOM" loading={loadingDetail} />}
       </section>
     </div>
   </>;

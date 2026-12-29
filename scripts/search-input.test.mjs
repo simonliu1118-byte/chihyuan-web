@@ -28,5 +28,5 @@ test("要查資料庫的清單都會等；只在畫面上篩選的不等",()=>{
  for(const name of ["ItemOperationalPage","CustomerOperationalPage"])assert.match(lists(page(name))[0],/wait: fallback/,name);
  const [orders,black]=lists(page("StoreCustomerOrders"));assert.match(orders,/wait:true/);assert.doesNotMatch(black,/wait/);
  for(const name of ["OutsourcingOperationalPage","OutsourcingMasterData","supplier/SupplierPage","StoreStocktake"])for(const found of lists(page(name)))assert.doesNotMatch(found,/wait/,name);
- assert.match(page("AuditOperationalPage"),/<SearchInput wait /);assert.match(page("ItemOperationalPage"),/onChange=\{setDefectQuery\} wait/);
+ assert.match(lists(page("AuditOperationalPage"))[0],/wait: true/);assert.match(page("ItemOperationalPage"),/onChange=\{setDefectQuery\} wait/);
 });

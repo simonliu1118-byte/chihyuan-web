@@ -12,6 +12,7 @@ const bundle = await build({
     export * from "./shared/customer-erp-sync";
     export {handleBusinessApiRoute} from "./worker/http/business-api-routes";
     export {handleErpItemQueryRoute} from "./worker/http/erp-item-query-routes";
+    export {handleErpSyncRoute} from "./worker/http/erp-sync-routes";
   `,resolveDir:process.cwd()}, bundle:true,write:false,platform:"node",format:"esm",
 });
 const code = await import("data:text/javascript;base64,"+Buffer.from(bundle.outputFiles[0].text).toString("base64"));
@@ -35,13 +36,14 @@ function setup(role="SUPER_ADMIN") {
   };
   const agent = (path,body)=>request(code.handleErpItemQueryRoute,"/api/erp-agent/item-queries/"+path,"POST",body,agentAuth);
   const customers = (path="",method="GET",body)=>request(code.handleBusinessApiRoute,"/api/business/customers"+path,method,body,userAuth);
+  const sync = (path="",method="GET",body)=>request(code.handleErpSyncRoute,"/api/erp/sync"+(path?"/"+path:""),method,body,userAuth);
   const claim = async (queryTypes=["CUSTOMER_SYNC"])=>(await agent("claim",{queryTypes,agentVersion:"1.4.8",erpState:"BROWSE"})).data.job;
   const complete = (job,body)=>agent(job.id+"/complete",{elapsedMs:1000,...body});
   const page = (job,rows,truncated=false)=>complete(job,{
     outcome:rows.length?"FOUND":"NOT_FOUND",fields:[],warehouses:[],...(job.codes?{codes:job.codes}:{codeFrom:job.codeFrom,codeTo:job.codeTo}),
     total:rows.length,truncated,items:rows.map(fields=>({fields})),
   });
-  return {...f,customers,claim,complete,page,agent};
+  return {...f,customers,sync,claim,complete,page,agent};
 }
 const row = (f,no)=>f.sql.prepare("SELECT * FROM customers WHERE customer_no=?").get(no);
 
@@ -73,8 +75,8 @@ test("分頁全量：新增、同代號網站客戶併入、只改有變動的�
     f.sql.prepare(`INSERT INTO customers(customer_no,short_name,full_name,customer_status_id,created_at,updated_at)
       VALUES('T00001','網站測試',NULL,(SELECT id FROM customer_statuses WHERE code='S02'),?1,?1)`).run(at);
     f.sql.prepare("INSERT INTO customers(customer_no,short_name,created_at,updated_at) VALUES(NULL,'只在網站',?1,?1)").run(at);
-    assert.equal((await f.customers("/erp-sync","POST")).status,202);
-    assert.equal((await f.customers("/erp-sync","POST")).status,409);
+    assert.equal((await f.sync("CUSTOMER","POST")).status,202);
+    assert.equal((await f.sync("CUSTOMER","POST")).status,409);
     const a=await f.claim();
     assert.equal(a.queryType,"CUSTOMER_SYNC");
     assert.equal(a.codeFrom,"0");
@@ -96,7 +98,7 @@ test("分頁全量：新增、同代號網站客戶併入、只改有變動的�
     assert.equal(siteOnly.erp_synced_at,null);
     // Same data again: nothing is written.
     const before=f.sql.prepare("SELECT * FROM customers ORDER BY id").all();
-    await f.customers("/erp-sync","POST");
+    await f.sync("CUSTOMER","POST");
     await f.page(await f.claim(),[customer("T00001",{型態別:"AC1",型態簡稱:"中醫診所",通路別:"34",業務人員:"SA01"}),customer("T00002",{客戶描述:"多行\n描述"})]);
     assert.deepEqual(f.sql.prepare("SELECT * FROM customers ORDER BY id").all(),before);
     assert.deepEqual(f.sql.prepare("PRAGMA foreign_key_check").all(),[]);
@@ -107,10 +109,10 @@ test("ERP 查不到：先以代號再查一次，仍查無列為待確認，超�
   const f=setup();
   try{
     f.sql.prepare("INSERT INTO customers(customer_no,short_name,created_at,updated_at) VALUES('W00001','網站有代號未同步',?1,?1)").run(at);
-    await f.customers("/erp-sync","POST");
+    await f.sync("CUSTOMER","POST");
     await f.page(await f.claim(),[customer("T00001"),customer("T00002")]);
     const keep=row(f,"T00001").id;
-    await f.customers("/erp-sync","POST");
+    await f.sync("CUSTOMER","POST");
     await f.page(await f.claim(),[customer("T00002")]);
     assert.equal(row(f,"T00001").erp_missing_since,null);
     const verify=await f.claim();
@@ -136,7 +138,7 @@ test("ERP 查不到：先以代號再查一次，仍查無列為待確認，超�
     assert.deepEqual(await codes("?customerStatusId="+statuses[0]),["T00002"]);
     assert.deepEqual(await codes("?customerStatusId="+statuses[0]+"&customerStatusId="+statuses[1]),["T00002","W00001"]);
     assert.deepEqual(await codes("?customerStatusId="+statuses[1]+"&erpDeleted=1"),["T00001","W00001"]);
-    await f.customers("/erp-sync","POST");
+    await f.sync("CUSTOMER","POST");
     await f.page(await f.claim(),[customer("T00001"),customer("T00002")]);
     assert.deepEqual({...f.sql.prepare("SELECT id,erp_missing_since FROM customers WHERE customer_no='T00001'").get()},{id:keep,erp_missing_since:null});
     assert.equal(f.sql.prepare("SELECT restored_count FROM customer_erp_sync_runs ORDER BY started_at DESC LIMIT 1").get().restored_count,1);
@@ -146,16 +148,16 @@ test("ERP 查不到：先以代號再查一次，仍查無列為待確認，超�
 test("中途失敗或格式不符：整次失敗，不標任何客戶為已刪除",async()=>{
   const f=setup();
   try{
-    await f.customers("/erp-sync","POST");
+    await f.sync("CUSTOMER","POST");
     await f.page(await f.claim(),[customer("T00001"),customer("T00002")]);
-    await f.customers("/erp-sync","POST");
+    await f.sync("CUSTOMER","POST");
     await f.page(await f.claim(),[customer("T00002")],true);
     const fail=await f.claim();
     await f.complete(fail,{outcome:"FAILED",errorCode:"EXPORT_FAILED",fields:[],warehouses:[]});
     assert.equal(f.sql.prepare("SELECT status FROM customer_erp_sync_runs ORDER BY started_at DESC LIMIT 1").get().status,"failed");
     assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM customers WHERE erp_missing_since IS NOT NULL").get().n,0);
     assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM customer_erp_sync_pages").get().n,0);
-    await f.customers("/erp-sync","POST");
+    await f.sync("CUSTOMER","POST");
     const bad=await f.claim();
     const response=await f.page(bad,[customer("T00001").slice(0,50)]);
     assert.equal(response.data.status,"FAILED");
@@ -191,7 +193,7 @@ test("舊版 query 程式不會領到客戶同步；排程：公司電腦更新�
 test("ERP 客戶：ERP 來的欄位網站不能改，網站欄位可以改；客戶代號由 ERP 管",async()=>{
   const f=setup();
   try{
-    await f.customers("/erp-sync","POST");
+    await f.sync("CUSTOMER","POST");
     await f.page(await f.claim(),[customer("T00001",{統一編號:"1234",型態別:"AC1",通路別:"34"})]);
     const id=row(f,"T00001").id;
     const status=f.sql.prepare("SELECT id FROM customer_statuses WHERE code='S02'").get().id;
@@ -222,7 +224,7 @@ test("ERP 電話、地址排第一；網站與 ERP 完全相同的電話、傳�
     address.run(id,"600","台灣嘉義市東區民族路 1 號",0,at);
     address.run(id,"600","嘉義市東區民族路2號",1,at);
     const revision=row(f,"T00003").revision;
-    await f.customers("/erp-sync","POST");
+    await f.sync("CUSTOMER","POST");
     await f.page(await f.claim(),[customer("T00003",{TEL_NO:"05-1234567","FAX NO":"05-7654321","送貨郵遞區號":"600","送貨地址(一)":"嘉義市東區民族路1號"})]);
     assert.deepEqual(f.sql.prepare("SELECT phone_number,extension,kind FROM customer_phones WHERE customer_id=? ORDER BY sort_order").all(id).map(r=>({...r})),
       [{phone_number:"02-9999999",extension:null,kind:"PHONE"},{phone_number:"05-1234567",extension:"12",kind:"PHONE"}]);
@@ -230,7 +232,7 @@ test("ERP 電話、地址排第一；網站與 ERP 完全相同的電話、傳�
     assert.ok(row(f,"T00003").revision>revision);
     // 網站之後又補一筆一樣的：下次同步（ERP 沒變）也會收掉。
     phone.run(id,"051234567",null,"PHONE",4,at);
-    await f.customers("/erp-sync","POST");
+    await f.sync("CUSTOMER","POST");
     await f.page(await f.claim(),[customer("T00003",{TEL_NO:"05-1234567","FAX NO":"05-7654321","送貨郵遞區號":"600","送貨地址(一)":"嘉義市東區民族路1號"})]);
     assert.equal(f.sql.prepare("SELECT count(*) n FROM customer_phones WHERE customer_id=? AND kind='PHONE'").get(id).n,2);
   }finally{f.sql.close()}
@@ -243,7 +245,7 @@ test("V0.34.29 分類、地區、負責業務一律照 ERP：ERP 空白網站也
     const tpe=f.sql.prepare("SELECT id FROM regions WHERE code='TPE'").get().id;
     // A site customer with its own 分類／地區 gets the ERP code; ERP leaves those fields empty.
     f.sql.prepare("INSERT INTO customers(customer_no,short_name,customer_category_id,region_id,created_at,updated_at) VALUES('T00001','網站',?2,?3,?1,?1)").run(at,ac1,tpe);
-    await f.customers("/erp-sync","POST");
+    await f.sync("CUSTOMER","POST");
     await f.page(await f.claim(),[customer("T00001"),customer("T00002",{通路別:"91",業務人員:"WEB02"}),customer("T00003",{通路別:"31",業務人員:"SA02"})]);
     const a=row(f,"T00001"), b=row(f,"T00002");
     assert.deepEqual([a.customer_category_id,a.region_id,a.owner_employee_id],[null,null,null]);
@@ -267,7 +269,7 @@ test("V0.34.29 分類、地區、負責業務一律照 ERP：ERP 空白網站也
     assert.equal(linked.status,200,JSON.stringify(linked));
     assert.equal(row(f,"T00003").owner_employee_id,member);
     const before=row(f,"T00002");
-    await f.customers("/erp-sync","POST");
+    await f.sync("CUSTOMER","POST");
     await f.page(await f.claim(),[customer("T00001"),customer("T00002",{通路別:"91",業務人員:"WEB02"}),customer("T00003",{通路別:"31",業務人員:"SA02"})]);
     assert.equal(row(f,"T00003").owner_employee_id,member);
     assert.deepEqual(row(f,"T00002"),before);
@@ -277,17 +279,17 @@ test("V0.34.29 分類、地區、負責業務一律照 ERP：ERP 空白網站也
 test("V0.34.29 每次同步記下代號：對不到的標出來，與上一次比多出來的是新的代號",async()=>{
   const f=setup();
   try{
-    await f.customers("/erp-sync","POST");
+    await f.sync("CUSTOMER","POST");
     await f.page(await f.claim(),[customer("T00001",{型態別:"AC1",通路別:"34",業務人員:"888"}),customer("T00002",{型態別:"AC1",通路別:"34",業務人員:"888"})]);
-    let runs=(await f.customers("/erp-sync")).data.runs;
+    let runs=(await code.customerSyncRuns(f.db,10));
     assert.deepEqual(runs[0].codes,[
       {field:"型態別",code:"AC1",count:2,mapped:true},
       {field:"業務人員",code:"888",count:2,mapped:false},
       {field:"通路別",code:"34",count:2,mapped:true}]);
     assert.deepEqual(code.newCustomerSyncCodes(runs[0].codes,null),[]);
-    await f.customers("/erp-sync","POST");
+    await f.sync("CUSTOMER","POST");
     await f.page(await f.claim(),[customer("T00001",{型態別:"AC1",通路別:"34",業務人員:"888"}),customer("T00002",{型態別:"ZZ",通路別:"QQ",業務人員:"888"})]);
-    runs=(await f.customers("/erp-sync")).data.runs;
+    runs=(await code.customerSyncRuns(f.db,10));
     assert.deepEqual(code.newCustomerSyncCodes(runs[0].codes,runs[1].codes).map(c=>c.field+c.code+c.mapped),["型態別ZZtrue","通路別QQfalse"]);
   }finally{f.sql.close()}
 });
@@ -321,7 +323,7 @@ test("V0.34.29 單一客戶立即更新：用客戶代號問 ERP 一位，寫入
     assert.equal((await f.customers("/"+siteOnly+"/erp-refresh","POST")).status,409);
     await f.claim(); // the query program reports V1.4.8 when it asks for work
     assert.equal((await f.customers("/"+siteOnly+"/erp-refresh","POST")).error.code,"CUSTOMER_NO_CODE");
-    await f.customers("/erp-sync","POST");
+    await f.sync("CUSTOMER","POST");
     await f.page(await f.claim(),[customer("T00001",{通路別:"34"})]);
     const id=row(f,"T00001").id;
     f.sql.prepare("UPDATE customers SET erp_synced_at='2000-01-01T00:00:00.000Z' WHERE id=?").run(id);
@@ -367,9 +369,9 @@ test("V0.34.29 客戶清單照客戶代號 A→Z，沒代號的放最下面（�
 test("V0.35.11 業務代號設定：不是個人的代號給名稱，算對得到；取消就回到對不到，都不寫死在程式",async()=>{
   const f=setup();
   try{
-    await f.customers("/erp-sync","POST");
+    await f.sync("CUSTOMER","POST");
     await f.page(await f.claim(),[customer("T00001",{業務人員:"WEBX"}),customer("T00002",{業務人員:"WEBX"})]);
-    const codes=async()=>(await f.customers("/erp-sync")).data.runs[0].codes.filter(c=>c.field==="業務人員");
+    const codes=async()=>(await code.customerSyncRuns(f.db,10))[0].codes.filter(c=>c.field==="業務人員");
     assert.deepEqual(await codes(),[{field:"業務人員",code:"WEBX",count:2,mapped:false}]);
     let set=(await f.customers("/erp-salespeople")).data;
     assert.deepEqual(set.rows,[{code:"WEBX",name:null,memberId:null,count:2,label:null,automatic:false}]);

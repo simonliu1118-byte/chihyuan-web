@@ -1,14 +1,14 @@
+import { clockMinutes } from "../../shared/erp-sync-center";
+import { syncStart } from "../erp/sync-schedule";
 import { ERP_QUEUE_WAIT_MS, runningFullSync } from "../erp/full-sync-first";
 import { expireStaleErpQueries } from "../http/erp-housekeeping";
 import { erpNumber, groupBills } from "../../shared/erp-sales-links";
 import type { ErpReceivableBill } from "../../shared/erp-item-query";
-import { unsettledAmount, PAYABLE_AGENT_VERSION, type DifferenceAs, type ErpPayableBill, type FinanceSync, type ReceivableCustomer, type SettledBill } from "../../shared/finance";
+import { unsettledAmount, agentSupportsPayables, type DifferenceAs, type ErpPayableBill, type FinanceSync, type ReceivableCustomer, type SettledBill } from "../../shared/finance";
 
 /** 未收款每晚整份更新（使用者 2026-12-29）：ERP 查「全部」一次，整份換掉；失敗或沒抓完整就保留前一份。 */
 export type FinanceKind = "RECEIVABLE" | "PAYABLE";
 const HOUR = 3600000, TAIPEI = 8 * HOUR, DAY = 24 * HOUR;
-/** 台灣時間 02:00 起，等客戶、供應商同步跑完才開始。 */
-const START = 2 * HOUR;
 const RETRY_GAP = 3 * HOUR;
 
 type SnapshotRow = { fetched_at: string | null; query_id: string | null; requested_at: string | null; error_message: string | null; status: string | null };
@@ -33,13 +33,11 @@ async function agentOnline(db: D1Database, now: number) {
     OR EXISTS(SELECT 1 FROM erp_item_queries WHERE status='RUNNING')`).bind(new Date(now - 60000).toISOString()).first();
 }
 
-const versionParts = (version: string) => version.split(".").map(part => Number.parseInt(part, 10) || 0);
 /** 舊版查詢程式不會查應付帳款，排了只會一直等。 */
 async function agentReads(db: D1Database, kind: FinanceKind) {
   if (kind === "RECEIVABLE") return true;
   const row = await db.prepare("SELECT agent_version v FROM erp_item_agent_status WHERE id=1").first<{ v: string | null }>();
-  const have = versionParts(row?.v ?? ""), need = versionParts(PAYABLE_AGENT_VERSION), at = need.findIndex((part, i) => (have[i] ?? 0) !== part);
-  return at < 0 || (have[at] ?? 0) > need[at];
+  return agentSupportsPayables(row?.v);
 }
 
 /** 已經有人按了更新就沿用同一次；公司電腦沒連線回 OFFLINE，程式太舊回 OUTDATED。 */
@@ -61,12 +59,17 @@ export async function startFinanceRefresh(db: D1Database, kind: FinanceKind, now
   return "STARTED";
 }
 
-/** 每 5 分鐘的排程：今天 02:00 以後還沒更新成功就跑；失敗每 3 小時再試，公司電腦沒開就不排。 */
+/**
+ * 每 5 分鐘的排程：過了設定的開始時間（預設 02:00、02:10）今天還沒更新成功就跑；失敗每 3 小時再試，公司電腦沒開就不排。
+ * 今天更新完才把時間改晚，明天才照新的時間。
+ */
 export async function scheduleFinanceRefresh(db: D1Database, kind: FinanceKind, now: number) {
   const row = await snapshot(db, kind);
   if (active(row?.status)) return;
-  const due = Math.floor((now + TAIPEI - START) / DAY) * DAY + START - TAIPEI;
-  if (row?.fetched_at && Date.parse(row.fetched_at) >= due) return;
+  const { time, changedAt } = await syncStart(db, kind), start = clockMinutes(time) * 60000;
+  const due = Math.floor((now + TAIPEI - start) / DAY) * DAY + start - TAIPEI;
+  const fetched = row?.fetched_at ? Date.parse(row.fetched_at) : 0;
+  if (fetched >= due || (changedAt && fetched < Date.parse(changedAt) && fetched >= Math.floor((now + TAIPEI) / DAY) * DAY - TAIPEI)) return;
   if (row?.requested_at && now - Date.parse(row.requested_at) < RETRY_GAP) return;
   if (await db.prepare(`SELECT 1 x WHERE EXISTS(SELECT 1 FROM customer_erp_sync_runs WHERE status='running') OR EXISTS(SELECT 1 FROM supplier_erp_sync_runs WHERE status='running')`).first()) return;
   await startFinanceRefresh(db, kind, now, null);

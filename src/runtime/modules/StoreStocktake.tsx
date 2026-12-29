@@ -60,7 +60,7 @@ export function StoreStocktake({role}:{role:string}){
  const [ignored,setIgnored]=useState<{sheetNo:string;createdAt:string}[]>([]);
 
  const [selected,setSelected]=useState<string|null>(null);
- const [detail,setDetail]=useState<StocktakeDetail|null>(null);
+ const [detail,setDetail]=useState<StocktakeDetail|null>(null),[failedSheet,setFailedSheet]=useState<string|null>(null);
  const [search,setSearch]=useState("");
  const [filter,setFilter]=useState<"ALL"|"UNFILLED"|"DIFFERENCE"|"ADDED">("ALL");
  const [drafts,setDrafts]=useState<Record<string,string>>({});
@@ -124,8 +124,8 @@ export function StoreStocktake({role}:{role:string}){
  const loadDetailRef=useRef(loadDetail);loadDetailRef.current=loadDetail;
  useEffect(()=>{void loadSheets().catch(e=>reportError(errorOf(e)))},[loadSheets,reportError]);
  useEffect(()=>{if(!selected){setDetail(null);setDrafts({});setConflict(null);return;}
-   setDetail(null);setDrafts({});setConflict(null);
-   void loadDetail(selected).catch(e=>reportError(errorOf(e)));
+   setDetail(null);setDrafts({});setConflict(null);setFailedSheet(null);
+   void loadDetail(selected).catch(e=>{if(selectedRef.current===selected)setFailedSheet(selected);reportError(errorOf(e))});
  },[selected,loadDetail,reportError]);
  const active=()=>document.visibilityState==="visible"&&
    (document.querySelector(".cy-store-stocktake")?.getClientRects().length??0)>0;
@@ -318,7 +318,7 @@ export function StoreStocktake({role}:{role:string}){
    </nav>
    <section className="cy-op-panel cy-md-detail cy-stocktake-main">
     {compact?<MasterDetailBack label="返回盤點單清單" onBack={pane.close}/>:null}
-    {!currentSheet?<MasterDetailEmpty title="請選擇盤點單"/>:<>
+    {!currentSheet?<MasterDetailEmpty title="請選擇盤點單" loading={selected!==null&&failedSheet!==selected}/>:<>
      <header className="cy-record-header">
       <div className="cy-ordering-title">
        <h2>{currentSheet.sheetNo}</h2>

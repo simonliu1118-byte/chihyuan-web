@@ -7,6 +7,9 @@
 .cy-list-tool { display: flex; align-items: center; justify-content: space-between; gap: 4px; width: 100%; height: var(--cy-control-h); padding: 0 8px; white-space: nowrap; text-align: left; cursor: pointer; }
 select.cy-list-tool { padding: 0 2px 0 4px; }
 .cy-list-tool > svg { flex: none; }
+/* 篩選：文字在按鈕正中間，箭頭仍在右邊（使用者 2026-12-30）。 */
+button.cy-list-tool:not(.cy-cycle-button) { position: relative; justify-content: center; padding-inline: 22px; text-align: center; }
+button.cy-list-tool:not(.cy-cycle-button) > svg { position: absolute; right: 8px; }
 .cy-list-tool.is-on { border-color: var(--cy-accent); background: var(--cy-accent-soft); color: var(--cy-accent); font-weight: 600; }
 .cy-cycle-button { position: relative; justify-content: center; padding: 0 2px 5px; }
 .cy-cycle-dots { position: absolute; inset: auto 0 3px; display: flex; justify-content: center; gap: 3px; }

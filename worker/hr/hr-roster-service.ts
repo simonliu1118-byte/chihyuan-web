@@ -389,7 +389,8 @@ export class HrRosterService {
    // One audit row holds at most 8 KB: a whole month saved at once is written as several rows, empty fields left out.
    const compact=(x:object)=>Object.fromEntries(Object.entries(x).filter(([k,v])=>v!==null&&v!==undefined&&!(k==="storeSupport"&&v===false))) as Record<string,string|number|boolean>;
    const approved=granted.map(({employeeId,kind,startDate,endDate})=>({employeeId,kind,startDate,endDate}));
-   for(let part=0;part===0||part*AUDIT_CELLS<changed.length||part*AUDIT_APPROVALS<approved.length;part++){
+   // 還沒確認的班表是草稿，自動儲存不記異動（使用者 2026-12-30）；主管同意連續上班仍要記。
+   if(confirmed||approved.length)for(let part=0;part===0||part*AUDIT_CELLS<changed.length||part*AUDIT_APPROVALS<approved.length;part++){
     const cells=changed.slice(part*AUDIT_CELLS,(part+1)*AUDIT_CELLS);
     stmts.push(new AuditService(this.db).prepareRecord({entityType:"hr_roster",entityKey:storeId+"|"+month,action:confirmed?"hr_roster.amended":"hr_roster.updated",actorEmployeeId:ctx.actor,requestId:ctx.requestId,
      ...(confirmed?{before:{days:cells.map(c=>compact({employeeId:c.employeeId,date:c.date,...cellOf(b.byKey.get(c.employeeId+"|"+c.date))}))}}:{}),

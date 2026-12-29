@@ -1,13 +1,12 @@
 import { ErpMenu, RecordActions, RecordMeta } from "../../../ui/actions/RecordActions";
-import { ErpSyncHistory } from "../ErpSyncHistory";
 import { ErpPartyOrdersDialog } from "../ErpPartyOrdersDialog";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   agentSupportsSupplierSync, ERP_SUPPLIER_LABELS, ERP_SUPPLIER_SYNC_FIELDS, SUPPLIER_NOTE_LIMIT, SUPPLIER_SYNC_MIN_AGENT_VERSION,
-  ORDERING_CONDITIONS_LIMIT, type ErpSupplierFieldName, type SupplierDetail, type SupplierOrderingAction, type SupplierSummary, type SupplierSyncRun,
+  ORDERING_CONDITIONS_LIMIT, type ErpSupplierFieldName, type SupplierDetail, type SupplierOrderingAction, type SupplierSummary,
 } from "../../../../shared/supplier-erp-sync";
 import { useConfirmation } from "../../../ui/overlays/useConfirmation";
-import { changeSupplierOrdering, listSuppliers, loadSupplier, loadSupplierSync, refreshSupplierFromErp, saveSupplier, startSupplierSyncRun, type SupplierSyncSnapshot } from "../../api/supplier-client";
+import { changeSupplierOrdering, listSuppliers, loadSupplier, refreshSupplierFromErp, saveSupplier } from "../../api/supplier-client";
 import { loadErpItemQuery } from "../../api/erp-item-query-client";
 import { BEHIND_POLL_MS, useBehindSync } from "../useBehindSync";
 import { RecordSheet, type SheetCell, type SheetRow } from "../../../ui/forms/RecordSheet";
@@ -19,7 +18,6 @@ import { useCompactLayout } from "../../../ui/foundation/useCompactLayout";
 import { StatusChip } from "../../../ui/primitives/StatusChip";
 import { Loading } from "../../../ui/feedback/Loading";
 import { FeedbackBanner, useFeedbackMessage } from "../../../ui/feedback/FeedbackProvider";
-import { Dialog } from "../../../ui/overlays/Dialog";
 import { ActionBar } from "../../../ui/mobile/ActionBar";
 import { formatDateTime } from "../../../ui/foundation/format";
 import "../item/item-sheet.css";
@@ -52,7 +50,6 @@ export function SupplierPage({ role, canViewOrders = false, focus = null }: { ro
   const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const { behind, announce: announceBehind, update: updateBehind } = useBehindSync();
-  const [syncOpen, setSyncOpen] = useState(false);
   const [ordersOpen, setOrdersOpen] = useState(false);
   const [listEpoch, setListEpoch] = useState(0);
   const [detailEpoch, setDetailEpoch] = useState(0);
@@ -181,8 +178,6 @@ export function SupplierPage({ role, canViewOrders = false, focus = null }: { ro
   const erpMenu = selected ? <ErpMenu busy={refreshing} behind={behind} disabled={busy} items={[{ label: "立即同步", onClick: () => void refreshErp() },
     ...(canViewOrders ? [{ label: "查進貨退貨單", onClick: () => setOrdersOpen(true) }] : [])]} /> : null;
   return <div className="cy-supplier-op">
-    {syncOpen ? <Dialog open size="medium" title="供應商 ERP 同步" onClose={() => { setSyncOpen(false); setListEpoch(n => n + 1); }}>
-      <SupplierErpSyncPanel /></Dialog> : null}
     {canViewOrders && selected && ordersOpen ? <ErpPartyOrdersDialog key={selected.id} kind="PURCHASES" code={selected.supplierNo} name={selected.shortName} onClose={() => setOrdersOpen(false)} /> : null}
     {confirmationDialog}
     <FeedbackBanner message={notice} tone={tone} />
@@ -190,7 +185,6 @@ export function SupplierPage({ role, canViewOrders = false, focus = null }: { ro
       <section className="cy-op-panel cy-md-list" aria-label="供應商清單">
         <ListTools search={{ value: query, onChange: setQuery, label: "搜尋供應商", placeholder: "供應商代號、名稱、統編" }} count={shown.length} loading={rows === null}>
           <FilterMenu sections={sections} value={filter} onChange={setFilter} />
-          {admin ? <button type="button" className="cy-op-button" onClick={() => setSyncOpen(true)}>ERP 同步</button> : null}
         </ListTools>
         <div className="cy-op-list">
           {shown.map(row => <ResultRow key={row.id} lead={row.supplierNo} leadKind="customer" name={row.shortName}
@@ -223,7 +217,7 @@ export function SupplierPage({ role, canViewOrders = false, focus = null }: { ro
             busy={busy} />
           <ErpSupplierSection supplier={selected} />
           <RecordMeta>最後修改：{formatDateTime(selected.updatedAt)}{selected.updatedBy ? ` · ${selected.updatedBy}` : ""}</RecordMeta>
-        </div> : <MasterDetailEmpty title="尚未選擇供應商" />}
+        </div> : <MasterDetailEmpty title="尚未選擇供應商" loading={loadingDetail} />}
       </section>
     </div>
   </div>;
@@ -309,61 +303,4 @@ function ErpSupplierSection({ supplier }: { supplier: SupplierDetail }) {
       </section>)}
     </details> : null}
   </section>;
-}
-
-const status = { running: "同步中", succeeded: "完成", failed: "失敗" } as const;
-const tones = { running: "info", succeeded: "success", failed: "danger" } as const;
-const summary = (run: SupplierSyncRun) => [["讀取", run.read_count], ["新增", run.added_count], ["更新", run.updated_count], ["ERP 查不到", run.retired_count],
-  ["恢復", run.restored_count], ["失敗", run.failed_count]].filter(([label, n]) => label === "讀取" || Number(n) > 0)
-  .map(([label, n]) => label + " " + n).join("・");
-
-/** 供應商 ERP 同步（管理員）：最近紀錄、手動全量同步一次；版面同客戶設定的 ERP 同步。 */
-function SupplierErpSyncPanel() {
-  const [snapshot, setSnapshot] = useState<SupplierSyncSnapshot | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [epoch, setEpoch] = useState(0);
-  const running = snapshot?.runs.some(run => run.status === "running") ?? false;
-  useEffect(() => {
-    const abort = new AbortController();
-    let timer: number | undefined;
-    async function load() {
-      try {
-        const next = await loadSupplierSync(abort.signal);
-        setSnapshot(next);
-        if (next.runs.some(run => run.status === "running")) timer = window.setTimeout(load, 5000);
-      } catch (failure) { if (!abort.signal.aborted) setError(message(failure)); }
-    }
-    void load();
-    return () => { abort.abort(); window.clearTimeout(timer); };
-  }, [epoch]);
-  async function start() {
-    if (busy || running) return;
-    setBusy(true); setError("");
-    try { await startSupplierSyncRun(); setEpoch(n => n + 1); }
-    catch (failure) { setError(message(failure)); }
-    finally { setBusy(false); }
-  }
-  const latest = snapshot?.runs[0] ?? null;
-  const ready = agentSupportsSupplierSync(snapshot?.agentVersion);
-  return <>
-    {error ? <p role="alert" className="cy-notice cy-notice-error">{error}</p> : null}
-    {!snapshot ? <Loading /> : <div className="cy-item-sync">
-      <section className="cy-item-sync-card">
-        <div className="cy-item-sync-card-head">
-          <h3>供應商全量同步</h3>
-          {latest ? <StatusChip tone={tones[latest.status]}>{status[latest.status]}</StatusChip> : null}
-          <button type="button" className="cy-op-button compact" disabled={running || busy || !ready}
-            aria-busy={running || busy || undefined} onClick={() => void start()}>立即同步</button>
-        </div>
-        <p>{latest ? latest.status === "running" ? "已讀取 " + latest.read_count + " 筆・" + formatDateTime(latest.started_at) + " 開始"
-          : summary(latest) + "・" + formatDateTime(latest.completed_at) : "尚未同步"}</p>
-        {latest?.error_message ? <p className="cy-item-sync-error">{latest.error_message}</p> : null}
-        <p>{ready ? "排程每天接在客戶同步（01:30）之後"
-          : "公司電腦的查詢程式要更新到 " + SUPPLIER_SYNC_MIN_AGENT_VERSION + " 以上才會同步供應商" + (snapshot.agentVersion ? "（目前 " + snapshot.agentVersion + "）" : "")}</p>
-      </section>
-      <ErpSyncHistory rows={snapshot.runs.slice(0, 10).map(run => ({ id: run.id, startedAt: run.started_at, kind: "全量同步", manual: run.trigger_type === "manual", status: run.status,
-        result: (run.status === "running" ? "已讀取 " + run.read_count + " 筆" : summary(run)) + (run.error_message ? "・" + run.error_message : "") }))} />
-    </div>}
-  </>;
 }

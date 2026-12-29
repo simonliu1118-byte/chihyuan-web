@@ -685,7 +685,7 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
             </div>
           </div>
         ) : (
-          <MasterDetailEmpty title="尚未選擇商品" />
+          <MasterDetailEmpty title="尚未選擇商品" loading={loadingDetail} />
         )}
       </section>
     </div>

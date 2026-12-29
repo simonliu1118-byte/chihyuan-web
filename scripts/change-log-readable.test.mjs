@@ -7,7 +7,7 @@ import { botCenterFixture } from "./test-support/bot-center-fixture.mjs";
 // 異動紀錄看得懂改了哪一筆、哪個欄位（V0.34.45，使用者 2026-12-28）。全部為合成資料。
 const load=async contents=>{const out=await build({stdin:{contents,resolveDir:process.cwd()},bundle:true,write:false,platform:"node",format:"esm"});
   return import("data:text/javascript;base64,"+Buffer.from(out.outputFiles[0].text).toString("base64"))};
-const L=await load('export * from "./src/runtime/modules/change-log-labels";export {formatDateTimeSeconds} from "./src/ui/foundation/format";');
+const L=await load('export * from "./src/runtime/modules/change-log-labels";export {changeRows,changeParts,CHANGE_LOG_MODULES} from "./src/runtime/modules/change-log-rows";export {formatDateTimeSeconds} from "./src/ui/foundation/format";');
 const server=await load('export {handleSettingsAuditRoute} from "./worker/http/settings-audit-routes";export {AuditService} from "./worker/audit/audit-service";export {handleOrderingRoute} from "./worker/http/ordering-routes";');
 const event=over=>({id:1,entityType:"item",entityKey:"1",action:"item.price.changed",actor:null,actorEmployeeId:null,occurredAt:"2026-12-28T05:02:03.045Z",statusFrom:null,statusTo:null,requestId:null,before:null,after:null,metadata:null,...over});
 
@@ -20,6 +20,7 @@ const written={
   "contractor":"displayName isActive revision",
   "contractor_price":"effectiveDate note pricingUnit unitPriceScaled4",
   "customer":"customerNo",
+  "erp_sync_schedule":"nightlyLimit startTime",
   "customer_visit":"contactId contentLength contentPreview contentTruncated customerId employeeId personSnapshot revision subject visitDate",
   "hr_assignment_change":"created_at effectiveDate effective_date employee_id employment_type field handled_by id job_title_id next_value previous_value reason schedule_mode store_id",
   "hr_attendance":"days out1 out2 reason revision",
@@ -149,4 +150,38 @@ test("V0.35.11 商品照片異動只列真的有變的，舊紀錄也一樣",()=
 test("V0.35.11 使用權異動寫出是哪個功能",()=>{
   const row=event({entityType:"module_access",entityKey:"E1:CUSTOMERS",action:"module_access.updated",before:{enabled:false},after:{enabled:true},metadata:{moduleCode:"CUSTOMERS"}});
   assert.deepEqual(L.auditChanges(row).map(x=>[x.label,x.before,x.after]),[["客戶","未開放","開放"]]);
+});
+
+test("V0.35.12 變更內容：有改前的寫舊→新；新增只寫有填的；叫貨修改直接寫出品項和數量",()=>{
+  const parts=over=>L.changeParts(event(over),{});
+  assert.deepEqual(parts({entityType:"customer",action:"customer.updated",before:{note:"甲",phone:"1"},after:{note:"乙",phone:"1"}}),[{label:"備註",before:"甲",after:"乙"}]);
+  assert.deepEqual(parts({entityType:"customer",action:"customer.created",after:{note:"甲",isImportant:false,amount:0,phone:""}}),[{label:"備註",after:"甲"}]);
+  assert.deepEqual(parts({entityType:"customer",action:"customer.deleted",before:{note:"甲",isImportant:false}}),[{label:"備註",after:"甲"}]);
+  assert.deepEqual(parts({entityType:"ordering",action:"ordering.revised",after:{summary:"示範品：數量 10 → 12；刪除 示範乙",revision:2,version:5}}),[{label:"示範品：數量 10 → 12"},{label:"刪除 示範乙"}]);
+});
+test("V0.35.12 同一個人對同一筆一分鐘內的同一種動作合成一列；改回原樣的不列；換人、隔太久、系統的不合併",()=>{
+  const access=(id,at,code,enabled,actor=1)=>event({id,entityType:"module_access",entityKey:"E1:"+code,action:"module_access.updated",actorEmployeeId:actor,occurredAt:"2026-12-28T05:"+at+".000Z",subject:"員工乙",before:{enabled:!enabled},after:{enabled}});
+  const rows=L.changeRows([access(5,"10:00","ITEMS",true),access(4,"02:30","ITEMS",false),access(3,"02:10","ITEMS",true),access(2,"02:00","CUSTOMERS",true),access(1,"02:00","CUSTOMERS",true,2)],{});
+  assert.deepEqual(rows.map(row=>[row.id,row.module,row.action,row.target,row.parts.map(part=>part.label+part.before+part.after)]),
+    [[5,"使用權","修改","員工乙",["商品未開放開放"]],[4,"使用權","修改","員工乙",["客戶未開放開放"]],[1,"使用權","修改","員工乙",["客戶未開放開放"]]]);
+  const system=event({actorEmployeeId:null,action:"item.updated",after:{note:"x"}});
+  assert.equal(L.changeRows([system,{...system,id:2}],{}).length,2);
+});
+test("V0.35.12 每一種資料都屬於一個模組，篩選得到；模組欄寫過的字不重複",()=>{
+  const types=new Set(L.CHANGE_LOG_MODULES.flatMap(row=>row.types));
+  assert.deepEqual(Object.keys(written).filter(type=>!types.has(type)),[]);
+  const row=(entityType,action)=>{const r=L.changeRows([event({entityType,action})],{})[0];return r.module+"・"+r.action};
+  assert.deepEqual([row("customer","customer.updated"),row("ordering","ordering.sent"),row("ordering","ordering.revised"),row("finance_receipt","finance_receipt.created"),row("item","item.photos_changed")],
+    ["客戶・修改","叫貨・送出","叫貨・修改已送出","財務・新增收款通知","商品・調整照片"]);
+});
+test("V0.35.12 草稿自動儲存的舊紀錄不列；送出後的修改、送出都還在；可選多個模組與多個人",async()=>{
+  const f=setup();try{
+    await f.audit([{entityType:"ordering",entityKey:"1",action:"ordering.line_saved",after:{summary:"草稿",revision:0,version:2}},{entityType:"ordering",entityKey:"1",action:"ordering.sent",after:{sourceId:1,items:2}},
+      {entityType:"ordering",entityKey:"1",action:"ordering.lines_reordered",after:{summary:"送出後",revision:2,version:9}},{entityType:"hr_roster",entityKey:"1|2026-12",action:"hr_roster.updated",after:{days:[],approved:[]}},
+      {entityType:"hr_roster",entityKey:"1|2026-12",action:"hr_roster.updated",after:{days:[],approved:[{employeeId:1}]}},{entityType:"backup",entityKey:"b",action:"backup.completed",after:{x:1}}]);
+    assert.deepEqual((await f.list()).events.map(x=>x.action).sort(),["backup.completed","hr_roster.updated","ordering.lines_reordered","ordering.sent"]);
+    assert.equal((await f.list("&entityTypes=ordering,backup&actorEmployeeIds=1,2")).events.length,3);
+    assert.equal((await f.list("&actorEmployeeIds=2")).events.length,0);
+    assert.equal((await f.list("&entityTypes="+L.CHANGE_LOG_MODULES.flatMap(row=>row.types).join(","))).events.length,4,"全部模組都勾也能查");
+  }finally{f.sql.close()}
 });

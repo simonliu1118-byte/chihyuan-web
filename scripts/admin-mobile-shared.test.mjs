@@ -19,9 +19,9 @@ test("identity phone navigation and user list share original permission drawer o
  assert.doesNotMatch(mobile,/cy-mobile-access-matrix/);
 });
 test("audit, backup and home phone presentations keep existing data and actions",()=>{
- assert.match(audit,/<DataViewToolbar searchValue=\{filters.q\}/);
- assert.match(audit,/cy-sheet-table cy-rt cy-change-log-table/);
- assert.match(audit,/onClick=\{\(\)=>\{if\(expandable\)toggle\(item.id\);\}\}/);
+ assert.match(audit,/<ListTools wide search=/);
+ assert.match(audit,/<ListTable label="異動紀錄"/);
+ assert.match(audit,/<CompactTable label="異動紀錄"/);
  assert.match(backup,/cy-sheet-table cy-rt cy-mobile-wrap-table cy-backup-table/);
  assert.match(backup,/data-label=\{column.header\}/);
  assert.match(backup,/retry\(row.backupId\)/);

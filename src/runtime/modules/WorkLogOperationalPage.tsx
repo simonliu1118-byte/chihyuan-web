@@ -176,6 +176,7 @@ export function WorkLogOperationalPage() {
   const [rows, setRows] = useState<readonly WorkLogSummary[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [selected, setSelected] = useState<WorkLogDetail | null>(null);
+  const [failedId, setFailedId] = useState<number | null>(null);
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<readonly WorkLogStatusCode[]>([]);
   const [statusCounts, setStatusCounts] = useState<Partial<Record<string, number>> | null>(null);
@@ -287,13 +288,16 @@ export function WorkLogOperationalPage() {
       return;
     }
     let cancelled = false;
+    setFailedId(null);
     void loadWorkLogDetail(selectedId)
       .then((detail) => {
         if (!cancelled) setSelected(detail);
       })
       .catch((error) => {
         if (!cancelled) {
-          setSelected(null);
+          // 背景重讀失敗時畫面留著；換另一筆失敗才清掉。
+          setSelected(current => current?.id === selectedId ? current : null);
+          setFailedId(selectedId);
           reportError(errorMessage(error));
         }
       });
@@ -774,7 +778,7 @@ export function WorkLogOperationalPage() {
               ]}]}/>
               {scored&&<p>總分 {selected.finalScore}　平均日分 {selected.averageDailyScore}</p>}
             </section>}
-          </form>:<MasterDetailEmpty title="尚未選擇工作日誌"/>}
+          </form>:<MasterDetailEmpty title="尚未選擇工作日誌" loading={selectedId!==null&&failedId!==selectedId}/>}
           {compact&&!editing&&current&&selected&&((own&&selected.statusCode!=="reviewed")||(reviewer&&selected.statusCode!=="created"))&&<ActionBar>{actions}</ActionBar>}
         </section>
       </div>

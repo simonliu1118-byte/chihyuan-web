@@ -11,6 +11,8 @@ export const BACKUP_COLUMNS: Record<string, string[]> = {
   "customer_erp_sync_runs": ["added_count","codes_json","completed_at","error_message","failed_count","id","kind","read_count","restored_count","retired_count","scheduled_day","started_at","status","trigger_type","updated_count"],
   "item_erp_sync_runs": ["added_count","completed_at","error_message","failed_count","id","kind","read_count","restored_count","retired_count","scheduled_day","started_at","status","trigger_type","updated_count","work_json"],
   "item_erp_sync_settings": ["detail_limit","detail_time","id"],
+  "erp_sync_schedules": ["kind","start_time","updated_at","updated_by"],
+  "erp_sync_times": ["completed_at","error_message","kind","manual","run_id","started_at","succeeded"],
   "erp_salesperson_codes": ["code","member_id","name","updated_at","updated_by"],
   "item_category_groups": ["name","prefix","updated_at","updated_by"],
   "item_name_tags": ["confirmed_at","confirmed_by","first_seen_at","kind","status","suggested_kind","tag","updated_at"],

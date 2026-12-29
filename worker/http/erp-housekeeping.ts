@@ -3,6 +3,7 @@ import { erpHousekeepingPhases } from "../../shared/erp-housekeeping";
 import { scheduleItemSync } from "../item/item-erp-sync";
 import { scheduleCustomerSync } from "../customer/customer-erp-sync";
 import { scheduleSupplierSync } from "../supplier/supplier-erp-sync";
+import { pruneSyncTimes, syncTimeStatements } from "../erp/sync-center";
 import { scheduleFinanceRefresh } from "../finance/erp-snapshots";
 import { healthDownloadFailureStatements, retryHealthDownload } from "../hr/hr-payroll-import";
 import { HEALTH_DOWNLOAD_PURPOSE, HEALTH_OFFLINE_TEXT, LAW_DOWNLOAD_PURPOSE } from "../../shared/official-download";
@@ -148,6 +149,9 @@ export async function runErpHousekeeping(db: D1Database, scheduledTime: number, 
   await scheduleSupplierSync(db, scheduledTime);
   await scheduleFinanceRefresh(db, "RECEIVABLE", scheduledTime);
   await scheduleFinanceRefresh(db, "PAYABLE", scheduledTime);
+  // 實際跑多久：每次結束記一筆，給 ERP 同步頁估時間。寫不進去不影響其他維護工作。
+  await db.batch([...syncTimeStatements(db, scheduledTime, phases.retention ? 7 : 1), ...(phases.retention ? [pruneSyncTimes(db, scheduledTime)] : [])])
+    .catch(() => console.error("[erp_sync_times_failed]"));
   // Daily (Taiwan 03:15): ask the company PC for the 一般健保 table again while the last attempt did not finish.
   if (phases.retention) await retryHealthDownload(db, now.toISOString(), transport).catch(() => undefined);
   if (phases.retention) await retryLawDownloads(db, now.toISOString()).catch(() => undefined);

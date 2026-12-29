@@ -4,13 +4,13 @@ import { requireModuleAccess } from "../auth/guard";
 import { AuditService } from "../audit/audit-service";
 import { identityClient, type IdentityRuntimeEnv } from "./auth-routes";
 import { failure, success } from "./response";
-import { queueSupplierRefresh, startSupplierSync, supplierSyncRuns } from "../supplier/supplier-erp-sync";
+import { queueSupplierRefresh } from "../supplier/supplier-erp-sync";
 import { changeSupplierOrdering, supplierOrdering } from "../supplier/supplier-ordering";
 import { ORDERING_CONDITIONS_LIMIT, SUPPLIER_NOTE_LIMIT, SUPPLIER_ORDERING_ACTIONS, type ErpSupplierProfile, type SupplierDetail, type SupplierOrdering, type SupplierOrderingAction, type SupplierSummary } from "../../shared/supplier-erp-sync";
 
 /**
  * 叫貨 › 供應商（V0.34.30，使用者 2026-12-27）：ERP 同步來的供應廠商，清單＋明細。ERP 欄位只讀，網站存備註與叫貨條件。
- * 權限跟叫貨同一個（ORDERING）；全量同步只有管理員能看、能手動提出。要叫貨的供應商在這裡加入（V0.34.43）。
+ * 權限跟叫貨同一個（ORDERING）。要叫貨的供應商在這裡加入（V0.34.43）。
  */
 type Row = { id: number; supplier_no: string; short_name: string; full_name: string|null; tax_id: string|null;
   erp_profile_json: string; erp_synced_at: string; erp_missing_since: string|null; site_note: string; revision: number;
@@ -41,7 +41,7 @@ async function rowsOf(db: D1Database, where: string, ...args: unknown[]) {
 export async function handleSupplierRoute(request: Request, env: IdentityRuntimeEnv, requestId: string): Promise<Response|null> {
   const url = new URL(request.url);
   const path = url.pathname.replace(/^\/api\/business\/ordering\//, "");
-  if (!url.pathname.startsWith("/api/business/ordering/") || !/^(suppliers(\/\d+(\/(erp-refresh|ordering))?)?|supplier-sync)$/.test(path)) return null;
+  if (!url.pathname.startsWith("/api/business/ordering/") || !/^(suppliers(\/\d+(\/(erp-refresh|ordering))?)?)$/.test(path)) return null;
   const provider = identityClient(env);
   if (!provider) return failure({ code: "IDENTITY_UNAVAILABLE", message: "身分服務無法使用" }, requestId, 503);
   const gate = await requireModuleAccess(provider, env.DB, request, "ORDERING");
@@ -49,19 +49,6 @@ export async function handleSupplierRoute(request: Request, env: IdentityRuntime
   const db = env.DB, now = new Date().toISOString(), actor = gate.member.id;
   const admin = gate.principal.workspaceRole !== "USER";
 
-  if (path === "supplier-sync") {
-    if (!admin) return failure({ code: "ACCESS_DENIED", message: "僅管理員可管理 ERP 同步" }, requestId, 403);
-    if (request.method === "GET") {
-      const agent = await db.prepare("SELECT agent_version FROM erp_item_agent_status WHERE id=1").first<{agent_version: string|null}>();
-      return success({ runs: await supplierSyncRuns(db, 20), agentVersion: agent?.agent_version ?? null }, requestId);
-    }
-    if (request.method === "POST") {
-      const id = await startSupplierSync(db, now, "manual", actor);
-      if (!id) return failure({ code: "SUPPLIER_SYNC_ACTIVE", message: "已有供應商全量同步在排隊或執行中" }, requestId, 409);
-      return success({ id }, requestId, { status: 202 });
-    }
-    return failure({ code: "METHOD_NOT_ALLOWED", message: "不支援的操作" }, requestId, 405);
-  }
   if (path === "suppliers") {
     if (request.method !== "GET") return failure({ code: "METHOD_NOT_ALLOWED", message: "不支援的操作" }, requestId, 405);
     // 依廠商代號 A→Z（使用者 2026-12-27，比照客戶）。ERP 已刪除的也列，畫面上可篩。

@@ -110,7 +110,7 @@ export function PayablesTab() {
               <button type="button" className="cy-op-button primary" disabled={busy || !chosen.length} onClick={() => setMarking(chosen)}>標記</button></div>
           </div>
           <PayableBills key={selected.no} label={selected.name} rows={selected.rows} withSupplier={!selected.no} picked={picked} busy={busy} onPick={setPicked} onMark={row => setMarking([row])} onClear={row => void clear([row])} />
-        </div> : <MasterDetailEmpty title="尚未選擇廠商" />}
+        </div> : <MasterDetailEmpty title="尚未選擇廠商" loading={!data} />}
       </section>
     </div>
     {marking ? <MarkDialog rows={marking} onClose={() => setMarking(null)} onSaved={next => { apply(next, `已標記 ${marking.length} 張`); setMarking(null); }} /> : null}

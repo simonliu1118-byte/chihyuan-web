@@ -12,6 +12,7 @@ const bundle = await build({
     export {handleBusinessApiRoute} from "./worker/http/business-api-routes";
     export {handleErpItemQueryRoute} from "./worker/http/erp-item-query-routes";
     export { AuditService } from "./worker/audit/audit-service";
+    export {handleErpSyncRoute} from "./worker/http/erp-sync-routes";
   `,resolveDir:process.cwd()}, bundle:true,write:false,platform:"node",format:"esm",
 });
 const code = await import("data:text/javascript;base64,"+Buffer.from(bundle.outputFiles[0].text).toString("base64"));
@@ -38,6 +39,7 @@ function setup(role="SUPER_ADMIN") {
   };
   const agent = (path,body)=>request(code.handleErpItemQueryRoute,"/api/erp-agent/item-queries/"+path,"POST",body,agentAuth);
   const items = (path="",method="GET",body)=>request(code.handleBusinessApiRoute,"/api/business/items"+path,method,body,userAuth);
+  const sync = (path="",method="GET",body)=>request(code.handleErpSyncRoute,"/api/erp/sync"+(path?"/"+path:""),method,body,userAuth);
   const claim = async (queryTypes=["ITEM_NO","ITEM_SYNC"])=>(await agent("claim",{queryTypes,agentVersion:"1.4.0",erpState:"BROWSE"})).data.job;
   const complete = (job,body)=>agent(job.id+"/complete",{elapsedMs:1000,...body});
   const page = (job,rows,truncated=false)=>complete(job,{
@@ -46,7 +48,7 @@ function setup(role="SUPER_ADMIN") {
   });
   const grant = module=>f.sql.prepare("INSERT INTO app_member_module_access(member_id,module_code,enabled,updated_at,updated_by) VALUES(1,?,1,?,1)").run(module,at);
   const refresh = id=>request(code.handleErpItemQueryRoute,"/api/erp/item-queries","POST",{itemNo:id,refreshItemMaster:true},userAuth);
-  return {...f,items,claim,complete,page,grant,refresh,agent};
+  return {...f,items,sync,claim,complete,page,grant,refresh,agent};
 }
 
 test("匯出欄名、選項及百分比分開保存，比對時忽略數值格式差異",()=>{
@@ -77,8 +79,8 @@ const missing=(f,entity)=>f.sql.prepare("SELECT record_id,decision FROM erp_miss
 test("分段全量、跳過重複接續品號、只寫有變動的品號，網站欄位保留",async()=>{
   const f=setup();
   try{
-    assert.equal((await f.items("/erp-sync","POST")).status,202);
-    assert.equal((await f.items("/erp-sync","POST")).status,409);
+    assert.equal((await f.sync("ITEM","POST")).status,202);
+    assert.equal((await f.sync("ITEM","POST")).status,409);
     const a=await f.claim();
     assert.equal(a.queryType,"ITEM_SYNC");
     assert.equal(a.includeCost,true);
@@ -93,11 +95,11 @@ test("分段全量、跳過重複接續品號、只寫有變動的品號，網�
     const before=f.sql.prepare("SELECT * FROM items ORDER BY id").all();
     // ERP sync writes no 修改紀錄 at all (user 2026-12-09).
     assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM audit_events WHERE action LIKE 'item.erp.%'").get().n,0);
-    await f.items("/erp-sync","POST");
+    await f.sync("ITEM","POST");
     const c=await f.claim();
     assert.equal((await f.page(c,[fields("X0001",{"庫存數量":"12","標準進價":"100","應稅否":"1:應稅"}),fields("X0002",{"標準售價":"150.0"})])).data.status,"DONE");
     assert.deepEqual(f.sql.prepare("SELECT * FROM items ORDER BY id").all(),before);
-    await f.items("/erp-sync","POST");
+    await f.sync("ITEM","POST");
     assert.equal((await f.page(await f.claim(),[fields("X0001",{"庫存數量":"20"}),fields("X0002")])).data.status,"DONE");
     const after=f.sql.prepare("SELECT * FROM items WHERE id=1").get();
     assert.equal(after.store_price,null);
@@ -116,16 +118,16 @@ test("分段全量、跳過重複接續品號、只寫有變動的品號，網�
 test("中途失敗保留先前批次；完整查無只列待確認，標為已刪除後再出現恢復相同商品 ID",async()=>{
   const f=setup();
   try{
-    await f.items("/erp-sync","POST");
+    await f.sync("ITEM","POST");
     await f.page(await f.claim(),[fields("X0001"),fields("X0002")]);
     const keep=f.sql.prepare("SELECT id FROM items WHERE item_no='X0001'").get().id;
-    await f.items("/erp-sync","POST");
+    await f.sync("ITEM","POST");
     await f.page(await f.claim(),[fields("X0002",{"商品描述":"新欄位"})],true);
     const fail=await f.claim();
     await f.complete(fail,{outcome:"FAILED",errorCode:"EXPORT_FAILED",fields:[],warehouses:[]});
     assert.equal(f.sql.prepare("SELECT is_active FROM items WHERE id=?").get(keep).is_active,1);
     assert.equal(JSON.parse(f.sql.prepare("SELECT erp_profile_json FROM items WHERE item_no='X0002'").get().erp_profile_json).fields.商品描述,"新欄位");
-    await f.items("/erp-sync","POST");
+    await f.sync("ITEM","POST");
     assert.equal((await f.page(await f.claim(),[fields("X0002")])).data.status,"DONE");
     // V0.33.2: a range sweep alone retires nothing; the missing 品號 is asked for once more by code.
     assert.equal(f.sql.prepare("SELECT is_active FROM items WHERE id=?").get(keep).is_active,1);
@@ -144,7 +146,7 @@ test("中途失敗保留先前批次；完整查無只列待確認，標為已�
     await code.decideErpMissing(f.db,"DELETED",[{entity:"ITEM",id:keep}],context);
     assert.deepEqual([f.sql.prepare("SELECT is_active FROM items WHERE id=?").get(keep).is_active,missing(f,"ITEM").length],[0,0]);
     assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM audit_events WHERE action IN ('item.erp_missing_kept','item.erp_missing_deleted')").get().n,2);
-    await f.items("/erp-sync","POST");
+    await f.sync("ITEM","POST");
     await f.page(await f.claim(),[fields("X0001"),fields("X0002")]);
     assert.deepEqual({...f.sql.prepare("SELECT id,is_active,erp_missing_since FROM items WHERE item_no='X0001'").get()},{id:keep,is_active:1,erp_missing_since:null});
   }finally{f.sql.close()}
@@ -153,10 +155,10 @@ test("中途失敗保留先前批次；完整查無只列待確認，標為已�
 test("頁縫漏掉的品號：停用前以品號再查一次，ERP 仍有就保留",async()=>{
   const f=setup();
   try{
-    await f.items("/erp-sync","POST");
+    await f.sync("ITEM","POST");
     await f.page(await f.claim(),[fields("A00183"),fields("A00183-1"),fields("A001831")]);
     assert.equal(f.sql.prepare("SELECT status FROM item_erp_sync_runs").get().status,"succeeded");
-    await f.items("/erp-sync","POST");
+    await f.sync("ITEM","POST");
     // ERP's collation put A00183-1 on another page than ours: the range sweep never returned it.
     await f.page(await f.claim(),[fields("A00183"),fields("A001831",{"商品描述":"改"})]);
     const verify=await f.claim();
@@ -174,25 +176,25 @@ test("頁縫漏掉的品號：停用前以品號再查一次，ERP 仍有就保�
 test("只重查查不到的：不掃全部品號，查得到的恢復，已刪除仍查不到的不再提醒",async()=>{
   const f=setup();
   try{
-    assert.equal((await f.items("/erp-sync?scope=missing","POST")).error.code,"ITEM_SYNC_NOTHING");
-    await f.items("/erp-sync","POST");
+    assert.equal((await f.sync("missing-items","POST")).error.code,"ERP_SYNC_NOTHING");
+    await f.sync("ITEM","POST");
     await f.page(await f.claim(),["X0001","X0002","X0003","X0004"].map(no=>fields(no)));
     // 舊版自動標成已刪除的兩筆，加上一筆待確認。
     f.sql.exec("UPDATE items SET erp_missing_since='2026-12-29T09:00:00.000Z',is_active=0 WHERE item_no IN ('X0001','X0002')");
     f.sql.exec("INSERT INTO erp_missing_reviews(entity,record_id,missing_since) SELECT 'ITEM',id,'2026-12-29' FROM items WHERE item_no='X0003'");
-    assert.equal((await f.items("/erp-sync")).data.notFound,3);
-    assert.equal((await f.items("/erp-sync?scope=missing","POST")).status,202);
-    assert.equal((await f.items("/erp-sync?scope=missing","POST")).status,409);
+    assert.equal((await f.sync()).data.notFound,3);
+    assert.equal((await f.sync("missing-items","POST")).status,202);
+    assert.equal((await f.sync("missing-items","POST")).status,409);
     const job=await f.claim();
     assert.deepEqual(job.codes,["X0001","X0002","X0003","X0004"],"只問查不到的三筆，最後一筆是對照品號");
     await f.page(job,["X0001","X0003","X0004"].map(no=>fields(no)));
     assert.deepEqual(f.sql.prepare("SELECT item_no,is_active,erp_missing_since IS NULL ok FROM items ORDER BY item_no").all().map(r=>[r.item_no,r.is_active,r.ok]),
       [["X0001",1,1],["X0002",0,0],["X0003",1,1],["X0004",1,1]]);
     assert.deepEqual(missing(f,"ITEM"),[]);
-    const state=(await f.items("/erp-sync")).data;
-    assert.equal(state.notFound,1);assert.equal(state.runs[0].status,"succeeded");assert.equal(state.runs[0].recheck,1);assert.equal(state.runs[0].restored_count,1);
-    assert.equal(state.latestFull.read_count,4,"重查不算最近一次全量");
-    assert.equal((await f.items("/erp-sync?scope=missing","POST")).status,202,"還是查不到可以再按一次");
+    const state=(await f.sync()).data,[last,full]=(await f.sync("ITEM")).data.runs;
+    assert.equal(state.notFound,1);assert.equal(last.status,"succeeded");assert.equal(last.recheck,true);assert.equal(last.counts.restored,1);
+    assert.equal(full.counts.read,4);assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM erp_sync_times WHERE run_id=?").get(last.id).n,0,"重查不算平常要跑多久");
+    assert.equal((await f.sync("missing-items","POST")).status,202,"還是查不到可以再按一次");
   }finally{f.sql.close()}
 });
 
@@ -200,9 +202,9 @@ test("重查按一次全部問完，每批 50 筆依序送；ERP 沒回覆的一
   const f=setup();
   try{
     const all=Array.from({length:121},(_,i)=>"Y"+String(i).padStart(4,"0"));
-    await f.items("/erp-sync","POST");await f.page(await f.claim(),all.map(no=>fields(no)));
+    await f.sync("ITEM","POST");await f.page(await f.claim(),all.map(no=>fields(no)));
     f.sql.prepare("UPDATE items SET erp_missing_since='2026-12-29T09:00:00.000Z',is_active=0 WHERE item_no<>?").run("Y0120");
-    await f.items("/erp-sync?scope=missing","POST");
+    await f.sync("missing-items","POST");
     const asked=[];
     for(const answer of [true,false,true]){
       const job=await f.claim();
@@ -210,11 +212,11 @@ test("重查按一次全部問完，每批 50 筆依序送；ERP 沒回覆的一
       await f.page(job,answer?[...job.codes].sort().map(no=>fields(no)):[]);
     }
     assert.deepEqual(asked,[all.slice(0,50),all.slice(50,100),all.slice(100,120)]);
-    const run=(await f.items("/erp-sync")).data;
-    assert.deepEqual([run.runs[0].status,run.runs[0].restored_count,run.runs[0].failed_count,run.notFound],["succeeded",70,50,50]);
-    assert.match(run.runs[0].error_message,/再按一次/);
+    const run=(await f.sync("ITEM")).data;
+    assert.deepEqual([run.runs[0].status,run.runs[0].counts.restored,run.runs[0].counts.failed,(await f.sync()).data.notFound],["succeeded",70,50,50]);
+    assert.match(run.runs[0].error,/再按一次/);
     assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM erp_item_queries WHERE status='QUEUED'").get().n,0,"不自動重問");
-    await f.items("/erp-sync?scope=missing","POST");
+    await f.sync("missing-items","POST");
     assert.deepEqual((await f.claim()).codes.slice(0,50),all.slice(50,100));
   }finally{f.sql.close()}
 });
@@ -222,9 +224,9 @@ test("重查按一次全部問完，每批 50 筆依序送；ERP 沒回覆的一
 test("ERP 沒真的回答（連對照品號都沒回）：隔一下重問，三次都這樣就整次失敗，一筆都不標",async()=>{
   const f=setup();
   try{
-    await f.items("/erp-sync","POST");
+    await f.sync("ITEM","POST");
     await f.page(await f.claim(),[fields("X0001"),fields("X0002")]);
-    await f.items("/erp-sync","POST");
+    await f.sync("ITEM","POST");
     await f.page(await f.claim(),[fields("X0002")]);
     for(let n=1;n<=3;n++){
       f.sql.exec("UPDATE erp_item_queries SET not_before=NULL WHERE status='QUEUED'");
@@ -237,7 +239,7 @@ test("ERP 沒真的回答（連對照品號都沒回）：隔一下重問，三�
     assert.equal(run.status,"failed");assert.match(run.error_message,/連續 3 次/);
     assert.deepEqual(missing(f,"ITEM"),[]);
     // 中途的接續範圍空白也一樣：接續品號一定查得到，空白就是 ERP 沒回答。
-    await f.items("/erp-sync","POST");
+    await f.sync("ITEM","POST");
     await f.page(await f.claim(),[fields("X0001")],true);
     await f.page(await f.claim(),[]);
     assert.equal(f.sql.prepare("SELECT status FROM item_erp_sync_runs ORDER BY started_at DESC LIMIT 1").get().status,"running");
@@ -251,9 +253,9 @@ test("ERP 沒真的回答（連對照品號都沒回）：隔一下重問，三�
 test("停用確認失敗時整次同步失敗，不停用任何商品",async()=>{
   const f=setup();
   try{
-    await f.items("/erp-sync","POST");
+    await f.sync("ITEM","POST");
     await f.page(await f.claim(),[fields("X0001"),fields("X0002")]);
-    await f.items("/erp-sync","POST");
+    await f.sync("ITEM","POST");
     await f.page(await f.claim(),[fields("X0002")]);
     const verify=await f.claim();
     await f.complete(verify,{outcome:"FAILED",errorCode:"EXPORT_FAILED",fields:[],warehouses:[]});
@@ -266,7 +268,7 @@ test("停用確認失敗時整次同步失敗，不停用任何商品",async()=>
 test("商品清單依品號由小到大分頁，Z 開頭的費用代碼不顯示",async()=>{
   const f=setup();
   try{
-    await f.items("/erp-sync","POST");
+    await f.sync("ITEM","POST");
     await f.page(await f.claim(),[fields("A00002"),fields("A00010"),fields("B0001"),fields("Z-FHPOS001"),fields("Z999")]);
     const first=(await f.items("?limit=2")).data;
     assert.deepEqual(first.items.map(row=>row.itemNo),["A00002","A00010"]);
@@ -281,7 +283,7 @@ test("商品清單依品號由小到大分頁，Z 開頭的費用代碼不顯示
 test("單筆回寫、庫別輪替、排程不重複，使用者查詢優先",async()=>{
   const f=setup();
   try{
-    await f.items("/erp-sync","POST");
+    await f.sync("ITEM","POST");
     await f.page(await f.claim(),[fields("X0001"),fields("X0002")]);
     const t=Date.now();
     const local0330=Date.parse(new Date(t-24*3600000).toISOString().slice(0,10)+"T19:30:00Z");
@@ -300,9 +302,7 @@ test("單筆回寫、庫別輪替、排程不重複，使用者查詢優先",asy
     const before=f.sql.prepare("SELECT * FROM item_erp_warehouses").get();
     assert.equal(before.safety_stock,"10");
     assert.equal(f.sql.prepare("SELECT cost FROM items WHERE item_no='X0001'").get().cost,560000);
-    const report=(await f.items("/erp-sync")).data;
-    assert.ok(report.runs.some(run=>run.kind==="ITEM_NO"&&run.trigger_type==="single"));
-    assert.equal(report.latestFull.kind,"ITEM_SYNC");
+    assert.equal((await f.sync()).data.singlesToday,1);
     const rotated=await f.claim();
     assert.equal(rotated.queryType,"ITEM_NO");
     assert.equal(rotated.itemNo,"X0001");
@@ -324,7 +324,7 @@ test("單筆回寫、庫別輪替、排程不重複，使用者查詢優先",asy
 test("庫別輪替：沒有庫別算完成；ERP 畫面卡住時同一筆試 3 次、間隔 10 分鐘",async()=>{
   const f=setup();
   try{
-    await f.items("/erp-sync","POST");
+    await f.sync("ITEM","POST");
     await f.page(await f.claim(),["X0001","X0002","X0003","X0004","X0005","X0006"].map(id=>fields(id)));
     const t=Date.now();
     await code.scheduleItemSync(f.db,Date.parse(new Date(t-24*3600000).toISOString().slice(0,10)+"T19:30:00Z"));
@@ -373,7 +373,7 @@ test("超級管理員也不能改 ERP 欄位，成本及異動內容在伺服器
     await user.db.batch((await code.itemMasterStatements(user.db,[code.parseErpItemProfile(fields("X0001",{"標準進價":"123.45","最近進價本國幣":"232.12"}))],at)).statements);
     user.grant("ITEMS");
     user.grant("ITEMS_COST_MARGIN");
-    assert.equal((await user.items("/erp-sync","POST")).status,403);
+    assert.equal((await user.sync("ITEM","POST")).status,403);
     assert.equal((await user.items("/1/margin")).status,403);
     const hidden=(await user.items("/1")).data;
     assert.equal(hidden.cost,null);
@@ -410,7 +410,7 @@ test("台灣 02:30 的全量排程同日只建一筆，錯誤回傳範圍會停�
 test("門市價跟隨 ERP 售價定價一：0 為空、設定不同即回填、網站不可改",async()=>{
   const f=setup();
   try{
-    const sync=async rows=>{await f.items("/erp-sync","POST");assert.equal((await f.page(await f.claim(),rows)).data.status,"DONE")};
+    const sync=async rows=>{await f.sync("ITEM","POST");assert.equal((await f.page(await f.claim(),rows)).data.status,"DONE")};
     const price=()=>f.sql.prepare("SELECT store_price,revision FROM items WHERE item_no='P0001'").get();
     await sync([fields("P0001",{"售價定價一":"120.5"})]);
     assert.equal(price().store_price,1205000);
@@ -438,7 +438,7 @@ const batchRow=(no,qty,inDate,expiry)=>[field("批號",no),field("庫存數量",
 test("批號庫存與庫別日期：每晚先更新有變動的批號管理商品（不佔上限），改成非批號管理時清掉",async()=>{
   const f=setup();
   try{
-    await f.items("/erp-sync","POST");
+    await f.sync("ITEM","POST");
     await f.page(await f.claim(),[fields("A1"),fields("B2",T),fields("C3",{"批號管理":"N:不需要"}),fields("D4",{"批號管理":"W:需要僅警告"})]);
     f.sql.prepare("INSERT INTO item_erp_sync_settings(id,detail_limit,detail_time) VALUES(1,1,'03:30') ON CONFLICT(id) DO UPDATE SET detail_limit=1").run();
     await code.scheduleItemSync(f.db,Date.parse(new Date(Date.now()-24*3600000).toISOString().slice(0,10)+"T19:30:00Z"));
@@ -466,7 +466,7 @@ test("批號庫存與庫別日期：每晚先更新有變動的批號管理商�
     };
     assert.deepEqual(await nightly("2098-01-01"),["D4","A1"]);
     await new Promise(done=>setTimeout(done,5));
-    await f.items("/erp-sync","POST");
+    await f.sync("ITEM","POST");
     await f.page(await f.claim(),[fields("A1"),fields("B2",{...T,"庫存數量":"91"}),fields("C3",{"批號管理":"N:不需要"}),fields("D4",{"批號管理":"W:需要僅警告"})]);
     assert.deepEqual((await nightly("2098-01-02")).slice(0,2).sort(),["B2","D4"]);
     // 舊版 Agent 沒回報批號：保留；回報非批號管理：清掉。

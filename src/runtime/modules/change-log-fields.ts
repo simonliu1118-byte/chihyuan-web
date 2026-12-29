@@ -40,6 +40,7 @@ export const moreFields: Record<string, string> = {
   store_id:"門市",storeId:"門市",summary:"內容",supplierNo:"供應商代號",targetMonth:"入帳月份",termination_date:"離職日",
   termination_reason:"離職原因",text:"文字",title:"標題",to:"新值",total:"合計",tracking:"寄送編號",typeId:"假別",unitPriceScaled4:"單價",
   validUntil:"有效期限",value:"設定值",warehouse:"庫別",erpLocation:"ERP 庫位",webLocation:"盤點庫位",withoutAccount:"未填帳戶人數",
+  startTime:"每天開始",nightlyLimit:"每晚個數",
   employeeCount:"人數",paymentMethod:"付款方式",closedReason:"結案原因",minuteOverride:"調整分鐘數",monthlyLimit:"每月上限",
 };
 /** The same key means different things in these records. */

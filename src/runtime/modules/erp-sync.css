@@ -1,0 +1,14 @@
+/* 帳號與系統 › ERP 同步：晚上的時間帶。表格用共用的 ListTable／CompactTable。 */
+.cy-erp-sync-bar{position:relative;height:74px;margin-bottom:12px;border:1px solid var(--cy-border);border-radius:var(--cy-radius-sm);overflow:hidden}
+.cy-erp-sync-bar>span{position:absolute;top:0;bottom:0;padding:4px 0 0 5px;border-left:1px solid var(--cy-border);color:var(--cy-text-muted);font-size:var(--cy-fs-xs);line-height:1.2}
+.cy-erp-sync-bar>span:first-child{border-left:0}
+.cy-erp-sync-bar>i{position:absolute;height:20px;min-width:3px;border-radius:4px;background:color-mix(in srgb,var(--cy-accent) 28%,var(--cy-surface));font-style:normal;font-size:var(--cy-fs-xs);line-height:20px;white-space:nowrap}
+.cy-erp-sync-bar>i>b{position:absolute;left:100%;padding-left:4px;color:var(--cy-text);font-weight:400}
+.cy-erp-sync-bar>i.is-late>b{left:auto;right:100%;padding:0 4px 0 0}
+.cy-erp-sync-bar>i.is-waiting{background:color-mix(in srgb,var(--cy-warning) 55%,var(--cy-surface))}
+.cy-erp-sync-wait{color:var(--cy-warning);font-weight:600}
+.cy-erp-sync-table td{white-space:nowrap}
+.cy-erp-sync-table td.is-result{white-space:normal}
+.cy-erp-sync-notes{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:0 0 10px}
+.cy-erp-sync-notes>.cy-op-button{margin-left:auto}
+.cy-erp-connection .cy-op-panel-header:has(.cy-op-page-actions){align-items:center}
