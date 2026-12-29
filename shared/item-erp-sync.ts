@@ -123,6 +123,7 @@ export function erpComparable(key: string, value: ProfileValue | undefined): str
 export interface ItemSyncRun {
   id: string;
   kind: "ITEM_SYNC" | "ITEM_DETAIL_SYNC" | "ITEM_NO";
+  /** 1＝只重查查不到的商品。 */ recheck?: number;
   trigger_type: "scheduled" | "manual" | "single";
   started_at: string;
   completed_at: string | null;

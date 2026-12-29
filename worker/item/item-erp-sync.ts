@@ -201,6 +201,30 @@ export async function startItemSync(db:D1Database, now:string, trigger:"manual"|
   return result[0].meta.changes===1 ? id : null;
 }
 
+/** 已標成 ERP 已刪除、或還在待確認清單的商品。 */
+const NOT_FOUND_IDS = `SELECT id FROM items WHERE erp_missing_since IS NOT NULL
+  UNION SELECT record_id FROM erp_missing_reviews WHERE entity='ITEM'`;
+export const itemsNotFoundCount = async (db:D1Database) => (await db.prepare(`SELECT COUNT(*) n FROM (${NOT_FOUND_IDS})`).first<{n:number}>())?.n ?? 0;
+
+/**
+ * 只重查查不到的商品（使用者 2026-12-29），不重跑全部品號：當成一次沒有範圍頁的全量同步，直接進入用品號逐批確認的階段。
+ * 查得到的自動恢復；還是查不到的維持原狀。work_json 有值就是這種重查。
+ */
+export async function startItemRecheck(db:D1Database, now:string): Promise<"started"|"active"|"none"> {
+  if (await db.prepare("SELECT 1 FROM item_erp_sync_runs WHERE kind='ITEM_SYNC' AND status='running'").first()) return "active";
+  if (!await itemsNotFoundCount(db)) return "none";
+  const id = crypto.randomUUID();
+  const result = await db.batch([
+    db.prepare(`INSERT INTO item_erp_sync_runs(id,kind,trigger_type,started_at,status,work_json)
+      VALUES(?,'ITEM_SYNC','manual',?,'running','{"recheck":true}') ON CONFLICT DO NOTHING`).bind(id,now),
+    db.prepare(`INSERT INTO item_erp_sync_pages(run_id,lower_code,upper_code,codes_json)
+      SELECT r.id,?2,?3,(SELECT json_group_array(id) FROM (${NOT_FOUND_IDS})) FROM item_erp_sync_runs r WHERE r.id=?1`)
+      .bind(id,ITEM_SYNC_FIRST_CODE,ITEM_SYNC_LAST_CODE),
+    ...verifyOrFinish(db,id,now,now),
+  ]);
+  return result[0].meta.changes===1 ? "started" : "active";
+}
+
 export async function itemSyncSettings(db:D1Database) {
   const settings = await db.prepare("SELECT detail_limit,detail_time FROM item_erp_sync_settings WHERE id=1")
     .first<{detail_limit:number;detail_time:string}>();
@@ -311,7 +335,7 @@ export async function completeItemSyncRun(db:D1Database, id:string, type:"ITEM_S
         .bind(id,changes.read,changes.added,changes.updated,changes.restored),
       // 不自動標已刪除，列為待確認，由超級管理員決定（使用者 2026-12-29）。已在清單上的不重複計。
       db.prepare(`INSERT INTO erp_missing_reviews(entity,record_id,missing_since) SELECT DISTINCT 'ITEM',id,?3 FROM (${CANDIDATES})
-        WHERE item_no IN (SELECT value FROM json_each(?4)) ON CONFLICT DO NOTHING`)
+        WHERE erp_missing_since IS NULL AND item_no IN (SELECT value FROM json_each(?4)) ON CONFLICT DO NOTHING`)
         .bind(id,run.started_at,now,JSON.stringify(absent)),
       db.prepare("UPDATE item_erp_sync_runs SET retired_count=retired_count+changes() WHERE id=?1").bind(id),
       db.prepare(`UPDATE item_erp_sync_pages SET codes_json=(SELECT json_group_array(c.value) FROM json_each(item_erp_sync_pages.codes_json) c
@@ -343,8 +367,8 @@ export async function completeItemSyncRun(db:D1Database, id:string, type:"ITEM_S
 }
 
 /** Active items a range page did not return (?1 run, ?2 run start): still to be asked for by 品號. */
-const CANDIDATES = `SELECT i.id,i.item_no FROM item_erp_sync_pages p CROSS JOIN json_each(p.codes_json) candidates
-  JOIN items i ON i.id=candidates.value WHERE p.run_id=?1 AND i.is_active=1
+const CANDIDATES = `SELECT i.id,i.item_no,i.erp_missing_since FROM item_erp_sync_pages p CROSS JOIN json_each(p.codes_json) candidates
+  JOIN items i ON i.id=candidates.value WHERE p.run_id=?1 AND (i.is_active=1 OR i.erp_missing_since IS NOT NULL)
     AND (i.erp_synced_at IS NULL OR i.erp_synced_at<=?2) AND NOT EXISTS(
       SELECT 1 FROM item_erp_detail_checks c WHERE c.item_id=i.id AND c.checked_at>?2)`;
 

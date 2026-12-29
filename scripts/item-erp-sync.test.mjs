@@ -171,6 +171,33 @@ test("頁縫漏掉的品號：停用前以品號再查一次，ERP 仍有就保�
   }finally{f.sql.close()}
 });
 
+test("只重查查不到的：不掃全部品號，查得到的恢復，已刪除仍查不到的不再提醒",async()=>{
+  const f=setup();
+  try{
+    assert.equal((await f.items("/erp-sync?scope=missing","POST")).error.code,"ITEM_SYNC_NOTHING");
+    await f.items("/erp-sync","POST");
+    await f.page(await f.claim(),["X0001","X0002","X0003","X0004"].map(no=>fields(no)));
+    // 舊版自動標成已刪除的兩筆，加上一筆待確認。
+    f.sql.exec("UPDATE items SET erp_missing_since='2026-12-29T09:00:00.000Z',is_active=0 WHERE item_no IN ('X0001','X0002')");
+    f.sql.exec("INSERT INTO erp_missing_reviews(entity,record_id,missing_since) SELECT 'ITEM',id,'2026-12-29' FROM items WHERE item_no='X0003'");
+    assert.equal((await f.items("/erp-sync")).data.notFound,3);
+    assert.equal((await f.items("/erp-sync?scope=missing","POST")).status,202);
+    assert.equal((await f.items("/erp-sync?scope=missing","POST")).status,409);
+    const job=await f.claim();
+    assert.deepEqual(job.codes,["X0001","X0002","X0003","X0004"],"只問查不到的三筆，最後一筆是對照品號");
+    await f.page(job,["X0001","X0003","X0004"].map(no=>fields(no)));
+    assert.deepEqual(f.sql.prepare("SELECT item_no,is_active,erp_missing_since IS NULL ok FROM items ORDER BY item_no").all().map(r=>[r.item_no,r.is_active,r.ok]),
+      [["X0001",1,1],["X0002",0,0],["X0003",1,1],["X0004",1,1]]);
+    assert.deepEqual(missing(f,"ITEM"),[]);
+    const state=(await f.items("/erp-sync")).data;
+    assert.equal(state.notFound,1);assert.equal(state.runs[0].status,"succeeded");assert.equal(state.runs[0].recheck,1);assert.equal(state.runs[0].restored_count,1);
+    assert.equal(state.latestFull.read_count,4,"重查不算最近一次全量");
+    // 對照品號也沒回：重問，不改任何一筆。
+    await f.items("/erp-sync?scope=missing","POST");await f.page(await f.claim(),[]);
+    assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM erp_item_queries WHERE status='QUEUED' AND not_before IS NOT NULL").get().n,1);
+  }finally{f.sql.close()}
+});
+
 test("ERP 沒真的回答（連對照品號都沒回）：隔一下重問，三次都這樣就整次失敗，一筆都不標",async()=>{
   const f=setup();
   try{

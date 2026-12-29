@@ -9,6 +9,8 @@ CREATE TABLE erp_missing_reviews (
   decided_by INTEGER REFERENCES app_members(id) ON UPDATE RESTRICT ON DELETE RESTRICT,
   PRIMARY KEY (entity, record_id)
 );
+-- 「重查查不到的」只讀已標記的這些商品，不掃整張商品表。
+CREATE INDEX idx_items_erp_missing ON items(id) WHERE erp_missing_since IS NOT NULL;
 -- 財務設定只有一列；結帳單、收款單的單別由使用者在網站維護，這裡不放任何營運值。
 CREATE TABLE finance_settings (
   id INTEGER PRIMARY KEY CHECK (id = 1),

@@ -76,7 +76,7 @@ try{
         case "/api/business/items/platform-margin-rules/1": data=margin; break;
         case "/api/business/items/erp-sync":
           if(request.method()==="POST"){started=true;data={id:"demo-running"};break;}
-          data={settings:{detailLimit:300,detailTime:"03:30"},oldestCheckedAt:"2026-12-04",latestFull:run,runs:[
+          data={settings:{detailLimit:300,detailTime:"03:30"},oldestCheckedAt:"2026-12-04",latestFull:run,notFound:400,runs:[
             ...(started?[{...run,id:"demo-running",trigger_type:"manual",started_at:stamp,completed_at:null,status:"running",read_count:2000}]:[]),
             run,{...run,id:"demo-warehouse",kind:"ITEM_DETAIL_SYNC",read_count:300,added_count:0,retired_count:0,restored_count:0},
           ]};
