@@ -41,6 +41,12 @@ export function describePhotoChange(previous: string[], slots: ItemPhotoManifest
     reordered: kept.some((id, index) => id !== keptInOldOrder[index]), count: slots.length};
 }
 
+/** 商品頁修改紀錄的一句話，例如「移除 2 張，共 0 張」。 */
+export function describePhotoAudit(change: Partial<ReturnType<typeof describePhotoChange>>) {
+  const parts = [change.added ? `新增 ${change.added} 張` : "", change.replaced ? `更換 ${change.replaced} 張` : "", change.removed ? `移除 ${change.removed} 張` : "", change.reordered ? "調整順序" : ""].filter(Boolean);
+  return parts.join("、") + `，共 ${change.count ?? 0} 張`;
+}
+
 async function bytesOf(value: unknown, label: string, limit: number, side: number) {
   if (!value || typeof value === "string") throw new JpegUploadError("缺少" + label);
   const file = value as {type: string; arrayBuffer(): Promise<ArrayBuffer>};

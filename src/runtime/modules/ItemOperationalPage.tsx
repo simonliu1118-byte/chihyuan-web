@@ -6,7 +6,8 @@ import { Icons } from "../../ui/actions/icons";
 import { Dialog } from "../../ui/overlays/Dialog";
 import {ItemSheet,type ItemSheetDraft} from "./item/ItemSheet";
 import {filledVendorCodes} from "./item/ItemVendorCodes";
-import {ItemPhotoBox,ItemPhotoEditor,slotViews,storedViews,useItemPhotos} from "./item/ItemPhotos";
+import {ItemPhotoBox,ItemPhotoEditor,slotViews,storedViews} from "./item/ItemPhotos";
+import {useItemPhotos} from "./item/useItemPhotos";
 import type {PriceDeskLink} from "./item/price-desk-link";
 import {validateConversions} from "./item/ItemConversionDialog";
 import {createErpQuery,loadErpItemQuery} from "../api/erp-item-query-client";
@@ -624,7 +625,7 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
             <ItemSheet editing item={selected} draft={draft}
               busy={busy} canViewCost={canViewCost} canViewErpCost={canViewErpCost} platforms={platforms}
               photoBox={selected&&photos.slots?<ItemPhotoEditor itemId={selected.id} slots={photos.slots} busy={busy}
-                onChange={photos.setSlots} onPreparing={photos.setPreparing} onError={reportError}/>:undefined}
+                onChange={photos.setSlots} onPreparing={photos.setPreparing} onError={reportError}/>:<div className="cy-item-photo-body"><p className="cy-item-photo-notice" role="status">{photos.status==="failed"?"照片載入失敗，這次不能改照片":"照片載入中"}</p></div>}
               onPatch={patch}/>
 
   </form>

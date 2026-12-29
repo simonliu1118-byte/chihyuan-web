@@ -1,9 +1,9 @@
 import { Stepper } from "../../../ui/actions/Stepper";
 import { IconButton } from "../../../ui/actions/IconButton";
 import { Icons } from "../../../ui/actions/icons";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { itemPhotoUrl, type ItemPhoto } from "../../../../shared/item-photo";
-import { loadItemPhotos, saveItemPhotos, type ItemPhotoUpload } from "../../api/item-photo-client";
+import type { PhotoSlotDraft } from "./useItemPhotos";
 import { formatDate } from "../../../ui/foundation/format";
 import { Dialog } from "../../../ui/overlays/Dialog";
 import { movePhoto, photoMetaText, prepareItemPhoto, remainingPhotoSlots, takePhotoFiles } from "./item-photo-image";
@@ -11,10 +11,6 @@ import "./item-photo.css";
 
 /** One entry of the photo list as the box and the large view draw it. */
 export interface PhotoView { key: string; url: string; thumbUrl: string; width: number; height: number; bytes: number; createdAt: string; createdByName: string }
-export type PhotoSlotDraft =
-  | { kind: "stored"; photo: ItemPhoto }
-  | { kind: "new"; upload: ItemPhotoUpload; url: string; width: number; height: number; bytes: number };
-
 export const storedViews = (itemId: number, photos: readonly ItemPhoto[]): PhotoView[] => photos.map(photo => ({
   key: photo.id, url: itemPhotoUrl(itemId, photo.id), thumbUrl: itemPhotoUrl(itemId, photo.id, true), width: photo.width,
   height: photo.height, bytes: photo.bytes, createdAt: photo.createdAt, createdByName: photo.createdByName,
@@ -22,35 +18,6 @@ export const storedViews = (itemId: number, photos: readonly ItemPhoto[]): Photo
 export const slotViews = (itemId: number, slots: readonly PhotoSlotDraft[]): PhotoView[] => slots.map((slot, index) => slot.kind === "stored"
   ? storedViews(itemId, [slot.photo])[0]
   : { key: "new" + index + slot.url, url: slot.url, thumbUrl: slot.url, width: slot.width, height: slot.height, bytes: slot.bytes, createdAt: "", createdByName: "" });
-
-/** Stored photos of the open item, plus the edit draft that is committed together with the other fields on 儲存. */
-export function useItemPhotos(itemId: number | null, epoch: number) {
-  const [stored, setStored] = useState<readonly ItemPhoto[]>([]);
-  const [slots, setSlots] = useState<PhotoSlotDraft[] | null>(null);
-  const [preparing, setPreparing] = useState(false);
-  useEffect(() => {
-    let live = true;
-    setStored([]);
-    if (itemId != null) loadItemPhotos(itemId).then(list => { if (live) setStored(list); }).catch(() => { if (live) setStored([]); });
-    return () => { live = false; };
-  }, [itemId, epoch]);
-  const revoke = (list: readonly PhotoSlotDraft[] | null) => list?.forEach(slot => { if (slot.kind === "new") URL.revokeObjectURL(slot.url); });
-  const slotsRef = useRef(slots);
-  slotsRef.current = slots;
-  useEffect(() => () => revoke(slotsRef.current), []);
-  const begin = useCallback(() => setSlots(stored.map(photo => ({ kind: "stored" as const, photo }))), [stored]);
-  const discard = useCallback(() => { revoke(slotsRef.current); setSlots(null); }, []);
-  const ids = (slots ?? []).map(slot => slot.kind === "stored" ? slot.photo.id : "new").join(",");
-  const changed = slots != null && ids !== stored.map(photo => photo.id).join(",");
-  /** Replaces the stored set with the draft in one request; throws on failure and leaves the draft untouched. */
-  async function commit(id: number) {
-    if (!slots || !changed) return;
-    const next = await saveItemPhotos(id, stored.map(photo => photo.id),
-      slots.map(slot => slot.kind === "stored" ? { id: slot.photo.id } : { upload: slot.upload }));
-    setStored(next);
-  }
-  return { stored, slots, setSlots, changed, preparing, setPreparing, begin, discard, commit, revoke };
-}
 
 /** The large view: header × is the only close; ‹ 1/3 › under the image steps through the photos; 下載 saves the JPEG shown. */
 function PhotoDialog({ itemNo, name, views, start, onClose }: { itemNo: string; name: string; views: PhotoView[]; start: number; onClose: () => void }) {
@@ -98,7 +65,7 @@ export function ItemPhotoBox({ itemNo, name, views }: { itemNo: string; name: st
 /** Edit in place: the same one-large-two-small cell. Hover a tile for 刪除這張, click it to replace, drag it onto another to
  * reorder (the first photo is the cover; no label, user 2026-12-15), 上傳 adds several files up to the free slots. Nothing is sent until 儲存. */
 export function ItemPhotoEditor({ itemId, slots, busy, onChange, onPreparing, onError }: {
-  itemId: number; slots: PhotoSlotDraft[]; busy: boolean; onChange: (next: PhotoSlotDraft[]) => void;
+  itemId: number; slots: readonly PhotoSlotDraft[]; busy: boolean; onChange: (next: PhotoSlotDraft[]) => void;
   onPreparing: (preparing: boolean) => void; onError: (message: string) => void;
 }) {
   const addInput = useRef<HTMLInputElement>(null);
