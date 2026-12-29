@@ -37,6 +37,9 @@ function setup() {
   const customer = (no, name) => Number(f.sql.prepare("INSERT INTO customers(customer_no,short_name,created_at,updated_at) VALUES(?,?,'2026-01-01','2026-01-01') RETURNING id").get(no, name).id);
   return { ...f, db, files, send, post, form, grant, revoke, customer, member };
 }
+/** 對帳一定要有收款單號（V0.35.8）；單別先放進財務設定。 */
+const RC = { bills: [], receiptNo: "X09A-20261215003" };
+const kindsReady = f => f.sql.exec(`INSERT INTO finance_settings VALUES(1,'{"bill":[],"receipt":[{"code":"X09A","name":"","isActive":true}]}',1,'2026-12-01',NULL)`);
 const directory = f => f.sql.exec("INSERT INTO hr_bank_directory VALUES('007','0937','第一商業銀行','營業部'),('007','0948','第一商業銀行','安和分行'),('614','0111','二林鎮農會','本會'),('614','0222','秀水鄉農會','本會')");
 const bill = (customerCode, customerName, billNo, unpaid) => ({ customerCode, customerName, date: "2026-12-01", billNo, salespersonCode: "S1", salespersonName: "業務甲", invoiceNo: "AB1",
   currency: "NTD", receivable: unpaid, receivableTax: "0", unpaid, vouchers: [{ voucherNo: "231A-20261201001", date: "2026-12-01", amount: unpaid, tax: "0" }] });
@@ -93,7 +96,7 @@ test("每晚自動更新：今天成功過就不再跑，失敗隔三小時再�
 });
 
 test("匯款：業務通知、會計提醒、業務回覆、對帳；ERP 沖帳不影響通知", async () => {
-  const f = setup(); f.grant("FINANCE_RECEIPT_NOTICE"); const id = f.customer("C1", "甲診所");
+  const f = setup(); kindsReady(f); f.grant("FINANCE_RECEIPT_NOTICE"); const id = f.customer("C1", "甲診所");
   assert.deepEqual((await f.send("customers?q=" + encodeURIComponent("甲"))).data.map(c => c.customerNo), ["C1"]);
   assert.equal((await f.send("receipts", { method: "POST", body: f.form(notice(id, { accountTail: "12" })) })).status, 422);
   const made = await f.send("receipts", { method: "POST", body: f.form(notice(id), JPEG) });
@@ -101,7 +104,7 @@ test("匯款：業務通知、會計提醒、業務回覆、對帳；ERP 沖帳�
   assert.equal((await f.send(`receipts/${made.data.id}/photo`)).bytes.length, JPEG.length);
   assert.equal((await f.send("receipts", { method: "POST", body: f.form(notice(id)) })).error.code, "RECEIPT_DUPLICATE");
   assert.equal((await f.send("receipts", { method: "POST", body: f.form(notice(id, { confirmDuplicate: true })) })).status, 201);
-  const act = (row, action, note = "") => f.post(`receipts/${row.id}/actions`, { revision: row.revision, action, note });
+  const act = (row, action, note = "") => f.post(`receipts/${row.id}/actions`, { revision: row.revision, action, note, ...(action === "reconcile" ? RC : {}) });
   assert.equal((await act(made.data, "reconcile")).status, 403, "業務不能自己對帳");
   f.grant("FINANCE_RECONCILE", "ERP_RECEIVABLE_QUERY"); await store(f, { bills: [bill("C1", "甲診所", "B1", "4000")] });
   assert.equal((await act(made.data, "remind")).status, 422, "提醒要寫內容");
@@ -120,11 +123,11 @@ test("匯款：業務通知、會計提醒、業務回覆、對帳；ERP 沖帳�
 });
 
 test("票據保留到兌現；跳票通知業務並等會計結案", async () => {
-  const f = setup(); f.grant("FINANCE_RECEIPT_NOTICE", "FINANCE_RECONCILE"); const id = f.customer("C1", "甲診所");
+  const f = setup(); kindsReady(f); f.grant("FINANCE_RECEIPT_NOTICE", "FINANCE_RECONCILE"); const id = f.customer("C1", "甲診所");
   assert.equal((await f.send("receipts", { method: "POST", body: f.form(notice(id, { method: "CHECK" })) })).status, 422);
   let row = (await f.send("receipts", { method: "POST", body: f.form(notice(id, { method: "CHECK", checkNo: "AA1", bank: "一銀", dueDate: "2026-12-28" })) })).data;
   assert.equal(row.accountTail, "", "票據不留末五碼");
-  const act = async (action, note = "") => { const r = await f.post(`receipts/${row.id}/actions`, { revision: row.revision, action, note }); if (r.data) row = r.data; return r; };
+  const act = async (action, note = "") => { const r = await f.post(`receipts/${row.id}/actions`, { revision: row.revision, action, note, ...(action === "reconcile" ? RC : {}) }); if (r.data) row = r.data; return r; };
   assert.equal((await act("clear")).status, 409); await act("reconcile"); assert.equal(row.status, "AWAITING");
   assert.equal((await f.send("receipts?scope=open")).data.rows.length, 1, "兌現前都在待處理");
   await act("clear"); assert.equal(row.status, "CLEARED"); await act("undo"); assert.equal(row.status, "AWAITING");
@@ -137,10 +140,11 @@ test("票據保留到兌現；跳票通知業務並等會計結案", async () =>
 });
 
 async function bouncedCheck(f) {
+  kindsReady(f);
   const id = f.customer("C1", "甲診所");
   const act = async (row, action, extra = {}) => f.post(`receipts/${row.id}/actions`, { revision: row.revision, action, note: "", ...extra });
   const made = (await f.send("receipts", { method: "POST", body: f.form(notice(id, { method: "CHECK", checkNo: "AA1", dueDate: "2026-12-28" })) })).data;
-  const waiting = (await act(made, "reconcile")).data, row = (await act(waiting, "bounce")).data;
+  const waiting = (await act(made, "reconcile", RC)).data, row = (await act(waiting, "bounce")).data;
   const replace = (old, extra = {}) => f.send("receipts", { method: "POST", body: f.form(notice(id, { replaces: { id: old.id, revision: old.revision }, ...extra })) });
   return { id, act, row, replace, read: async key => (await f.send("receipts/" + key)).data };
 }
@@ -161,7 +165,7 @@ test("跳票改匯款補收：原票結案、兩筆相連；撤回補收原票�
   const f = setup(); f.grant("FINANCE_RECEIPT_NOTICE", "FINANCE_RECONCILE"); const { act, row, replace, read } = await bouncedCheck(f);
   assert.equal((await replace({ ...row, revision: row.revision - 1 })).status, 409);
   const made = await replace(row, { customerId: 999999 });
-  assert.equal(made.status, 201, "同客戶同金額不算重複，客戶沿用原票"); assert.deepEqual(made.data.replaces, { id: row.id, checkNo: "AA1", receiptNo: "" }); assert.equal(made.data.customerName, "甲診所");
+  assert.equal(made.status, 201, "同客戶同金額不算重複，客戶沿用原票"); assert.deepEqual(made.data.replaces, { id: row.id, checkNo: "AA1", receiptNo: RC.receiptNo }); assert.equal(made.data.customerName, "甲診所");
   let old = await read(row.id); assert.equal(old.status, "CLOSED"); assert.deepEqual(old.replacedBy, { id: made.data.id, method: "TRANSFER" });
   assert.equal((await replace(old)).error.code, "RECEIPT_STATE", "同一張跳票不能補收兩次");
   assert.match((await act(old, "undo")).error.message, /先撤回/);
@@ -252,15 +256,63 @@ test("結帳單號、收款單號由會計對帳時填，業務新增時不收",
   assert.deepEqual([saved.revision, saved.bill.map(kind => kind.code), saved.bill[0].name, saved.receipt[0]], [2, ["X01A", "X03A", "X04A"], "甲門市", { code: "X09A", name: "", isActive: true }]);
   assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM audit_events WHERE action='finance_setting.updated'").get().n, 2);
   const act = (row, action, extra) => f.post(`receipts/${row.id}/actions`, { revision: row.revision, action, note: "", ...extra });
-  for (const bad of [{ billNo: "X04A-20261201001" }, { billNo: "X09A-20261201001" }, { billNo: "20261201001" }, { billNo: "X01A-20261301001" }, { receiptNo: "X01A-20261201001" }, { receiptNo: "X09A-2026120100" }])
-    assert.equal((await act(made, "reconcile", bad)).status, 422, JSON.stringify(bad));
-  const done = (await act(made, "reconcile", { billNo: "X01A-20261201001、X03A-20261201002", receiptNo: "X09A-20261215003" })).data;
-  assert.deepEqual([done.status, done.billNo, done.receiptNo], ["RECONCILED", "X01A-20261201001、X03A-20261201002", "X09A-20261215003"]);
+  await store(f, { bills: [bill("C1", "甲", "X01A-20261201001", "2,000"), bill("C1", "甲", "X03A-20261201002", "1,000"), bill("C2", "乙", "X01A-20261201009", "5")] });
+  assert.deepEqual((await f.send(`receipts/${made.id}/bills`)).data.map(b => [b.no, b.unpaid]), [["X01A-20261201001", 2000], ["X03A-20261201002", 1000]], "只列這位客戶的");
+  const good = { bills: ["X01A-20261201001", "X03A-20261201002"], receiptNo: "X09A-20261215003" };
+  for (const bad of [{ receiptNo: "" }, { receiptNo: undefined }, { receiptNo: "X01A-20261201001" }, { receiptNo: "X09A-2026120100" }, { bills: undefined }])
+    assert.equal((await act(made, "reconcile", { ...good, ...bad })).status, 422, JSON.stringify(bad));
+  assert.equal((await act(made, "reconcile", { ...good, bills: ["X01A-20261201009"] })).status, 409, "別的客戶的結帳單不能勾");
+  const done = (await act(made, "reconcile", good)).data;
+  assert.deepEqual([done.status, done.billNo, done.receiptNo, done.differenceAs], ["RECONCILED", "X01A-20261201001、X03A-20261201002", "X09A-20261215003", null]);
   const audit = JSON.parse(f.sql.prepare("SELECT after_json FROM audit_events WHERE action='finance_receipt.reconcile'").get().after_json);
   assert.equal(audit.receiptNo, "X09A-20261215003");
   const back = (await act(done, "undo")).data; assert.equal(back.receiptNo, "X09A-20261215003", "回上一步保留單號，可以再改");
-  assert.equal((await put("bill", [{ code: "X03A" }], 2)).status, 200);
-  assert.equal((await act(back, "reconcile")).data.billNo, done.billNo, "單別刪掉後，已填的單號照樣保留");
+  assert.equal((await put("receipt", [], 2)).status, 200);
+  await store(f, { bills: [bill("C1", "甲", "X03A-20261201002", "1,000")] });
+  assert.equal((await act(back, "reconcile", { ...good, bills: ["X03A-20261201002"], differenceAs: "CREDIT" })).data.billNo, done.billNo, "單別刪掉、結帳單沖掉後，已填的單號照樣保留");
+});
+
+async function reconciled(amount, bills) {
+  const f = setup(); kindsReady(f); f.grant("FINANCE_RECEIPT_NOTICE", "FINANCE_RECONCILE");
+  const id = f.customer("C1", "甲"), erp = (...rows) => store(f, { bills: [...rows.map(([no, unpaid]) => bill("C1", "甲", no, String(unpaid))), bill("C9", "壬", "Z9", "1")] });
+  await erp(...bills);
+  const made = (await f.send("receipts", { method: "POST", body: f.form(notice(id, { amount })) })).data;
+  const act = async (row, action, extra = {}) => f.post(`receipts/${row.id}/actions`, { revision: row.revision, action, note: "", ...extra });
+  const settle = (differenceAs, row = made) => act(row, "reconcile", { ...RC, bills: bills.map(([no]) => no), differenceAs });
+  const scope = async name => (await f.send("receipts?scope=" + name)).data.rows.map(row => row.id);
+  return { f, made, erp, act, settle, scope, read: async () => (await f.send("receipts/" + made.id)).data };
+}
+test("對帳後結帳單沖掉就完成，還在就回到待處理並顯示未收", async () => {
+  const { made, erp, settle, scope, read, f, act } = await reconciled(4500, [["B1", 4500]]);
+  await settle(null); assert.deepEqual([await scope("open"), await scope("done")], [[], [made.id]]);
+  await erp(["B1", 4500]); assert.equal((await read()).unsettled, 4500); assert.deepEqual([await scope("open"), await scope("done")], [[made.id], []]);
+  await erp(["B1", 500]); assert.equal((await read()).unsettled, 500, "金額相符就該整張沖掉");
+  await erp(); assert.equal((await read()).unsettled, null); assert.deepEqual(await scope("open"), []);
+  assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM finance_receipt_notices WHERE erp_check IS NOT NULL").get().n, 0, "完成後不再檢查");
+  await act(await read(), "undo"); assert.equal((await read()).status, "PENDING");
+});
+test("溢收可以先不選，掛在待處理；選了才結案", async () => {
+  const { made, erp, act, settle, scope, read, f } = await reconciled(5000, [["B1", 4500]]);
+  assert.equal((await settle("PARTIAL")).status, 422, "溢收不能選少收的處理方式");
+  const open = (await settle(null)).data; assert.equal(open.differenceAs, "OPEN"); assert.equal(open.events.at(-1).body, "溢收 500（待處理）");
+  await erp(); assert.deepEqual(await scope("open"), [made.id], "沖帳了，差額還沒決定仍留著");
+  const bell = (await (await api.handleHomeHubRoute(new Request("https://x.test/api/hub/reminders", { headers: { cookie: "cyweb_identity_session=cyid_" + "a".repeat(64) } }), f.env, "r")).json()).data;
+  assert.deepEqual(bell.items.filter(i => i.kind === "finance").map(i => i.id), ["difference"]);
+  const asked = (await act(open, "remind", { note: "要抵還是退" })).data; assert.equal(asked.attention, "REMINDED");
+  assert.equal((await act(asked, "difference")).status, 422);
+  const done = (await act(asked, "difference", { differenceAs: "REFUND" })).data; assert.equal(done.status, "RECONCILED"); assert.equal(done.events.at(-1).body, "溢收 500（退款）");
+  assert.deepEqual([await scope("open"), await scope("done")], [[], [made.id]]); assert.equal((await act(done, "difference", { differenceAs: "CREDIT" })).status, 409);
+  assert.equal((await act(await read(), "undo")).data.differenceAs, null);
+});
+test("少收：尾款還會再付的剩餘未收是正常；扣匯費的要沖到沒有", async () => {
+  const a = await reconciled(4000, [["B1", 4500]]);
+  const open = (await a.settle(null)).data; await a.erp(["B1", 500]); assert.equal((await a.read()).unsettled, null, "還沒決定時，金額有變少先不算沒沖");
+  await a.act(open, "difference", { differenceAs: "PARTIAL" }); await a.erp(["B1", 500]); assert.deepEqual(await a.scope("open"), []);
+  const b = await reconciled(4000, [["B1", 4500]]);
+  const later = (await b.settle(null)).data; await b.erp(["B1", 500]);
+  await b.act(later, "difference", { differenceAs: "DEDUCT" }); await b.erp(["B1", 500]); assert.equal((await b.read()).unsettled, 500);
+  await b.erp(); assert.deepEqual(await b.scope("open"), []);
+  const c = await reconciled(4000, [["B1", 4500]]); await c.settle("PARTIAL"); await c.erp(["B1", 4500]); assert.equal((await c.read()).unsettled, 4500, "完全沒變少就是沒沖");
 });
 
 test("銀行簡稱與俗稱搜尋", () => {

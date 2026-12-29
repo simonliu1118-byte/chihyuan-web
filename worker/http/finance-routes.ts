@@ -4,7 +4,7 @@ import { FinanceError } from "../finance/input";
 import { readDocumentKinds, saveDocumentKinds } from "../finance/document-kinds";
 import { clearPayableMarks, markPayables, readPayables } from "../finance/payables";
 import { readFinanceSync, readReceivables, startReceivableRefresh } from "../finance/erp-snapshots";
-import { actOnReceipt, createReceipt, editReceipt, listReceipts, optionalDay, readReceipt, readReceiptForm, receiptPhoto, searchBanks, searchBranches, searchCustomers, seenReceipt, type ReceiptViewer } from "../finance/receipts";
+import { actOnReceipt, createReceipt, editReceipt, listReceipts, optionalDay, readReceipt, readReceiptForm, receiptBills, receiptPhoto, searchBanks, searchBranches, searchCustomers, seenReceipt, type ReceiptViewer } from "../finance/receipts";
 import { identityClient, type IdentityRuntimeEnv } from "./auth-routes";
 import { readJsonObject, RequestInputError } from "./request";
 import { failure, success } from "./response";
@@ -82,10 +82,12 @@ export async function handleFinanceRoute(request: Request, env: Env, requestId: 
       const id = await createReceipt(db, env.ITEM_FILES, await readReceiptForm(request), ctx);
       return success(await readReceipt(db, viewer, id), requestId, { status: 201 });
     }
-    const match = /^receipts\/(\d{1,15})(?:\/(actions|seen|photo))?$/.exec(path);
+    const match = /^receipts\/(\d{1,15})(?:\/(actions|seen|photo|bills))?$/.exec(path);
     if (!match) return failure({ code: "NOT_FOUND", message: "找不到資料" }, requestId, 404);
     const id = Number(match[1]);
     if (match[2] === "photo") return method === "GET" ? await receiptPhoto(db, env.ITEM_FILES, viewer, id) : unsupported();
+    // 對帳要看得到客戶的結帳單，所以有對帳權限就給，不另外要未收款權限。
+    if (match[2] === "bills") return !viewer.reconcile ? denied() : method === "GET" ? success(await receiptBills(db, viewer, id), requestId) : unsupported();
     if (match[2] === "seen") {
       if (method !== "POST") return unsupported();
       await seenReceipt(db, viewer, id);

@@ -1,7 +1,7 @@
 import { expireStaleErpQueries } from "../http/erp-housekeeping";
-import { groupBills } from "../../shared/erp-sales-links";
+import { erpNumber, groupBills } from "../../shared/erp-sales-links";
 import type { ErpReceivableBill } from "../../shared/erp-item-query";
-import type { FinanceSync, ReceivableCustomer } from "../../shared/finance";
+import { unsettledAmount, type DifferenceAs, type FinanceSync, type ReceivableCustomer, type SettledBill } from "../../shared/finance";
 
 /** 未收款每晚整份更新（使用者 2026-12-29）：ERP 查「全部」一次，整份換掉；失敗或沒抓完整就保留前一份。 */
 const HOUR = 3600000, TAIPEI = 8 * HOUR, DAY = 24 * HOUR;
@@ -68,13 +68,27 @@ export async function receivableSnapshotStatements(db: D1Database, result: { sta
   // 全部客戶都沒有未收款不合理，多半是 ERP 畫面沒有正確查詢；保留前一份。
   if (!result.bills.length && await db.prepare("SELECT 1 FROM finance_receivables LIMIT 1").first()) return keep("ERP 沒有回傳任何未收款，保留前一份");
   const rows = groupBills(result.bills).map(group => ({ c: group.customerCode, n: group.customerName, u: Math.round(group.unpaid * 100) / 100, b: group.bills }));
+  const checks = await settlementChecks(db, result.bills);
   return [
+    ...checks,
     db.prepare("DELETE FROM finance_receivables"),
     db.prepare(`INSERT INTO finance_receivables(customer_code,customer_name,unpaid,bills_json)
       SELECT json_extract(value,'$.c'),json_extract(value,'$.n'),json_extract(value,'$.u'),json_extract(value,'$.b') FROM json_each(?)`).bind(JSON.stringify(rows)),
     db.prepare(`INSERT INTO finance_erp_snapshots(kind,fetched_at) VALUES('RECEIVABLE',?)
       ON CONFLICT(kind) DO UPDATE SET fetched_at=excluded.fetched_at,error_message=NULL`).bind(now),
   ];
+}
+
+/** 已對帳的收款：勾的結帳單還在未收款就標出來，沖掉了就算完成（使用者 2026-12-30）。只讀還在等的那幾筆。 */
+async function settlementChecks(db: D1Database, bills: readonly ErpReceivableBill[]) {
+  const waiting = (await db.prepare("SELECT id,revision,bills_json,difference_as FROM finance_receipt_notices WHERE erp_check IS NOT NULL")
+    .all<{ id: number; revision: number; bills_json: string; difference_as: DifferenceAs | null }>()).results;
+  if (!waiting.length) return [];
+  const current = new Map(bills.map(bill => [bill.billNo, erpNumber(bill.unpaid)]));
+  const rows = waiting.map(row => ({ i: row.id, r: row.revision, left: unsettledAmount(JSON.parse(row.bills_json) as SettledBill[], row.difference_as, current) }));
+  return [db.prepare(`UPDATE finance_receipt_notices SET erp_check=CASE WHEN j.remaining IS NULL THEN NULL ELSE 'OVERDUE' END,erp_left=j.remaining
+    FROM (SELECT json_extract(value,'$.i') id,json_extract(value,'$.r') revision,json_extract(value,'$.left') remaining FROM json_each(?)) j
+    WHERE finance_receipt_notices.id=j.id AND finance_receipt_notices.revision=j.revision`).bind(JSON.stringify(rows))];
 }
 
 type ReceivableRow = { customer_code: string; customer_name: string; unpaid: number; bills_json: string; noticed: number };

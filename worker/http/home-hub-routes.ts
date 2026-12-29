@@ -105,8 +105,8 @@ async function priceDeskAllowed(db:Db,principal:IdentityPrincipal):Promise<boole
 type BankPending={count:number;names:string[]};
 const NO_BANK:BankPending={count:0,names:[]};
 const NO_LEGAL:BankPending=NO_BANK;
-const NO_FINANCE:FinancePending={reconcile:0,replied:0,due:0,bounced:0,mine:[]};
-const financeTotal=(f:FinancePending)=>f.reconcile+f.replied+f.due+f.bounced+f.mine.length;
+const NO_FINANCE:FinancePending={reconcile:0,replied:0,due:0,bounced:0,unsettled:0,difference:0,mine:[]};
+const financeTotal=(f:FinancePending)=>f.reconcile+f.replied+f.due+f.bounced+f.unsettled+f.difference+f.mine.length;
 /** BOT 受阻（V0.34.8）：最後回報 blocked，且之後沒有回報、完成、送出、送審、巡視。通知有 BOT 管理中心權限的人，去找 BOT 確認。 */
 async function botBlockedList(db:Db,allowed:boolean):Promise<string[]>{
  if(!allowed)return [];
@@ -166,7 +166,7 @@ async function reminderPage(db:Db,memberId:number,day:string,raw:string|null,n:n
  // 財務：會計一種狀況一行；業務看會計的提醒與跳票（點開那筆就消失）。都開財務的收款通知。
  if(!raw){
   const lines:[string,number,string,string][]=[["mine",finance.mine.length,"收款通知有會計提醒",finance.mine.slice(0,3).join("、")+(finance.mine.length>3?" 等":"")],
-   ["bounced",finance.bounced,"票據跳票待結案","填寫處理結果後結案"],["due",finance.due,"票據到期待確認","今天、明天到期或已到期"],
+   ["bounced",finance.bounced,"票據跳票待結案","填寫處理結果後結案"],["unsettled",finance.unsettled,"對帳後 ERP 還沒沖帳","結帳單還在未收款"],["difference",finance.difference,"溢收、少收待處理","選擇處理方式後結案"],["due",finance.due,"票據到期待確認","今天、明天到期或已到期"],
    ["replied",finance.replied,"業務已回覆提醒","請再確認"],["reconcile",finance.reconcile,"收款待對帳","業務通知的匯款、票據、現金"]];
   items.unshift(...lines.filter(line=>line[1]).map(([id,count,title,subtitle]):HubReminder=>({tier:-1,kind:"finance",id,title:title+" "+count+" 筆",sortAt:"",subtitle})));
  }

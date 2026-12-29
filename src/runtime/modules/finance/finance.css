@@ -9,6 +9,10 @@
 .cy-finance-chips{display:inline-flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:2px 4px}
 .cy-finance-tag{margin-left:6px}
 .cy-finance-old{display:block;color:var(--cy-danger);font-size:var(--cy-fs-xs);white-space:nowrap}
+.cy-finance-gap{display:block;color:var(--cy-text-muted);font-size:var(--cy-fs-xs);white-space:normal}
+.cy-finance-gap.is-danger{color:var(--cy-danger)}
+.cy-finance-difference{margin-left:12px;color:var(--cy-danger)}
+.cy-finance-pick{max-height:216px;overflow:auto;padding-bottom:1px}
 .cy-list-table .is-struck>td{color:var(--cy-text-muted);text-decoration:line-through}
 .cy-finance-photo-field{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:5px 8px}
 .cy-finance-photo-field>img{width:64px;height:64px;object-fit:cover;border:1px solid var(--cy-border);border-radius:var(--cy-radius-sm)}

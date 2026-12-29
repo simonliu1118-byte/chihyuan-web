@@ -1,6 +1,6 @@
 import { ListTable } from "../../../ui/data/ListTable";
 import { useEffect, useState } from "react";
-import { paymentMethodLabel, type ReceiptDetail } from "../../../../shared/finance";
+import { differenceText, paymentMethodLabel, receiptDifference, type ReceiptDetail } from "../../../../shared/finance";
 import { erpMoney } from "../../../../shared/erp-sales-links";
 import { Loading } from "../../../ui/feedback/Loading";
 import { formatDate, formatDateTime } from "../../../ui/foundation/format";
@@ -33,6 +33,8 @@ export function ReceiptDetailDialog({ id, onClose, onSeen, onOpen }: { id: numbe
     { columns: "minmax(0,1fr) minmax(0,1fr)", cells: [{ label: "結帳單號", view: data.billNo }, { label: "收款單號", view: data.receiptNo }] },
     { columns: isTransfer ? "1fr 1fr 1fr" : "1fr 1fr", cells: [...(isTransfer ? [{ label: "帳號末五碼", view: data.accountTail }] : []),
       { label: "業務", view: data.createdByName }, { label: "目前未收款", view: data.customerUnpaid === null ? "" : erpMoney(data.customerUnpaid) }] },
+    ...(receiptDifference(data.amount, data.bills) || data.unsettled !== null ? [{ columns: "1fr 1fr", cells: [{ label: "差額", view: differenceText(receiptDifference(data.amount, data.bills), data.differenceAs) },
+      { label: "ERP 還沒沖帳", view: data.unsettled === null ? "" : erpMoney(data.unsettled) }] }] : []),
     ...(data.replaces ? [{ columns: "minmax(0,1fr) minmax(0,1fr)", cells: [{ label: "補收的跳票", view: link(data.replaces.id, data.replaces.checkNo || "查看原票") }, { label: "原票收款單號", view: data.replaces.receiptNo }] }] : []),
     ...(data.replacedBy ? [{ columns: "minmax(0,1fr)", cells: [{ label: "補收方式", view: link(data.replacedBy.id, `${paymentMethodLabel(data.replacedBy.method)}（查看通知）`) }] }] : []),
     { columns: "minmax(0,1fr)", cells: [{ label: "備註", view: data.note }] },

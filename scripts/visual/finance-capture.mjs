@@ -17,6 +17,8 @@ const note=(id,name,method,amount,status,x={})=>({id,customerId:id,customerNo:"C
 const receipts=[note(1,"示範中醫診所","TRANSFER",3000,"PENDING",{attention:"REMINDED",note:"客戶說已扣手續費"}),note(2,"<歇業>範例堂中醫","CASH",850,"PENDING"),
  note(3,"名稱很長的示範醫療器材股份有限公司台中分公司","CHECK",128400,"AWAITING"),note(4,"測試診所","CHECK",5200,"AWAITING",{dueDate:"2026-12-28"}),note(5,"示範藥局","CHECK",9900,"BOUNCED",{dueDate:"2026-12-20",bounceCount:1}),note(6,"示範藥行","CHECK",7700,"AWAITING",{bounceCount:1,dueDate:"2027-01-10"}),
  note(7,"示範藥局","TRANSFER",9900,"PENDING",{replaces:{id:5,checkNo:"AB1234565",receiptNo:"X09A-20261215003"}})];
+receipts.forEach(r=>{r.bills??=[];r.differenceAs??=null;r.unsettled??=null});
+receipts.push(note(8,"示範中醫診所","TRANSFER",5000,"RECONCILED",{bills:[{no:"X01A-20261201001",unpaid:4500}],differenceAs:"OPEN",unsettled:null}),note(9,"測試診所","TRANSFER",4500,"RECONCILED",{bills:[{no:"X01A-20261201001",unpaid:4500}],differenceAs:null,unsettled:4500}),note(6,"示範藥行","TRANSFER",3200,"RECONCILED",{id:10,bills:[{no:"X01A-20261201001",unpaid:3000}],differenceAs:"REFUND",unsettled:null}));
 const event=(id,action,body,by)=>({id,action,statusTo:"PENDING",body,by,at:"2026-12-21T0"+id+":00:00Z"});
 const detail={...receipts[0],events:[event(1,"create","","測試業務"),event(2,"remind","少匯 1,000 元，請問診所","測試會計")]};
 const pay=(n,supplier,amount,mark=null,x={})=>({payableNo:"710A-2026110100"+n,supplierNo:"B000"+n,supplierName:supplier,documentDate:"2026-11-0"+n,invoiceNo:"CD1234567"+n,amount,inErp:true,mark,...x});
@@ -29,7 +31,7 @@ function data(url){const p=url.pathname;
  if(p.includes("/receivables"))return p.endsWith("/sync")?sync:{sync,customers:p.includes("/customers/")?customers.slice(0,1):customers};
  if(p.endsWith("/payables"))return {sync,rows:payables};if(/receipts\/\d+$/.test(p))return p.endsWith("/7")?{...receipts[6],events:[event(1,"create","","測試業務")]}:detail;if(p.endsWith("/receipts"))return {rows:receipts,more:false};
  if(p.endsWith("/finance/banks"))return url.searchParams.get("bank")?[["0937","營業部"],["0948","安和分行"],["0959","中山分行"]].map(([code,name])=>({code,name})):[["004","臺灣銀行"],["005","土地銀行"],["006","合作金庫"],["007","第一銀行"],["008","華南銀行"],["822","中國信託"]].map(([code,name])=>({code,name}));
- if(p.endsWith("/document-kinds"))return kinds;if(p.endsWith("/erp-missing"))return missing;if(p.endsWith("/hub/reminders"))return {counts:{total:217,erpMissing:3},items:[{tier:-1,kind:"erpMissing",id:"pending",title:"ERP 查不到 3 筆",sortAt:"",subtitle:"請決定標為已刪除或保留"}],nextCursor:null};
+ if(/receipts\/\d+\/bills$/.test(p))return [["X01A-20261201001",2500,"2026-12-01"],["X01A-20261203002",1000,"2026-12-03"],["X01A-20261215003",12600,"2026-12-15"]].map(([no,unpaid,date])=>({no,unpaid,date,invoiceNo:""}));if(p.endsWith("/document-kinds"))return kinds;if(p.endsWith("/erp-missing"))return missing;if(p.endsWith("/hub/reminders"))return {counts:{total:217,erpMissing:3},items:[{tier:-1,kind:"erpMissing",id:"pending",title:"ERP 查不到 3 筆",sortAt:"",subtitle:"請決定標為已刪除或保留"}],nextCursor:null};
  if(p.endsWith("/finance/customers"))return [{id:1,customerNo:"C0001",shortName:"示範中醫診所",lastBank:{bankCode:"007",bank:"第一銀行",branchCode:"0948",branch:"安和分行"}}];return []}
 const vite=spawn(process.execPath,["node_modules/vite/bin/vite.js","--config","scripts/visual/vite.config.ts","--port",String(port),"--strictPort"],{stdio:"ignore"});
 try{
@@ -46,7 +48,9 @@ try{
   await page.getByRole("button",{name:"篩選"}).click();await shot("ar-filter");await page.keyboard.press("Escape");
   await page.getByRole("tab",{name:"收款通知"}).click();await shot("notes");
   await page.getByRole("button",{name:/^查看/}).first().click();await shot("note-detail");await page.getByRole("button",{name:"關閉",exact:true}).click();
-  await page.getByRole("button",{name:/^已對帳/}).first().click();await shot("note-reconcile");await page.getByRole("button",{name:"取消",exact:true}).click();
+  await page.getByRole("button",{name:/^已對帳/}).first().click();for(const box of [0,1])await page.getByRole("dialog").getByRole("checkbox").nth(box).check();await shot("note-reconcile");await page.getByRole("dialog").getByRole("checkbox").nth(1).uncheck();await shot("note-over");await page.getByRole("button",{name:"取消",exact:true}).click();
+  await page.getByRole("button",{name:/^處理差額/}).scrollIntoViewIfNeeded();await shot("notes-difference");
+  await page.getByRole("button",{name:/^處理差額/}).click();await shot("note-difference");await page.getByRole("button",{name:"取消",exact:true}).click();
   const settle=async(value,name)=>{await page.getByRole("button",{name:/^處理跳票/}).click();if(value)await page.getByRole("dialog").getByRole("combobox").selectOption(value);await shot(name)},cancel=()=>page.getByRole("button",{name:"取消",exact:true}).click();
   await page.getByRole("button",{name:/^查看 示範藥局/}).last().click();await shot("bounce-detail");await page.getByRole("button",{name:"關閉",exact:true}).click();
   await settle("","bounce");await cancel();await settle("TRANSFER","bounce-replace");await page.getByRole("button",{name:"填寫補收"}).click();await shot("bounce-form");await cancel();await settle("close","bounce-close");await cancel();

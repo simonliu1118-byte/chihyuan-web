@@ -31,12 +31,13 @@ export const RECEIPT_STATUS_LABELS: Record<ReceiptStatus, string> = {
 /** 還要處理的狀態；跳票要等會計填處理結果結案。 */
 export const RECEIPT_OPEN_STATUSES: readonly ReceiptStatus[] = ["PENDING", "AWAITING", "BOUNCED"];
 
-export type ReceiptAction = "remind" | "reply" | "reconcile" | "clear" | "bounce" | "represent" | "close" | "undo" | "withdraw";
+export type ReceiptAction = "remind" | "reply" | "reconcile" | "difference" | "clear" | "bounce" | "represent" | "close" | "undo" | "withdraw";
 /** 會計的處理步驟：從哪個狀態到哪個狀態。對帳依付款方式決定下一步；跳票後重新提示的票，回上一步是回到跳票。 */
 export function nextReceiptStatus(action: ReceiptAction, status: ReceiptStatus, method: PaymentMethod, bounceCount = 0): ReceiptStatus | null {
   if (action === "remind" || action === "reply") return status === "WITHDRAWN" ? null : status;
   if (action === "withdraw") return status === "PENDING" ? "WITHDRAWN" : null;
   if (action === "reconcile") return status !== "PENDING" ? null : method === "CHECK" ? "AWAITING" : "RECONCILED";
+  if (action === "difference") return status === "RECONCILED" || status === "CLEARED" ? status : null;
   if (action === "clear") return status === "AWAITING" ? "CLEARED" : null;
   if (action === "bounce") return status === "AWAITING" ? "BOUNCED" : null;
   if (action === "represent") return status === "BOUNCED" ? "AWAITING" : null;
@@ -70,11 +71,39 @@ export function checkErpNumbers(value: string, label: string, kinds: readonly st
 export interface CheckBank { bankCode: string; bank: string; branchCode: string; branch: string }
 /** 銀行清單的一家；`name` 是簡稱，`fullName` 只用來搜尋。 */
 export interface FinanceBankOption { code: string; name: string; fullName?: string }
+/** 收到的金額和結帳單不同時怎麼處理，由會計選，OPEN＝還沒決定、留在待處理（使用者 2026-12-30）；帳在 ERP，網站只記錄。 */
+export type DifferenceAs = "OPEN" | "CREDIT" | "REFUND" | "PARTIAL" | "DEDUCT";
+const DIFFERENCES: readonly { value: DifferenceAs; label: string; over: boolean }[] = [
+  { value: "CREDIT", label: "溢收待抵", over: true }, { value: "REFUND", label: "退款", over: true },
+  { value: "PARTIAL", label: "尾款還會再付", over: false }, { value: "DEDUCT", label: "扣匯費或折讓", over: false },
+];
+export const differenceOptions = (difference: number) => DIFFERENCES.filter(option => option.over === difference > 0);
+/** 「溢收 500（退款）」；沒有差額是空字串。 */
+export const differenceText = (difference: number, as: DifferenceAs | null) => !difference ? ""
+  : `${difference > 0 ? "溢收" : "少收"} ${Math.abs(difference).toLocaleString("en-US")}${as ? `（${DIFFERENCES.find(option => option.value === as)?.label ?? "待處理"}）` : ""}`;
+export interface SettledBill { no: string; unpaid: number }
+/** 對帳時可以勾的結帳單：客戶目前在 ERP 的未收款。 */
+export interface ReceiptBillOption extends SettledBill { date: string; invoiceNo: string }
+export const RECEIPT_BILL_LIMIT = 40;
+const cents = (value: number) => Math.round(value * 100) / 100;
+export const billsTotal = (bills: readonly SettledBill[]) => cents(bills.reduce((sum, bill) => sum + bill.unpaid, 0));
+/** 收到的減去勾選的結帳單：正數是溢收，負數是少收；沒勾結帳單不比。 */
+export const receiptDifference = (amount: number, bills: readonly SettledBill[]) => bills.length ? cents(amount - billsTotal(bills)) : 0;
+/** 未收款更新後還剩多少沒沖；null 是沒問題。尾款還會再付、或差額還沒決定的，金額有變少就算正常。 */
+export function unsettledAmount(bills: readonly SettledBill[], differenceAs: DifferenceAs | null, current: ReadonlyMap<string, number>): number | null {
+  const left = bills.filter(bill => current.has(bill.no));
+  if (!left.length) return null;
+  const now = cents(left.reduce((sum, bill) => sum + current.get(bill.no)!, 0));
+  return (differenceAs === "PARTIAL" || differenceAs === "OPEN") && now < billsTotal(bills) ? null : now;
+}
+
 export interface ReceiptNotice extends CheckBank {
   id: number; customerId: number | null; customerNo: string; customerName: string; method: PaymentMethod; amount: number; receivedDate: string;
   accountTail: string; checkNo: string; dueDate: string | null; note: string;
   /** 會計對帳時填的 ERP 單號，多張以「、」分開。 */ billNo: string; receiptNo: string;
   status: ReceiptStatus; attention: "REMINDED" | "REPLIED" | null; unread: boolean; photoId: string | null;
+  /** 對帳時勾的結帳單與當時的未收金額。 */ bills: SettledBill[]; differenceAs: DifferenceAs | null;
+  /** 對帳後 ERP 未收款更新了卻還沒沖掉的金額；沒問題是 null。 */ unsettled: number | null;
   /** 跳票過幾次。 */ bounceCount: number;
   /** 這筆是補收哪一張跳票；`receiptNo` 是原票在 ERP 的收款單號，要沖回。 */ replaces: { id: number; checkNo: string; receiptNo: string } | null;
   /** 這張跳票改用哪一筆通知補收。 */ replacedBy: { id: number; method: PaymentMethod } | null;

@@ -11,6 +11,8 @@ export interface PromptField {
   description?: string;
   required?: boolean;
   multiline?: boolean;
+  /** 下拉選單的選項。 */
+  options?: readonly { value: string; label: string }[];
   inputMode?: "text" | "numeric" | "decimal";
 }
 
@@ -73,8 +75,11 @@ export function useFormPrompt() {
               value={values[field.name]??""} onChange={event=>setValues(current=>({...current,[field.name]:event.target.value}))}/>
           </Field>
         : <Field key={field.name} label={field.label} size="m" required={field.required} hint={field.description}>
-            <input className="cy-op-input" autoFocus={index===0} placeholder={field.placeholder} inputMode={field.inputMode}
-              value={values[field.name]??""} onChange={event=>setValues(current=>({...current,[field.name]:event.target.value}))}/>
+            {field.options
+              ? <select className="cy-op-input" autoFocus={index===0} required={field.required} value={values[field.name]??""} onChange={event=>setValues(current=>({...current,[field.name]:event.target.value}))}>
+                  <option value="">請選擇</option>{field.options.map(option=><option key={option.value} value={option.value}>{option.label}</option>)}</select>
+              : <input className="cy-op-input" autoFocus={index===0} placeholder={field.placeholder} inputMode={field.inputMode}
+                  value={values[field.name]??""} onChange={event=>setValues(current=>({...current,[field.name]:event.target.value}))}/>}
           </Field>)}
     </FormSection>
   </form>
