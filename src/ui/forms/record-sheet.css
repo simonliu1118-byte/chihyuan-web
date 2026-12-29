@@ -52,7 +52,7 @@ textarea.cy-sheet-input{height:auto;min-height:64px;resize:none}
 /* 一列兩個項目：電腦左欄名、右內容；手機用下面的 mobile-pairs。 */
 @media(min-width:821px){
  .labels-pairs .cy-sheet-row>.cy-sheet-head{display:none}
- .labels-pairs .cy-sheet-cell{display:grid;grid-template-columns:6.5em minmax(0,1fr)}
+ .labels-pairs .cy-sheet-cell{display:grid;grid-template-columns:84px minmax(0,1fr)}
  .labels-pairs .cy-sheet-cell::before{content:attr(data-label);align-self:stretch;display:flex;align-items:center;padding:6px 8px;border-right:1px solid var(--cy-border);background:var(--cy-surface-muted);color:var(--cy-text-muted);font-size:var(--cy-fs-sm);font-weight:600;white-space:nowrap}
  .labels-pairs .cy-sheet-cell[data-required]::before{content:attr(data-label) "＊"}
 }

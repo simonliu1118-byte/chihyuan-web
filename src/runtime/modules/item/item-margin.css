@@ -13,7 +13,7 @@
 .cy-margin-online{margin-top:0}
 .cy-margin-empty{margin:0;padding:8px 10px}
 .cy-margin-grid{width:100%;border-collapse:collapse;table-layout:fixed;margin-bottom:-1px;font-variant-numeric:tabular-nums}
-.cy-margin-grid th,.cy-margin-grid td{padding:5px 10px;border-right:1px solid var(--cy-border);border-bottom:1px solid var(--cy-border);vertical-align:middle;text-align:left;font-size:var(--cy-fs-md);font-weight:400;background:var(--cy-surface);overflow-wrap:anywhere}
+.cy-margin-grid th,.cy-margin-grid td{padding:5px 10px;border-right:1px solid var(--cy-border);border-bottom:1px solid var(--cy-border);vertical-align:middle;text-align:left;font-size:var(--cy-fs-md);font-weight:400;background:var(--cy-row-bg,var(--cy-surface));overflow-wrap:anywhere}
 .cy-margin-grid tr>*:last-child{border-right:0}
 .cy-margin-grid th{background:var(--cy-surface-muted);color:var(--cy-text);font-weight:600;font-size:var(--cy-fs-sm)}
 .cy-margin-grid thead th{text-align:center;color:var(--cy-text-muted)}

@@ -390,7 +390,7 @@ tr.cy-row-struck > td::after { content: ""; position: absolute; top: 50%; left: 
    一般表格 .cy-op-table、清單表格 .cy-ordering-grid（元件 ListTable）、紀錄 .cy-sheet-table.cy-rt 都是同一種樣子。
    一筆佔好幾列時每筆自成一個 tbody，表格加 .cy-group-table，斑馬紋與滑過以整筆計算。
    固定住的欄（position: sticky）底色用 var(--cy-row-bg)，才會跟著整列變色。 */
-:root { --cy-row-stripe: var(--cy-surface-muted); --cy-row-hover: color-mix(in srgb, var(--cy-accent-soft) 60%, var(--cy-surface)); }
+:root { --cy-row-stripe: color-mix(in srgb, var(--cy-text) 5%, var(--cy-surface)); --cy-row-hover: color-mix(in srgb, var(--cy-accent-soft) 60%, var(--cy-surface)); }
 .cy-op-table { width: 100%; border-collapse: separate; border-spacing: 0; border: 1px solid var(--cy-border); border-radius: var(--cy-radius-sm); background: var(--cy-surface); font-size: var(--cy-fs-md); font-variant-numeric: tabular-nums; }
 .cy-op-table :is(th, td) { padding: 5px 8px; border-right: 1px solid var(--cy-border); border-bottom: 1px solid var(--cy-border); text-align: left; vertical-align: middle; }
 .cy-op-table th { font-size: var(--cy-fs-sm); font-weight: 600; color: var(--cy-text-muted); background: var(--cy-surface-muted); white-space: nowrap; }
@@ -414,16 +414,21 @@ tr.cy-row-struck > td::after { content: ""; position: absolute; top: 50%; left: 
 .cy-ordering-grid.cy-list-table :is(.num, .cy-num) { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .cy-ordering-grid.cy-list-table > tbody > tr.is-danger > td { background: var(--cy-danger-soft); }
 
-/* 斑馬紋、滑過、選取。輸入用的 EntryTable 只有斑馬紋；大陸採購依刷卡分色，不套。 */
+/* 純檢視的表格一律有斑馬紋與滑過變色（使用者 2026-12-29）；填寫用的不加。大陸採購已依刷卡單分色，不套。
+   範圍寫在 :where（不計權重），一筆多列與選取的規則才蓋得過去。 */
 @media (min-width: 821px) {
-  :is(.cy-op-table, .cy-ordering-grid, .cy-sheet-table.cy-rt, .cy-customer-card-table, .cy-restock-table, .cy-data-table):not(.cy-cn-table) > tbody > tr { --cy-row-bg: var(--cy-surface); background: var(--cy-row-bg); }
-  :is(.cy-op-table, .cy-ordering-grid, .cy-sheet-table.cy-rt, .cy-customer-card-table, .cy-restock-table, .cy-data-table):not(.cy-cn-table, .cy-group-table) > tbody > tr:nth-child(even of :not(.cy-table-expansion, .cy-change-log-sub, .cy-backup-detail)) { --cy-row-bg: var(--cy-row-stripe); }
-  .cy-group-table > tbody:nth-of-type(even) > tr { --cy-row-bg: var(--cy-row-stripe); }
-  :is(.cy-op-table, .cy-ordering-grid[data-readonly], .cy-list-table, .cy-sheet-table.cy-rt, .cy-customer-card-table, .cy-restock-table, .cy-data-table):not(.cy-cn-table, .cy-group-table) > tbody > tr:not(.cy-table-expansion, .cy-change-log-sub, .cy-backup-detail):not(:has(> td[colspan]:only-child)):hover,
-  .cy-group-table > tbody:hover > tr:not(.cy-table-expansion) { --cy-row-bg: var(--cy-row-hover); }
-  :is(.cy-op-table, .cy-ordering-grid, .cy-sheet-table.cy-rt, .cy-customer-card-table) > tbody > tr:is(.active, .is-selected, .open):not(.cy-table-expansion) { --cy-row-bg: var(--cy-accent-soft); }
-  .cy-ordering-grid:not(.cy-group-table, .cy-cn-table) > tbody > tr:focus-within { --cy-row-bg: var(--cy-accent-soft); }
+  :where(.cy-op-table, .cy-ordering-grid:not([data-kind]:not([data-readonly]), .cy-entry-table), .cy-sheet-table.cy-rt, .cy-customer-card-table, .cy-restock-table, .cy-data-table, .cy-margin-grid, .cy-margin-detail-table):not(.cy-cn-table) > tbody > tr { --cy-row-bg: var(--cy-surface); background: var(--cy-row-bg); }
+  :where(.cy-op-table, .cy-ordering-grid:not([data-kind]:not([data-readonly]), .cy-entry-table), .cy-sheet-table.cy-rt, .cy-customer-card-table, .cy-restock-table, .cy-data-table, .cy-margin-grid, .cy-margin-detail-table):not(.cy-cn-table):not(.cy-group-table) > tbody > tr:nth-child(even of :not(.cy-table-expansion, .cy-change-log-sub, .cy-backup-detail)) { --cy-row-bg: var(--cy-row-stripe); }
+  table.cy-group-table > tbody:nth-of-type(even) > tr { --cy-row-bg: var(--cy-row-stripe); }
+  :where(.cy-op-table, .cy-ordering-grid:not([data-kind]:not([data-readonly]), .cy-entry-table), .cy-sheet-table.cy-rt, .cy-customer-card-table, .cy-restock-table, .cy-data-table, .cy-margin-grid, .cy-margin-detail-table):not(.cy-cn-table):not(.cy-group-table) > tbody > tr:not(.cy-table-expansion, .cy-change-log-sub, .cy-backup-detail):not(:has(> td[colspan]:only-child)):hover,
+  table.cy-group-table > tbody:hover > tr:not(.cy-table-expansion) { --cy-row-bg: var(--cy-row-hover); }
+  :is(.cy-op-table, .cy-ordering-grid, .cy-sheet-table, .cy-customer-card-table) > tbody > tr:is(.active, .is-selected, .open):not(.cy-table-expansion, .cy-change-log-sub, .cy-backup-detail) { --cy-row-bg: var(--cy-accent-soft); }
+  .cy-ordering-grid:not(.cy-group-table, .cy-cn-table) > tbody > tr:focus-within { --cy-row-bg: var(--cy-accent-soft); background: var(--cy-row-bg); }
 }
+/* 手機緊密表格：一筆一個 tbody，展開的內容有自己的底色。 */
+.cy-ct > tbody:nth-of-type(even) { background: var(--cy-row-stripe); }
+.cy-op-table-wrap + .cy-op-table-wrap { margin-top: 12px; }
+.cy-ct-wrap + .cy-ct-wrap { margin-top: 12px; }
 .cy-op-total { margin-top: 12px; font-size: var(--cy-fs-lg); font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
 
 /* ---------- Tabs (one style for every module) ---------- */

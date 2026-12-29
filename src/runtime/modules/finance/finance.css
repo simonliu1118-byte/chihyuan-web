@@ -40,7 +40,9 @@
 .cy-erp-numbers>div{display:flex;align-items:center;min-width:0}
 .cy-erp-numbers>div+div{border-top:1px solid var(--cy-border)}
 /* 收合時剛好只露出單別；門市名稱在展開的選單裡看。 */
-.cy-erp-numbers>div>.cy-f-cell:first-child{flex:0 0 90px;width:auto}
-.cy-erp-numbers select.cy-op-input{padding-right:24px;text-overflow:clip}
+.cy-erp-numbers>div>.cy-f-cell:first-child{flex:0 0 66px;width:auto}
+.cy-sheet .cy-erp-numbers select.cy-op-input.cy-op-input{padding-inline:8px 0;text-overflow:clip}
 .cy-erp-numbers>div>.cy-f-cell:nth-of-type(n+2),.cy-erp-numbers>div>span+.cy-f-cell{flex:1 1 0;width:auto}
 .cy-erp-numbers>div>span[aria-hidden]{flex:none;color:var(--cy-text-muted)}
+/* 一列兩個短項目，480px 就放得下（使用者 2026-12-29：不用那麼寬）。 */
+.cy-receipt-form-dialog.cy-receipt-form-dialog>.cy-dialog-surface{width:min(480px,calc(100vw - 32px))}

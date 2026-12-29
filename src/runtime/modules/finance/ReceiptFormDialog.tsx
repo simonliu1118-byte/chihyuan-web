@@ -104,7 +104,7 @@ export function ReceiptFormDialog({ original, onClose, onSaved }: { original: Re
       <input ref={file} type="file" accept="image/*" hidden aria-label="選擇照片" onChange={event => { const chosen = event.target.files?.[0]; event.target.value = ""; void pick(chosen); }} />
     </div> }] },
   ];
-  return <Dialog open size="medium" title={original ? "修改收款通知" : "新增收款通知"} showCloseButton={false} dismissible={false} onClose={onClose}
+  return <Dialog open size="medium" className="cy-receipt-form-dialog" title={original ? "修改收款通知" : "新增收款通知"} showCloseButton={false} dismissible={false} onClose={onClose}
     footer={<div className="cy-dialog-action-row"><button type="button" className="cy-op-button" disabled={busy} onClick={onClose}>取消</button>
       <button type="submit" form="cy-receipt-form" className="cy-op-button primary" disabled={busy} aria-busy={busy || undefined}>{original ? "儲存" : "送出"}</button></div>}>
     <FeedbackBanner message={message} tone={tone} />
