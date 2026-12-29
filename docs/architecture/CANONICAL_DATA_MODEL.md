@@ -830,4 +830,6 @@ V0.33.16（0098）人事月結：`hr_month_closes(store_id,month)`（`closed_at`
 
 `0129_finance_settlement.sql`（V0.35.10）：`finance_receipt_notices` 加 `bills_json`、`difference_as`、`erp_check`、`erp_left`；`finance_receipt_events.action` 多 `difference`；`finance_payables` 加 `tax`、`vouchers_json`；`finance_payable_marks.mark` 改為 `RECONCILED`／`PAID`／`TAIPEI`（原 `PLANNED` 轉 `RECONCILED`）；`finance_settings` 加 `separate_suppliers_json`；`erp_item_queries.query_type` 多 `PAYABLE`、`BATCH_STOCK`（後者預留）。
 
+`0130_customer_erp_codes.sql`（V0.35.11）：沒有客戶使用時刪除 `regions` 的 `CYX`；新增 `erp_salesperson_codes(code PK, name, member_id→app_members ON DELETE CASCADE, updated_at, updated_by)`，`name` 與 `member_id` 必填其中一個。沒有種子，資料由 客戶設定 › 業務代號 維護。
+
 `0124_finance.sql`（V0.35.0）：`finance_erp_snapshots`（兩種 ERP 複本的更新狀況）、`finance_receivables`（一位客戶一列）、`finance_payables`（一張應付單一列）是可重做的 ERP 複本；`finance_payable_marks`、`finance_receipt_notices`、`finance_receipt_events` 是人工資料。`app_member_module_access` 加三個財務權限代碼。規則見 `FINANCE_MODULE_CONTRACT.md`。

@@ -1,10 +1,12 @@
+import { erpSalespersonLabels } from "../customer/erp-salesperson";
+import { runningFullSync } from "../erp/full-sync-first";
 import { requireModuleAccess } from "../auth/guard";
 import { AuditService } from "../audit/audit-service";
 import { identityClient, type IdentityRuntimeEnv } from "./auth-routes";
 import { failure, success } from "./response";
 import { queueSupplierRefresh, startSupplierSync, supplierSyncRuns } from "../supplier/supplier-erp-sync";
 import { changeSupplierOrdering, supplierOrdering } from "../supplier/supplier-ordering";
-import { ORDERING_CONDITIONS_LIMIT, purchaserEmployeeNo, SUPPLIER_NOTE_LIMIT, SUPPLIER_ORDERING_ACTIONS, type ErpSupplierProfile, type SupplierDetail, type SupplierOrdering, type SupplierOrderingAction, type SupplierSummary } from "../../shared/supplier-erp-sync";
+import { ORDERING_CONDITIONS_LIMIT, SUPPLIER_NOTE_LIMIT, SUPPLIER_ORDERING_ACTIONS, type ErpSupplierProfile, type SupplierDetail, type SupplierOrdering, type SupplierOrderingAction, type SupplierSummary } from "../../shared/supplier-erp-sync";
 
 /**
  * 叫貨 › 供應商（V0.34.30，使用者 2026-12-27）：ERP 同步來的供應廠商，清單＋明細。ERP 欄位只讀，網站存備註與叫貨條件。
@@ -30,13 +32,10 @@ function detail(row: Row, ordering: SupplierOrdering | null): SupplierDetail {
 async function rowsOf(db: D1Database, where: string, ...args: unknown[]) {
   const all = (await db.prepare(`SELECT s.*,(SELECT COALESCE(m.display_name,m.employee_no) FROM app_members m WHERE m.id=s.updated_by) updated_by_name
     FROM suppliers s ${where}`).bind(...args).all<Omit<Row, "purchaser_name">>()).results;
-  // 採購人員對到網站成員就顯示網站名稱（舊編號對照同客戶的業務人員）；對不到就照 ERP 的人員名稱。
-  const codes = [...new Set(all.map(row => purchaserEmployeeNo(JSON.parse(row.erp_profile_json))).filter((code): code is string => !!code))];
-  const names = new Map<string, string>();
-  if (codes.length) for (const member of (await db.prepare(`SELECT employee_no,COALESCE(display_name,employee_no) name FROM app_members
-      WHERE employee_no IN (SELECT value FROM json_each(?))`).bind(JSON.stringify(codes)).all<{employee_no: string; name: string}>()).results)
-    names.set(member.employee_no, member.name);
-  return all.map(row => ({ ...row, purchaser_name: names.get(purchaserEmployeeNo(JSON.parse(row.erp_profile_json)) ?? "") ?? null }));
+  // 採購人員跟客戶的業務人員用同一份對照（客戶設定 › 業務代號）；對不到就照 ERP 的人員名稱。
+  const code = (row: { erp_profile_json: string }) => ((JSON.parse(row.erp_profile_json) as ErpSupplierProfile).fields.採購人員 ?? "").trim().toUpperCase();
+  const names = await erpSalespersonLabels(db, all.map(code));
+  return all.map(row => ({ ...row, purchaser_name: names.get(code(row)) ?? null }));
 }
 
 export async function handleSupplierRoute(request: Request, env: IdentityRuntimeEnv, requestId: string): Promise<Response|null> {
@@ -75,7 +74,7 @@ export async function handleSupplierRoute(request: Request, env: IdentityRuntime
   if (path.endsWith("/erp-refresh")) {
     if (request.method !== "POST") return failure({ code: "METHOD_NOT_ALLOWED", message: "不支援的操作" }, requestId, 405);
     const queued = await queueSupplierRefresh(db, id, actor, now);
-    if ("id" in queued) return success({ id: queued.id }, requestId, { status: 202 });
+    if ("id" in queued) return success({ id: queued.id, behindSync: await runningFullSync(db) }, requestId, { status: 202 });
     if (queued.error === "NOT_FOUND") return failure({ code: "NOT_FOUND", message: "找不到這家供應商" }, requestId, 404);
     return failure({ code: "ERP_AGENT_OUTDATED", message: "公司電腦的查詢程式版本太舊，還不能更新供應商" }, requestId, 409);
   }

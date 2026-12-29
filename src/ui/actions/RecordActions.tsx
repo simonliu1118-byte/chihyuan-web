@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { behindSyncTime, type ErpBehindSync } from "../../../shared/erp-item-query";
 import { OverflowMenu, type OverflowItem } from "../mobile/OverflowMenu";
 
 /**
@@ -19,8 +20,10 @@ export function RecordActions({ erp, view, danger, children, className = "" }: {
  * 「ERP操作 ▾」：會叫公司電腦向 ERP 查資料的功能都收在這裡，第一下只打開選單，不會誤觸（使用者 2026-12-30）。
  * 名稱固定用「立即同步」和「查…」；網站自己的功能不放進來。
  */
-export function ErpMenu({ items, busy = false, disabled = false }: { items: readonly OverflowItem[]; busy?: boolean; disabled?: boolean }) {
-  return <OverflowMenu label="ERP操作" triggerText={busy ? "同步中…" : "ERP操作"} triggerClassName="cy-op-button" busy={busy} disabled={disabled || busy} items={items} />;
+export function ErpMenu({ items, busy = false, disabled = false, behind = null }: {
+  items: readonly OverflowItem[]; busy?: boolean; disabled?: boolean; /** 排在全量同步後面時，按鈕上寫預計幾點輪到。 */ behind?: ErpBehindSync | null;
+}) {
+  return <OverflowMenu label="ERP操作" triggerText={busy ? behind ? `排隊中，約 ${behindSyncTime(behind)}` : "同步中…" : "ERP操作"} triggerClassName="cy-op-button" busy={busy} disabled={disabled || busy} items={items} />;
 }
 
 /** 明細最下方一行：「最後修改：時間 · 人」和「查看修改紀錄」按鈕（使用者 2026-12-30）。 */

@@ -176,7 +176,13 @@ export interface ErpQueryResult extends ErpHistoryRequest {
   resultCleared: boolean;
   /** QUEUED while ERP is paused: the query runs once the pause ends (V0.9.43). */
   notBefore: string | null;
+  /** 排在正在跑的全量同步後面（V0.35.11）；只在排隊中有值。 */
+  behindSync?: ErpBehindSync | null;
 }
+/** 正在跑的全量同步與預計結束時間。 */
+export interface ErpBehindSync { label: string; until: string }
+export const behindSyncTime = (behind: ErpBehindSync) => new Date(Date.parse(behind.until) + 8 * 3600000).toISOString().slice(11, 16);
+export const behindSyncText = (behind: ErpBehindSync) => `正在跑${behind.label}，已排在後面，預計 ${behindSyncTime(behind)} 左右開始。`;
 /** ERP 關閉／暫停 (user 2026-10-27). */
 export type ErpControlRequest = "CLOSE" | "FORCE_CLOSE";
 export type ErpControlResult = "CLOSED" | "KEPT_OPEN" | "NOT_OPEN" | "FAILED";

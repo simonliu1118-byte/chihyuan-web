@@ -33,7 +33,7 @@ export function ReceivablesTab() {
     try { const next = await loadReceivables(); if (alive.current) setData(next); } catch (error) { if (alive.current) reportError(errorText(error)); }
   }, [reportError]);
   useEffect(() => { alive.current = true; void load(); return () => { alive.current = false; }; }, [load]);
-  const { updating, refresh } = useErpRefresh({ sync: data?.sync, start: refreshReceivables, check: loadReceivableSync, reload: load,
+  const { updating, behind, refresh } = useErpRefresh({ sync: data?.sync, start: refreshReceivables, check: loadReceivableSync, reload: load,
     onSync: sync => { setMessage(null); setData(current => current ? { ...current, sync } : current); }, onDone: () => setMessage("未收款已更新"), onError: reportError });
   const people = useMemo(() => {
     const found = new Map<string, string>();
@@ -60,7 +60,7 @@ export function ReceivablesTab() {
       <section className="cy-op-panel cy-md-list" aria-label="未收款客戶清單">
         <ListTools count={rows.length} loading={!data} search={{ value: q, onChange: setQ, label: "搜尋未收款", placeholder: "客戶編號、名稱、結帳單號、發票" }}>
           <FilterMenu value={sales} onChange={setSales} period={{ value: period, onChange: setPeriod }} sections={[{ key: "sales", label: "業務", groups: [{ key: "all", options: people }] }]} />
-          <ErpMenu busy={updating} items={[{ label: "立即同步", onClick: () => void refresh() }]} />
+          <ErpMenu busy={updating} behind={behind} items={[{ label: "立即同步", onClick: () => void refresh() }]} />
         </ListTools>
         {data ? <p className="cy-finance-list-total"><span>未收合計 <strong>{erpMoney(total)}</strong></span><span>{bills} 張結帳單</span>
           {data.sync.fetchedAt ? <small>ERP 資料 {formatDateTime(data.sync.fetchedAt)}</small> : null}</p> : null}

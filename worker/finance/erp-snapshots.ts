@@ -1,3 +1,4 @@
+import { ERP_QUEUE_WAIT_MS, runningFullSync } from "../erp/full-sync-first";
 import { expireStaleErpQueries } from "../http/erp-housekeeping";
 import { erpNumber, groupBills } from "../../shared/erp-sales-links";
 import type { ErpReceivableBill } from "../../shared/erp-item-query";
@@ -8,7 +9,7 @@ export type FinanceKind = "RECEIVABLE" | "PAYABLE";
 const HOUR = 3600000, TAIPEI = 8 * HOUR, DAY = 24 * HOUR;
 /** 台灣時間 02:00 起，等客戶、供應商同步跑完才開始。 */
 const START = 2 * HOUR;
-const RETRY_GAP = 3 * HOUR, QUEUE_WAIT = 3 * HOUR;
+const RETRY_GAP = 3 * HOUR;
 
 type SnapshotRow = { fetched_at: string | null; query_id: string | null; requested_at: string | null; error_message: string | null; status: string | null };
 const snapshot = (db: D1Database, kind: string) => db.prepare(`SELECT s.fetched_at,s.query_id,s.requested_at,s.error_message,q.status
@@ -22,6 +23,7 @@ export async function readFinanceSync(db: D1Database, kind: FinanceKind, now = D
     row = await snapshot(db, kind);
   }
   return { fetchedAt: row?.fetched_at ?? null, running: active(row?.status),
+    behindSync: row?.status === "QUEUED" ? await runningFullSync(db, now) : null,
     error: row?.status === "EXPIRED" ? "公司電腦沒有回應，請稍後再更新" : row?.status === "FAILED" && !row.error_message ? "ERP 更新逾時或失敗" : row?.error_message ?? null };
 }
 
@@ -51,7 +53,7 @@ export async function startFinanceRefresh(db: D1Database, kind: FinanceKind, now
     db.prepare(`INSERT INTO erp_item_queries(id,owner_member_id,item_no,query_type,receivable_scope,status,created_at,expires_at,not_before)
       SELECT ?1,?2,'ALL',?5,'ALL','QUEUED',?3,?4,(SELECT hold_until FROM erp_item_agent_control WHERE id=1 AND hold_until>?3)
       WHERE NOT EXISTS(SELECT 1 FROM finance_erp_snapshots s JOIN erp_item_queries q ON q.id=s.query_id WHERE s.kind=?5 AND q.status IN ('QUEUED','RUNNING'))`)
-      .bind(id, owner, at, new Date(now + QUEUE_WAIT).toISOString(), kind),
+      .bind(id, owner, at, new Date(now + ERP_QUEUE_WAIT_MS).toISOString(), kind),
     db.prepare(`INSERT INTO finance_erp_snapshots(kind,query_id,requested_at) SELECT ?3,?1,?2 WHERE EXISTS(SELECT 1 FROM erp_item_queries WHERE id=?1)
       ON CONFLICT(kind) DO UPDATE SET query_id=excluded.query_id,requested_at=excluded.requested_at,error_message=NULL`)
       .bind(id, at, kind),

@@ -10,7 +10,7 @@ export const BACKUP_TABLES = Object.keys(BACKUP_COLUMNS).sort();
  * The latest migration in migrations/ (file name without .sql). Bump it with every migration; a test
  * keeps it in step. A backup records it, and a restore maps its data by table and column name.
  */
-export const CURRENT_MIGRATION = "0129_finance_settlement";
+export const CURRENT_MIGRATION = "0130_customer_erp_codes";
 /**
  * Only for a migration that changes what existing data means (moves, renames, drops or recomputes
  * values). New tables, new columns with a default, new indexes and wider checks need nothing here:
@@ -289,7 +289,7 @@ export const UPGRADES: BackupUpgrade[] = [
     });
     data.tables.work_log_entry_platforms={columns,rows};
   } },
-  // 0117: three regions for ERP 通路別 (嘉義縣/市、網路、國際) join the 22 counties, as the migration inserts them.
+  // 0117: the regions 網路、國際 for ERP 通路別 join the 22 counties, as the migration inserts them.
   { migration: "0117_customer_erp_sync_codes", apply: data => {
     const regions = data.tables.regions;
     if (!regions?.rows.length) return;
@@ -300,6 +300,17 @@ export const UPGRADES: BackupUpgrade[] = [
       const cells: Record<string, Cell> = { id: region.id, code: region.code, name: region.name, group_code: region.group, sort_order: region.sortOrder, is_active: 1 };
       regions.rows.push(regions.columns.map(column => cells[column] ?? null));
     }
+  } },
+  // 0130: 嘉義縣/市 (0117) is gone; a customer still on it has no region until the next ERP sync fills it in.
+  { migration: "0130_customer_erp_codes", tables: ["regions", "customers"], apply: data => {
+    const { regions, customers } = data.tables;
+    if (!regions?.rows.length) return;
+    const id = regions.columns.indexOf("id"), code = regions.columns.indexOf("code");
+    const old = regions.rows.find(row => row[code] === "CYX")?.[id];
+    if (old === undefined) return;
+    regions.rows = regions.rows.filter(row => row[code] !== "CYX");
+    const region = customers?.columns.indexOf("region_id") ?? -1;
+    if (region >= 0) for (const row of customers.rows) if (row[region] === old) row[region] = null;
   } },
 ];
 // Operational queue, heartbeat and revocable credential hashes are intentionally

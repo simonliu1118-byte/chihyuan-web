@@ -137,3 +137,11 @@ test("改叫貨來源時，紀錄寫的是改了什麼，不是資料庫語法",
     assert.deepEqual(JSON.parse(f.sql.prepare("SELECT after_json j FROM audit_events WHERE action='ordering.source_updated'").get().j),{conditions:"滿 3000 免運"});
   }finally{f.sql.close()}
 });
+
+test("V0.35.11 商品照片異動只列真的有變的，舊紀錄也一樣",()=>{
+  const photo=after=>L.auditChanges(event({action:"item.photos_changed",after})).map(x=>[x.label,x.before,x.after]);
+  const none={added:0,replaced:0,removed:0,reordered:false};
+  assert.deepEqual(photo({...none,added:1,count:1}),[["照片張數","0","1"]]);
+  assert.deepEqual(photo({...none,removed:2,count:1}),[["照片張數","3","1"]]);
+  assert.deepEqual(photo({...none,replaced:1,reordered:true,count:3}),[["更換照片","—","1 張"],["照片順序","—","已調整"]]);
+});

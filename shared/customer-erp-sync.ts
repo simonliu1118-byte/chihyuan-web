@@ -71,20 +71,10 @@ export function agentSupportsCustomerSync(version: string | null | undefined) {
 }
 
 /**
- * 業務人員舊編號對照（使用者 2026-12-27）：CY0001＝3001、CY0002＝3002。
- * TODO：ERP 業務人員編號改成 3001／3002 後移除這個對照（TODO.md 同步記載）。
- */
-export const ERP_SALESPERSON_ALIASES: Readonly<Record<string, string>> = { CY0001: "3001", CY0002: "3002" };
-
-/**
  * ERP 通路別 → 網站地區代碼（shared/taiwan-regions.ts），一個代號對一個地區（使用者 2026-12-27：規則一致）。
- * E 網路、INT 國際、CYI 嘉義縣/市 對到 0117 另加的地區。migration 0117 用同一份對照重算既有客戶，測試核對兩邊一致。
+ * 第一碼是區域，22 縣市各一碼，另有 91 網路、92 國際。舊的英文代號 ERP 已全部換掉，V0.35.11 移除（使用者 2026-12-30）。
  */
 export const ERP_CHANNEL_REGION: Readonly<Record<string, string>> = {
-  KEL: "KEE", TPC: "TPE", NTPC: "NWT", TYN: "TAO", ILA: "ILA", ZMI: "MIA", TCC: "TXG", CHW: "CHA", NTO: "NAN",
-  YUN: "YUN", CYI: "CYX", TNN: "TNN", KHH: "KHH", PIF: "PIF", HUN: "HUA", TTT: "TTT", E: "NET", INT: "INTL",
-  // 新的數字代號（使用者 2026-12-27）：第一碼是區域，22 縣市各一碼。ERP 換號期間新舊代號都認得；
-  // 舊代號全部停用後，上面兩列與 CYX「嘉義縣/市」再一起移除。
   11: "KEE", 12: "TPE", 13: "NWT", 14: "TAO", 15: "HSZ", 16: "HSQ", 17: "ILA",
   21: "MIA", 22: "TXG", 23: "CHA", 24: "NAN", 25: "YUN",
   31: "CYI", 32: "CYQ", 33: "TNN", 34: "KHH", 35: "PIF",
@@ -100,11 +90,6 @@ const sqlText = (value: string) => "'" + value.replace(/'/g, "''") + "'";
 export function erpChannelRegionSql(expr: string) {
   return `CASE upper(trim(${expr})) ${Object.entries(ERP_CHANNEL_REGION).map(([erp, site]) => `WHEN ${sqlText(erp)} THEN ${sqlText(site)}`).join(" ")} END`;
 }
-/** SQL CASE that turns an ERP 業務人員 expression into the site 員工編號 (舊編號對照見 ERP_SALESPERSON_ALIASES). */
-export function erpSalespersonSql(expr: string) {
-  return `CASE upper(trim(${expr})) ${Object.entries(ERP_SALESPERSON_ALIASES).map(([erp, site]) => `WHEN ${sqlText(erp)} THEN ${sqlText(site)}`).join(" ")} ELSE trim(${expr}) END`;
-}
-
 /** 每次同步成功時記下的代號（V0.34.29）：業務人員／型態別／通路別各代號、客戶數、對不對得到網站資料。 */
 export type CustomerSyncCode = { field: "業務人員" | "型態別" | "通路別"; code: string; count: number; mapped: boolean };
 export const CUSTOMER_SYNC_CODE_FIELDS = ["業務人員", "型態別", "通路別"] as const;
@@ -114,12 +99,6 @@ export function newCustomerSyncCodes(latest: readonly CustomerSyncCode[], previo
   if (!previous) return [];
   const seen = new Set(previous.map(row => row.field + "\u0000" + row.code));
   return latest.filter(row => !seen.has(row.field + "\u0000" + row.code));
-}
-
-export function salespersonEmployeeNo(profile: ErpCustomerProfile): string | null {
-  const code = (profile.fields.業務人員 ?? "").trim();
-  if (!code) return null;
-  return ERP_SALESPERSON_ALIASES[code.toUpperCase()] ?? code;
 }
 
 export const customerCodeOf = (profile: ErpCustomerProfile) => profile.fields.客戶代號 ?? "";

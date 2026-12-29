@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { FinanceSync } from "../../../../shared/finance";
+import { useBehindSync } from "../useBehindSync";
 import { errorText } from "./finance-events";
 
 const POLL_MS = 5000;
@@ -9,14 +10,17 @@ export function useErpRefresh({ sync, start, check, reload, onSync, onDone, onEr
   sync: FinanceSync | undefined; start: () => Promise<FinanceSync>; check: () => Promise<FinanceSync>;
   reload: () => Promise<void>; onSync: (sync: FinanceSync) => void; onDone: () => void; onError: (text: string) => void;
 }) {
+  const { announce } = useBehindSync();
   const [busy, setBusy] = useState(false), running = sync?.running ?? false;
-  const latest = useRef({ check, reload, onDone });
-  latest.current = { check, reload, onDone };
+  const latest = useRef({ check, reload, onDone, onSync });
+  latest.current = { check, reload, onDone, onSync };
   useEffect(() => {
     if (!running) return;
     let alive = true;
     const timer = window.setInterval(() => void latest.current.check().then(async next => {
-      if (!alive || next.running) return;
+      if (!alive) return;
+      // 輪到了，或預計時間變了，按鈕上的字跟著改。
+      if (next.running) { latest.current.onSync(next); return; }
       window.clearInterval(timer);
       const { reload: read, onDone: done } = latest.current;
       await read();
@@ -26,7 +30,7 @@ export function useErpRefresh({ sync, start, check, reload, onSync, onDone, onEr
   }, [running]);
   async function refresh() {
     setBusy(true);
-    try { onSync(await start()); } catch (error) { onError(errorText(error)); } finally { setBusy(false); }
+    try { const started = await start(); onSync(started); announce(started.behindSync); } catch (error) { onError(errorText(error)); } finally { setBusy(false); }
   }
-  return { updating: busy || running, refresh };
+  return { updating: busy || running, behind: running ? sync?.behindSync ?? null : null, refresh };
 }

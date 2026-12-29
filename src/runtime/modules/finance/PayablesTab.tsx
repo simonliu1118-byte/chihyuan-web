@@ -46,7 +46,7 @@ export function PayablesTab() {
     try { const next = await loadPayables(); if (alive.current) setData(next); } catch (error) { if (alive.current) reportError(errorText(error)); }
   }, [reportError]);
   useEffect(() => { alive.current = true; void load(); return () => { alive.current = false; }; }, [load]);
-  const { updating, refresh } = useErpRefresh({ sync: data?.sync, start: refreshPayables, check: loadPayableSync, reload: load,
+  const { updating, behind, refresh } = useErpRefresh({ sync: data?.sync, start: refreshPayables, check: loadPayableSync, reload: load,
     onSync: sync => { setMessage(null); setData(current => current ? { ...current, sync } : current); }, onDone: () => setMessage("應付帳款已更新"), onError: reportError });
   const { apart, general } = useMemo(() => {
     const keyword = q.trim().toLowerCase(), found = new Map<string, Supplier>();
@@ -86,7 +86,7 @@ export function PayablesTab() {
         <ListTools count={suppliers.length} loading={!data} search={{ value: q, onChange: setQ, label: "搜尋應付帳款", placeholder: "廠商編號、名稱、應付憑單、發票" }}>
           <FilterMenu value={flags} onChange={setFlags} period={{ value: period, onChange: setPeriod }} sections={[
             { key: "mark", label: "標記", groups: [{ key: "all", options: [{ value: "none", label: "未標記" }, ...PAYABLE_MARKS, { value: "changed", label: "金額已變" }] }] }]} />
-          <ErpMenu busy={updating} items={[{ label: "立即同步", onClick: () => void refresh() }]} />
+          <ErpMenu busy={updating} behind={behind} items={[{ label: "立即同步", onClick: () => void refresh() }]} />
           <CycleButton label="付款" options={SCOPES} value={scope} onChange={setScope} />
         </ListTools>
         <div className="cy-op-list">

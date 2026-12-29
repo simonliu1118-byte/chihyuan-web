@@ -9,6 +9,7 @@ import {
 import { useConfirmation } from "../../../ui/overlays/useConfirmation";
 import { changeSupplierOrdering, listSuppliers, loadSupplier, loadSupplierSync, refreshSupplierFromErp, saveSupplier, startSupplierSyncRun, type SupplierSyncSnapshot } from "../../api/supplier-client";
 import { loadErpItemQuery } from "../../api/erp-item-query-client";
+import { BEHIND_POLL_MS, useBehindSync } from "../useBehindSync";
 import { RecordSheet, type SheetCell, type SheetRow } from "../../../ui/forms/RecordSheet";
 import { FilterMenu, type FilterSection } from "../../../ui/data/FilterMenu";
 import { ListTools } from "../../../ui/data/ListTools";
@@ -50,6 +51,7 @@ export function SupplierPage({ role, canViewOrders = false, focus = null }: { ro
   const { confirm, confirmationDialog } = useConfirmation();
   const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const { behind, announce: announceBehind, update: updateBehind } = useBehindSync();
   const [syncOpen, setSyncOpen] = useState(false);
   const [ordersOpen, setOrdersOpen] = useState(false);
   const [listEpoch, setListEpoch] = useState(0);
@@ -137,12 +139,16 @@ export function SupplierPage({ role, canViewOrders = false, focus = null }: { ro
     refreshLock.current = true;
     setRefreshing(true);
     setNotice(null);
-    const finish = () => { refreshLock.current = false; setRefreshing(false); };
+    const finish = () => { refreshLock.current = false; setRefreshing(false); updateBehind(null); };
     try {
       const job = await refreshSupplierFromErp(selected.id);
+      announceBehind(job.behindSync);
+      let wait = job.behindSync ? BEHIND_POLL_MS : 2500;
       for (;;) {
-        await new Promise(resolve => window.setTimeout(resolve, 2500));
+        await new Promise(resolve => window.setTimeout(resolve, wait));
         const result = await loadErpItemQuery(job.id);
+        updateBehind(result.behindSync);
+        wait = result.behindSync ? BEHIND_POLL_MS : 2500;
         if (result.status === "QUEUED" || result.status === "RUNNING") continue;
         finish();
         if (result.status === "DONE") { setDetailEpoch(n => n + 1); setListEpoch(n => n + 1); setNotice("ERP 供應商資料已更新。"); }
@@ -172,7 +178,7 @@ export function SupplierPage({ role, canViewOrders = false, focus = null }: { ro
   </>;
 
   // 手機放在「返回」列最右邊，不另佔一行。
-  const erpMenu = selected ? <ErpMenu busy={refreshing} disabled={busy} items={[{ label: "立即同步", onClick: () => void refreshErp() },
+  const erpMenu = selected ? <ErpMenu busy={refreshing} behind={behind} disabled={busy} items={[{ label: "立即同步", onClick: () => void refreshErp() },
     ...(canViewOrders ? [{ label: "查進貨退貨單", onClick: () => setOrdersOpen(true) }] : [])]} /> : null;
   return <div className="cy-supplier-op">
     {syncOpen ? <Dialog open size="medium" title="供應商 ERP 同步" onClose={() => { setSyncOpen(false); setListEpoch(n => n + 1); }}>

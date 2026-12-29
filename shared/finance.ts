@@ -1,4 +1,4 @@
-import type { ErpReceivableBill } from "./erp-item-query";
+import type { ErpBehindSync, ErpReceivableBill } from "./erp-item-query";
 
 /** 財務模組（使用者 2026-12-29）：契約見 docs/architecture/FINANCE_MODULE_CONTRACT.md。 */
 export const FINANCE_NOTE_LIMIT = 500;
@@ -16,7 +16,7 @@ export const PAYMENT_METHODS: readonly { value: PaymentMethod; label: string }[]
 export const paymentMethodLabel = (value: string | null | undefined) => PAYMENT_METHODS.find(m => m.value === value)?.label ?? "";
 
 /** ERP 複本目前的狀況；running 時畫面每幾秒問一次。 */
-export interface FinanceSync { fetchedAt: string | null; running: boolean; error: string | null }
+export interface FinanceSync { fetchedAt: string | null; running: boolean; error: string | null; /** 排在正在跑的全量同步後面。 */ behindSync?: ErpBehindSync | null }
 
 export interface ReceivableCustomer {
   code: string; name: string; unpaid: number; bills: ErpReceivableBill[];

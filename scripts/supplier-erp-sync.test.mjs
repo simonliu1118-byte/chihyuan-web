@@ -49,10 +49,9 @@ const sources = f=>f.sql.prepare("SELECT COUNT(*) n FROM ordering_sources").get(
 
 test("欄位解析：57 欄全到、空值不存、廠商描述保留換行；缺欄或未知欄整批不收",()=>{
   assert.equal(code.ERP_SUPPLIER_SYNC_FIELDS.length,57);
-  const profile=code.parseErpSupplierProfile(supplier("X0001",{廠商描述:" 第一行\r\n第二行 ",採購人員:"CY0002"}));
+  const profile=code.parseErpSupplierProfile(supplier("X0001",{廠商描述:" 第一行\r\n第二行 ",採購人員:"SA02"}));
   assert.equal(profile.fields.廠商描述,"第一行\n第二行");
   assert.equal(profile.fields.TEL,undefined);
-  assert.equal(code.purchaserEmployeeNo(profile),"3002");
   assert.throws(()=>code.parseErpSupplierProfile(supplier("X0001").slice(1)));
   assert.throws(()=>code.parseErpSupplierProfile([...supplier("X0001"),{name:"版次",value:"1"}]));
   assert.throws(()=>code.parseErpSupplierProfile(supplier("X 01")));

@@ -7,7 +7,7 @@ const out=process.env.AUDIT_DIR??process.argv[2]??"artifacts/customer",port=4188
 mkdirSync(out,{recursive:true});
 const T="2026-11-30T02:00:00.000Z",L=(id,code,name,sortOrder=id)=>({id,code,name,sortOrder,isActive:true,updatedAt:T});
 const ref=(id,code,name)=>({id,code,name});
-const lookups={actor:{appMemberId:1,employeeNo:"A001",displayName:"示範管理者"},departments:[L(1,"D1","業務部")],customerCategories:[L(1,"C1","診所"),L(2,"C2","醫院")],customerStatuses:[L(1,"S1","正常")],regions:[{id:1,code:"R1",name:"高雄",sortOrder:1,isActive:true,groupCode:"SOUTH"}],owners:[{id:1,employeeNo:"A001",displayName:"示範業務",isActive:true}]};
+const lookups={erpSalespeople:{},actor:{appMemberId:1,employeeNo:"A001",displayName:"示範管理者"},departments:[L(1,"D1","業務部")],customerCategories:[L(1,"C1","診所"),L(2,"C2","醫院")],customerStatuses:[L(1,"S1","正常")],regions:[{id:1,code:"R1",name:"高雄",sortOrder:1,isActive:true,groupCode:"SOUTH"}],owners:[{id:1,employeeNo:"A001",displayName:"示範業務",isActive:true}]};
 const summary={id:1,customerNo:"DE0001",shortName:"示範診所",fullName:"示範皮膚科診所",taxId:"12345675",paymentTerms:"月結",invoiceType:"外加",category:ref(1,"C1","診所"),region:ref(1,"R1","高雄"),ownerDepartment:ref(1,"D1","業務部"),ownerEmployee:{id:1,employeeNo:"A001",displayName:"示範業務"},status:ref(1,"S1","正常"),revision:1,updatedAt:T};
 const detail={...summary,updatedBy:null,createdAt:T,
  phones:[{id:1,kind:"PHONE",phoneNumber:"07-1234567",extension:null,note:null,sortOrder:1},{id:2,kind:"FAX",phoneNumber:"07-7654321",extension:null,note:null,sortOrder:2}],

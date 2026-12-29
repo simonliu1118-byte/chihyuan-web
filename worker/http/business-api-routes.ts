@@ -1,3 +1,4 @@
+import { runningFullSync } from "../erp/full-sync-first";
 import { itemVendorSources } from "../item/item-vendor-codes";
 import { ItemPlatformMarginRulesService } from "../item/item-platform-margin-rules";
 import { checkModuleAccess } from "../auth/app-access";
@@ -5,6 +6,7 @@ import type { CustomerSearchQuery } from "../../shared/customer";
 import type { DefectSearchQuery, DefectListStatus } from "../../shared/defect";
 import type { ItemSearchQuery } from "../../shared/item";
 import { requireModuleAccess, type ModuleGateSuccess } from "../auth/guard";
+import { readErpSalespeople, saveErpSalesperson } from "../customer/erp-salesperson";
 import { customerSyncRuns, queueCustomerRefresh, startCustomerSync } from "../customer/customer-erp-sync";
 import { CustomerService, CustomerServiceError } from "../customer/customer-service";
 import { CustomerRelatedService, CustomerRelatedServiceError } from "../customer/customer-related-service";
@@ -268,11 +270,17 @@ async function handleCustomers(
     }
   }
 
+  if (url.pathname === "/api/business/customers/erp-salespeople") {
+    if (guarded.gate.principal.workspaceRole === "USER") return failure({code:"ACCESS_DENIED",message:"僅管理員可管理業務代號"},requestId,403);
+    if (request.method === "GET") return success(await readErpSalespeople(env.DB),requestId);
+    if (request.method === "PUT") return success(await saveErpSalesperson(env.DB,await jsonBody(request),{actorMemberId:context.actorMemberId,now:context.now,requestId}),requestId);
+  }
+
   // 單一客戶「立即更新」（V0.34.29，比照商品頁）：回傳查詢工作 id，畫面輪詢 /api/erp/item-queries/:id。
   const refreshMatch = /^\/api\/business\/customers\/(\d+)\/erp-refresh$/.exec(url.pathname);
   if (refreshMatch && request.method === "POST") {
     const queued = await queueCustomerRefresh(env.DB, routeId(refreshMatch[1], "customerId"), context.actorMemberId, context.now);
-    if ("id" in queued) return success({id:queued.id},requestId,{status:202});
+    if ("id" in queued) return success({id:queued.id,behindSync:await runningFullSync(env.DB)},requestId,{status:202});
     if (queued.error === "NOT_FOUND") return failure({code:"NOT_FOUND",message:"找不到這位客戶"},requestId,404);
     if (queued.error === "NO_CODE") return failure({code:"CUSTOMER_NO_CODE",message:"這位客戶還沒有客戶代號，ERP 沒有資料可以更新"},requestId,409);
     return failure({code:"ERP_AGENT_OUTDATED",message:"公司電腦的查詢程式版本太舊，還不能更新客戶"},requestId,409);

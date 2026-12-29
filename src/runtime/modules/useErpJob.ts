@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { ApiClientError } from "../../api/client";
 import type { ErpQueryResult, ErpQueryStatus, ErpQueryType } from "../../../shared/erp-item-query";
 import { useFeedbackMessage } from "../../ui/feedback/FeedbackProvider";
+import { BEHIND_POLL_MS } from "./useBehindSync";
 import { createErpQuery, loadErpItemQuery, loadRecentErpJobs, type ErpQueryRequest, type RecentErpJob } from "../api/erp-item-query-client";
 import { erpResultForDisplay } from "./erp-result-cache";
 
@@ -89,11 +90,13 @@ export function useErpJob(home?: ErpJobHome) {
   }, [homeTypes]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!queryId) return;
-    let cancelled = false; let pending = false;
+    let cancelled = false; let pending = false; let nextAt = 0;
     const refresh = () => {
-      if (pending) return; pending = true;
+      if (pending || Date.now() < nextAt) return; pending = true;
       void loadErpItemQuery(queryId).then(job => {
         if (cancelled) return;
+        // 排在全量同步後面要等好一陣子，慢慢問就好。
+        nextAt = job.behindSync ? Date.now() + BEHIND_POLL_MS : 0;
         const displayJob = erpResultForDisplay(job);
         if (!displayJob) {
           // The server retained only job metadata and this tab has no saved result.

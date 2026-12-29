@@ -1,3 +1,4 @@
+import {ERP_QUEUE_WAIT_MS} from "../erp/full-sync-first";
 import {parseStocktakeQuantity,stocktakeLocations,STOCKTAKE_NO,STOCKTAKE_SEQ,STOCKTAKE_MAX_ROWS,
   type StocktakeSyncRow,type StocktakeSyncResult,type StocktakeWriteResult,type StocktakeWriteRow} from "../../shared/stocktake";
 import {AuditService} from "../audit/audit-service";
@@ -95,7 +96,7 @@ export function validateWriteResult(body:Record<string,unknown>,sheet:string,exp
 type JobParams={id:string;member:number;now:string;notBefore:string|null;sheet:string|null;
  type:"STOCKTAKE_SYNC"|"STOCKTAKE_WRITE"; payload:unknown;requestId:string};
 export function stocktakeJobStatements(db:D1Database,input:JobParams):D1PreparedStatement[] {
- const expires=new Date((input.notBefore?Date.parse(input.notBefore):Date.parse(input.now))+60*60000).toISOString();
+ const expires=new Date((input.notBefore?Date.parse(input.notBefore):Date.parse(input.now))+ERP_QUEUE_WAIT_MS).toISOString();
  const payload=JSON.stringify(input.payload);
  return [
   db.prepare(`SELECT CASE WHEN

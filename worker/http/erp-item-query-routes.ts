@@ -1,8 +1,9 @@
+import { ERP_QUEUE_WAIT_MS, QUEUE_ORDER, FULL_SYNC_PAGE, runningFullSync } from "../erp/full-sync-first";
 import {
   ERP_ITEM_FIELDS, ERP_WAREHOUSE_FIELDS, ERP_BATCH_FIELDS, ERP_HISTORY_COLUMNS, ERP_SEARCH_FIELDS,
   ERP_ITEM_COST_FIELDS, ERP_CUSTOMER_FIELDS, ERP_CUSTOMER_SEARCH_FIELDS, ERP_SUPPLIER_FIELDS, ERP_SUPPLIER_SEARCH_FIELDS, ERP_QUERY_TYPES,
   ERP_RESTOCK_MAX_DAYS, ERP_RESTOCK_MAX_ITEMS, type ErpRestockItem, type ErpRestockDay,
-  type ErpQueryType, type ErpQueryHistory, type ErpField, type ErpQueryErrorCode, type ErpQueryResult,
+  type ErpBehindSync, type ErpQueryType, type ErpQueryHistory, type ErpField, type ErpQueryErrorCode, type ErpQueryResult,
   type ErpReceivableScope, type ErpSalesOrder, type ErpSalesLine, type ErpPurchaseOrder, type ErpPurchaseLine, type ErpReceivableBill, type ErpReceivableVoucher,
   type ErpAgentControl, type ErpControlRequest, type ErpControlResult,
 } from "../../shared/erp-item-query";
@@ -79,18 +80,6 @@ const DATED_TYPES = new Set<ErpQueryType>(["SALES", "PURCHASES", "RESTOCK"]);
 const NAME_TYPES = new Set<ErpQueryType>(["ITEM_NAME", "CUSTOMER_NAME", "SUPPLIER_NAME"]);
 /** Queries one member may have queued or running at once (user 2026-10-27: up to three). */
 const MAX_ACTIVE_PER_MEMBER = 3;
-/**
- * A queued query waits while the Agent is connected (it may be behind other members' 進貨輔助);
- * it expires 2 minutes after it was made once the Agent is gone (no running query, no claim in the
- * last minute), and in any case after an hour (expires_at).
- */
-const QUEUE_WAIT_MAX_MS = 3600000;
-/**
- * The Agent runs one query at a time, in the order they were sent (user 2026-10-27); the claim and
- * the queue the members see use the same order.
- */
-// 每晚自動更新未收款、應付帳款和商品同步一樣，排在有人按的查詢後面。
-const QUEUE_ORDER = "(q.item_sync_run_id IS NOT NULL OR (q.query_type IN ('RECEIVABLE','PAYABLE') AND q.owner_member_id IS NULL)), q.created_at, q.id";
 const MASTER_REFRESH = "ITEM_MASTER_REFRESH";
 /** Seconds a query type takes when there is no recent query of it to go by (the queue's estimate). */
 const DEFAULT_SECONDS: Record<ErpQueryType, number> = {
@@ -139,7 +128,7 @@ function bad(code: string, message: string, status = 400): never {
   throw new RequestInputError(code, message, status);
 }
 const parsedJson = <T,>(text: string | null): T | null => text ? JSON.parse(text) as T : null;
-function toJob(row: JobRow, showCost: boolean): ErpQueryResult {
+function toJob(row: JobRow, showCost: boolean, behindSync: ErpBehindSync | null = null): ErpQueryResult {
   const list = parsedJson<{items:ErpField[][];total:number;truncated:boolean}>(row.items_json);
   const report = parsedJson<{orders?:ErpSalesOrder[];purchases?:ErpPurchaseOrder[];bills?:ErpReceivableBill[];restock?:ErpRestockItem[];total:number;truncated:boolean}>(row.result_json);
   const sales = DATED_TYPES.has(row.query_type);  // ORDER keeps its number in code and has no dates
@@ -163,7 +152,7 @@ function toJob(row: JobRow, showCost: boolean): ErpQueryResult {
     history: parsedJson<ErpQueryHistory>(row.history_json),
     errorCode: row.error_code, errorMessage: row.error_message,
     resultCleared: row.status === "DONE" && !["STOCKTAKE_SYNC","STOCKTAKE_WRITE"].includes(row.query_type) && resultColumn(row) === null,
-    notBefore: row.status === "QUEUED" ? row.not_before : null,
+    notBefore: row.status === "QUEUED" ? row.not_before : null, behindSync,
   };
 }
 function resultColumn(row: JobRow): string | null {
@@ -705,7 +694,7 @@ type QueueRow = {
   item_no: string | null; keyword: string | null; target_code: string | null; receivable_scope: ErpReceivableScope | null;
   include_history: number; history_from: string | null; history_to: string | null;
   progress_stage: "REPORT" | "STOCK" | null; progress_done: number | null; progress_total: number | null;
-  display_name: string | null; employee_no: string | null; not_before: string | null;
+  display_name: string | null; employee_no: string | null; not_before: string | null; full_sync: number;
 };
 /** What a queued query is for, in a few words (the queue shows it next to the query type). */
 function queueTarget(row: QueueRow): string | null {
@@ -753,7 +742,7 @@ async function userRoutes(request: Request, env: ErpBridgeEnv, requestId: string
     const moveWaiting = (holdUntil: string | null) => env.DB.prepare(
       `UPDATE erp_item_queries SET not_before=?1, expires_at=CASE WHEN ?1 IS NULL THEN expires_at ELSE ?2 END
         WHERE status='QUEUED' AND not_before IS NOT NULL`
-    ).bind(holdUntil, holdUntil ? new Date(Date.parse(holdUntil) + QUEUE_WAIT_MAX_MS).toISOString() : null);
+    ).bind(holdUntil, holdUntil ? new Date(Date.parse(holdUntil) + ERP_QUEUE_WAIT_MS).toISOString() : null);
     const extra: D1PreparedStatement[] = [];
     if (action === "CLOSE") {
       let holdUntil: string | null;
@@ -812,7 +801,7 @@ async function userRoutes(request: Request, env: ErpBridgeEnv, requestId: string
       return failure({ code: "QUERY_ALREADY_ACTIVE", message: `你已有 ${MAX_ACTIVE_PER_MEMBER} 筆查詢在排隊或執行中，請等其中一筆完成後再查` }, requestId, 409);
     const id = crypto.randomUUID();
     const createdAt = new Date().toISOString();
-    const expiresAt = new Date((notBefore ? Date.parse(notBefore) : Date.now()) + QUEUE_WAIT_MAX_MS).toISOString();
+    const expiresAt = new Date((notBefore ? Date.parse(notBefore) : Date.now()) + ERP_QUEUE_WAIT_MS).toISOString();
     const historyRequest = queryType === "ITEM_NO"
       ? { includeHistory: job.includeHistory, historyFrom: job.from, historyTo: job.to }
       : { includeHistory: false, historyFrom: null, historyTo: null };
@@ -821,6 +810,7 @@ async function userRoutes(request: Request, env: ErpBridgeEnv, requestId: string
       code: job.targetCode, scope: job.scope,
       dateFrom: DATED_TYPES.has(queryType) ? job.from : null, dateTo: DATED_TYPES.has(queryType) ? job.to : null,
       status: "QUEUED" as const, createdAt, notBefore, ...historyRequest,
+      behindSync: notBefore ? null : await runningFullSync(env.DB),
     };
     await env.DB.batch([
       env.DB.prepare(`INSERT INTO erp_item_queries(id,owner_member_id,item_no,status,created_at,expires_at,include_history,history_from,history_to,
@@ -858,6 +848,7 @@ async function userRoutes(request: Request, env: ErpBridgeEnv, requestId: string
     const rows = await env.DB.prepare(
       `SELECT q.id,q.owner_member_id,q.query_type,q.status,q.created_at,q.started_at,q.item_no,q.keyword,q.target_code,
               q.receivable_scope,q.include_history,q.history_from,q.history_to,q.progress_stage,q.progress_done,q.progress_total,q.not_before,
+              ${FULL_SYNC_PAGE} AS full_sync,
               m.display_name,m.employee_no
          FROM erp_item_queries q LEFT JOIN app_members m ON m.id=q.owner_member_id
         WHERE q.status IN ('QUEUED','RUNNING') AND q.query_type<>'OFFICIAL_DOWNLOAD' ORDER BY q.status='QUEUED', ${QUEUE_ORDER}`
@@ -872,6 +863,8 @@ async function userRoutes(request: Request, env: ErpBridgeEnv, requestId: string
     };
     const may = new Map<ErpQueryType, boolean>();
     let at = Date.now();
+    // 全量同步一次只排一頁，後面的查詢要等整個同步跑完。
+    const ahead = rows.results?.some(row => row.full_sync) ? await runningFullSync(env.DB) : null;
     const queue = [];
     for (const row of rows.results ?? []) {
       if (!may.has(row.query_type)) may.set(row.query_type, !!await allowedAny(env.DB, principal, MODULES_FOR_TYPE[row.query_type]));
@@ -879,7 +872,7 @@ async function userRoutes(request: Request, env: ErpBridgeEnv, requestId: string
       // queued after it takes its usual time.
       at = row.status === "RUNNING" && row.started_at
         ? Math.max(Date.parse(row.started_at) + seconds(row) * 1000, at + 30000)
-        : Math.max(at, row.not_before ? Date.parse(row.not_before) : 0) + seconds(row) * 1000;
+        : Math.max(at, !row.full_sync && ahead ? Date.parse(ahead.until) : 0, row.not_before ? Date.parse(row.not_before) : 0) + seconds(row) * 1000;
       queue.push({
         id: row.id, mine: row.owner_member_id === member.id,
         member: row.display_name || row.employee_no || "高雄 ERP 同步",
@@ -902,15 +895,16 @@ async function userRoutes(request: Request, env: ErpBridgeEnv, requestId: string
     }
     if (!row || (row.owner_member_id !== member.id && principal.workspaceRole !== "SUPER_ADMIN"))
       return failure({ code: "QUERY_NOT_FOUND", message: "查無此查詢工作" }, requestId, 404);
+    const behindSync = row.status === "QUEUED" && !(row.not_before && Date.parse(row.not_before) > Date.now()) ? await runningFullSync(env.DB) : null;
     // Results follow the reader's grants at this moment (a revoked grant hides them at once).
     if (row.keyword === MASTER_REFRESH) {
       if (!await allowed(env.DB, principal, "ITEMS")) return denied(requestId, row.query_type);
       // 商品頁「歷史異動」（V0.34.48）沿用立即更新的工作：主檔照樣更新，回應只多帶歷史異動。
-      return success(toJob({...row,fields_json:null,warehouses_json:null,batches_json:null}, false),requestId);
+      return success(toJob({...row,fields_json:null,warehouses_json:null,batches_json:null}, false, behindSync),requestId);
     }
     if (!await allowedAny(env.DB, principal, MODULES_FOR_TYPE[row.query_type])) return denied(requestId, row.query_type);
     const showCost = row.query_type === "ITEM_NO" && !!await allowed(env.DB, principal, "ERP_ITEM_COST");
-    return success(toJob(row, showCost), requestId);
+    return success(toJob(row, showCost, behindSync), requestId);
   }
   return failure({ code: "METHOD_NOT_ALLOWED", message: "ERP 查詢路徑或方法不支援" }, requestId, 405);
 }
