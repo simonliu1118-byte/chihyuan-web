@@ -7,7 +7,7 @@ import {RowActions,RowActionSlot,RowTextButton,rowActionsWidth} from "./actions/
 import {useCompactLayout} from "./foundation/useCompactLayout";
 import {ListRow} from "./mobile/ListRow";
 import {BottomSheet} from "./overlays/Dialog";
-import {Field,FormSection} from "./forms/Field";
+import {RecordSheet,type SheetCell,type SheetRow} from "./forms/RecordSheet";
 import {CellSuggest,type CellOption,type ItemSuggestion} from "./CellSuggest";
 export interface GridLine{ id:number;section:OrderingSection;sortOrder:number;itemCode:string;itemName:string;vendorItemCode:string;vendorItemName:string;spec:string;publisher?:string;author?:string;quantityText:string;unit:string;note:string;vendorNameFollows?:boolean;quantity?:number|null;received?:number;closedAs?:OrderingClosedAs|null;closedNote?:string; }
 const columns={
@@ -393,7 +393,7 @@ export function OrderingGrid({kind,section,lines,busy,readOnly=false,onCommit,on
   const multiline=field==="itemName"||field==="vendorItemName"||field==="note"||(kind==="CN_CUSTOM"&&(field==="spec"||field==="publisher"||field==="author"));
   const props={
    "data-order-row":row.id,"data-order-field":field,
-   className:"cy-ordering-cell"+(multiline?" cy-ordering-multiline":""),
+   className:(compact?"cy-sheet-input":"cy-ordering-cell")+(multiline?" cy-ordering-multiline":""),
    "aria-label":title+" 第"+(index+1)+"列",title,value,disabled:busy||!!deleting[row.id],
    placeholder:field==="vendorItemName"&&row.itemName?row.itemName:lookupState(row,field)==="missing"?"查無此品號":undefined,
    "aria-busy":inFlight.current.has(row.id)||(lookups[row.id]&&field==="itemName")||undefined,
@@ -425,8 +425,20 @@ export function OrderingGrid({kind,section,lines,busy,readOnly=false,onCommit,on
     enter(e,liveRow(row),col);
    },
   };
-  const list=suggest?.field===field&&suggest.row===mobileKey(row)?<CellSuggest label={field==="unit"?"單位":"商品候選"} minWidth={field==="unit"?110:320} anchor={suggest.anchor} options={suggest.options} active={suggest.active} onPick={option=>pickOption(liveRow(row),field,option)} onClose={()=>setSuggest(null)}/>:null;
-  return multiline?<><textarea {...props} rows={1} ref={element=>{if(element){element.style.height="34px";element.style.height=Math.min(176,Math.max(34,element.scrollHeight))+"px"}}}/>{list}</>:<><input {...props}/>{list}</>;
+  return multiline?<textarea {...props} rows={1} ref={element=>{if(element){element.style.height="34px";element.style.height=Math.min(176,Math.max(34,element.scrollHeight))+"px"}}}/>:<input {...props}/>;
+ };
+ const suggestList=(row:GridLine,field:string)=>suggest?.field===field&&suggest.row===mobileKey(row)?<CellSuggest key={field} label={field==="unit"?"單位":"商品候選"} minWidth={field==="unit"?110:320} anchor={suggest.anchor} options={suggest.options} active={suggest.active} onPick={option=>pickOption(liveRow(row),field,option)} onClose={()=>setSuggest(null)}/>:null;
+ /** 手機的品項視窗用共用資料單（左欄名、右內容），查看與編輯同一種樣子（使用者 2026-12-30）。 */
+ const sheetRows=(row:GridLine):SheetRow[]=>{
+  const index=visible.findIndex(x=>mobileKey(x)===mobileRowId),locked=lockedFields(row);
+  const cells:SheetCell[]=fields.map(([field,title],col)=>({label:title,
+   required:!readOnly&&(field==="quantityText"||(field==="itemName"&&kind!=="GENERAL"&&kind!=="VENDOR")),
+   view:readOnly&&field==="quantityText"&&closedWithReceipt(row)?<span className="cy-ordering-original-quantity">{row.quantityText}</span>:String(row[field]??""),
+   edit:readOnly||locked?.has(field)?undefined:renderEditor(row,field,title,col,index)}));
+  if(readOnly)cells.push({label:"已到數量",view:<span className={closedWithReceipt(row)?"cy-ordering-received":undefined}>{row.received??0}</span>});
+  if(photoCell&&row.id>0)cells.push({label:"照片",view:photoCell(row)});
+  if(readOnly)cells.push({label:"狀態",view:<>{receiptLabel(row)}{row.closedAs?<><br/>{closedSummary(row)}</>:null}</>});
+  return cells.map(cell=>({columns:"1fr",cells:[cell]}));
  };
  const closeMobileSheet=()=>{
   if(readOnly){setMobileRowId(null);return}
@@ -447,12 +459,9 @@ export function OrderingGrid({kind,section,lines,busy,readOnly=false,onCommit,on
     {closable(mobileRow)?<button type="button" className="cy-op-button" disabled={busy} onClick={()=>{setMobileRowId(null);onCloseLine!(mobileRow)}}>指定結案</button>:null}
     <button type="button" className="cy-op-button primary" disabled={busy} onClick={closeMobileSheet}>{readOnly?"關閉":"儲存並關閉"}</button>
    </div>}>
-   <FormSection>{fields.map(([field,title],col)=><Field key={field} label={title} size="l" required={!readOnly&&(field==="quantityText"||(field==="itemName"&&kind!=="GENERAL"&&kind!=="VENDOR"))}>
-    {readOnly||lockedFields(mobileRow)?.has(field)?<span className={readOnly&&field==="quantityText"&&closedWithReceipt(mobileRow)?"cy-ordering-original-quantity":undefined}>{String(mobileRow[field]??"")}</span>:renderEditor(mobileRow,field,title,col,visible.findIndex(x=>mobileKey(x)===mobileRowId))}
-   </Field>)}
-    {readOnly?<Field label="已到數量" size="l"><span className={closedWithReceipt(mobileRow)?"cy-ordering-received":undefined}>{mobileRow.received??0}</span></Field>:null}
-    {photoCell&&mobileRow.id>0?<Field label="照片" size="l"><span>{photoCell(mobileRow)}</span></Field>:null}</FormSection>
-   {readOnly?<p>狀態：{receiptLabel(mobileRow)}{mobileRow.closedAs?<><br/>{closedSummary(mobileRow)}</>:null}</p>:lockedFields(mobileRow)?<p>{lockedTitle(mobileRow)}</p>:null}
+   <RecordSheet label="叫貨品項" editing={!readOnly} labels="left" rows={sheetRows(mobileRow)}/>
+   {fields.map(([field])=>suggestList(mobileRow,field))}
+   {!readOnly&&lockedFields(mobileRow)?<p>{lockedTitle(mobileRow)}</p>:null}
   </BottomSheet>:null}
  </div>:<table className="cy-ordering-grid" data-kind={kind} data-readonly={readOnly||undefined} data-photo={photoCell?true:undefined}>
    <colgroup><col className="cy-ordering-col-index"/>{fields.flatMap(([field])=>[<col key={field} className={"cy-ordering-col-"+field}/>,...(readOnly&&field==="quantityText"?[<col key="received" className="cy-ordering-col-received"/>]:[])])}{photoCell?<col className="cy-ordering-col-photo"/>:null}{readOnly?<col className="cy-ordering-col-status"/>:<col style={{width:rowActionsWidth(1)}}/>}{readOnly&&onCloseLine?<col style={{width:rowActionsWidth(0,1)}}/>:null}</colgroup>
@@ -465,7 +474,7 @@ export function OrderingGrid({kind,section,lines,busy,readOnly=false,onCommit,on
 
      const locked=readOnly||!!lockedFields(row)?.has(field);
      const lookup=lookupState(row,field);
-     return [<td key={field} data-label={title} data-col={field} data-lookup={lookup} data-locked={!readOnly&&locked||undefined} title={!readOnly&&locked?lockedTitle(row):undefined}>{locked&&field==="note"&&row.closedAs&&!row.note?null:locked?<span className={"cy-ordering-cell-text"+(field==="quantityText"?" cy-ordering-quantity"+(readOnly&&closedWithReceipt(row)?" cy-ordering-original-quantity":""):"")+((field==="itemName"||field==="vendorItemName"||field==="note"||(kind==="CN_CUSTOM"&&(field==="spec"||field==="publisher"||field==="author")))?" cy-ordering-wrap":"")}>{String(row[field as keyof GridLine]??"")}</span> :renderEditor(row,field,title,col,i)}
+     return [<td key={field} data-label={title} data-col={field} data-lookup={lookup} data-locked={!readOnly&&locked||undefined} title={!readOnly&&locked?lockedTitle(row):undefined}>{locked&&field==="note"&&row.closedAs&&!row.note?null:locked?<span className={"cy-ordering-cell-text"+(field==="quantityText"?" cy-ordering-quantity"+(readOnly&&closedWithReceipt(row)?" cy-ordering-original-quantity":""):"")+((field==="itemName"||field==="vendorItemName"||field==="note"||(kind==="CN_CUSTOM"&&(field==="spec"||field==="publisher"||field==="author")))?" cy-ordering-wrap":"")}>{String(row[field as keyof GridLine]??"")}</span> :<>{renderEditor(row,field,title,col,i)}{suggestList(row,field)}</>}
       {field==="note"&&row.closedAs?<small className="cy-ordering-closed-note">{closedText(row)}</small>:null}
       {lookup==="pending"?<span className="cy-ordering-lookup" role="status"><span className="cy-loading-spinner" aria-hidden="true"/>查詢中…</span>:null}</td>,...(readOnly&&field==="quantityText"?[<td key="received" data-label="已到數量" data-col="received"><span className={"cy-ordering-cell-text cy-ordering-quantity"+(closedWithReceipt(row)?" cy-ordering-received":"")}>{row.received??0}</span></td>]:[])];
     })}

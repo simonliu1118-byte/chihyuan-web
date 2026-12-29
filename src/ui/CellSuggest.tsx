@@ -10,7 +10,7 @@ export function CellSuggest({label,minWidth,anchor,options,active,onPick,onClose
   popover.showPopover?.();
   const position=()=>{
    const box=anchor.getBoundingClientRect(),width=Math.min(Math.max(box.width,minWidth),window.innerWidth-16);
-   popover.style.width=width+"px";popover.style.left=Math.max(8,Math.min(box.left,window.innerWidth-width-8))+"px";
+   popover.style.width=width+"px";popover.style.left=Math.max(8,box.left+width<=window.innerWidth-8?box.left:box.right-width)+"px";
    // 下面放得下就往下開，放不下才往上。
    popover.style.maxHeight="300px";
    const below=window.innerHeight-box.bottom-12,above=box.top-12,up=popover.offsetHeight>below&&above>below;

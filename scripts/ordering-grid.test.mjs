@@ -16,10 +16,10 @@ try {
     plugins: [{ name: "hook-host", setup(build) {
       build.onResolve({ filter: /^\.\/overlays\/Dialog$/ }, () => ({ path: "dialog", namespace: "dialog-boundary" }));
       build.onResolve({ filter: /^\.\/foundation\/useCompactLayout$/ }, () => ({ path: "layout", namespace: "dialog-boundary" }));
-      build.onResolve({ filter: /^\.\/forms\/Field$/ }, () => ({ path: "forms", namespace: "dialog-boundary" }));
+      build.onResolve({ filter: /^\.\/forms\/RecordSheet$/ }, () => ({ path: "forms", namespace: "dialog-boundary" }));
       build.onLoad({ filter: /.*/, namespace: "dialog-boundary" }, args => ({ contents:
         args.path==="layout"?"export const useCompactLayout=()=>Boolean(globalThis.orderingGridCompact);":
-        args.path==="forms"?"export const Field=()=>null,FormSection=()=>null;":
+        args.path==="forms"?"export const RecordSheet=()=>null;":
         "export const Dialog=()=>null,BottomSheet=()=>null;" }));
       build.onResolve({ filter: /^react$/ }, () => ({ path: "react", namespace: "hook-host" }));
       build.onLoad({ filter: /.*/, namespace: "hook-host" }, () => ({ contents:
@@ -31,7 +31,9 @@ try {
 
 function descendants(node) {
   if (!node || typeof node !== "object") return [];
-  return [node, ...[node.props?.children].flat(Infinity).flatMap(descendants)];
+  // 共用資料單的內容在 rows 裡，不是 children。
+  const cells = node.type?.name === "RecordSheet" ? node.props.rows.flatMap(row => row.cells.flatMap(cell => [cell.edit, cell.view])) : [];
+  return [node, ...[node.props?.children, cells].flat(Infinity).flatMap(descendants)];
 }
 function mount(kind = "GENERAL", lines = [], options = {}) {
   return mountGrid(kind, lines, options);
@@ -109,7 +111,8 @@ test("phone editor opens a real shared BottomSheet and keeps the original Grid c
  assert.equal(typeof grid.editor.openNew,"function");
  grid.editor.openNew();grid.flush();
  assert.ok(grid.nodes.some(n=>n.type?.name==="BottomSheet"));
- assert.ok(grid.nodes.some(n=>n.type?.name==="FormSection"));
+ assert.ok(grid.nodes.some(n=>n.type?.name==="RecordSheet"&&n.props.editing&&n.props.labels==="left"));
+ assert.match(grid.input(-1,"itemName").props.className,/^cy-sheet-input/,"輸入格用共用資料單的樣式");
  grid.change(-1,"itemName","手機測試品項");
  grid.change(-1,"quantityText","2");
  grid.press(-1,"note");
@@ -449,8 +452,8 @@ test("revising after a partial receipt: only 廠商品號／廠商品名 are edi
   const item=phone.nodes.find(n=>n.type?.name==="ListRow");
   assert.match(textOf(item.props.trailing),/已到 4部分到貨結案/);
   item.props.onClick();phone.flush();
-  assert.equal(textOf(phone.nodes.find(n=>n.type?.name==="Field"&&n.props.label==="已到數量")),"4");
-  assert.ok(phone.nodes.some(n=>n.type==="p"&&textOf(n).includes("剩餘 6 箱指定結案；原因：自行向廠商訂購")),"phone details expose the same closure summary without hover");
+  assert.equal(textOf(phone.nodes.find(n=>n.type?.name==="RecordSheet").props.rows.flatMap(row=>row.cells).find(cell=>cell.label==="已到數量").view),"4");
+  assert.ok(phone.nodes.some(n=>n.type?.name==="RecordSheet"&&n.props.rows.flatMap(row=>row.cells).some(cell=>cell.label==="狀態"&&textOf(cell.view).includes("剩餘 6 箱指定結案；原因：自行向廠商訂購"))),"phone details expose the same closure summary without hover");
 });
 
 test("sent order view offers 結掉 on lines still waiting, never on received or closed ones", () => {

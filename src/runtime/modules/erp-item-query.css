@@ -161,6 +161,7 @@
 .cy-ordering-grid .cy-ordering-cell::placeholder { color: var(--cy-text-muted); opacity: 1; }
 .cy-ordering-grid .cy-ordering-cell:focus::placeholder { color: transparent; }
 .cy-ordering-grid textarea.cy-ordering-multiline { height: 34px; min-height: 34px; max-height: 176px; line-height: 1.5; resize: none; white-space: pre-wrap; overflow-wrap: anywhere; overflow-y: auto; color: var(--cy-text); text-overflow: clip; }
+textarea.cy-sheet-input.cy-ordering-multiline { min-height: 34px; line-height: 1.5; overflow-wrap: anywhere; overflow-y: auto; }
 .cy-ordering-grid .cy-ordering-multiline:focus { white-space: pre-wrap; }
 .cy-ordering-grid input[data-order-field="quantityText"] { text-align: right; font-variant-numeric: tabular-nums; }
 .cy-ordering-grid input[data-order-field="unit"] { text-align: center; }
