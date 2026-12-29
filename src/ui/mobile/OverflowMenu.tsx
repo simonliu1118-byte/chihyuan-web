@@ -27,6 +27,8 @@ export function OverflowMenu({label="更多操作",items,disabled=false,triggerT
   menu.current=node;
   const button=trigger.current?.getBoundingClientRect();
   if(!node||!button)return;
+  // 選單只跟文字一樣寬，最窄不小於按鈕（使用者 2026-12-30）。
+  if(triggerText)node.style.minWidth=button.width+"px";
   const box=node.getBoundingClientRect(),vw=document.documentElement.clientWidth,vh=window.innerHeight;
   const left=Math.max(GAP,Math.min(triggerText?button.left:button.right-box.width,vw-GAP-box.width));
   const below=button.bottom+4,above=button.top-4-box.height;
