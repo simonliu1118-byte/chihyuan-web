@@ -1,3 +1,4 @@
+import { inStartWindow, startDay, syncStart } from "../erp/sync-schedule";
 import { ERP_QUEUE_WAIT_MS } from "../erp/full-sync-first";
 import { foundAgainStatement } from "../item/erp-missing";
 import { SYNC_UNREADABLE, retryRead, untrustedRead } from "../item/erp-sync-retry";
@@ -6,7 +7,7 @@ import type { ErpField } from "../../shared/erp-item-query";
 import { ErpSyncInputError, validItemSyncCode, type ItemSyncTarget } from "../../shared/item-erp-sync";
 import {
   agentSupportsSupplierSync, parseErpSupplierProfile, parseSupplierSyncTarget, supplierCodeOf,
-  SUPPLIER_SYNC_COMPARE_LIMIT, SUPPLIER_SYNC_FIRST_CODE, SUPPLIER_SYNC_LAST_CODE, SUPPLIER_SYNC_PAGE_LIMIT, SUPPLIER_SYNC_FALLBACK_TIME,
+  SUPPLIER_SYNC_COMPARE_LIMIT, SUPPLIER_SYNC_FIRST_CODE, SUPPLIER_SYNC_LAST_CODE, SUPPLIER_SYNC_PAGE_LIMIT,
   type ErpSupplierProfile, type SupplierSyncRun,
 } from "../../shared/supplier-erp-sync";
 
@@ -95,13 +96,12 @@ export async function startSupplierSync(db: D1Database, now: string, trigger: "m
 }
 
 /**
- * Every cron tick: clean up runs whose jobs are gone, start the daily run once today's scheduled customer run
- * (01:30 Taipei) has ended, succeeded or failed (or from 03:00 when there is none today), and catch up
+ * Every cron tick: clean up runs whose jobs are gone, start the daily run at its set time (default 01:40 Taipei), and catch up
  * (at most every 3 hours) when no run has succeeded for 26 hours, so the first sync starts by itself
  * once CY Web and the query program both support it.
  */
 export async function scheduleSupplierSync(db: D1Database, time: number) {
-  const now = new Date(time).toISOString(), taipei = new Date(time+8*3600000).toISOString();
+  const now = new Date(time).toISOString();
   const orphaned = await db.prepare(`SELECT id FROM supplier_erp_sync_runs WHERE status='running'
     AND NOT EXISTS(SELECT 1 FROM erp_item_queries q WHERE q.item_sync_run_id=supplier_erp_sync_runs.id
       AND q.status IN ('QUEUED','RUNNING'))`).all<{id: string}>();
@@ -117,14 +117,10 @@ export async function scheduleSupplierSync(db: D1Database, time: number) {
   }
   const agent = await db.prepare("SELECT agent_version FROM erp_item_agent_status WHERE id=1").first<{agent_version: string|null}>();
   if (!agentSupportsSupplierSync(agent?.agent_version)) return;
-  const minute = (value: string) => Number(value.slice(0, 2))*60+Number(value.slice(3, 5));
-  const today = taipei.slice(0, 10);
-  const customer = await db.prepare(`SELECT status FROM customer_erp_sync_runs WHERE kind='CUSTOMER_SYNC' AND scheduled_day=?`)
-    .bind(today).first<{status: string}>();
-  if (customer ? customer.status !== "running" : minute(taipei.slice(11, 16)) >= minute(SUPPLIER_SYNC_FALLBACK_TIME)) {
-    // One scheduled run per day: startSupplierSync does nothing when today's has already started.
-    if (await startSupplierSync(db, now, "scheduled", null, today)) return;
-    if (await db.prepare("SELECT 1 FROM supplier_erp_sync_runs WHERE kind='SUPPLIER_SYNC' AND scheduled_day=?").bind(today).first()) return;
+  const { time: start } = await syncStart(db, "SUPPLIER");
+  if (inStartWindow(start, time)) {
+    await startSupplierSync(db, now, "scheduled", null, startDay(start, time));
+    return;
   }
   const recent = await db.prepare(`SELECT
       (SELECT MAX(completed_at) FROM supplier_erp_sync_runs WHERE kind='SUPPLIER_SYNC' AND status='succeeded') succeeded,
@@ -236,12 +232,6 @@ function verifyOrFinish(db: D1Database, id: string, startedAt: string, now: stri
       AND NOT EXISTS(SELECT 1 FROM erp_item_queries WHERE id=?3)`).bind(id, now, job),
     db.prepare("DELETE FROM supplier_erp_sync_pages WHERE run_id=?1 AND NOT EXISTS(SELECT 1 FROM erp_item_queries WHERE id=?2)").bind(id, job),
   ];
-}
-
-export async function supplierSyncRuns(db: D1Database, limit = 10): Promise<SupplierSyncRun[]> {
-  return (await db.prepare(`SELECT id,kind,trigger_type,started_at,completed_at,status,read_count,added_count,updated_count,
-    retired_count,restored_count,failed_count,error_message FROM supplier_erp_sync_runs ORDER BY started_at DESC,id DESC LIMIT ?`)
-    .bind(limit).all<SupplierSyncRun>()).results;
 }
 
 /**

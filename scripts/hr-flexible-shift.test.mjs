@@ -95,7 +95,6 @@ test('roster: 支援門市 flag persists, is kept on same shift, cleared otherwi
     await put([{employeeId:sales,date:'2026-11-05',kind:'off',offMark:'slash'}]);
     assert.equal(cell(sales,'2026-11-05').store_support,0);
     await assert.rejects(put([{employeeId:clerk,date:'2026-11-03',kind:'shift',shiftTypeId:shiftId,storeSupport:true}]),/支援門市/);
-    const audit=f.sql.prepare("SELECT after_json FROM audit_events WHERE action='hr_roster.updated' ORDER BY id").all().map(r=>r.after_json).join('\n');
-    assert.match(audit,/"storeSupport":true/);
+    assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM audit_events WHERE action='hr_roster.updated'").get().n,0,'還沒確認的班表是草稿，不記異動（V0.35.12）');
   }finally{f.sql.close();}
 });

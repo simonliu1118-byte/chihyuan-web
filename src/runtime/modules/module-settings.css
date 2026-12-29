@@ -92,6 +92,3 @@
 .cy-color-popover .cy-op-notice { margin: 0 0 6px; }
 @media (max-width: 820px) { .cy-color-popover { max-width: 216px; } }
 /* 業務代號：選成員或填名稱，同一列兩格。 */
-.cy-salesperson-edit { display: flex; gap: 6px; }
-.cy-salesperson-edit > * { flex: 1 1 0; min-width: 0; }
-@media (max-width: 820px) { .cy-salesperson-edit { flex-direction: column; } .cy-salesperson-edit > * { width: 100%; padding-inline: 8px; } }

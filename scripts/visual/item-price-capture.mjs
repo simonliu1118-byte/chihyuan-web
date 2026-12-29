@@ -7,7 +7,6 @@ const {chromium}=createRequire(import.meta.url)(process.env.PW??"playwright");
 const out=process.argv[2]??"artifacts/item-price";
 const origin=process.env.ITEM_PRICE_VISUAL_ORIGIN??"http://127.0.0.1:4211";
 const stamp="2026-12-09T03:30:00Z";
-const run={id:"demo-full",kind:"ITEM_SYNC",trigger_type:"scheduled",started_at:"2026-12-08T18:30:00Z",completed_at:"2026-12-08T18:39:41Z",
   status:"succeeded",read_count:3000,added_count:6,updated_count:37,retired_count:1,restored_count:2,failed_count:0,error_message:null};
 const summary={id:1,itemNo:"DEMO-001",name:"示範醫療用品",spec:"標準型",baseUnit:"盒",plannedItemNo:"A00001",erpCategoryName:"示範分類",
   category:null,cost:"120.25",costTaxMode:"exclusive",storePrice:"330",clinicPrice:"250",isActive:true,revision:1,updatedAt:stamp};
@@ -96,7 +95,6 @@ try{
           workLogCategories:[],workLogPlatforms:[],workLogScoringRows:[],workLogScoringConfig:null}; break;
         case "/api/business/items/platform-margin-rules/1": data=margin; break;
         case "/api/business/items/platform-margin-rules/2": data=moRules; break;
-        case "/api/business/items/erp-sync": data={settings:{detailLimit:300,detailTime:"03:30"},oldestCheckedAt:"2026-12-04",latestFull:run,runs:[run]}; break;
         default: data={items:[],rows:[],nextCursor:null,total:0,counts:{},groups:[],customerCount:0};break;
       }
       return route.fulfill({json:{ok:true,data,requestId:"synthetic"}});

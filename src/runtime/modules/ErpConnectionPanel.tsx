@@ -13,6 +13,7 @@ import {
   type ErpAgentCredentialStatus, type ErpControlAction,
 } from "../api/erp-item-query-client";
 import { ErpQueuePanel } from "./ErpQueuePanel";
+import { ErpSyncPanel } from "./ErpSyncPanel";
 import { readableErpError } from "./useErpJob";
 
 const errorMessage = readableErpError;
@@ -173,6 +174,7 @@ function CredentialCard() {
 export function ErpConnectionPanel({ isSuperAdmin }: { isSuperAdmin: boolean }) {
   return <div className="cy-erp-connection">
     <ConnectionCard />
+    <ErpSyncPanel />
     <section className="cy-op-panel"><div className="cy-op-panel-header"><h3>排程佇列</h3></div><ErpQueuePanel /></section>
     {isSuperAdmin ? <CredentialCard /> : null}
   </div>;

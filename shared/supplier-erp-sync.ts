@@ -54,11 +54,6 @@ export const SUPPLIER_SYNC_PAGE_LIMIT = ITEM_SYNC_PAGE_LIMIT;
 export const SUPPLIER_SYNC_COMPARE_LIMIT = ITEM_SYNC_COMPARE_LIMIT;
 export const SUPPLIER_SYNC_FIRST_CODE = ITEM_SYNC_FIRST_CODE;
 export const SUPPLIER_SYNC_LAST_CODE = ITEM_SYNC_LAST_CODE;
-/**
- * 每天接在客戶的排程同步（台灣 01:30）之後跑，客戶成功或失敗都照跑（使用者 2026-12-27：「供應商跟客戶連在一起跑」）。
- * 當天客戶沒排到時 03:00 起自己跑；沒排到或失敗時，最近一次成功超過 26 小時就補（最多每 3 小時一次）。
- */
-export const SUPPLIER_SYNC_FALLBACK_TIME = "03:00";
 export const SUPPLIER_NOTE_LIMIT = 1000;
 /** The first query program version that can run SUPPLIER_SYNC; runs wait until the Agent reports it. */
 export const SUPPLIER_SYNC_MIN_AGENT_VERSION = "1.4.9";

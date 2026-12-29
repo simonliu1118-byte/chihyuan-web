@@ -64,6 +64,7 @@ async function getOrder(ctx:Context,id:number,knownOrder?:Ord){
   lines:lines.map(x=>({id:x.id,section:x.section,sortOrder:x.sort_order,itemCode:x.item_code,itemName:x.item_name,vendorItemCode:x.vendor_item_code,vendorItemName:x.vendor_item_name,vendorNameFollows:!!x.vendor_name_follows,spec:x.spec,publisher:x.publisher??"",author:x.author??"",quantityText:x.quantity_text,quantity:x.quantity,unit:x.unit,note:x.note,closedAs:x.closed_as,closedNote:x.closed_note,received:x.received,originalQuantity:x.original_quantity??null,purchaseAdded:!!x.purchase_added,cnDiscontinued:!!x.cn_discontinued,photo:!!x.has_photo,state:lineState({quantity:x.quantity,received:x.received,closedAs:x.closed_as})})),receipts:receipts.map(x=>({id:x.id,erpPurchaseNo:x.erp_purchase_no,receivedDate:x.received_date,note:x.note??"",createdAt:x.created_at,createdBy:x.actor_name??"",lines:receiptLines.filter(l=>l.receipt_id===x.id).map(l=>({lineId:l.line_id,quantity:l.quantity}))})),
   revisions:changes.map(x=>({revision:x.revision,at:x.changed_at,by:x.actor_name??String(x.changed_by),summary:x.summary}))};
 }
+const DRAFT_SAVES=new Set(["line_saved","line_deleted","updated","lines_reordered"]);
 /** The guarded statements of one order change: version check, the change itself, version bump, revision and audit. */
 function mutationStatements(ctx:Context,o:Ord,expected:number,stmts:D1PreparedStatement[],summary:string,action:string):D1PreparedStatement[]{
  if(o.version!==expected)throw new Bad("ORDERING_VERSION_CONFLICT","已被其他人修改，請重新載入",409);
@@ -72,7 +73,8 @@ function mutationStatements(ctx:Context,o:Ord,expected:number,stmts:D1PreparedSt
  const bump=ctx.db.prepare("UPDATE ordering_orders SET version=version+1,revision=?,updated_at=?,updated_by=? WHERE id=? AND version=?").bind(revision,ctx.now,ctx.actor,o.id,expected);
  const stm=[guard,...stmts,bump];
  if(sent)stm.push(ctx.db.prepare("INSERT INTO ordering_revisions(order_id,revision,changed_at,changed_by,summary) VALUES(?,?,?,?,?)").bind(o.id,revision,ctx.now,ctx.actor,summary.slice(0,500)));
- stm.push(audit(ctx,o.id,action,{summary,revision,version:expected+1}));
+ // 草稿的自動儲存不記異動（使用者 2026-12-30）：送出時記一筆，送出後的修改才逐筆記。
+ if(sent||!DRAFT_SAVES.has(action))stm.push(audit(ctx,o.id,action,{summary,revision,version:expected+1}));
  return stm;
 }
 async function mutate(ctx:Context,o:Ord,expected:number,stmts:D1PreparedStatement[],summary:string,action:string,onBatchSuccess?:()=>void){
@@ -405,7 +407,7 @@ async function orderingRoute(request:Request,env:OrderingEnv,requestId:string,ti
     const drop=all.filter(blank).map(x=>ctx.db.prepare("DELETE FROM ordering_lines WHERE id=? AND order_id=?").bind(x.id,id));
     // 門市訂購 added to this 叫貨單 (V0.34.3): once all their lines are on sent 叫貨單, they are registered 已叫貨 in this same batch.
     const storeOrders=await autoOrderedCandidates(ctx.db,id);
-    try{await run(ctx,[guard,...drop,ctx.db.prepare("UPDATE ordering_orders SET status='SENT',sent_at=?,sent_by=?,revision=1,version=version+1,updated_at=? WHERE id=? AND version=?").bind(ctx.now,ctx.actor,ctx.now,id,expected),audit(ctx,id,"sent",{sourceId:o.source_id,items:lines.length}),...autoOrderedStatements(ctx,id,storeOrders)])}
+    try{await run(ctx,[guard,...drop,ctx.db.prepare("UPDATE ordering_orders SET status='SENT',sent_at=?,sent_by=?,revision=1,version=version+1,updated_at=? WHERE id=? AND version=?").bind(ctx.now,ctx.actor,ctx.now,id,expected),audit(ctx,id,"sent",{sourceId:o.source_id,items:lines.length,...(lines.every(x=>x.quantity!==null)?{quantity:Math.round(lines.reduce((sum,x)=>sum+x.quantity!,0)*1000)/1000}:{}),...(o.note?{note:o.note}:{})}),...autoOrderedStatements(ctx,id,storeOrders)])}
     catch(e){if(String(e).includes("malformed JSON"))throw new Bad("ORDERING_VERSION_CONFLICT","已被其他人修改，請重新載入",409);throw e}
     return success(await getOrder(ctx,id),requestId);
    }

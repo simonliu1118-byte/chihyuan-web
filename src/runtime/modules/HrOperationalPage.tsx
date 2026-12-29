@@ -561,7 +561,7 @@ export function HrOperationalPage() {
               </section>
             </div>
           </div>
-          : <MasterDetailEmpty title="尚未選擇員工" />}
+          : <MasterDetailEmpty title="尚未選擇員工" loading={loadingDetail} />}
       </section>
     </div>
 

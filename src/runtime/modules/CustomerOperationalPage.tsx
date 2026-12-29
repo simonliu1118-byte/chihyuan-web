@@ -1063,7 +1063,7 @@ export function CustomerOperationalPage({ role, canViewOrders = false, canViewRe
               {/* 最後修改 sits under the record cards (user 2026-11-03). */}
               <RecordMeta onHistory={role !== "USER" ? () => setHistoryOpen(true) : undefined} disabled={busy}>最後修改：{formatDateTime(selected.updatedAt)}{selected.updatedBy ? ` · ${formatPerson(selected.updatedBy)}` : ""}</RecordMeta>
             </div>
-          ) : <MasterDetailEmpty title="尚未選擇客戶" />}
+          ) : <MasterDetailEmpty title="尚未選擇客戶" loading={loadingDetail} />}
         </section>
       </div>
     </div>

@@ -77,6 +77,7 @@ export interface AuditQuery {
   occurredFrom?: string;
   occurredTo?: string;
   entityTypes?: string[];
+  actorEmployeeIds?: number[];
   q?: string;
   cursor?: string;
   relatedCustomerId?: number;
@@ -333,8 +334,12 @@ export class AuditService {
     if (query.occurredTo) where.push(`ae.occurred_at <= ${bind(query.occurredTo.trim())}`);
     if (query.entityTypes?.length) {
       const types = [...new Set(query.entityTypes.map(type => normalizeCode(type, "entityType")))];
-      where.push(`ae.entity_type IN (${types.map(type => bind(type)).join(",")})`);
+      where.push(`ae.entity_type IN (SELECT value FROM json_each(${bind(JSON.stringify(types))}))`);
     }
+    if (query.actorEmployeeIds?.length) where.push(`ae.actor_employee_id IN (SELECT value FROM json_each(${bind(JSON.stringify(query.actorEmployeeIds))}))`);
+    // 草稿的自動儲存不算異動（使用者 2026-12-30）；V0.35.12 起不再寫入，這裡略過以前寫的。確認前的班表同樣略過，有同意連續上班的留著。
+    where.push(`NOT (ae.action IN ('ordering.line_saved','ordering.line_deleted','ordering.updated','ordering.lines_reordered') AND COALESCE(json_extract(ae.after_json,'$.revision'),1)=0)`);
+    where.push(`NOT (ae.action='hr_roster.updated' AND COALESCE(json_array_length(ae.after_json,'$.approved'),0)=0)`);
     if (query.q?.trim()) {
       const term = bind(query.q.trim().slice(0, 100));
       where.push(`(instr(ae.entity_key, ${term}) > 0 OR

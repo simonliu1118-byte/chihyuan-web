@@ -134,6 +134,11 @@ export interface ErpPayableBill { supplierNo: string; supplierName: string; date
 export const PAYABLE_BILL_LIMIT = 3000;
 /** 會查 ACPR12 的查詢程式版本；舊版不排工作，免得一直等。 */
 export const PAYABLE_AGENT_VERSION = "1.4.10";
+const versionParts = (version: string) => version.replace(/^v/i, "").split(".").map(part => Number.parseInt(part, 10) || 0);
+export function agentSupportsPayables(version: string | null | undefined): boolean {
+  const have = versionParts(version ?? ""), need = versionParts(PAYABLE_AGENT_VERSION), at = need.findIndex((part, i) => (have[i] ?? 0) !== part);
+  return at < 0 || (have[at] ?? 0) > need[at];
+}
 export interface PayableMark { mark: PayableMarkKind; method: PaymentMethod | null; paidDate: string | null; note: string;
   /** 標記當時的金額。 */ amount: number; markedAt: string; markedBy: string }
 export interface PayableRow {

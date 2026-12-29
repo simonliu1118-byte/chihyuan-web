@@ -58,8 +58,6 @@ export const CUSTOMER_SYNC_PAGE_LIMIT = ITEM_SYNC_PAGE_LIMIT;
 export const CUSTOMER_SYNC_COMPARE_LIMIT = ITEM_SYNC_COMPARE_LIMIT;
 export const CUSTOMER_SYNC_FIRST_CODE = ITEM_SYNC_FIRST_CODE;
 export const CUSTOMER_SYNC_LAST_CODE = ITEM_SYNC_LAST_CODE;
-/** 每天台灣 01:30 全量（早於商品 02:30）；沒排到或失敗時，最近一次成功超過 26 小時就每 30 分鐘補一次。 */
-export const CUSTOMER_SYNC_TIME = "01:30";
 /** The first query program version that can run CUSTOMER_SYNC; scheduled runs wait until the Agent reports it. */
 export const CUSTOMER_SYNC_MIN_AGENT_VERSION = "1.4.8";
 export function agentSupportsCustomerSync(version: string | null | undefined) {

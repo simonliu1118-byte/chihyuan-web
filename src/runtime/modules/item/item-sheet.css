@@ -131,26 +131,9 @@
 .cy-item-erp-more>summary{cursor:pointer;padding:8px 0;font-weight:600}
 .cy-item-erp-group h3{margin:10px 0 4px;font-size:var(--cy-fs-md)}
 .cy-item-erp-more>.cy-op-table-wrap{margin-top:8px}
-.cy-item-sync-toolbar{flex-wrap:wrap;align-items:center;margin-block:12px}
 @media(max-width:820px){
- .cy-dialog-footer .cy-item-sync-actions{flex-direction:row;justify-content:flex-end;width:100%}
- .cy-dialog-footer .cy-item-sync-actions .cy-op-button{width:auto;flex:0 0 auto}
  .cy-item-detail-body{padding-bottom:calc(72px + env(safe-area-inset-bottom))}
 }
-
-/* 商品 ERP 同步（V0.33.1, user 2026-12-09）：兩張狀態卡＋可收合紀錄，取代寬表格。 */
-.cy-item-sync{display:grid;gap:10px}
-.cy-item-sync-card{border:1px solid var(--cy-border);border-radius:var(--cy-radius-md);padding:10px 12px;display:grid;gap:4px}
-.cy-item-sync-card p{margin:0;font-size:var(--cy-fs-sm)}
-.cy-item-sync-card-head{display:flex;align-items:center;gap:8px}
-.cy-item-sync-card-head h3{margin:0;font-size:var(--cy-fs-md)}
-.cy-item-sync-card-head{flex-wrap:wrap}
-.cy-item-sync-card-head .cy-op-button{white-space:nowrap}
-.cy-item-sync-card-head :not(.cy-op-button)+.cy-op-button{margin-left:auto}
-.cy-item-sync-error{color:var(--cy-danger)}
-.cy-item-sync-history>summary{cursor:pointer;font-size:var(--cy-fs-sm);padding:4px 0}
-.cy-sync-history-table{table-layout:fixed;font-size:var(--cy-fs-sm)}
-.cy-sync-history-table td{overflow-wrap:anywhere}
 
 /* Item header on one line: 品號｜品名 [已停用] 高雄 ERP 同步 time (user 2026-12-09: no grey sub-lines). */
 .cy-item-title{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px}

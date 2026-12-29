@@ -7,16 +7,15 @@ import type { DefectSearchQuery, DefectListStatus } from "../../shared/defect";
 import type { ItemSearchQuery } from "../../shared/item";
 import { requireModuleAccess, type ModuleGateSuccess } from "../auth/guard";
 import { readErpSalespeople, saveErpSalesperson } from "../customer/erp-salesperson";
-import { customerSyncRuns, queueCustomerRefresh, startCustomerSync } from "../customer/customer-erp-sync";
+import { queueCustomerRefresh } from "../customer/customer-erp-sync";
 import { CustomerService, CustomerServiceError } from "../customer/customer-service";
 import { CustomerRelatedService, CustomerRelatedServiceError } from "../customer/customer-related-service";
 import { DefectService, DefectServiceError } from "../defect/defect-service";
 import { handleItemPhotos } from "../item/item-photos";
 import { ItemService, ItemServiceError } from "../item/item-service";
-import { itemsNotFoundCount, itemSyncSettings, startItemRecheck, startItemSync } from "../item/item-erp-sync";
 import { listCategoryGroups, saveCategoryGroup } from "../item/item-category-groups";
 import { ItemNameTagError, listNameTags, saveNameTag } from "../item/item-name-tags";
-import { publicErpProfile, type ItemSyncRun } from "../../shared/item-erp-sync";
+import { publicErpProfile } from "../../shared/item-erp-sync";
 import { BusinessLookupService } from "../reference/business-lookup-service";
 import { handleListSnapshot } from "../lists/list-snapshot";
 import { FieldValidationError } from "../validation/fields";
@@ -255,21 +254,6 @@ async function handleCustomers(
     return success(await service.checkTaxId(taxId, exclude), requestId);
   }
 
-  // 客戶 ERP 同步（V0.34.22）：管理員看最近紀錄、手動提出一次全量同步；每天也會自動同步。
-  if (url.pathname === "/api/business/customers/erp-sync") {
-    if (guarded.gate.principal.workspaceRole === "USER")
-      return failure({code:"ACCESS_DENIED",message:"僅管理員可管理 ERP 同步"},requestId,403);
-    if (request.method === "GET") {
-      const agent = await env.DB.prepare("SELECT agent_version FROM erp_item_agent_status WHERE id=1").first<{agent_version:string|null}>();
-      return success({runs:await customerSyncRuns(env.DB,20),agentVersion:agent?.agent_version ?? null},requestId);
-    }
-    if (request.method === "POST") {
-      const id = await startCustomerSync(env.DB,context.now,"manual",context.actorMemberId);
-      if (!id) return failure({code:"CUSTOMER_SYNC_ACTIVE",message:"已有客戶全量同步在排隊或執行中"},requestId,409);
-      return success({id},requestId,{status:202});
-    }
-  }
-
   if (url.pathname === "/api/business/customers/erp-salespeople") {
     if (guarded.gate.principal.workspaceRole === "USER") return failure({code:"ACCESS_DENIED",message:"僅管理員可管理業務代號"},requestId,403);
     if (request.method === "GET") return success(await readErpSalespeople(env.DB),requestId);
@@ -427,49 +411,6 @@ async function handleItems(
     ({...item,cost:canErpCost?item.cost:null,costTaxMode:canCost?item.costTaxMode:null,
       ...(item.erpProfile&&!canErpCost?{erpProfile:publicErpProfile(item.erpProfile)}:{})});
 
-  if (url.pathname === "/api/business/items/erp-sync") {
-    if (guarded.gate.principal.workspaceRole === "USER")
-      return failure({code:"ACCESS_DENIED",message:"僅管理員可管理 ERP 同步"},requestId,403);
-    if (request.method === "GET") {
-      const columns = `id,kind,trigger_type,started_at,completed_at,status,read_count,added_count,updated_count,
-        retired_count,restored_count,failed_count,error_message,kind='ITEM_SYNC' AND work_json IS NOT NULL AS recheck`;
-      const [settings,runs,oldest,latestFull,ongoing,notFound] = await Promise.all([
-        itemSyncSettings(env.DB),
-        env.DB.prepare(`SELECT ${columns} FROM item_erp_sync_runs ORDER BY started_at DESC,id DESC LIMIT 50`).all<ItemSyncRun>(),
-        env.DB.prepare(`SELECT c.checked_at FROM item_erp_detail_checks c INDEXED BY idx_item_erp_detail_oldest
-          JOIN items i ON i.id=c.item_id WHERE i.is_active=1 ORDER BY c.checked_at,c.item_id LIMIT 1`)
-          .first<{checked_at:string}>(),
-        env.DB.prepare(`SELECT ${columns} FROM item_erp_sync_runs WHERE kind='ITEM_SYNC' AND status<>'running' AND work_json IS NULL
-          ORDER BY started_at DESC,id DESC LIMIT 1`).first<ItemSyncRun>(),
-        env.DB.prepare(`SELECT ${columns} FROM item_erp_sync_runs WHERE status='running' ORDER BY started_at DESC,id DESC`).all<ItemSyncRun>(),
-        itemsNotFoundCount(env.DB),
-      ]);
-      const active=new Set(ongoing.results.map(run=>run.id));
-      return success({settings,latestFull,runs:[...ongoing.results,...runs.results.filter(run=>!active.has(run.id))],
-        oldestCheckedAt:oldest?.checked_at||null,notFound},requestId);
-    }
-    if (request.method === "POST") {
-      if (url.searchParams.get("scope")==="missing") {
-        const started = await startItemRecheck(env.DB,context.now);
-        if (started==="started") return success({started:true},requestId,{status:202});
-        return started==="none" ? failure({code:"ITEM_SYNC_NOTHING",message:"沒有 ERP 查不到的商品"},requestId,409)
-          : failure({code:"ITEM_SYNC_ACTIVE",message:"已有商品同步在排隊或執行中"},requestId,409);
-      }
-      const id = await startItemSync(env.DB,context.now,"manual",context.actorMemberId);
-      if (!id) return failure({code:"ITEM_SYNC_ACTIVE",message:"已有全量商品同步在排隊或執行中"},requestId,409);
-      return success({id},requestId,{status:202});
-    }
-    if (request.method === "PUT") {
-      const raw = await jsonBody(request) as {detailLimit?:unknown;detailTime?:unknown};
-      if (!raw || !Number.isInteger(raw.detailLimit) || Number(raw.detailLimit)<1 || Number(raw.detailLimit)>1000 ||
-        typeof raw.detailTime!=="string" || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(raw.detailTime))
-        return failure({code:"INVALID_ITEM_SYNC_SETTINGS",message:"庫別批次請填 1～1000 筆，時段請填 HH:mm"},requestId,422);
-      await env.DB.prepare(`INSERT INTO item_erp_sync_settings(id,detail_limit,detail_time) VALUES(1,?1,?2)
-        ON CONFLICT(id) DO UPDATE SET detail_limit=excluded.detail_limit,detail_time=excluded.detail_time`)
-        .bind(raw.detailLimit,raw.detailTime).run();
-      return success(await itemSyncSettings(env.DB),requestId);
-    }
-  }
   if (url.pathname === "/api/business/items/name-tags") {
     // 商品設定 › 品名標籤：管理員以上，或有「品名標籤通知」權限的人（user 2026-12-12）。
     if (guarded.gate.principal.workspaceRole === "USER" && !(await checkModuleAccess(env.DB, guarded.gate.principal, "ITEMS_NAME_TAG_NOTICE")).allowed)

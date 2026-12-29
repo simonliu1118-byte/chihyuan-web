@@ -210,7 +210,7 @@ test('立即更新 refreshes the item detail in the background without blanking'
 });
 
 test('the 品名標籤 settings section and the sub-permission are wired in the UI',()=>{
- assert.match(readFileSync("src/App.tsx","utf8"),/\["item_erp_sync","item_name_tag","item_category_group","item_platform"/);
+ assert.match(readFileSync("src/App.tsx","utf8"),/\["item_name_tag","item_category_group","item_platform"/);
  assert.match(readFileSync('src/runtime/modules/ModuleSettingsPanel.tsx','utf8'),/key: "item_name_tag", label: "品名標籤"/);
  assert.match(readFileSync('shared/modules.ts','utf8'),/ITEMS_NAME_TAG_NOTICE: \["ITEMS"\]/);
  assert.match(readFileSync('src/App.tsx','utf8'),/allowUser=\{allowedModules\.has\("ITEMS_NAME_TAG_NOTICE"\)\}/);

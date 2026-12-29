@@ -1,4 +1,5 @@
 import { useCallback, useState, type ReactNode } from "react";
+import { Loading } from "../feedback/Loading";
 
 /**
  * List/detail workspace. Wide screens show both panes; phones (≤ 820px) show one pane at a time.
@@ -24,7 +25,11 @@ export function MasterDetailBack({ label, onBack, disabled, trailing }: { label:
   return trailing ? <div className="cy-md-back-row">{back}{trailing}</div> : back;
 }
 
-/** Empty detail pane: what to do next, in plain words. */
-export function MasterDetailEmpty({ title, hint }: { title: string; hint?: ReactNode }) {
+/**
+ * Detail pane without a record: 載入中 while the picked one is being read, otherwise what to do next.
+ * `loading` is required so every module says which of the two it is (user 2026-12-30: switching must never flash 尚未選擇).
+ */
+export function MasterDetailEmpty({ title, hint, loading }: { title: string; hint?: ReactNode; loading: boolean }) {
+  if (loading) return <Loading />;
   return <div className="cy-md-empty"><div><strong>{title}</strong>{hint ? <p>{hint}</p> : null}</div></div>;
 }

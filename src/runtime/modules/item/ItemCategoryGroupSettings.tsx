@@ -45,7 +45,7 @@ export function ItemCategoryGroupSettings() {
           const open = draft?.prefix === row.prefix, label = row.name ?? row.prefix;
           return { key: row.prefix, label, details: compact ? [{ label: "包含的分類", value: row.categories.join("、"), wide: true }] : undefined, cells: {
             prefix: row.prefix, count: row.categories.length, categories: row.categories.join("、"),
-            name: open ? <input className="cy-op-input" aria-label={`「${row.prefix}」的名稱`} autoFocus value={draft.name} maxLength={ITEM_CATEGORY_GROUP_NAME_LIMIT} disabled={busy}
+            name: open ? <input className="cy-sheet-input" aria-label={`「${row.prefix}」的名稱`} autoFocus value={draft.name} maxLength={ITEM_CATEGORY_GROUP_NAME_LIMIT} disabled={busy}
               onChange={event => setDraft({ prefix: row.prefix, name: event.target.value })} /> : row.name ?? "未命名",
             ops: <RowActions>{open
               ? <><IconButton variant="table" icon={Icons.check} label="儲存" disabled={busy || !draft.name.trim()} onClick={() => void save()} />

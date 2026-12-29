@@ -30,10 +30,10 @@ export function ErpSalespersonSettings() {
     finally { setBusy(false); }
   }
   if (!data) return <>{message ? <p role="alert" className="cy-notice cy-notice-error">{message}</p> : <Loading />}</>;
-  const target = (row: ErpSalespersonRow) => draft?.code !== row.code ? row.label ?? "未設定" : <div className="cy-salesperson-edit">
-    <select className="cy-op-input" aria-label={`「${row.code}」的網站成員`} disabled={busy} value={draft.memberId} onChange={event => setDraft({ ...draft, memberId: event.target.value })}>
+  const target = (row: ErpSalespersonRow) => draft?.code !== row.code ? row.label ?? "未設定" : <div className="cy-cell-edit">
+    <select className="cy-sheet-input" aria-label={`「${row.code}」的網站成員`} disabled={busy} value={draft.memberId} onChange={event => setDraft({ ...draft, memberId: event.target.value })}>
       <option value="">填名稱</option>{data.members.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}</select>
-    {draft.memberId ? null : <input className="cy-op-input" aria-label={`「${row.code}」的名稱`} placeholder="名稱" autoFocus disabled={busy} maxLength={ERP_SALESPERSON_NAME_LIMIT}
+    {draft.memberId ? null : <input className="cy-sheet-input" aria-label={`「${row.code}」的名稱`} placeholder="名稱" autoFocus disabled={busy} maxLength={ERP_SALESPERSON_NAME_LIMIT}
       value={draft.name} onChange={event => setDraft({ ...draft, name: event.target.value })} />}
   </div>;
   return <>

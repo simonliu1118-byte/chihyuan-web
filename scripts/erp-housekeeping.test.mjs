@@ -37,6 +37,7 @@ function fixture(){
         return {meta:{changes:result.changes,last_row_id:sql.prepare("SELECT last_insert_rowid() AS n").get().n}};}
     };
   }};
+  db.batch=async list=>Promise.all(list.map(statement=>statement.all()));
   const add=(id,status,createdMinutes,startedMinutes=null,completedMinutes=null,fields=null,kind="ITEM_NO")=>
     sql.prepare("INSERT INTO erp_item_queries(id,owner_member_id,item_no,status,query_type,created_at,expires_at,started_at,completed_at,fields_json) VALUES(?,1,?,?,?,?,?,?,?,?)")
       .run(id,"X0001",status,kind,stamp(createdMinutes),stamp(createdMinutes+60),startedMinutes===null?null:stamp(startedMinutes),completedMinutes===null?null:stamp(completedMinutes),fields);
@@ -57,7 +58,9 @@ test("idle cron probes queue but never attempts an UPDATE or DELETE",async()=>{
   try{
     await worker.scheduled({cron:CYWEB_CRON,scheduledTime:at+5*60000},{DB:f.db});
     // Only the bounded result purge (a no-op here) writes; nothing touches the queue while it is idle.
-    assert.deepEqual(f.statements.filter(s=>/^\s*(UPDATE|DELETE|INSERT)\b/i.test(s)).map(s=>s.trim().slice(0,32)),["UPDATE erp_item_queries SET fiel"]);
+    // V0.35.12 記錄同步實際時間的 INSERT 沒有新完成的就不寫任何列。
+    assert.equal(f.sql.prepare("SELECT COUNT(*) AS n FROM erp_sync_times").get().n,0);
+    assert.deepEqual(f.statements.filter(s=>/^\s*(UPDATE|DELETE|INSERT)\b/i.test(s)&&!s.includes("INTO erp_sync_times")).map(s=>s.trim().slice(0,32)),["UPDATE erp_item_queries SET fiel"]);
     assert.equal(f.statements.filter(s=>s.includes("EXISTS(SELECT 1 FROM erp_item_queries WHERE status=")).length,1);
   }finally{f.sql.close()}
 });

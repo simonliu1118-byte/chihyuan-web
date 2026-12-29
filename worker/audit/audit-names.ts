@@ -100,7 +100,7 @@ function subjectParts(event: AuditEventRecord): (Ref | string)[] {
   if (event.entityType === "module_access") return [{ group: "identities", id: key.split(":")[0] }];
   if (event.entityType === "setting" && key.startsWith("worklog-scoring-")) return [{ group: "employees", id: key.slice(16) }];
   if (event.entityType === "stocktake") return ["盤點單 " + key];
-  if (event.entityType === "outsourcing_order" || event.entityType === "item_name_tag" || event.entityType === "finance_payable") return [key];
+  if (event.entityType === "outsourcing_order" || event.entityType === "item_name_tag" || event.entityType === "finance_payable" || event.entityType === "erp_sync_schedule") return [key];
   const group = SUBJECTS[event.entityType];
   return group ? [{ group, id: key }] : [];
 }

@@ -91,6 +91,7 @@ export function OutsourcingOperationalPage(){
  const [boms,setBoms]=useState<BomSummary[]>([]);
  const [orders,setOrders]=useState<FlowOrderRow[]>([]);
  const [order,setOrder]=useState<FlowOrder|null>(null);
+ const [failedDetail,setFailedDetail]=useState<string|null>(null);
  const [orderId,setOrderId]=useState<number|null>(null);
  const [orderSearch,setOrderSearch]=useState("");
  const [draft,setDraft]=useState<OrderDraft|null>(null);
@@ -153,12 +154,12 @@ export function OutsourcingOperationalPage(){
  },[epoch,statementPeriod]);
  useEffect(()=>{
   if(orderId==null){setOrder(null);return;}
-  let live=true;flowApi.order(orderId).then(o=>{if(live)setOrder(o);}).catch(e=>{if(live)setError(outsourcingErrorMessage(e));});
+  let live=true;setFailedDetail(null);flowApi.order(orderId).then(o=>{if(live)setOrder(o);}).catch(e=>{if(live){setFailedDetail("order:"+orderId);setError(outsourcingErrorMessage(e));}});
   return()=>{live=false;};
  },[orderId,epoch]);
  useEffect(()=>{
   if(statementId==null){setStatement(null);return;}
-  let live=true;flowApi.statement(statementId).then(s=>{if(live)setStatement(s);}).catch(e=>{if(live)setError(outsourcingErrorMessage(e));});
+  let live=true;setFailedDetail(null);flowApi.statement(statementId).then(s=>{if(live)setStatement(s);}).catch(e=>{if(live){setFailedDetail("statement:"+statementId);setError(outsourcingErrorMessage(e));}});
   return()=>{live=false;};
  },[statementId,epoch]);
  useEffect(()=>{
@@ -385,7 +386,7 @@ export function OutsourcingOperationalPage(){
        ]}/>
        <RecordRows title="成品" editing columns={orderColumns} rows={draft.products} rowKey={p=>p.key} onInsert={i=>setDraft(d=>d?{...d,products:[...d.products.slice(0,i+1),newLine(),...d.products.slice(i+1)]}:d)} onRemove={i=>setDraft(d=>d?{...d,products:d.products.filter((_,j)=>i!==j)}:d)}/>
        {compact?<ActionBar><button type="button" className="cy-op-button" disabled={busy} onClick={()=>setDraft(null)}>取消</button><button className="cy-op-button primary" disabled={busy}>{orderId?"儲存修改":"建立代工單"}</button></ActionBar>:null}
-      </form>:order?<OrderDetail order={order} billing={contractors.find(c=>c.id===order.contractor_id)?.billingMethod??null} busy={busy} compact={compact}
+      </form>:order&&order.id===orderId?<OrderDetail order={order} billing={contractors.find(c=>c.id===order.contractor_id)?.billingMethod??null} busy={busy} compact={compact}
         onEdit={()=>void startOrderEdit()} onIssue={()=>begin("issue")} onInspect={beginInspection} onStockIn={beginStockIn}
         onEditInspection={beginInspectionEdit}
         onCancelInspection={id=>void confirmRun("取消收回驗收","這批驗收會作廢；退回重做的數量也會一併取消。","取消驗收",()=>flowApi.cancelInspection(order.id,id,order.revision))}
@@ -393,7 +394,7 @@ export function OutsourcingOperationalPage(){
         onOpenStockIn={openStockIn}
         onGoStatements={()=>{setStatementSearch(contractors.find(c=>c.id===order.contractor_id)?.displayName??order.contractor_name_snapshot);setStatementStatus([]);setStatementPeriod(NO_PERIOD);void switchTab("statements");}}
         menu={orderCloseActions(order)}/>
-      :<MasterDetailEmpty title="尚未選擇代工單" hint="從左邊選一張代工單，或按「＋ 代工單」。"/>}
+      :<MasterDetailEmpty title="尚未選擇代工單" hint="從左邊選一張代工單，或按「＋ 代工單」。" loading={orderId!=null&&failedDetail!=="order:"+orderId}/>}
     </section>
    </div>:null}
 
@@ -437,7 +438,7 @@ export function OutsourcingOperationalPage(){
       {!shownStatements.length?<div className="cy-op-empty">{statements.length||statementPeriod.from||statementPeriod.to?"沒有符合條件的對帳單。":"尚無對帳單。"}</div>:null}
      </div>
     </section>
-    <section className="cy-op-panel cy-md-detail"><MasterDetailBack label="對帳單清單" onBack={()=>statementPane.close()} disabled={busy}/>{statement?<div>
+    <section className="cy-op-panel cy-md-detail"><MasterDetailBack label="對帳單清單" onBack={()=>statementPane.close()} disabled={busy}/>{statement&&statement.id===statementId?<div>
       <div className="cy-record-header"><div><h2>{statement.contractor_name} {chip(statementState(statement))}</h2><p>{statement.period_month?statement.period_month.replace("-","/")+" 月結":"單次對帳"} · 對帳日期 {formatDate(statement.statement_date)}</p></div>
       <RecordActions danger={statement.status_code==="draft"?button("刪除草稿",()=>void confirmRun("刪除對帳單草稿","刪除後，這些交貨明細會回到未對帳。","刪除",()=>flowApi.deleteStatement(statement.id,statement.revision),()=>{setStatementId(null);statementPane.close();}),busy,"danger")
         :statement.payments.length===0?button("取消確認",()=>void confirmRun("取消確認對帳","對帳單會回到草稿，可以再修改單價與費用。","取消確認",()=>flowApi.unconfirmStatement(statement.id,statement.revision)),busy):null}>
@@ -465,7 +466,7 @@ export function OutsourcingOperationalPage(){
        {statement.payments.map(p=><tr key={p.id}><td data-label="付款日">{formatDate(p.payment_date)}</td><td data-label="方式">{paymentMethodText(p.method)}</td>
         <td data-label="金額" className="is-number cy-nowrap">{money(p.amount)}</td><td data-label="備註">{p.note}</td><td data-label="操作" className="is-center">{paymentAction(p.id)}</td></tr>)}
        </tbody></table></div>:<p className="cy-op-empty">{statement.status_code==="draft"?"確認對帳後才能登記付款。":"尚無付款。"}</p>}</div>
-    </div>:<MasterDetailEmpty title="尚未選擇對帳單" hint="從左邊選一張對帳單，或按「＋ 對帳單」。"/>}</section>
+    </div>:<MasterDetailEmpty title="尚未選擇對帳單" hint="從左邊選一張對帳單，或按「＋ 對帳單」。" loading={statementId!=null&&failedDetail!=="statement:"+statementId}/>}</section>
    </div>:null}
 
   {tab==="contractors"?<ContractorWorkspace contractors={contractors} onChanged={reload} onEditingChange={setMasterEditing} notify={setMessage} reportError={setError}/>:null}

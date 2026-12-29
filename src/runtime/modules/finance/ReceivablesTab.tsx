@@ -78,7 +78,7 @@ export function ReceivablesTab() {
             {selected.noticed ? <StatusChip tone="info">已通知</StatusChip> : null}</h2></div>
           <p className="cy-finance-total">未收 <strong>{erpMoney(selected.unpaid)}</strong>（{selected.bills.length} 張結帳單）</p>
           <ReceivableBills key={selected.code} code={selected.code} bills={selected.bills} />
-        </div> : <MasterDetailEmpty title="尚未選擇客戶" />}
+        </div> : <MasterDetailEmpty title="尚未選擇客戶" loading={!data} />}
       </section>
     </div>
   </div>;

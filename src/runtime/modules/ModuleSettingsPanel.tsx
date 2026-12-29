@@ -1,9 +1,7 @@
 import {WorkLogPeople} from "./WorkLogPeople";
 import {createPortal} from "react-dom";
 import { PlatformMarginSettings } from "./item/PlatformMarginSettings";
-import { ItemErpSyncPanel } from "./item/ItemErpSyncPanel";
 import { ErpSalespersonSettings } from "./customer/ErpSalespersonSettings";
-import { CustomerErpSyncPanel } from "./customer/CustomerErpSyncPanel";
 import { ItemCategoryGroupSettings } from "./item/ItemCategoryGroupSettings";
 import { ItemNameTagSettings } from "./item/ItemNameTagSettings";
 import { ModuleSettingsGear } from "../../ui/shell/ModuleSettingsGear";
@@ -30,13 +28,12 @@ import { deleteSetting, loadSettings, saveSetting } from "../api/settings-audit-
  * A module's own settings (BD-043 authority unchanged): structural lookups are Super Admin-only,
  * WorkLog configuration is Admin or Super Admin. Each module opens only its own sections.
  */
-export type SettingsSection = "department" | "customer_category" | "customer_status" | "customer_erp_sync" | "erp_salesperson" | "item_category" | "item_erp_sync" | "item_name_tag" | "item_category_group" | "item_platform" | "item_margin" | "worklog-types" | "worklog-categories" | "worklog-platforms" | "scoring";
+export type SettingsSection = "department" | "customer_category" | "customer_status" | "erp_salesperson" | "item_category" | "item_name_tag" | "item_category_group" | "item_platform" | "item_margin" | "worklog-types" | "worklog-categories" | "worklog-platforms" | "scoring";
 type Section = SettingsSection;
 const allSections: { key: Section; label: string; structural?: boolean }[] = [
   { key: "customer_category", label: "客戶分類", structural: true }, { key: "customer_status", label: "客戶狀態", structural: true },
-  { key: "customer_erp_sync", label: "ERP 同步" }, { key: "erp_salesperson", label: "業務代號" },
+  { key: "erp_salesperson", label: "業務代號" },
   { key: "department", label: "負責部門", structural: true }, { key: "item_category", label: "商品分類", structural: true },
-  { key: "item_erp_sync", label: "ERP 同步" },
   { key: "item_name_tag", label: "品名標籤" },
   { key: "item_category_group", label: "商品大類" },
   { key: "item_platform", label: "網路平台", structural: true },
@@ -81,7 +78,6 @@ export function ModuleSettingsPanel({ role, only, onDirtyChange, footerHost, ini
   const [minimum, setMinimum] = useState("");
   const [score, setScore] = useState<ScoreDraft | null>(null);
   const [marginDirty, setMarginDirty] = useState(false);
-  const [syncDirty, setSyncDirty] = useState(false);
   const [lookupDraft, setLookupDraft] = useState<LookupDraft | null>(null);
   const [colorId, setColorId] = useState<number | null>(null);
   const colorPopoverRef = useRef<HTMLDivElement>(null);
@@ -95,7 +91,7 @@ export function ModuleSettingsPanel({ role, only, onDirtyChange, footerHost, ini
   }, [colorId]);
   const [colorError, setColorError] = useState("");
   const { confirm, confirmationDialog } = useConfirmation();
-  const dirty = marginDirty || syncDirty || lookupDraft !== null || score !== null || (!!snapshot && (target !== (snapshot.workLogScoringConfig?.targetAverageDailyScore ?? "") || minimum !== (snapshot.workLogScoringConfig?.minimumAverageDailyScore ?? "")));
+  const dirty = marginDirty || lookupDraft !== null || score !== null || (!!snapshot && (target !== (snapshot.workLogScoringConfig?.targetAverageDailyScore ?? "") || minimum !== (snapshot.workLogScoringConfig?.minimumAverageDailyScore ?? "")));
   useUnsavedChangesGuard({ active: dirty, blocked: busy });
   useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
   function install(data: SettingsSnapshot) {
@@ -103,7 +99,7 @@ export function ModuleSettingsPanel({ role, only, onDirtyChange, footerHost, ini
   }
   useEffect(() => {
     // 只開自己載入資料的頁籤（品名標籤）時不需要全站設定，一般使用者也能開。
-    if (only.every(key => key === "item_name_tag" || key === "item_erp_sync" || key === "customer_erp_sync" || key === "erp_salesperson")) { setSnapshot(EMPTY_SNAPSHOT); return; }
+    if (only.every(key => key === "item_name_tag" || key === "erp_salesperson")) { setSnapshot(EMPTY_SNAPSHOT); return; }
     let active = true;
     loadSettings().then(data => { if (active) install(data); }).catch(e => { if (active) setError(message(e)); });
     return () => { active = false; };
@@ -194,21 +190,19 @@ export function ModuleSettingsPanel({ role, only, onDirtyChange, footerHost, ini
   const rows = snapshot ? rowsFor(snapshot, section) : [];
   const sectionLabel = sections.find(row => row.key === section)?.label ?? "";
   const colorRow: LookupRow | undefined = snapshot?.workLogPlatforms.find(row => row.id === colorId);
-  const hasAdd = !!snapshot && editable && !["item_erp_sync", "customer_erp_sync", "erp_salesperson", "item_name_tag", "item_category_group", "item_margin"].includes(section);
+  const hasAdd = !!snapshot && editable && !["erp_salesperson", "item_name_tag", "item_category_group", "item_margin"].includes(section);
   return <>
     {error ? <div className="cy-op-notice danger" role="alert">{error}<button className="cy-op-button" disabled={busy} onClick={() => loadSettings().then(install).then(() => setError("")).catch(e => setError(message(e)))}>重新讀取</button></div> : null}
     {notice ? <div className="cy-op-notice" role="status">{notice}</div> : null}
     <div className="cy-page-toolbar">
-      {sections.length > 1 ? <SegmentedControl label="設定項目" value={section} disabled={busy || marginDirty || syncDirty}
+      {sections.length > 1 ? <SegmentedControl label="設定項目" value={section} disabled={busy || marginDirty}
         options={sections.map(row => ({ value: row.key, label: row.label }))} onChange={next => { setSection(next); setScore(null); setLookupDraft(null); }} /> : null}
       {hasAdd ? <button className="cy-op-button primary compact cy-settings-add" type="button" disabled={busy || lookupDraft !== null || score !== null}
         onClick={() => section === "scoring"
           ? setScore({ workLogCategoryId: null, customName: "", scoreValue: "", description: "", note: "", isActive: true })
           : setLookupDraft(blankLookup())}>{section === "scoring" ? "＋ 新增參考列" : `＋ 新增${sectionLabel}`}</button> : null}
     </div>
-    {!snapshot ? <section className="cy-op-panel"><Loading /></section> : section === "item_erp_sync" ? <ItemErpSyncPanel footerHost={footerHost} onDirtyChange={setSyncDirty} />
-      : section === "customer_erp_sync" ? <CustomerErpSyncPanel />
-      : section === "erp_salesperson" ? <ErpSalespersonSettings />
+    {!snapshot ? <section className="cy-op-panel"><Loading /></section> : section === "erp_salesperson" ? <ErpSalespersonSettings />
       : section === "item_name_tag" ? <ItemNameTagSettings />
       : section === "item_category_group" ? <ItemCategoryGroupSettings />
       : section === "item_margin" ? <PlatformMarginSettings onDirtyChange={setMarginDirty}footerHost={footerHost} /> : section === "scoring" ? <>

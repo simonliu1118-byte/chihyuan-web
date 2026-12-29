@@ -872,7 +872,7 @@ export function OrderingPage({canRestock=false,canOpenItem=false,canCnPurchase=f
       </div>
       {current&&current.sourceId===activeVendorId?orderView:busy?<Loading/>:!orderedVendors.length?<p className="cy-op-empty">目前沒有可使用的廠商來源。</p>:null}
     </>
-    :current?orderView:busy?<Loading/>:<MasterDetailEmpty title="選擇叫貨來源"/>}
+    :current?orderView:<MasterDetailEmpty title="選擇叫貨來源" loading={busy}/>}
    </section>
   </div>
   {manageSources&&!hiddenSourcesOpen&&!sourceForm?<Dialog open title="管理叫貨來源" onClose={()=>setManageSources(false)} size="large">

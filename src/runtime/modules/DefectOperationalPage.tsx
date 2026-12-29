@@ -438,7 +438,7 @@ export function DefectOperationalPage() {
                 setMessage(creating ? "瑕疵紀錄已新增。" : "瑕疵紀錄已儲存。");
                 setRefreshEpoch(value => value + 1);
               }} />
-          ) : loadingDetail ? <Loading /> : selected ? (
+          ) : loadingDetail && selected?.id !== selectedId ? <Loading /> : selected ? (
             <div>
               <div className="cy-record-header">
                 <div><h2>{selected.customerNameSnapshot} <StatusChip tone={defectTone[selected.invalidatedAt ? "voided" : selected.statusCode]}>{selected.invalidatedAt ? "已作廢" : statusText[selected.statusCode]}</StatusChip></h2><p>瑕疵 #{selected.id} · 回報 {formatDate(selected.reportedDate)}</p></div>
@@ -475,7 +475,7 @@ export function DefectOperationalPage() {
 
               </div>
             </div>
-          ) : <MasterDetailEmpty title="尚未選擇瑕疵紀錄" />}
+          ) : <MasterDetailEmpty title="尚未選擇瑕疵紀錄" loading={loadingDetail} />}
         </section>
       </div>
     </div>

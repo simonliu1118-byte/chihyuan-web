@@ -36,12 +36,14 @@ function auditQuery(url: URL): AuditQuery {
   const entityKey = params.get("entityKey")?.trim();
   if (entityKey && entityKey.length > 160) throw new FieldValidationError({ entityKey: "最多 160 字元" });
   const types = (params.get("entityTypes") || "").split(",").map(s => s.trim()).filter(Boolean);
-  if (types.length > 20 || types.some(s => !/^[a-z][a-z0-9_.-]{0,63}$/.test(s))) throw new FieldValidationError({ entityTypes: "模組代碼無效" });
+  if (types.length > 90 || types.some(s => !/^[a-z][a-z0-9_.-]{0,63}$/.test(s))) throw new FieldValidationError({ entityTypes: "模組代碼無效" });
   const q = params.get("q")?.trim() || undefined;
   if (q && q.length > 100) throw new FieldValidationError({ q: "關鍵字最多 100 字" });
+  const people = (params.get("actorEmployeeIds") || "").split(",").filter(Boolean).map(Number);
+  if (people.length > 50 || people.some(id => !Number.isSafeInteger(id) || id < 1)) throw new FieldValidationError({ actorEmployeeIds: "人員無效" });
   const cursor = params.get("cursor") || undefined;
   if (cursor && (cursor.length > 256 || !/^[A-Za-z0-9_-]+$/.test(cursor))) throw new FieldValidationError({ cursor: "分頁游標無效" });
-  return { entityTypes: types, q, cursor,
+  return { entityTypes: types, actorEmployeeIds: people, q, cursor,
     includeErpQueries: params.get("includeErpQueries") === "true",
     relatedCustomerId: integer(params.get("relatedCustomerId"), "relatedCustomerId"),
     entityType: codes.entityType, action: codes.action, entityKey: entityKey || undefined,

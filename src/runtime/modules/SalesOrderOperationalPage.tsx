@@ -617,7 +617,7 @@ export function SalesOrderOperationalPage() {
             
     </FormSection>
   </form>
-          ) : loadingDetail ? <Loading /> : selected ? (
+          ) : loadingDetail && selected?.id !== selectedId ? <Loading /> : selected ? (
             <div>
               <div className="cy-record-header">
                 <div><h2>{selected.customerNameSnapshot}</h2><p><span className="cy-mono">{selected.workOrderRef}</span>{selected.erpNo ? <> · ERP <span className="cy-mono">{selected.erpNo}</span></> : null} · {formatDate(selected.orderDate)}</p></div>
@@ -675,7 +675,7 @@ export function SalesOrderOperationalPage() {
               </div>
 
             </div>
-          ) : <MasterDetailEmpty title="尚未選擇工單" />}
+          ) : <MasterDetailEmpty title="尚未選擇工單" loading={loadingDetail} />}
         </section>
       </div>
     </div>

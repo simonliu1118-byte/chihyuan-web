@@ -1,3 +1,4 @@
+import { inStartWindow, startDay, syncStart } from "../erp/sync-schedule";
 import type { ErpField } from "../../shared/erp-item-query";
 import {
   ErpSyncInputError, ERP_WAREHOUSE_SETTING_FIELDS, ITEM_DETAIL_DEFAULT_LIMIT, ITEM_DETAIL_DEFAULT_TIME, ITEM_RECHECK_LIMIT, ITEM_SYNC_COMPARE_LIMIT,
@@ -236,7 +237,7 @@ export async function itemSyncSettings(db:D1Database) {
 }
 
 export async function scheduleItemSync(db:D1Database,time:number) {
-  const now = new Date(time).toISOString(), taipei = new Date(time+8*3600000).toISOString();
+  const now = new Date(time).toISOString();
   const orphaned = await db.prepare(`SELECT id FROM item_erp_sync_runs WHERE status='running'
     AND NOT EXISTS(SELECT 1 FROM erp_item_queries q WHERE q.item_sync_run_id=item_erp_sync_runs.id
       AND q.status IN ('QUEUED','RUNNING'))`).all<{id:string}>();
@@ -250,11 +251,10 @@ export async function scheduleItemSync(db:D1Database,time:number) {
         (SELECT id FROM item_erp_sync_runs WHERE id IN (SELECT value FROM json_each(?1)) AND status='failed')`).bind(ids),
     ]);
   }
-  const minute = (value:string)=>Number(value.slice(0,2))*60+Number(value.slice(3,5));
-  const localMinute = minute(taipei.slice(11,16)), day = taipei.slice(0,10);
-  if (localMinute>=150 && localMinute<180) await startItemSync(db,now,"scheduled",null,day);
-  const settings = await itemSyncSettings(db), distance = localMinute-minute(settings.detailTime);
-  if (distance>=0 && distance<30) await startItemSync(db,now,"scheduled",null,day,settings.detailLimit);
+  const full = await syncStart(db,"ITEM");
+  if (inStartWindow(full.time,time)) await startItemSync(db,now,"scheduled",null,startDay(full.time,time));
+  const settings = await itemSyncSettings(db);
+  if (inStartWindow(settings.detailTime,time)) await startItemSync(db,now,"scheduled",null,startDay(settings.detailTime,time),settings.detailLimit);
 }
 
 export function readSyncPage(body:Record<string,unknown>, expected:ItemSyncTarget) {
