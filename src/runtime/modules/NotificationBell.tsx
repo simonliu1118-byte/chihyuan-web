@@ -5,13 +5,14 @@ import {getHubReminders,HUB_UPDATED_EVENT,markPriceDeskSeen} from "../api/home-h
 import type {HubNavigate} from "./HomePage";
 import {priceDeskItemUrl,type PriceDeskLink} from "./item/price-desk-link";
 import {LegalProposalsDialog} from "./HrLegalProposals";
+import {ErpMissingDialog} from "./ErpMissingDialog";
 import {requestFinanceReceipts} from "./finance/finance-events";
 import {requestModuleSettings} from "./settings-events";
 import "./home-hub.css";
 
-const category=(item:HubReminder)=>item.kind==="bot"?(item.id==="blocked"?"BOT 受阻":"BOT 審稿"):item.kind==="finance"?"財務":item.kind==="nameTag"?"商品":item.kind==="bankAccount"||item.kind==="legalWatch"||item.kind==="legalProposal"?"人事":item.kind==="priceDesk"?"價格觀測室":item.kind==="todo"?"個人待辦":item.kind==="personal"?"個人通知":"公司公告";
+const category=(item:HubReminder)=>item.kind==="bot"?(item.id==="blocked"?"BOT 受阻":"BOT 審稿"):item.kind==="finance"?"財務":item.kind==="erpMissing"?"ERP 同步":item.kind==="nameTag"?"商品":item.kind==="bankAccount"||item.kind==="legalWatch"||item.kind==="legalProposal"?"人事":item.kind==="priceDesk"?"價格觀測室":item.kind==="todo"?"個人待辦":item.kind==="personal"?"個人通知":"公司公告";
 export function NotificationBell({onNavigate,priceDesk=null,isSuperAdmin=false}:{onNavigate:HubNavigate;priceDesk?:PriceDeskLink|null;isSuperAdmin?:boolean}){
- const [proposals,setProposals]=useState(false),[open,setOpen]=useState(false),[page,setPage]=useState<HubReminderPage|null>(null);
+ const [proposals,setProposals]=useState(false),[missing,setMissing]=useState(false),[open,setOpen]=useState(false),[page,setPage]=useState<HubReminderPage|null>(null);
  const [busy,setBusy]=useState(false),[error,setError]=useState("");
  const root=useRef<HTMLDivElement>(null),openRef=useRef(false),serial=useRef(0),menuId=useId();
  openRef.current=open;
@@ -51,6 +52,7 @@ export function NotificationBell({onNavigate,priceDesk=null,isSuperAdmin=false}:
   else if(item.kind==="bankAccount")onNavigate("hr");
   // 人事法規有修正：開人事設定的人事法規頁。
   else if(item.kind==="finance"){requestFinanceReceipts();onNavigate("finance")}
+  else if(item.kind==="erpMissing")setMissing(true);
   else if(item.kind==="legalWatch"){requestModuleSettings("hr","legal-watch");onNavigate("hr")}
   // 法規更新待確認：超級管理員開人事法規頁的「更新提案」；其他有權限的人（沒有人事頁）開獨立的「法規更新確認」視窗。
   else if(item.kind==="legalProposal"){if(isSuperAdmin){requestModuleSettings("hr","legal-watch");onNavigate("hr")}else setProposals(true)}
@@ -82,5 +84,6 @@ export function NotificationBell({onNavigate,priceDesk=null,isSuperAdmin=false}:
    {page?.more?<button type="button" className="cy-op-button compact cy-hub-bell-more" disabled={busy} onClick={()=>void more()}>載入更多（每次 10 件）</button>:null}
   </div>:null}
  {proposals?<LegalProposalsDialog onClose={()=>{setProposals(false);void refresh()}}/>:null}
+ {missing?<ErpMissingDialog onClose={()=>{setMissing(false);void refresh()}}/>:null}
  </div>;
 }

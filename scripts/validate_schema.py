@@ -123,6 +123,8 @@ EXPECTED_TABLES = {
     "finance_payable_marks",
     "finance_receipt_notices",
     "finance_receipt_events",
+    "erp_missing_reviews",
+    "finance_settings",
     "erp_item_agent_status",
     "erp_item_agent_control",
     "erp_query_duration_stats",

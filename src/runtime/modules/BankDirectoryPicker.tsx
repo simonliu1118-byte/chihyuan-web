@@ -10,7 +10,7 @@ export function BankDirectoryPicker({ label, bank, value, disabled, load, labelO
   /** 分行還沒選銀行。 */ waiting?: boolean; onSelect: (item: BankOption | null) => void;
 }) {
   const cache = useRef<BankOption[] | null>(null);
-  return <EntityPicker<BankOption> className="cy-bank-picker" label={label} value={value} disabled={disabled || waiting} minQueryLength={0} debounceMs={80}
+  return <EntityPicker<BankOption> className="cy-bank-picker is-dense" label={label} value={value} disabled={disabled || waiting} minQueryLength={0} debounceMs={80}
     getKey={item => item.code + " " + item.name} getLabel={labelOf} onSelect={onSelect} placeholder={waiting ? "請先選擇銀行" : "選擇或搜尋" + label}
     search={async (query, signal) => {
       const items = cache.current ?? await load(signal);

@@ -47,7 +47,6 @@
 
 /* ERP RECEIVABLE shared table: local layout only. */
 .cy-erp-receivable-wrap{max-width:100%;overflow-x:auto}
-.cy-op-table.cy-erp-receivable-table{table-layout:fixed;min-width:780px}
 .cy-erp-receivable-customer{cursor:pointer}
 .cy-erp-receivable-table td.cy-erp-expand-cell{padding-inline:6px}
 .cy-erp-expand-cell .cy-expand-toggle{width:22px}
@@ -56,7 +55,6 @@
 .cy-erp-receivable-table .cy-erp-receivable-code,.cy-erp-receivable-table .cy-erp-receivable-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cy-erp-receivable-table .cy-erp-receivable-count{text-align:center;white-space:nowrap}
 .cy-erp-receivable-table .cy-erp-receivable-money{white-space:nowrap;font-variant-numeric:tabular-nums}
-.cy-op-table.cy-erp-receivable-table>tbody>tr.cy-erp-receivable-detail>td{max-width:0;overflow:hidden;padding:6px 8px;background:var(--cy-surface)}
 .cy-erp-receivable-detail .cy-erp-result-list{min-width:0;max-width:100%}
 .cy-erp-receivable-detail .cy-erp-table-scroller{max-width:100%;overflow-x:auto}
 .cy-erp-receivable-detail .cy-op-table{table-layout:fixed;min-width:1120px}
@@ -174,15 +172,6 @@
 /* WO-0.9.26: responsive, reusable inline ordering grid. */
 .cy-ordering-page .cy-md { min-width: 0; }
 .cy-ordering-page .cy-md-detail { min-width: 0; }
-.cy-ordering-grid-scroll { max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; }
-.cy-ordering-grid { --cy-grid-divider-width:2px; --cy-grid-divider-color:var(--cy-border); table-layout: fixed; border-collapse: separate; border-spacing: 0; min-width: 800px; width: 100%; font-size: .88rem; border: 1px solid var(--cy-border); border-radius: var(--cy-radius-sm); }
-.cy-ordering-grid th,.cy-ordering-grid td { border-bottom: 1px solid var(--cy-border); border-right: 1px solid var(--cy-border); padding: 0; vertical-align: top; }
-.cy-ordering-grid th { padding: 7px 8px; text-align: left; font-weight: 600; white-space: nowrap; background: var(--cy-surface-muted); }
-.cy-ordering-grid th:last-child,.cy-ordering-grid td:last-child { border-right: 0; }
-.cy-ordering-grid tbody tr:last-child td { border-bottom: 0; }
-.cy-ordering-grid td:first-child { text-align: center; vertical-align: middle; color: var(--cy-text-muted); font-variant-numeric: tabular-nums; }
-.cy-ordering-grid tbody tr:nth-child(even) { background: color-mix(in srgb,var(--cy-surface-muted) 45%,var(--cy-surface)); }
-.cy-ordering-grid tbody tr:focus-within { background: var(--cy-accent-soft); }
 .cy-ordering-grid .cy-ordering-cell { display: block; box-sizing: border-box; width: 100%; min-width: 0; height: 34px; min-height: 0; padding: 6px 8px; margin: 0; border: 0; border-radius: 0; background: transparent; color: var(--cy-text); font: inherit; box-shadow: none; text-overflow: ellipsis; }
 .cy-ordering-grid .cy-ordering-cell:focus { outline: 0; box-shadow: inset 0 0 0 1.5px var(--cy-accent); background: var(--cy-surface); text-overflow: clip; }
 .cy-ordering-grid .cy-ordering-cell:disabled { opacity: .65; cursor: not-allowed; }

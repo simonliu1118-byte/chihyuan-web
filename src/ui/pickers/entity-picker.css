@@ -84,6 +84,10 @@
   line-height: 1.45;
 }
 
+/* 只有一行短字、筆數很多的清單（銀行、分行）：小字、不加粗、密集（使用者 2026-12-29）。 */
+.is-dense .cy-entity-picker-option { padding: 3px 10px; border-bottom: 0; }
+.is-dense .cy-entity-picker-option-label { font-size: var(--cy-fs-sm); font-weight: 400; line-height: 1.5; }
+
 .cy-entity-picker-message {
   padding: 12px;
   color: var(--cy-text-muted);
@@ -102,5 +106,9 @@
 
   .cy-entity-picker-option {
     padding: 12px;
+  }
+
+  .is-dense .cy-entity-picker-option {
+    padding: 7px 12px;
   }
 }

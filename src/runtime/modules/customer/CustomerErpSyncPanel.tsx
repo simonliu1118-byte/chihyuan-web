@@ -11,7 +11,7 @@ const PATH = "/api/business/customers/erp-sync";
 type Snapshot = { runs: CustomerSyncRun[]; agentVersion: string | null };
 const status = { running: "同步中", succeeded: "完成", failed: "失敗" } as const;
 const tone = { running: "info", succeeded: "success", failed: "danger" } as const;
-const summary = (run: CustomerSyncRun) => [["讀取", run.read_count], ["新增", run.added_count], ["更新", run.updated_count], ["ERP 已刪除", run.retired_count],
+const summary = (run: CustomerSyncRun) => [["讀取", run.read_count], ["新增", run.added_count], ["更新", run.updated_count], ["ERP 查不到", run.retired_count],
   ["恢復", run.restored_count], ["失敗", run.failed_count]].filter(([label, count]) => label === "讀取" || Number(count) > 0)
   .map(([label, count]) => label + " " + count).join("・");
 

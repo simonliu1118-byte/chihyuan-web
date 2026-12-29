@@ -13,7 +13,7 @@ const cust=(code,name,noticed,bills)=>({code,name,noticed,bills,unpaid:bills.red
 const customers=[cust("C0001","示範中醫診所",1,[bill("C0001","",1,"2026-11-05","S01",12600),bill("C0001","",2,"2026-12-05","S01",4000)]),
  cust("C0002","<歇業>範例堂中醫",0,[bill("C0002","",3,"2026-09-02","S02",850)]),cust("C0003","名稱很長的示範醫療器材股份有限公司台中分公司",0,[bill("C0003","",4,"2026-12-10","S02",128400)])];
 const note=(id,name,method,amount,status,x={})=>({id,customerId:id,customerNo:"C000"+id,customerName:name,method,amount,receivedDate:"2026-12-2"+id,accountTail:method==="TRANSFER"?"12345":"",checkNo:method==="CHECK"?"AB123456"+id:"",
- bank:method==="CHECK"?"第一銀行":"",dueDate:method==="CHECK"?"2027-01-15":null,bankCode:"",branchCode:"",branch:method==="CHECK"?"安和分行":"",billNo:status==="PENDING"?"":"611A-20261201001、612A-20261203002",receiptNo:status==="PENDING"?"":"631A-20261215003",note:"",status,attention:null,unread:false,photoId:null,createdAt:"2026-12-2"+id+"T02:00:00Z",createdBy:2,createdByName:"測試業務",mine:id===1,revision:1,customerUnpaid:16600,...x});
+ bank:method==="CHECK"?"第一銀行":"",dueDate:method==="CHECK"?"2027-01-15":null,bankCode:"",branchCode:"",branch:method==="CHECK"?"安和分行":"",billNo:status==="PENDING"?"":"X01A-20261201001、X02A-20261203002",receiptNo:status==="PENDING"?"":"X09A-20261215003",note:"",status,attention:null,unread:false,photoId:null,createdAt:"2026-12-2"+id+"T02:00:00Z",createdBy:2,createdByName:"測試業務",mine:id===1,revision:1,customerUnpaid:16600,...x});
 const receipts=[note(1,"示範中醫診所","TRANSFER",3000,"PENDING",{attention:"REMINDED",note:"客戶說已扣手續費"}),note(2,"<歇業>範例堂中醫","CASH",850,"PENDING"),
  note(3,"名稱很長的示範醫療器材股份有限公司台中分公司","CHECK",128400,"AWAITING"),note(4,"測試診所","CHECK",5200,"AWAITING",{dueDate:"2026-12-28"}),note(5,"示範藥局","CHECK",9900,"BOUNCED",{dueDate:"2026-12-20"})];
 const event=(id,action,body,by)=>({id,action,statusTo:"PENDING",body,by,at:"2026-12-21T0"+id+":00:00Z"});
@@ -22,10 +22,13 @@ const pay=(n,supplier,amount,mark=null,x={})=>({payableNo:"710A-2026110100"+n,su
 const marked=(mark,amount,x={})=>({mark,method:"TRANSFER",paidDate:mark==="TAIPEI"?"2026-12-05":null,note:"",amount,markedAt:"2026-12-05T02:00:00Z",markedBy:"測試會計",...x});
 const payables=[pay(1,"示範供應商",12000),pay(2,"名稱很長的示範醫療器材供應股份有限公司",45800,marked("PLANNED",45800,{method:"CHECK",note:"月底開票"})),pay(3,"範例出版社",-1200),
  pay(4,"示範貿易",8800,marked("TAIPEI",8800,{note:"台北匯出"})),pay(5,"測試器材行",6400,marked("TAIPEI",6000)),pay(6,"舊供應商",3300,marked("TAIPEI",3300),{inErp:false})];
+const kinds={bill:[{code:"X01A",name:"示範門市",isActive:true},{code:"X02A",name:"",isActive:true}],receipt:[{code:"X09A",name:"",isActive:true}],revision:1};
+const missing=[["ITEM","T00401","示範商品甲",false],["ITEM","T00402","名稱很長的示範商品名稱會超過欄位寬度要折行",false],["CUSTOMER","C0009","示範中醫診所",false],["SUPPLIER","B0009","舊供應商",true]].map(([entity,code,name,kept],i)=>({entity,id:i+1,code,name,missingSince:"2026-12-28T18:40:00.000Z",kept}));
 function data(url){const p=url.pathname;
  if(p.includes("/receivables"))return p.endsWith("/sync")?sync:{sync,customers:p.includes("/customers/")?customers.slice(0,1):customers};
  if(p.endsWith("/payables"))return {sync,rows:payables};if(/receipts\/\d+$/.test(p))return detail;if(p.endsWith("/receipts"))return {rows:receipts,more:false};
  if(p.endsWith("/finance/banks"))return url.searchParams.get("bank")?[["0937","營業部"],["0948","安和分行"],["0959","中山分行"]].map(([code,name])=>({code,name})):[["004","臺灣銀行"],["005","土地銀行"],["006","合作金庫"],["007","第一銀行"],["008","華南銀行"],["822","中國信託"]].map(([code,name])=>({code,name}));
+ if(p.endsWith("/document-kinds"))return kinds;if(p.endsWith("/erp-missing"))return missing;if(p.endsWith("/hub/reminders"))return {counts:{total:217,erpMissing:3},items:[{tier:-1,kind:"erpMissing",id:"pending",title:"ERP 查不到 3 筆",sortAt:"",subtitle:"請決定標為已刪除或保留"}],nextCursor:null};
  if(p.endsWith("/finance/customers"))return [{id:1,customerNo:"C0001",shortName:"示範中醫診所",lastBank:{bankCode:"007",bank:"第一銀行",branchCode:"0948",branch:"安和分行"}}];return []}
 const vite=spawn(process.execPath,["node_modules/vite/bin/vite.js","--config","scripts/visual/vite.config.ts","--port",String(port),"--strictPort"],{stdio:"ignore"});
 try{
@@ -47,6 +50,8 @@ try{
   await page.getByRole("tab",{name:"應付帳款"}).click();await shot("ap");
   await page.getByRole("checkbox",{name:/全選/}).click();await shot("ap-picked");await page.getByRole("button",{name:"標記付款",exact:true}).first().click();await shot("ap-mark");await page.getByRole("button",{name:"取消",exact:true}).click();
   await page.getByRole("button",{name:/^付款：/}).click();await shot("ap-taipei");
+  await page.goto(base+"?view=settings");await page.getByRole("button",{name:/財務設定/}).click();await delay(400);await shot("kinds");await page.getByRole("button",{name:"＋ 新增單別"}).click();await shot("kinds-add");
+  await page.goto(base+"?view=missing");await page.getByRole("button",{name:/通知提醒/}).click();await shot("bell");await page.getByText("ERP 查不到 3 筆").click();await delay(500);await page.getByRole("checkbox").nth(1).check();await shot("missing");
   await page.goto(base+"?view=dialog");await delay(600);await shot("customer-dialog");
   await page.close();
  }));

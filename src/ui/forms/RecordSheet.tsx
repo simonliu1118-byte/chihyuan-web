@@ -29,9 +29,11 @@ export interface SheetCell {
 }
 export interface SheetRow { columns: string; cells: SheetCell[] }
 
-export function RecordSheet({ label, editing, rows, side, mobileColumns }: {
+export function RecordSheet({ label, editing, rows, side, mobileColumns, labels }: {
   label: string; editing: boolean; rows: SheetRow[];
   side?: { label:string; content:ReactNode; rowCount:number }; mobileColumns?: 2;
+  /** 小視窗（Dialog size="small"）：電腦也用手機的「左欄名、右內容」，一欄一行（使用者 2026-12-29）。 */
+  labels?: "left";
 }) {
   const renderRow = (row:SheetRow, index:number) => <div key={index} className="cy-sheet-row" style={{ gridTemplateColumns: row.columns }}>
       {row.cells.map((cell, i) => <div key={"h" + cell.label} style={cell.span ? { gridColumn: "span " + cell.span } : undefined}
@@ -46,7 +48,7 @@ export function RecordSheet({ label, editing, rows, side, mobileColumns }: {
         {editing && cell.headExtra ? <span className="cy-sheet-cell-extra">{cell.headExtra}</span> : null}
       </div>)}
     </div>;
-  return <div className={"cy-sheet" + (editing ? " editing" : "") + (mobileColumns===2 ? " cy-sheet-mobile-pairs" : "")} role="group" aria-label={label}>
+  return <div className={"cy-sheet" + (editing ? " editing" : "") + (mobileColumns===2 ? " cy-sheet-mobile-pairs" : "") + (labels==="left" ? " labels-left" : "")} role="group" aria-label={label}>
     {side ? <div className="cy-sheet-side-layout">
       <div className="cy-sheet-side-rows">{rows.slice(0,side.rowCount).map(renderRow)}</div>
       <div className="cy-sheet-side" role="group" aria-label={side.label}>

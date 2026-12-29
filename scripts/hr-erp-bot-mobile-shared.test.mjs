@@ -29,7 +29,7 @@ test("ERP keeps its category jobs mounted while changing only mobile navigation"
  assert.match(erp,/ErpPageVisibleContext\.Provider/);
  assert.match(erp,/running\.has\(c\.key\)\?1/);
  assert.match(erp,/<div className="cy-op-tabs" role="tablist"/);
- assert.match(receivable,/cy-op-table cy-erp-receivable-table/);
+ assert.match(receivable,/<ListTable label="未收款客戶清單"[^>]*className="cy-erp-receivable-table"/);
  assert.match(restock,/const compact=useCompactLayout\(\)/);
  assert.match(restock,/<DataViewToolbar searchValue=\{filter\}/);
  assert.match(restock,/\{compact \? <CompactTable label="進貨輔助結果"/);

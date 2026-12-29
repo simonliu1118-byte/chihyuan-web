@@ -45,6 +45,7 @@ export const moreFields: Record<string, string> = {
 /** The same key means different things in these records. */
 export const typeFields: Record<string, Record<string, string>> = {
   finance_receipt:{method:"付款方式",receivedDate:"收款日期",accountTail:"帳號末五碼",checkNo:"票號",bank:"銀行",branch:"分行",dueDate:"到期日",billNo:"結帳單號",receiptNo:"收款單號",message:"說明"},
+  finance_setting:{documentKinds:"單別"},
   finance_payable:{method:"付款方式",paidDate:"付款日期",payableNos:"應付單號"},
   store_blacklist:{name:"客戶姓名",action:"處置",reason:"理由",from:"原處置",to:"新處置"},
   store_repair:{date:"作業日期",closed_at:"結案時間",receivedDate:"送修日期"},

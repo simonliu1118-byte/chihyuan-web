@@ -194,17 +194,27 @@ test("搜尋客戶與選銀行不掃整張表", async () => {
 
 test("結帳單號、收款單號由會計對帳時填，業務新增時不收", async () => {
   const f = setup(); f.grant("FINANCE_RECEIPT_NOTICE"); f.grant("FINANCE_RECONCILE");
-  const made = (await f.send("receipts", { method: "POST", body: f.form(notice(f.customer("C1", "甲"), { billNo: "611A-20261201001" })) })).data;
+  const made = (await f.send("receipts", { method: "POST", body: f.form(notice(f.customer("C1", "甲"), { billNo: "X01A-20261201001" })) })).data;
   assert.equal(made.billNo, "");
+  const empty = (await f.send("document-kinds")).data; assert.deepEqual(empty, { bill: [], receipt: [], revision: 0 }, "程式不帶任何單別");
+  const put = (list, rows, revision) => f.send("document-kinds", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ list, rows, revision }) });
+  assert.equal((await put("bill", [{ code: "X01A" }, { code: "x01a" }], 0)).status, 422);
+  assert.equal((await put("bill", [{ code: "單別" }], 0)).status, 422);
+  assert.equal((await put("bill", [{ code: "x01a", name: "甲門市" }, { code: "X03A" }, { code: "X04A", isActive: false }], 0)).data.revision, 1);
+  assert.equal((await put("receipt", [{ code: "X09A" }], 0)).status, 409);
+  const saved = (await put("receipt", [{ code: "X09A" }], 1)).data;
+  assert.deepEqual([saved.revision, saved.bill.map(kind => kind.code), saved.bill[0].name, saved.receipt[0]], [2, ["X01A", "X03A", "X04A"], "甲門市", { code: "X09A", name: "", isActive: true }]);
+  assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM audit_events WHERE action='finance_setting.updated'").get().n, 2);
   const act = (row, action, extra) => f.post(`receipts/${row.id}/actions`, { revision: row.revision, action, note: "", ...extra });
-  for (const bad of [{ billNo: "631A-20261201001" }, { billNo: "20261201001" }, { billNo: "611A-20261301001" }, { receiptNo: "611A-20261201001" }, { receiptNo: "631A-2026120100" }])
+  for (const bad of [{ billNo: "X04A-20261201001" }, { billNo: "X09A-20261201001" }, { billNo: "20261201001" }, { billNo: "X01A-20261301001" }, { receiptNo: "X01A-20261201001" }, { receiptNo: "X09A-2026120100" }])
     assert.equal((await act(made, "reconcile", bad)).status, 422, JSON.stringify(bad));
-  const done = (await act(made, "reconcile", { billNo: "611a20261201001，613A-20261201002", receiptNo: "20261215003" })).data;
-  assert.deepEqual([done.status, done.billNo, done.receiptNo], ["RECONCILED", "611A-20261201001、613A-20261201002", "631A-20261215003"]);
+  const done = (await act(made, "reconcile", { billNo: "X01A-20261201001、X03A-20261201002", receiptNo: "X09A-20261215003" })).data;
+  assert.deepEqual([done.status, done.billNo, done.receiptNo], ["RECONCILED", "X01A-20261201001、X03A-20261201002", "X09A-20261215003"]);
   const audit = JSON.parse(f.sql.prepare("SELECT after_json FROM audit_events WHERE action='finance_receipt.reconcile'").get().after_json);
-  assert.equal(audit.receiptNo, "631A-20261215003");
-  const back = (await act(done, "undo")).data; assert.equal(back.receiptNo, "631A-20261215003", "回上一步保留單號，可以再改");
-  assert.equal((await act(back, "reconcile")).data.billNo, done.billNo);
+  assert.equal(audit.receiptNo, "X09A-20261215003");
+  const back = (await act(done, "undo")).data; assert.equal(back.receiptNo, "X09A-20261215003", "回上一步保留單號，可以再改");
+  assert.equal((await put("bill", [{ code: "X03A" }], 2)).status, 200);
+  assert.equal((await act(back, "reconcile")).data.billNo, done.billNo, "單別刪掉後，已填的單號照樣保留");
 });
 
 test("銀行簡稱與俗稱搜尋", () => {

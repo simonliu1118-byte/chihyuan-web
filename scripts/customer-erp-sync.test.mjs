@@ -8,6 +8,7 @@ import { botCenterFixture } from "./test-support/bot-center-fixture.mjs";
 const bundle = await build({
   stdin:{contents:`
     export * from "./worker/customer/customer-erp-sync";
+    export * from "./worker/item/erp-missing";
     export * from "./shared/customer-erp-sync";
     export {handleBusinessApiRoute} from "./worker/http/business-api-routes";
     export {handleErpItemQueryRoute} from "./worker/http/erp-item-query-routes";
@@ -103,7 +104,7 @@ test("分頁全量：新增、同代號網站客戶併入、只改有變動的�
   }finally{f.sql.close()}
 });
 
-test("ERP 刪除：先以代號再查一次，仍查無才標成 ERP 已刪除；平常不列出，再出現恢復同一位",async()=>{
+test("ERP 查不到：先以代號再查一次，仍查無列為待確認，超級管理員決定後才標已刪除；平常不列出，再出現恢復同一位",async()=>{
   const f=setup();
   try{
     f.sql.prepare("INSERT INTO customers(customer_no,short_name,created_at,updated_at) VALUES('W00001','網站有代號未同步',?1,?1)").run(at);
@@ -114,8 +115,12 @@ test("ERP 刪除：先以代號再查一次，仍查無才標成 ERP 已刪除�
     await f.page(await f.claim(),[customer("T00002")]);
     assert.equal(row(f,"T00001").erp_missing_since,null);
     const verify=await f.claim();
-    assert.deepEqual(verify.codes,["T00001"]);
-    assert.equal((await f.page(verify,[])).data.status,"NOT_FOUND");
+    assert.deepEqual(verify.codes,["T00001","T00002"]);
+    assert.equal((await f.page(verify,[customer("T00002")])).data.status,"DONE");
+    assert.equal(row(f,"T00001").erp_missing_since,null);
+    assert.deepEqual((await code.listErpMissing(f.db)).map(r=>[r.entity,r.code,r.kept]),[["CUSTOMER","T00001",false]]);
+    assert.equal(await code.erpMissingPending(f.db,false),0,"只提醒超級管理員");
+    await code.decideErpMissing(f.db,"DELETED",[{entity:"CUSTOMER",id:keep}],{actor:null,now:at,requestId:"r"});
     assert.ok(row(f,"T00001").erp_missing_since);
     // A customer that was never synced from ERP is never marked deleted.
     assert.equal(row(f,"W00001").erp_missing_since,null);

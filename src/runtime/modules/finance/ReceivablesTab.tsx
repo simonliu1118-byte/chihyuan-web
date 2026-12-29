@@ -3,6 +3,7 @@ import type { ReceivableCustomer, ReceivableList } from "../../../../shared/fina
 import { erpMoney, erpNumber } from "../../../../shared/erp-sales-links";
 import { EXPAND_COLUMN_WIDTH } from "../../../ui/actions/RowActions";
 import { Icons } from "../../../ui/actions/icons";
+import { ListTable } from "../../../ui/data/ListTable";
 import { CompactTable } from "../../../ui/data/CompactTable";
 import { ExpandToggle } from "../../../ui/data/ExpandToggle";
 import { FilterMenu, NO_PERIOD, type Period } from "../../../ui/data/FilterMenu";
@@ -83,9 +84,8 @@ export function ReceivablesTab() {
       columns={[{ key: "code", label: "編號", width: 66 }, { key: "name", label: "客戶名稱" }, { key: "count", label: "張數", width: 38, align: "center" }, { key: "unpaid", label: "未收款", width: 84, align: "right" }]}
       rows={rows.map(row => ({ key: row.code, label: `${row.code} ${row.name} 結帳單`, cells: { code: row.code, name: <><CustomerName name={row.name} />{noticed(row)}</>, count: row.bills.length, unpaid: erpMoney(row.unpaid) },
         expanded: open.has(row.code), onToggle: () => toggle(row.code), expansion: <ReceivableBills code={row.code} bills={row.bills} /> }))} />
-      : <div className="cy-op-table-wrap cy-erp-receivable-wrap"><table className="cy-op-table cy-erp-receivable-table" aria-label="未收款客戶清單">
-        <colgroup><col style={{ width: EXPAND_COLUMN_WIDTH }} /><col style={{ width: 160 }} /><col /><col style={{ width: 100 }} /><col style={{ width: 160 }} /></colgroup>
-        <thead><tr><th scope="col" aria-label="展開" /><th scope="col">客戶編號</th><th scope="col">客戶名稱</th><th scope="col" className="cy-erp-receivable-count">結帳單</th><th scope="col" className="num">未收款小計</th></tr></thead>
+      : <ListTable label="未收款客戶清單" minWidth={780} className="cy-erp-receivable-table" widths={[EXPAND_COLUMN_WIDTH, 160, undefined, 100, 160]}
+        heads={[{ key: "open", label: "", ariaLabel: "展開" }, { key: "code", label: "客戶編號" }, { key: "name", label: "客戶名稱" }, { key: "count", label: "結帳單", align: "center" }, { key: "unpaid", label: "未收款小計", align: "right" }]}>
         <tbody>{rows.map(row => { const opened = open.has(row.code); return <Fragment key={row.code}>
           <tr className="cy-erp-receivable-customer" data-open={opened || undefined} tabIndex={0} onClick={() => toggle(row.code)}
             onKeyDown={event => { if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); toggle(row.code); } }}>
@@ -95,8 +95,8 @@ export function ReceivablesTab() {
             <td className="cy-erp-receivable-count">{row.bills.length} 張</td>
             <td className="num cy-erp-receivable-money">{erpMoney(row.unpaid)}</td>
           </tr>
-          {opened ? <tr className="cy-erp-receivable-detail"><td colSpan={5}><ReceivableBills code={row.code} bills={row.bills} /></td></tr> : null}
+          {opened ? <tr className="cy-erp-receivable-detail cy-list-detail"><td colSpan={5}><ReceivableBills code={row.code} bills={row.bills} /></td></tr> : null}
         </Fragment>; })}{rows.length ? null : <tr><td colSpan={5}>{empty}</td></tr>}</tbody>
-      </table></div>}
+      </ListTable>}
   </div>;
 }

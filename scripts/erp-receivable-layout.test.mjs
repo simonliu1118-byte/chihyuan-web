@@ -5,9 +5,9 @@ const r=["ReceivablesTab","ReceivableBills"].map(name=>readFileSync(`src/runtime
 const q=readFileSync("src/runtime/modules/ErpQueryRows.tsx","utf8");
 const c=readFileSync("src/runtime/modules/erp-item-query.css","utf8");
 test("receivable uses shared table and chevron with expandable detail row",()=>{
- assert.match(r,/cy-op-table cy-erp-receivable-table/);
+ assert.match(r,/<ListTable label="未收款客戶清單"[^>]*className="cy-erp-receivable-table"/);
  assert.match(r,/<ExpandToggle expanded=\{opened\}/);
- assert.match(r,/cy-erp-receivable-detail"><td colSpan=\{5\}/);
+ assert.match(r,/cy-erp-receivable-detail cy-list-detail"><td colSpan=\{5\}/);
  assert.match(r,/tableMode="shared"/);
  assert.doesNotMatch(r,/<details key=\{group\.customerCode\}/);
 });
@@ -20,7 +20,7 @@ test("shared ERP rows retain pagination, vouchers and original adaptive default"
  assert.match(r,/setOpenOrder\(orderNo\)/);
 });
 test("receivable widths and amount columns are no-wrap",()=>{
- assert.match(r,/width: 160/);
+ assert.match(r,/EXPAND_COLUMN_WIDTH, 160, undefined, 100, 160/);
  assert.match(c,/cy-erp-receivable-name\{white-space:nowrap/);
  assert.match(c,/cy-erp-receivable-money\{white-space:nowrap/);
  assert.match(c,/\.cy-op-table \.num\{white-space:nowrap/);

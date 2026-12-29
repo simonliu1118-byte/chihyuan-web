@@ -9,6 +9,7 @@ import { botCenterFixture } from "./test-support/bot-center-fixture.mjs";
 const bundle = await build({
   stdin:{contents:`
     export * from "./worker/supplier/supplier-erp-sync";
+    export * from "./worker/item/erp-missing";
     export * from "./shared/supplier-erp-sync";
     export {handleSupplierRoute} from "./worker/http/supplier-routes";
     export {handleErpItemQueryRoute} from "./worker/http/erp-item-query-routes";
@@ -93,7 +94,7 @@ test("分頁全量：新增、只改有變動的；網站備註不動；不會�
   }finally{f.sql.close()}
 });
 
-test("ERP 刪除：先以代號再查一次，仍查無才標成 ERP 已刪除；再出現恢復同一家",async()=>{
+test("ERP 查不到：先以代號再查一次，仍查無列為待確認，超級管理員決定後才標已刪除；再出現恢復同一家",async()=>{
   const f=setup();
   try{
     await f.api("supplier-sync","POST");
@@ -103,8 +104,12 @@ test("ERP 刪除：先以代號再查一次，仍查無才標成 ERP 已刪除�
     await f.page(await f.claim(),[supplier("X0002")]);
     assert.equal(row(f,"X0001").erp_missing_since,null);
     const verify=await f.claim();
-    assert.deepEqual(verify.codes,["X0001"]);
-    assert.equal((await f.page(verify,[])).data.status,"NOT_FOUND");
+    assert.deepEqual(verify.codes,["X0001","X0002"]);
+    assert.equal((await f.page(verify,[supplier("X0002")])).data.status,"DONE");
+    assert.equal(row(f,"X0001").erp_missing_since,null);
+    assert.deepEqual((await code.listErpMissing(f.db)).map(r=>[r.entity,r.code,r.kept]),[["SUPPLIER","X0001",false]]);
+    assert.equal(await code.erpMissingPending(f.db,false),0,"只提醒超級管理員");
+    await code.decideErpMissing(f.db,"DELETED",[{entity:"SUPPLIER",id:keep}],{actor:null,now:at,requestId:"r"});
     assert.ok(row(f,"X0001").erp_missing_since);
     const run=f.sql.prepare("SELECT status,retired_count FROM supplier_erp_sync_runs ORDER BY started_at DESC LIMIT 1").get();
     assert.deepEqual({...run},{status:"succeeded",retired_count:1});

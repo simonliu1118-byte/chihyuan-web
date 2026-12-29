@@ -17,6 +17,7 @@ import { webApplicationNavigation, type WebApplicationEntry } from "./runtime/na
 import { AppShell } from "./ui/shell/AppShell";
 import { AccountMenu } from "./ui/shell/AccountMenu";
 import { useCompactLayout } from "./ui/foundation/useCompactLayout";
+import { FinanceSettingsButton } from "./runtime/modules/finance/FinanceSettings";
 import { ModuleSettingsButton } from "./runtime/modules/ModuleSettingsPanel";
 import { AuditOperationalPage } from "./runtime/modules/AuditOperationalPage";
 import { CustomerOperationalPage } from "./runtime/modules/CustomerOperationalPage";
@@ -506,6 +507,7 @@ function OperationalApp({
         : route === "items" || route === "defects" ? <ModuleSettingsButton key="items" settingsKey="items" role={role} label="商品" allowUser={allowedModules.has("ITEMS_NAME_TAG_NOTICE")}
           only={role==="USER"?["item_name_tag"]:["item_erp_sync","item_name_tag","item_category_group","item_platform",...(role==="SUPER_ADMIN"?["item_margin" as const]:[])]} />
         : route === "worklogs" ? <ModuleSettingsButton key={route} role={role} label="工作日誌" settingsKey="worklogs" only={["worklog-types","worklog-categories","worklog-platforms","scoring"]} />
+        : route === "finance" && allowedModules.has("FINANCE_RECONCILE") ? <FinanceSettingsButton />
         : undefined}
       subtitle="CY Web"
       navigation={navigation}

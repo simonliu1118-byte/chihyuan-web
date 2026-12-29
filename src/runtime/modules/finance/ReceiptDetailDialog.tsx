@@ -1,8 +1,10 @@
+import { ListTable } from "../../../ui/data/ListTable";
 import { useEffect, useState } from "react";
 import { paymentMethodLabel, type ReceiptDetail, type ReceiptNotice } from "../../../../shared/finance";
 import { erpMoney } from "../../../../shared/erp-sales-links";
 import { Loading } from "../../../ui/feedback/Loading";
 import { formatDate, formatDateTime } from "../../../ui/foundation/format";
+import { useCompactLayout } from "../../../ui/foundation/useCompactLayout";
 import { RecordSheet, type SheetRow } from "../../../ui/forms/RecordSheet";
 import { Dialog } from "../../../ui/overlays/Dialog";
 import { loadReceipt, loadReceiptPhoto, markReceiptSeen } from "../../api/finance-client";
@@ -22,7 +24,7 @@ export function ReceiptDetailDialog({ row, onClose, onSeen }: { row: ReceiptNoti
     }).catch(fail);
     return () => { active = false; if (url) URL.revokeObjectURL(url); };
   }, [row.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const isTransfer = data?.method === "TRANSFER", isCheck = data?.method === "CHECK";
+  const compact = useCompactLayout(), isTransfer = data?.method === "TRANSFER", isCheck = data?.method === "CHECK";
   const rows: SheetRow[] = data ? [
     { columns: "2fr 1fr 1fr 1fr", cells: [{ label: "客戶", view: [data.customerNo, data.customerName].filter(Boolean).join(" ") }, { label: "方式", view: paymentMethodLabel(data.method) },
       { label: "金額", view: erpMoney(data.amount) }, { label: isTransfer ? "匯款日期" : "收款日期", view: formatDate(data.receivedDate) }] },
@@ -38,9 +40,9 @@ export function ReceiptDetailDialog({ row, onClose, onSeen }: { row: ReceiptNoti
       <ReceiptStatusChips row={data} />
       <RecordSheet label="收款通知" editing={false} rows={rows} />
       {data.photoId ? photo ? <img src={photo} alt="收款通知照片" /> : <Loading inline /> : null}
-      <table className="cy-op-table cy-finance-events" aria-label="往來紀錄"><thead><tr><th>時間</th><th>人員</th><th>內容</th></tr></thead>
+      <ListTable label="往來紀錄" minWidth={0} className="cy-finance-events" widths={compact ? [98, 70, undefined] : [150, 84, undefined]} heads={["時間", "人員", "內容"].map(head => ({ key: head, label: head }))}>
         <tbody>{data.events.map(event => <tr key={event.id}><td>{formatDateTime(event.at)}</td><td>{event.by}</td>
-          <td className="cy-finance-body"><strong>{EVENT_LABELS[event.action] ?? event.action}</strong>{event.body ? "　" + event.body : null}</td></tr>)}</tbody></table>
+          <td className="cy-finance-body"><strong>{EVENT_LABELS[event.action] ?? event.action}</strong>{event.body ? "　" + event.body : null}</td></tr>)}</tbody></ListTable>
     </div>}
   </Dialog>;
 }

@@ -405,6 +405,30 @@ tr.cy-row-struck > td::after { content: ""; position: absolute; top: 50%; left: 
 .cy-op-table:not(:where(.cy-ordering-page,.cy-store-page,.cy-store-stocktake) *) tbody:last-of-type > tr:last-child > td { border-bottom: 0; }
 .cy-op-table:not(:where(.cy-ordering-page,.cy-store-page,.cy-store-stocktake) *) th { padding-block: 5px; }
 .cy-op-panel > h3 + :is(.cy-data-toolbar, .cy-op-table-wrap) { margin-top: 10px; }
+
+/* ---------- 作業清單表格（叫貨、門市、財務共用；元件 src/ui/data/ListTable.tsx） ---------- */
+.cy-ordering-grid-scroll { max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; }
+.cy-ordering-grid { --cy-grid-divider-width:2px; --cy-grid-divider-color:var(--cy-border); table-layout: fixed; border-collapse: separate; border-spacing: 0; min-width: 800px; width: 100%; font-size: .88rem; border: 1px solid var(--cy-border); border-radius: var(--cy-radius-sm); }
+.cy-ordering-grid th,.cy-ordering-grid td { border-bottom: 1px solid var(--cy-border); border-right: 1px solid var(--cy-border); padding: 0; vertical-align: top; }
+.cy-ordering-grid th { padding: 7px 8px; text-align: left; font-weight: 600; white-space: nowrap; background: var(--cy-surface-muted); }
+.cy-ordering-grid th:last-child,.cy-ordering-grid td:last-child { border-right: 0; }
+.cy-ordering-grid tbody tr:last-child td { border-bottom: 0; }
+.cy-ordering-grid td:first-child { text-align: center; vertical-align: middle; color: var(--cy-text-muted); font-variant-numeric: tabular-nums; }
+.cy-ordering-grid tbody tr:nth-child(even) { background: color-mix(in srgb,var(--cy-surface-muted) 45%,var(--cy-surface)); }
+.cy-ordering-grid tbody tr:focus-within { background: var(--cy-accent-soft); }
+/* ListTable：一筆一列的唯讀清單。展開的明細列（.cy-list-detail）不算進斑馬紋。 */
+.cy-ordering-grid.cy-list-table { min-width: 0; font-size: var(--cy-fs-sm); }
+.cy-ordering-grid.cy-list-table > * > tr > * { padding: 4px 6px; vertical-align: middle; overflow-wrap: anywhere; }
+.cy-ordering-grid.cy-list-table > tbody > tr { background: var(--cy-surface); }
+.cy-ordering-grid.cy-list-table > tbody > tr:nth-child(even of :not(.cy-list-detail)) { background: color-mix(in srgb,var(--cy-surface-muted) 45%,var(--cy-surface)); }
+.cy-ordering-grid.cy-list-table > tbody > tr:not(.cy-list-detail):focus-within { background: var(--cy-accent-soft); }
+.cy-ordering-grid.cy-list-table .is-center { text-align: center; }
+.cy-ordering-grid.cy-list-table :is(.num, .cy-num) { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cy-ordering-grid.cy-list-table > tbody > tr.is-danger > td { background: var(--cy-danger-soft); }
+/* 明細裡的表格維持自己的內距與字色，不吃外層清單的設定。 */
+.cy-ordering-grid.cy-list-table .cy-list-detail .cy-op-table :is(th, td) { padding: 5px 8px; vertical-align: middle; color: var(--cy-text); }
+.cy-ordering-grid.cy-list-table .cy-list-detail .cy-op-table :is(th, td):first-child { text-align: left; }
+.cy-ordering-grid.cy-list-table > tbody > .cy-list-detail > td { max-width: 0; padding: 6px 8px; overflow: hidden; color: inherit; text-align: left; }
 .cy-op-total { margin-top: 12px; font-size: var(--cy-fs-lg); font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
 
 /* ---------- Tabs (one style for every module) ---------- */

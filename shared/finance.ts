@@ -44,18 +44,24 @@ export function nextReceiptStatus(action: ReceiptAction, status: ReceiptStatus, 
     : status === "CLEARED" || status === "BOUNCED" ? "AWAITING" : status === "CLOSED" ? "BOUNCED" : null;
 }
 
-/** 高雄的 ERP 單別（使用者 2026-12-29）；單號是單別、連字號、年月日與三碼流水號。 */
-export const ERP_BILL_KINDS = ["611A", "612A", "613A"] as const;
-export const ERP_RECEIPT_KINDS = ["631A"] as const;
-/** 接受沒有連字號、全形、小寫；單別只有一種時可只打數字。多張用逗號、頓號或空白分開。格式不對丟出 Error。 */
-export function normalizeErpNumbers(value: string, label: string, kinds: readonly string[]): string {
-  const numbers = value.normalize("NFKC").toUpperCase().split(/[\s,、;]+/).filter(Boolean).map(part => {
-    const match = /^(?:(\d{3}[A-Z])-?)?(\d{4})(\d{2})(\d{2})(\d{3})$/.exec(part), kind = match?.[1] ?? (kinds.length === 1 ? kinds[0] : "");
+/** ERP 單別由財務設定維護（使用者 2026-12-29），不寫在程式裡；`name` 是對應的門市或用途。 */
+export interface DocumentKind { code: string; name: string; isActive: boolean }
+export interface DocumentKinds { bill: DocumentKind[]; receipt: DocumentKind[]; revision: number }
+export type DocumentKindList = "bill" | "receipt";
+export const DOCUMENT_KIND_LABELS: Record<DocumentKindList, string> = { bill: "結帳單", receipt: "收款單" };
+export const DOCUMENT_KIND_LIMIT = 50;
+export const DOCUMENT_KIND_NAME_LIMIT = 40;
+export const isDocumentKindCode = (code: string) => /^[0-9A-Z]{3,4}$/.test(code);
+export const splitErpNumbers = (value: string) => value.split("、").filter(Boolean);
+/** 單別、連字號、年月日與三碼流水號；多張以「、」分開。`kinds` 是可用的單別。格式不對丟出 Error。 */
+export function checkErpNumbers(value: string, label: string, kinds: readonly string[]): string {
+  const numbers = splitErpNumbers(value);
+  for (const number of numbers) {
+    const match = /^([0-9A-Z]{3,4})-(\d{4})(\d{2})(\d{2})\d{3}$/.exec(number);
     const day = match ? new Date(Date.UTC(+match[2], +match[3] - 1, +match[4])) : null;
-    if (!match || !kinds.includes(kind) || day!.getUTCMonth() + 1 !== +match[3] || day!.getUTCDate() !== +match[4])
-      throw new Error(`${label}「${part}」不正確，請填 ${kinds.join("、")} 開頭加年月日與三碼流水號`);
-    return `${kind}-${match.slice(2).join("")}`;
-  });
+    if (!match || day!.getUTCMonth() + 1 !== +match[3] || day!.getUTCDate() !== +match[4]) throw new Error(`${label}「${number}」不正確，請填年月日加三碼流水號，共 11 碼`);
+    if (!kinds.includes(match[1])) throw new Error(`${label}「${number}」的單別不在財務設定裡`);
+  }
   return [...new Set(numbers)].join("、");
 }
 
