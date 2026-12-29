@@ -200,7 +200,12 @@ test("清單內容沒有成本、價格、電話、地址；沒有模組權限�
     assert.doesNotMatch(f.sql.prepare("SELECT group_concat(body) b FROM list_snapshots").get().b, /1234567|7654321|2345678|祕密備註|9998877/);
   } finally { f.sql.close(); }
   const user = setup("USER");
-  try { for (const kind of ["items", "customers"]) for (const path of ["/list", "/list/parts/0"]) assert.equal((await user.api(kind + path)).status, 403, kind + path); } finally { user.sql.close(); }
+  try { for (const kind of ["items", "customers"]) for (const path of ["/list", "/list/parts/0"]) assert.equal((await user.api(kind + path)).status, 403, kind + path);
+    // 叫貨打品名要選得到商品：有叫貨權限只多了讀清單，其他商品功能與客戶清單照樣拿不到。
+    user.sql.exec("INSERT INTO app_member_module_access(member_id,module_code,enabled,updated_at,updated_by) VALUES(1,'ORDERING',1,'x',1)");
+    assert.equal((await user.api("items/list")).status, 200);
+    assert.equal((await user.api("items/list", "POST", {})).status, 403);
+    for (const path of ["items/1", "items?q=a", "customers/list"]) assert.equal((await user.api(path)).status, 403, path); } finally { user.sql.close(); }
 });
 
 test("分頁裡的清單：同時檢查會合併；進行中又存檔會再讀一次；登出後不留資料", async t => {

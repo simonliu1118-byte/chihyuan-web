@@ -16,10 +16,10 @@ try {
     plugins: [{ name: "hook-host", setup(build) {
       build.onResolve({ filter: /^\.\/overlays\/Dialog$/ }, () => ({ path: "dialog", namespace: "dialog-boundary" }));
       build.onResolve({ filter: /^\.\/foundation\/useCompactLayout$/ }, () => ({ path: "layout", namespace: "dialog-boundary" }));
-      build.onResolve({ filter: /^\.\/forms\/Field$/ }, () => ({ path: "forms", namespace: "dialog-boundary" }));
+      build.onResolve({ filter: /^\.\/forms\/RecordSheet$/ }, () => ({ path: "forms", namespace: "dialog-boundary" }));
       build.onLoad({ filter: /.*/, namespace: "dialog-boundary" }, args => ({ contents:
         args.path==="layout"?"export const useCompactLayout=()=>Boolean(globalThis.orderingGridCompact);":
-        args.path==="forms"?"export const Field=()=>null,FormSection=()=>null;":
+        args.path==="forms"?"export const RecordSheet=()=>null;":
         "export const Dialog=()=>null,BottomSheet=()=>null;" }));
       build.onResolve({ filter: /^react$/ }, () => ({ path: "react", namespace: "hook-host" }));
       build.onLoad({ filter: /.*/, namespace: "hook-host" }, () => ({ contents:
@@ -31,7 +31,9 @@ try {
 
 function descendants(node) {
   if (!node || typeof node !== "object") return [];
-  return [node, ...[node.props?.children].flat(Infinity).flatMap(descendants)];
+  // 共用資料單的內容在 rows 裡，不是 children。
+  const cells = node.type?.name === "RecordSheet" ? node.props.rows.flatMap(row => row.cells.flatMap(cell => [cell.edit, cell.view])) : [];
+  return [node, ...[node.props?.children, cells].flat(Infinity).flatMap(descendants)];
 }
 function mount(kind = "GENERAL", lines = [], options = {}) {
   return mountGrid(kind, lines, options);
@@ -109,7 +111,8 @@ test("phone editor opens a real shared BottomSheet and keeps the original Grid c
  assert.equal(typeof grid.editor.openNew,"function");
  grid.editor.openNew();grid.flush();
  assert.ok(grid.nodes.some(n=>n.type?.name==="BottomSheet"));
- assert.ok(grid.nodes.some(n=>n.type?.name==="FormSection"));
+ assert.ok(grid.nodes.some(n=>n.type?.name==="RecordSheet"&&n.props.editing&&n.props.labels==="left"));
+ assert.match(grid.input(-1,"itemName").props.className,/^cy-sheet-input/,"輸入格用共用資料單的樣式");
  grid.change(-1,"itemName","手機測試品項");
  grid.change(-1,"quantityText","2");
  grid.press(-1,"note");
@@ -449,8 +452,8 @@ test("revising after a partial receipt: only 廠商品號／廠商品名 are edi
   const item=phone.nodes.find(n=>n.type?.name==="ListRow");
   assert.match(textOf(item.props.trailing),/已到 4部分到貨結案/);
   item.props.onClick();phone.flush();
-  assert.equal(textOf(phone.nodes.find(n=>n.type?.name==="Field"&&n.props.label==="已到數量")),"4");
-  assert.ok(phone.nodes.some(n=>n.type==="p"&&textOf(n).includes("剩餘 6 箱指定結案；原因：自行向廠商訂購")),"phone details expose the same closure summary without hover");
+  assert.equal(textOf(phone.nodes.find(n=>n.type?.name==="RecordSheet").props.rows.flatMap(row=>row.cells).find(cell=>cell.label==="已到數量").view),"4");
+  assert.ok(phone.nodes.some(n=>n.type?.name==="RecordSheet"&&n.props.rows.flatMap(row=>row.cells).some(cell=>cell.label==="狀態"&&textOf(cell.view).includes("剩餘 6 箱指定結案；原因：自行向廠商訂購"))),"phone details expose the same closure summary without hover");
 });
 
 test("sent order view offers 結掉 on lines still waiting, never on received or closed ones", () => {
@@ -532,4 +535,55 @@ test("delete waits for the confirmation; a cancelled confirmation leaves the row
   const rowOf=()=>grid.nodes.find(n=>n.type==="tr"&&descendants(n).some(c=>c.props?.["data-order-row"]===101));
   grid.click("刪除第1列");await tick(grid);assert.equal(deleted,0);assert.equal(rowOf().props["data-deleting"],undefined);
   answer=true;grid.click("刪除第1列");await tick(grid);await tick(grid);assert.equal(deleted,1);assert.equal(rowOf().props["data-deleting"],undefined);
+});
+
+test("typing 品名 offers items; picking one saves 品號 and 品名 together, on new and saved rows", async () => {
+  const items = [{ itemNo: "A1", name: "測試膠布" }, { itemNo: "A2", name: "測試膠帶" }], anchor = {};
+  const options = { suggestItems: text => text ? items.filter(item => item.name.includes(text)) : [] };
+  const type = (grid, row, value) => { grid.input(row, "itemName").props.onChange({ target: { value }, currentTarget: anchor }); grid.flush(); };
+  const popup = grid => grid.nodes.find(n => n.type?.name === "CellSuggest");
+  const grid = mount("GENERAL", [], options);
+  type(grid, -1, "測試"); assert.equal(popup(grid).props.options.length, 2);
+  grid.press(-1, "itemName"); assert.equal(grid.commits.at(-1).patch.itemCode, "", "Enter 沒有選候選就照打的存");
+  const other = mount("GENERAL", [], options);
+  type(other, -1, "膠帶"); other.press(-1, "itemName", { key: "ArrowDown" }); assert.equal(popup(other).props.active, 0);
+  other.press(-1, "itemName");
+  assert.equal(other.commits.length, 1); assert.equal(other.commits[0].final, true);
+  assert.equal(other.commits[0].patch.itemCode, "A2"); assert.equal(other.commits[0].patch.itemName, "測試膠帶");
+  assert.deepEqual(other.focused, { row: -1, field: "vendorItemCode" }); assert.equal(popup(other), undefined);
+  const line = { id: 101, section: "", sortOrder: 1, itemCode: "OLD", itemName: "舊品名", vendorItemCode: "", vendorItemName: "", spec: "", quantityText: "7", unit: "", note: "" };
+  const saved = mount("GENERAL", [line], options);
+  type(saved, 101, "膠布"); popup(saved).props.onPick({ value: "A1", code: "A1", text: "測試膠布" }); saved.flush();
+  assert.deepEqual(saved.commits.map(c => [c.patch, c.final]), [[{ itemCode: "A1", itemName: "測試膠布" }, true]]);
+  saved.input(101, "itemName").props.onBlur({ currentTarget: { value: "測試膠布" } }); saved.flush();
+  assert.equal(saved.commits.length, 1, "離開格子不重複儲存");
+  acknowledge(saved, 0); await tick(saved);
+  assert.deepEqual(saved.state, { dirty: false, saving: false, failed: false }); assert.equal(saved.input(101, "itemCode").props.value, "A1");
+});
+
+test("數量打「3箱」拆成數量與單位、蓋掉帶出的單位；單位格可選可打", async () => {
+  const line = { id: 101, section: "", sortOrder: 1, itemCode: "A1", itemName: "測試膠布", vendorItemCode: "", vendorItemName: "", spec: "", quantityText: "", unit: "個", note: "" };
+  const asked = [], choices = [{ value: "個", text: "個" }, { value: "箱", text: "箱（100個）" }];
+  const options = { unitOptions: async code => { asked.push(code); return code === "A1" ? choices : [{ value: "個", text: "個" }]; } };
+  const popup = grid => grid.nodes.find(n => n.type?.name === "CellSuggest");
+  const grid = mount("GENERAL", [line], options);
+  grid.change(101, "quantityText", "3箱"); grid.press(101, "quantityText");
+  assert.deepEqual(grid.commits.map(c => [c.patch, c.final]), [[{ quantityText: "3", unit: "箱" }, true]]);
+  assert.equal(grid.input(101, "unit").props.value, "箱", "不用等伺服器就看得到");
+  grid.input(101, "unit").props.onFocus({ currentTarget: {} }); await tick(grid);
+  assert.deepEqual(asked, ["A1"]); assert.equal(popup(grid).props.options.length, 2);
+  grid.press(101, "unit"); assert.equal(grid.commits.length, 1, "沒改單位就按 Enter 只是往下一格");
+  assert.deepEqual(grid.focused, { row: 101, field: "note" }); assert.equal(popup(grid), undefined);
+  const pick = mount("GENERAL", [line], options);
+  pick.input(101, "unit").props.onFocus({ currentTarget: {} }); await tick(pick);
+  pick.press(101, "unit", { key: "ArrowDown" }); pick.press(101, "unit", { key: "ArrowDown" }); pick.press(101, "unit");
+  assert.deepEqual(pick.commits.map(c => c.patch), [{ unit: "箱" }]);
+  const left = mount("GENERAL", [line], options);
+  left.input(101, "unit").props.onFocus({ currentTarget: {} }); left.input(101, "unit").props.onBlur({ currentTarget: { value: "個" } }); await tick(left);
+  assert.equal(popup(left), undefined, "已經離開單位格就不再跳出來");
+  const single = mount("GENERAL", [{ ...line, itemCode: "B1" }], options);
+  single.input(101, "unit").props.onFocus({ currentTarget: {} }); await tick(single); assert.equal(popup(single), undefined, "只有一種單位不跳");
+  const fresh = mount("GENERAL", [], options);
+  fresh.change(-1, "itemName", "新品"); fresh.change(-1, "quantityText", "2箱"); fresh.press(-1, "quantityText");
+  assert.equal(fresh.commits[0].patch.quantityText, "2"); assert.equal(fresh.commits[0].patch.unit, "箱");
 });

@@ -36,6 +36,7 @@ import {ActionBar} from "../../ui/mobile/ActionBar";
 import {OverflowMenu} from "../../ui/mobile/OverflowMenu";
 import {SegmentedControl} from "../../ui/primitives/SegmentedControl";
 import {CnPurchasePanel,type CnOrder} from "./CnPurchasePanel";
+import {itemSuggestions,itemUnitOptions} from "./ordering-item-suggestions";
 import {OrderingLinePhoto} from "./OrderingLinePhoto";
 import {orderSheet} from "../../../shared/ordering-export";
 import "./erp-item-query.css";
@@ -461,7 +462,13 @@ export function OrderingPage({canRestock=false,canOpenItem=false,canCnPurchase=f
   setOrderView("lines");
   setRevising({orderId:selected.id,lines:selected.lines.map(l=>({...l})),note:selected.note,deleted:[],added:new Set()});
  }
- async function reviseCommit(row:GridLine,patch:Partial<GridLine>):Promise<GridLine>{
+ async function reviseCommit(row:GridLine,patch:Partial<GridLine>,final:boolean):Promise<GridLine>{
+  // 修改已送出的單也跟草稿一樣，填了品號就從商品帶品名、單位。
+  const merged={...row,...patch};
+  if(final&&patch.itemCode?.trim()&&(!merged.itemName||!merged.unit)){
+   const item=await call<{item_name:string;unit:string}|null>("/item?itemCode="+encodeURIComponent(patch.itemCode.trim())).catch(()=>null);
+   if(item)patch={...patch,...(merged.itemName?{}:{itemName:item.item_name}),...(merged.unit?{}:{unit:item.unit})};
+  }
   const r=revisingRef.current;if(!r)throw new Error("目前不在修改模式");
   let saved:ReviseLine;
   if(row.id>0&&r.lines.some(l=>l.id===row.id)){
@@ -739,7 +746,7 @@ export function OrderingPage({canRestock=false,canOpenItem=false,canCnPurchase=f
         <OrderingGrid kind={current.sourceKind} section={group.key as OrderingSection} key={gridKey} lines={revisingNow?revising!.lines:current.lines} busy={busy} readOnly={!editable&&!revisingNow} {...gridBindings(gridKey)}
          warnRow={editable?pendingWarning:undefined} onCommit={revisingNow?reviseCommit:lineCommit} onDelete={revisingNow?reviseDelete:removeLine} confirmDelete={revisingNow?undefined:confirmRemoveLine} onReorder={revisingNow?reviseReorder:editable?reorderLines:undefined} vendorOnly={revisingNow&&vendorOnly}
          onCloseLine={current.storedStatus==="SENT"&&!revisingNow?row=>setClosing({id:row.id,kind:"SHORTAGE",reason:""}):undefined}
-         photoCell={photoOf&&!revisingNow?row=>photoOf(row.id):undefined}/></section>})}
+         photoCell={photoOf&&!revisingNow?row=>photoOf(row.id):undefined} suggestItems={itemSuggestions} unitOptions={itemUnitOptions}/></section>})}
       {!editable&&(current.note||(revisingNow&&!vendorOnly))?<div className="cy-ordering-order-note">
         <span className="cy-ordering-order-note-label">單據備註</span>
         {revisingNow&&!vendorOnly?<input className="cy-op-input" aria-label="單據備註" maxLength={300} value={revising!.note} onChange={e=>setRevising({...revising!,note:e.target.value})}/>:<span className="cy-ordering-order-note-text">{current.note}</span>}

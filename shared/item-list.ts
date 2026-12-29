@@ -50,6 +50,19 @@ export function filterItems(rows: readonly ItemListRow[], { q, erpCategories, na
   });
 }
 
+/** 打品名找品號：品號、品名都可以搜尋，用空白隔開的每個字都要有；不含已刪除的。最多 `limit` 筆，開頭相同的在前。 */
+export function suggestItems(rows: readonly ItemListRow[], text: string, limit = 30): { itemNo: string; name: string }[] {
+  const words = asciiLower(text.trim()).split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  const found = rows.filter(row => {
+    if (row.deleted) return false;
+    const target = asciiLower(row.itemNo + " " + row.name);
+    return words.every(word => target.includes(word));
+  });
+  const rank = (row: ItemListRow) => asciiLower(row.name).replace(/^<[^>]*>/, "").startsWith(words[0]) || asciiLower(row.itemNo).startsWith(words[0]) ? 0 : 1;
+  return found.sort((a, b) => rank(a) - rank(b)).slice(0, limit).map(row => ({ itemNo: row.itemNo, name: row.name }));
+}
+
 /** 篩選選單用：目前清單上真的有的分類（依代號）與已確認標籤。 */
 export function itemListOptions(rows: readonly ItemListRow[], tags: ItemNameTagMap) {
   const categories = new Map<string, string | null>(), used = new Set<string>();
