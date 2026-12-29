@@ -1,3 +1,4 @@
+import {readFileSync} from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { build } from "esbuild";
@@ -410,8 +411,8 @@ test("from 未到貨 a source tab switches at once and shows Loading while its d
  page.click("測試來源甲");await page.tick();
  assert.notEqual(page.heading,"未到貨總清單","the pending view is left immediately");
  assert.deepEqual(page.selectedTabs.map(t=>t.trim()),["測試來源甲"]);
- assert.ok(page.nodes.some(n=>n.type?.name==="Loading"),"Loading is shown");
- slow.resolve(order(1));await page.tick();assert.ok(page.grid);
+ assert.ok(page.nodes.some(n=>n.type?.name==="MasterDetailEmpty"&&n.props.loading===true),"Loading is shown");
+ slow.resolve(order(1));await page.tick();assert.ok(page.grid);assert.match(readFileSync("src/ui/layout/MasterDetail.tsx","utf8"),/if \(loading\) return <Loading \/>/);
 });
 
 test("phone opens pending first through ModuleSections and preserves the original history query",async()=>{
