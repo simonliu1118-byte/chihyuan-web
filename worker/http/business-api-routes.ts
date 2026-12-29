@@ -1,3 +1,4 @@
+import { itemVendorSources } from "../item/item-vendor-codes";
 import { ItemPlatformMarginRulesService } from "../item/item-platform-margin-rules";
 import { checkModuleAccess } from "../auth/app-access";
 import type { CustomerSearchQuery } from "../../shared/customer";
@@ -498,6 +499,10 @@ async function handleItems(
     return success(await service.getPlatforms(),requestId);
   }
 
+  if (request.method === "GET" && url.pathname === "/api/business/items/vendor-sources") {
+    return success(await itemVendorSources(env.DB),requestId);
+  }
+
   if (url.pathname === "/api/business/items") {
     if (request.method === "GET") {
       const result = await service.search(itemSearch(url));
@@ -553,7 +558,7 @@ async function handleItems(
   if (["POST","PUT","DELETE"].includes(request.method)) return erpOnly();
   if (request.method === "PATCH") {
     const raw = await jsonBody(request);
-    const website = new Set(["expectedRevision","costTaxMode","clinicPrice","notes","unitConversions","wholesalePrices","onlinePrices","platformFeeCategories"]);
+    const website = new Set(["expectedRevision","costTaxMode","clinicPrice","notes","unitConversions","wholesalePrices","onlinePrices","platformFeeCategories","vendorCodes"]);
     if (!raw || typeof raw !== "object" || Array.isArray(raw) || Object.keys(raw).some(key=>!website.has(key))) return erpOnly();
     if (!canCost && Object.hasOwn(raw,"costTaxMode")) return costDenied();
     const next = await service.updateWebsite(itemId,raw as Record<string,unknown>,context);

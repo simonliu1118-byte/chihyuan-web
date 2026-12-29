@@ -39,6 +39,9 @@ export interface ItemUnitConversion {
 /** `condition` is free text (「300個以上」); `unit` is a real sale unit: the base unit or one of the item's converted units. */
 export interface ItemWholesalePrice { condition: string; unit: string; price: string; sortOrder: number; }
 export interface ItemOnlinePrice { platformId: number; price: string; }
+/** 商品 × 廠商對照（V0.35.7）：一個商品在一個叫貨來源最多一組。 */
+export interface ItemVendorCode { sourceId: number; sourceName: string; code: string; name: string }
+export interface ItemVendorSource { id: number; name: string }
 export interface ItemWebPlatform { id: number; name: string; sortOrder: number; isActive: boolean; updatedAt: string; feeCategories?: readonly PlatformFeeCategoryOption[]; }
 export interface ItemPriceHistoryRecord { id: number; occurredAt: string; action: string; before: Record<string,string|null>; after: Record<string,string|null>; }
 
@@ -58,6 +61,7 @@ export interface ItemDetail extends ItemSummary {
   unitConversions: readonly ItemUnitConversion[];
   wholesalePrices: readonly ItemWholesalePrice[];
   onlinePrices: readonly ItemOnlinePrice[];
+  vendorCodes?: readonly ItemVendorCode[];
 }
 
 export interface ItemErpWarehouse {
@@ -120,6 +124,7 @@ export interface ItemProfileInput {
   wholesalePrices?: readonly ItemWholesalePrice[];
   onlinePrices?: readonly ItemOnlinePrice[];
   platformFeeCategories?: readonly ItemPlatformFeeSelection[];
+  vendorCodes?: readonly Pick<ItemVendorCode, "sourceId" | "code" | "name">[];
 }
 
 export interface CreateItemRequest extends ItemProfileInput {
@@ -131,7 +136,7 @@ export interface UpdateItemRequest extends ItemProfileInput {
   expectedRevision: number;
 }
 export type UpdateItemWebsiteRequest = Pick<UpdateItemRequest,
-  "expectedRevision"|"costTaxMode"|"clinicPrice"|"notes"|"unitConversions"|"wholesalePrices"|"onlinePrices"|"platformFeeCategories">;
+  "expectedRevision"|"costTaxMode"|"clinicPrice"|"notes"|"unitConversions"|"wholesalePrices"|"onlinePrices"|"platformFeeCategories"|"vendorCodes">;
 
 export interface ChangeItemNumberRequest {
   newItemNo: string;

@@ -1,3 +1,4 @@
+import {vendorMemory} from "../item/item-vendor-codes";
 /**
  * 門市訂購「加入叫貨單」 (V0.34.3). Adds lines of a 門市訂購 to the DRAFT 叫貨單 of a 來源, links them
  * (store_order_ordering_links, migration 0113) and, when the 叫貨單 is sent, advances the 門市訂購 to 已叫貨.
@@ -6,7 +7,7 @@
 import { itemByCode } from "../item/item-by-code";
 import {AuditService} from "../audit/audit-service";
 import {displayCustomerName,type Honorific} from "../../shared/store";
-import {defaultSection,parseQuantity,pickDraft,vendorItemKey,type OrderingSourceKind} from "../../shared/ordering";
+import {defaultSection,parseQuantity,pickDraft,type OrderingSourceKind} from "../../shared/ordering";
 
 export class LinkError extends Error{constructor(public code:string,message:string,public status=422){super(message)}}
 export type LinkContext={db:D1Database;actor:number;now:string;requestId:string};
@@ -65,7 +66,7 @@ export async function addStoreOrderToOrdering(ctx:LinkContext,o:{id:number;versi
    links.push({storeLineId:sl.id,lineId:target.id,quantity:sl.quantity});continue;
   }
   const erp=await itemByCode(db,code);
-  const key=vendorItemKey(code,name),memory=key?await one<{vendor_item_code:string;vendor_item_name:string}>(db,"SELECT vendor_item_code,vendor_item_name FROM ordering_vendor_items WHERE source_id=? AND key_type=? AND item_key=?",input.sourceId,key.type,key.key):null;
+  const memory=await vendorMemory(db,input.sourceId,code,name);
   const ownName=memory?.vendor_item_name??"",note=piece;
   sort+=10;
   created.push({id:randomId(),order_id:orderId,section:defaultSection(source.kind),sort_order:sort,item_code:code,item_name:name,vendor_item_code:memory?.vendor_item_code??"",vendor_item_name:ownName||name,vendor_name_follows:ownName?0:1,

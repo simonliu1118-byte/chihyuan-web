@@ -1,3 +1,4 @@
+import {rememberVendorItem,vendorMemory} from "../item/item-vendor-codes";
 import { itemByCode, itemUnits } from "../item/item-by-code";
 import {requireModuleAccess} from "../auth/guard";
 import {identityClient,type IdentityRuntimeEnv} from "./auth-routes";
@@ -309,8 +310,8 @@ async function orderingRoute(request:Request,env:OrderingEnv,requestId:string,ti
    return success(result.map(x=>({orderId:x.order_id,lineId:x.id,itemCode:x.item_code,itemName:x.item_name,vendorItemCode:x.vendor_item_code,vendorItemName:x.vendor_item_name,sourceName:x.source_name,sourceId:x.source_id,orderVersion:x.order_version,sentAt:x.sent_at,orderDate:x.order_date,quantity:x.quantity,unit:x.unit,received:x.received,remaining:(x.quantity??0)-x.received})),requestId);
   }
   if(path==="vendor-memory"&&method==="GET"){
-   const sourceId=int(Number(url.searchParams.get("sourceId")),"來源"),key=vendorItemKey(url.searchParams.get("itemCode")??"",url.searchParams.get("itemName")??"");if(!key)return success(null,requestId);
-   return success(await one(ctx.db,"SELECT vendor_item_code,vendor_item_name FROM ordering_vendor_items WHERE source_id=? AND key_type=? AND item_key=?",sourceId,key.type,key.key),requestId);
+   const sourceId=int(Number(url.searchParams.get("sourceId")),"來源");
+   return success(await vendorMemory(ctx.db,sourceId,url.searchParams.get("itemCode")??"",url.searchParams.get("itemName")??""),requestId);
   }
   if(path==="last-source"&&method==="GET")return success(await one(ctx.db,"SELECT source_id FROM ordering_item_last_source WHERE item_code=?",must(url.searchParams.get("itemCode"),"品號",40)),requestId);
   if(path==="last-source"&&method==="POST"){
@@ -553,17 +554,19 @@ async function orderingRoute(request:Request,env:OrderingEnv,requestId:string,ti
     if(!old&&!source?.is_active)throw new Bad("ORDERING_INVALID","來源已隱藏，不能再加入品項",409);
     const kindOf=source?.kind??"GENERAL",section=String(raw.section??old?.section??defaultSection(kindOf));
     if(!orderingSections(kindOf).some(s=>s.key===section))throw new Bad("ORDERING_INVALID","區段不正確");
-    const memoryOf=(key:{type:string;key:string}|null)=>key?one<{vendor_item_code:string;vendor_item_name:string}>(ctx.db,"SELECT vendor_item_code,vendor_item_name FROM ordering_vendor_items WHERE source_id=? AND key_type=? AND item_key=?",o.source_id,key.type,key.key):Promise.resolve(null);
     const remembered=vendorItemKey(itemCode,finalName),previous=old?vendorItemKey(old.item_code,old.item_name):null;
     // A field sent empty on an existing line is a deliberate clear; on a new row it is just not filled in yet.
     const sent=(key:string)=>key in raw&&(!!old||String(raw[key]??"").trim().length>0);
     let baseCode=old?.vendor_item_code??"",baseName=old&&old.vendor_name_follows===0?old.vendor_item_name:"";
     if(previous&&(previous.type!==remembered?.type||previous.key!==remembered?.key)){
-     const before=await memoryOf(previous);
+     // 新品填上品號、品名沒改，而且這個品號還沒記過這家廠商：廠商品號、品名留著，不清掉。
+     const keep=previous.type==="NAME"&&remembered?.type==="CODE"&&finalName.trim()===previous.key
+      &&!await vendorMemory(ctx.db,o.source_id,itemCode,"");
+     const before=keep?null:await vendorMemory(ctx.db,o.source_id,old!.item_code,old!.item_name);
      if(before&&baseCode===before.vendor_item_code)baseCode="";
      if(before&&baseName&&baseName===before.vendor_item_name)baseName="";
     }
-    const memory=final?await memoryOf(remembered):null;
+    const memory=final&&remembered?await vendorMemory(ctx.db,o.source_id,itemCode,finalName):null;
     const vendorCode=sent("vendorItemCode")?field("vendorItemCode","",200).trim():baseCode||memory?.vendor_item_code||"";
     const typedName=sent("vendorItemName")?field("vendorItemName","",200).trim():"";
     // An empty 廠商品名 follows 品名 (export uses 品名); clearing it returns to following.
@@ -582,10 +585,10 @@ async function orderingRoute(request:Request,env:OrderingEnv,requestId:string,ti
     const updates=Object.entries(raw).filter(([key,value])=>key in oldKeys&&String(old?.[oldKeys[key] as keyof Line]??"")!==String(value??""));
     const summary=(old?.item_name||finalName||vendorItemName)+" "+(!old?"新增":updates.length?updates.map(([key,value])=>labels[key]+" "+String(old?.[oldKeys[key] as keyof Line]??"")+" → "+String(value)).join("、"):"編輯");
     const stmts:D1PreparedStatement[]=[stmt];
-    const typedCode=sent("vendorItemCode")?vendorCode:"";
-    if(final&&remembered&&(typedCode||typedName)){
-     stmts.push(ctx.db.prepare("INSERT INTO ordering_vendor_items(source_id,key_type,item_key,vendor_item_code,vendor_item_name,updated_at) VALUES(?,?,?,?,?,?) ON CONFLICT(source_id,key_type,item_key) DO UPDATE SET vendor_item_code=CASE WHEN excluded.vendor_item_code<>'' THEN excluded.vendor_item_code ELSE ordering_vendor_items.vendor_item_code END, vendor_item_name=CASE WHEN excluded.vendor_item_name<>'' THEN excluded.vendor_item_name ELSE ordering_vendor_items.vendor_item_name END,updated_at=excluded.updated_at").bind(o.source_id,remembered.type,remembered.key,typedCode,typedName,ctx.now));
-    }
+    // 剛確定品號、這個品號還沒記過這家廠商：列上原本填的廠商品號、品名一起記到商品底下。
+    const carried=!memory&&"itemCode" in raw&&!!itemCode;
+    const typedCode=sent("vendorItemCode")||carried?vendorCode:"",rememberedName=typedName||(carried?ownName:"");
+    if(final&&(typedCode||rememberedName))stmts.push(...rememberVendorItem(ctx.db,o.source_id,itemCode,finalName,{code:typedCode,name:rememberedName},memory,ctx.now));
     return success({...await mutate(ctx,o,expected,stmts,summary,"line_saved"),savedLineId},requestId);
    }
    if(action==="receipts"&&method==="POST"){

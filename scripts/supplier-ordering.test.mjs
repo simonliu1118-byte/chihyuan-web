@@ -64,6 +64,12 @@ test("沒叫過貨（含空白草稿）可移除；草稿有內容就不能移�
     await f.act(1,"add");let s=await f.source(1);
     const blank=(await f.call("/orders","POST",{sourceId:s.id})).data;
     assert.equal((await f.call("/suppliers/1")).data.ordering.hasHistory,false);
+    // 商品頁填過這家的廠商品號：移除會連帶刪掉，所以只能停止叫貨（V0.35.7）。
+    f.sql.exec("INSERT INTO items(id,item_no,name,base_unit,created_at,updated_at) VALUES(9001,'T9001','示範商品','個','t','t')");
+    f.sql.prepare("INSERT INTO item_vendor_codes(item_id,source_id,vendor_item_code,updated_at) VALUES(9001,?,'C1','t')").run(s.id);
+    assert.equal((await f.call("/suppliers/1")).data.ordering.hasHistory,true);
+    assert.equal((await f.act(1,"remove")).status,409);assert.equal((await f.call("/orders/"+blank.id)).status,200);
+    f.sql.exec("DELETE FROM item_vendor_codes");
     assert.equal((await f.act(1,"remove")).data.ordering,null);
     assert.equal((await f.call("/orders/"+blank.id)).status,404);
     assert.equal((await f.act(1,"remove")).status,409);

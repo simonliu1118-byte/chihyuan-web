@@ -4,10 +4,11 @@ import type { SupplierOrdering, SupplierOrderingAction } from "../../shared/supp
 /**
  * 供應商與叫貨廠商（V0.34.43，使用者 2026-12-28）：叫貨的廠商只從供應商加入，一家供應商最多一個。
  * 沒叫過貨可以移除；有叫貨紀錄就不能移除，只能停止叫貨（紀錄保留，可恢復）。
- * 叫貨紀錄＝送出過或作廢的叫貨單，或草稿已有內容；點進去產生的空白草稿不算。
+ * 叫貨紀錄＝送出過或作廢的叫貨單，或草稿已有內容；點進去產生的空白草稿不算。商品頁填過這家的廠商品號也算。
  */
 const DRAFT_CONTENT = `(length(trim(o.note))>0 OR EXISTS(SELECT 1 FROM ordering_lines l WHERE l.order_id=o.id))`;
-const HISTORY = `EXISTS(SELECT 1 FROM ordering_orders o WHERE o.source_id=ordering_sources.id AND (o.status<>'DRAFT' OR ${DRAFT_CONTENT}))`;
+const HISTORY = `EXISTS(SELECT 1 FROM ordering_orders o WHERE o.source_id=ordering_sources.id AND (o.status<>'DRAFT' OR ${DRAFT_CONTENT}))
+  OR EXISTS(SELECT 1 FROM item_vendor_codes c WHERE c.source_id=ordering_sources.id)`;
 const DRAFTS = `EXISTS(SELECT 1 FROM ordering_orders o WHERE o.source_id=ordering_sources.id AND o.status='DRAFT' AND ${DRAFT_CONTENT})`;
 const WAITING = `EXISTS(SELECT 1 FROM ordering_orders o JOIN ordering_lines l ON l.order_id=o.id WHERE o.source_id=ordering_sources.id
   AND o.status='SENT' AND l.closed_as IS NULL
@@ -15,7 +16,7 @@ const WAITING = `EXISTS(SELECT 1 FROM ordering_orders o JOIN ordering_lines l ON
 const SOURCE_LIMIT = 100, NAME_LIMIT = 40;
 
 export async function supplierOrdering(db: D1Database, supplierId: number): Promise<SupplierOrdering | null> {
-  const row = await db.prepare(`SELECT id,is_active,conditions,${HISTORY} history FROM ordering_sources WHERE supplier_id=?`)
+  const row = await db.prepare(`SELECT id,is_active,conditions,(${HISTORY}) history FROM ordering_sources WHERE supplier_id=?`)
     .bind(supplierId).first<{ id: number; is_active: number; conditions: string; history: number }>();
   return row ? { sourceId: row.id, active: !!row.is_active, hasHistory: !!row.history, conditions: row.conditions } : null;
 }
@@ -54,11 +55,11 @@ export async function changeSupplierOrdering(db: D1Database, supplier: { id: num
   if (change === "remove") {
     // 判斷寫在刪除語句裡，同一時間有人寫草稿也不會誤刪。
     const results = await db.batch([
-      db.prepare(`DELETE FROM ordering_orders WHERE source_id=?1 AND NOT (SELECT ${HISTORY} FROM ordering_sources WHERE id=?1)`).bind(current.sourceId),
-      db.prepare("DELETE FROM ordering_sources WHERE id=?1 AND supplier_id=?2 AND NOT EXISTS(SELECT 1 FROM ordering_orders WHERE source_id=?1)").bind(current.sourceId, supplier.id),
+      db.prepare(`DELETE FROM ordering_orders WHERE source_id=?1 AND NOT (SELECT (${HISTORY}) FROM ordering_sources WHERE id=?1)`).bind(current.sourceId),
+      db.prepare("DELETE FROM ordering_sources WHERE id=?1 AND supplier_id=?2 AND NOT EXISTS(SELECT 1 FROM ordering_orders WHERE source_id=?1) AND NOT EXISTS(SELECT 1 FROM item_vendor_codes WHERE source_id=?1)").bind(current.sourceId, supplier.id),
       audit("supplier.ordering_removed"),
     ]);
-    return results[1].meta.changes === 1 ? null : refuse("已有叫貨紀錄，不能移除");
+    return results[1].meta.changes === 1 ? null : refuse("已有叫貨紀錄或商品的廠商品號，不能移除");
   }
   const stop = change === "stop";
   const [result] = await db.batch([

@@ -7,6 +7,7 @@ import type {
   ItemSearchQuery,
   ItemPriceHistoryRecord,
   ItemWebPlatform,
+  ItemVendorSource,
   UpdateItemWebsiteRequest,
 } from "../../../shared/item";
 import { apiRequest } from "../../api/client";
@@ -54,6 +55,10 @@ export function loadItemNumberHistory(itemId: number, limit = 100): Promise<read
 
 export function loadItemPlatforms():Promise<readonly ItemWebPlatform[]> {
  return apiRequest<readonly ItemWebPlatform[]>("/api/business/items/platforms",{method:"GET"});
+}
+/** 商品頁能選的廠商（使用中的叫貨來源）；按「修改」時才問。 */
+export function loadItemVendorSources():Promise<readonly ItemVendorSource[]> {
+ return apiRequest<readonly ItemVendorSource[]>("/api/business/items/vendor-sources",{method:"GET"});
 }
 export function loadItemPriceHistory(itemId:number):Promise<readonly ItemPriceHistoryRecord[]> {
  return apiRequest<readonly ItemPriceHistoryRecord[]>(`/api/business/items/${encodeURIComponent(String(itemId))}/price-history`,{method:"GET"});

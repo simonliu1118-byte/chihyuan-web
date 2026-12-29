@@ -25,7 +25,7 @@
 | `ordering_orders` | 一來源、一週期、一單據；`status` 僅存 `DRAFT/SENT/VOID`；`version` 用於樂觀鎖，`revision` 是送出後顯示版本 |
 | `ordering_lines` | 各品項與廠商欄位；非數字數量之 `quantity` 為 NULL；剩餘量可個別結掉 |
 | `ordering_receipts`、`ordering_receipt_lines` | 可一張叫貨單多次到貨、每次多列，一張 ERP 單對應到貨明細 |
-| `ordering_vendor_items` | 相同來源＋我方品號（或品名）之廠商欄位手動值記憶 |
+| `ordering_vendor_items` | 還沒建檔的新品（品號或品名）之廠商欄位記憶；商品已存在者在 `item_vendor_codes`（V0.35.7） |
 | `ordering_item_last_source` | 進貨輔助下次帶入同品號上次加入的來源 |
 | `ordering_revisions` | 送出後每次內容更新記載版本、時間、操作者與變更摘要 |
 | `ordering_user_preferences` | 依登入會員保存個人廠商頁籤順序，與共用來源排序分開 |
@@ -227,3 +227,4 @@
 - **品名找品號**（V0.35.6）：打品名時用商品頁同一份完整清單（`itemListStore`，點進品號／品名格才載入，五分鐘內不重複檢查）列出候選，不另外查資料庫；有叫貨權限就能讀 `GET /api/business/items/list*`（內容沒有成本與價格）。選了候選會把品號、品名一次存檔。候選選單是共用元件 `src/ui/CellSuggest.tsx`。
 - **手機品項視窗**（V0.35.6）：查看與編輯都用共用 `RecordSheet`（左欄名、右內容），輸入格用 `cy-sheet-input`，不另寫樣式。
 - **單位**（V0.35.6）：單位格可打可選；點進去才問 `GET /api/business/ordering/item-units`（基本單位＋單位換算），兩種以上才跳選單。數量確定輸入「3箱」時拆成 3 與箱，以數量裡的單位為準。單位只存在叫貨明細，不改商品；匯出與到貨沿用明細的單位，不換算。
+- **廠商品號記憶**（V0.35.7）：一律走 `worker/item/item-vendor-codes.ts`：品號找得到商品就讀寫 `item_vendor_codes`（商品頁「廠商品號」同一份），否則用 `ordering_vendor_items`（品號或品名）。只在確定輸入（`final`）時記；沒填的欄位沿用原值，清空單列不影響記憶。列上先填廠商資料、後填品號時，該品號還沒記過這家廠商就帶過去，已有就用商品的。商品填過的廠商不能移除，只能停止叫貨。
