@@ -112,3 +112,8 @@
     padding: 7px 12px;
   }
 }
+
+/* 品名輸入時的商品候選：浮在表格與手機底部視窗上面，品號、品名各一欄。 */
+.cy-item-suggest { position: fixed; inset: auto; margin: 0; padding: 0; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--cy-border-strong); border-radius: var(--cy-radius-md, 8px); background: var(--cy-surface); box-shadow: var(--cy-shadow-lg); }
+.cy-item-suggest .cy-entity-picker-option { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 8px; color: var(--cy-text); font-size: var(--cy-fs-sm); line-height: 1.5; }
+.cy-item-suggest .cy-item-suggest-code { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }

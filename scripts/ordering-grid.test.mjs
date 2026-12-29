@@ -533,3 +533,27 @@ test("delete waits for the confirmation; a cancelled confirmation leaves the row
   grid.click("刪除第1列");await tick(grid);assert.equal(deleted,0);assert.equal(rowOf().props["data-deleting"],undefined);
   answer=true;grid.click("刪除第1列");await tick(grid);await tick(grid);assert.equal(deleted,1);assert.equal(rowOf().props["data-deleting"],undefined);
 });
+
+test("typing 品名 offers items; picking one saves 品號 and 品名 together, on new and saved rows", async () => {
+  const items = [{ itemNo: "A1", name: "測試膠布" }, { itemNo: "A2", name: "測試膠帶" }], anchor = {};
+  const options = { suggestItems: text => text ? items.filter(item => item.name.includes(text)) : [] };
+  const type = (grid, row, value) => { grid.input(row, "itemName").props.onChange({ target: { value }, currentTarget: anchor }); grid.flush(); };
+  const popup = grid => grid.nodes.find(n => n.type?.name === "ItemNameSuggest");
+  const grid = mount("GENERAL", [], options);
+  type(grid, -1, "測試"); assert.equal(popup(grid).props.items.length, 2);
+  grid.press(-1, "itemName"); assert.equal(grid.commits.at(-1).patch.itemCode, "", "Enter 沒有選候選就照打的存");
+  const other = mount("GENERAL", [], options);
+  type(other, -1, "膠帶"); other.press(-1, "itemName", { key: "ArrowDown" }); assert.equal(popup(other).props.active, 0);
+  other.press(-1, "itemName");
+  assert.equal(other.commits.length, 1); assert.equal(other.commits[0].final, true);
+  assert.equal(other.commits[0].patch.itemCode, "A2"); assert.equal(other.commits[0].patch.itemName, "測試膠帶");
+  assert.deepEqual(other.focused, { row: -1, field: "vendorItemCode" }); assert.equal(popup(other), undefined);
+  const line = { id: 101, section: "", sortOrder: 1, itemCode: "OLD", itemName: "舊品名", vendorItemCode: "", vendorItemName: "", spec: "", quantityText: "7", unit: "", note: "" };
+  const saved = mount("GENERAL", [line], options);
+  type(saved, 101, "膠布"); popup(saved).props.onPick(items[0]); saved.flush();
+  assert.deepEqual(saved.commits.map(c => [c.patch, c.final]), [[{ itemCode: "A1", itemName: "測試膠布" }, true]]);
+  saved.input(101, "itemName").props.onBlur({ currentTarget: { value: "測試膠布" } }); saved.flush();
+  assert.equal(saved.commits.length, 1, "離開格子不重複儲存");
+  acknowledge(saved, 0); await tick(saved);
+  assert.deepEqual(saved.state, { dirty: false, saving: false, failed: false }); assert.equal(saved.input(101, "itemCode").props.value, "A1");
+});

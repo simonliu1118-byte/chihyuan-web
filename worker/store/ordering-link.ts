@@ -3,6 +3,7 @@
  * (store_order_ordering_links, migration 0113) and, when the 叫貨單 is sent, advances the 門市訂購 to 已叫貨.
  * Every write is one atomic D1 batch guarded by the 門市訂購 version and the draft version.
  */
+import { itemByCode } from "../item/item-by-code";
 import {AuditService} from "../audit/audit-service";
 import {displayCustomerName,type Honorific} from "../../shared/store";
 import {defaultSection,parseQuantity,pickDraft,vendorItemKey,type OrderingSourceKind} from "../../shared/ordering";
@@ -63,7 +64,7 @@ export async function addStoreOrderToOrdering(ctx:LinkContext,o:{id:number;versi
    const index=created.findIndex(c=>c.id===target.id);if(index>=0)created[index]=next;else touched.set(target.id,next);
    links.push({storeLineId:sl.id,lineId:target.id,quantity:sl.quantity});continue;
   }
-  const erp=code?await one<{item_name:string;unit:string}>(db,"SELECT item_name,unit FROM erp_sales_items WHERE item_code=? ORDER BY updated_at DESC,unit LIMIT 1",code):null;
+  const erp=await itemByCode(db,code);
   const key=vendorItemKey(code,name),memory=key?await one<{vendor_item_code:string;vendor_item_name:string}>(db,"SELECT vendor_item_code,vendor_item_name FROM ordering_vendor_items WHERE source_id=? AND key_type=? AND item_key=?",input.sourceId,key.type,key.key):null;
   const ownName=memory?.vendor_item_name??"",note=piece;
   sort+=10;

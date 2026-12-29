@@ -20,7 +20,7 @@ import { FieldValidationError } from "../validation/fields";
 import { identityClient, type IdentityRuntimeEnv } from "./auth-routes";
 import { failure, success } from "./response";
 
-type BusinessModule = "CUSTOMERS" | "ITEMS" | "DEFECTS";
+type BusinessModule = "CUSTOMERS" | "ITEMS" | "DEFECTS" | "ORDERING";
 
 type Guarded = { gate: ModuleGateSuccess } | { response: Response };
 
@@ -391,7 +391,10 @@ async function handleItems(
   url: URL,
 ): Promise<Response | null> {
   if (!url.pathname.startsWith("/api/business/items")) return null;
-  const guarded = await requireBusinessModule(request, env, requestId, "ITEMS");
+  let guarded = await requireBusinessModule(request, env, requestId, "ITEMS");
+  // 叫貨打品名要能選到商品：清單只有編號、名稱與分類，沒有成本與價格，有叫貨權限就能讀（使用者 2026-12-29）。
+  if (isGuardedResponse(guarded) && guarded.response.status === 403 && request.method === "GET" && /^\/api\/business\/items\/list(\/parts\/\d+)?$/.test(url.pathname))
+    guarded = await requireBusinessModule(request, env, requestId, "ORDERING");
   if (isGuardedResponse(guarded)) return guarded.response;
   const service = new ItemService(env.DB);
   const lookups = new BusinessLookupService(env.DB);

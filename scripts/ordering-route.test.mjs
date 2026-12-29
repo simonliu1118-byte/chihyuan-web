@@ -640,3 +640,18 @@ test("drafts/open returns a source's drafts and the draft to show in one request
   assert.deepEqual(open.body.data.order.lines,[]);
  }finally{sql.close()}
 });
+
+test("品號以商品資料為準；商品沒有的才用銷貨資料；沒建檔的品名照自己填的存",async()=>{
+ const {sql,call}=fixture();try{
+  const at="2026-12-29T00:00:00Z";
+  sql.prepare("INSERT INTO items(item_no,name,base_unit,created_at,updated_at) VALUES('CODE01','商品品名','盒',?,?)").run(at,at);
+  for(const [code,name] of [["CODE01","銷貨舊品名"],["CODE02","只有銷貨資料"]])sql.prepare("INSERT INTO erp_sales_items(item_code,item_name,unit,updated_at) VALUES(?,?,'箱',?)").run(code,name,at);
+  const sourceId=(await call("/sources")).body.data.find(x=>x.name==="永全").id;
+  let o=(await call("/orders","POST",{sourceId})).body.data;
+  const add=async line=>{const r=await call("/orders/"+o.id+"/lines","POST",{expectedVersion:o.version,line:{quantityText:"1",...line},final:true});assert.equal(r.status,200,JSON.stringify(r.body));o=r.body.data;return o.lines.find(l=>l.id===r.body.data.savedLineId)};
+  let line=await add({itemCode:"CODE01"});assert.deepEqual([line.itemName,line.unit],["商品品名","盒"]);
+  line=await add({itemCode:"CODE02"});assert.deepEqual([line.itemName,line.unit],["只有銷貨資料","箱"]);
+  line=await add({itemName:"還沒建檔的新品"});assert.deepEqual([line.itemCode,line.itemName],["","還沒建檔的新品"]);
+  assert.deepEqual((await call("/item?itemCode=CODE01")).body.data,{item_name:"商品品名",unit:"盒"});
+ }finally{sql.close()}
+});
