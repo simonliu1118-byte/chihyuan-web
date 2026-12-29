@@ -1,3 +1,4 @@
+import type { ErpBehindSync } from "../../../shared/erp-item-query";
 import type {
   CustomerItemOption,
   CustomerModuleLookups,
@@ -70,8 +71,8 @@ export function loadCustomerDetail(customerId: number): Promise<CustomerDetail> 
 }
 
 /** 單一客戶「立即更新」：回傳 ERP 查詢工作 id，用 loadErpItemQuery 輪詢（V0.34.29）。 */
-export function refreshCustomerFromErp(customerId: number): Promise<{ id: string }> {
-  return apiRequest<{ id: string }>(`/api/business/customers/${customerId}/erp-refresh`, { method: "POST" });
+export function refreshCustomerFromErp(customerId: number): Promise<{ id: string; behindSync: ErpBehindSync | null }> {
+  return apiRequest<{ id: string; behindSync: ErpBehindSync | null }>(`/api/business/customers/${customerId}/erp-refresh`, { method: "POST" });
 }
 
 export function checkCustomerTaxId(taxId: string, excludeCustomerId?: number): Promise<CustomerTaxIdCheckResult> {

@@ -2,9 +2,10 @@ import { checkModuleAccess } from "../auth/app-access";
 import { requireIdentity } from "../auth/guard";
 import { FinanceError } from "../finance/input";
 import { readDocumentKinds, saveDocumentKinds } from "../finance/document-kinds";
-import { clearPayableMarks, markPayables, readPayables } from "../finance/payables";
-import { readFinanceSync, readReceivables, startReceivableRefresh } from "../finance/erp-snapshots";
-import { actOnReceipt, createReceipt, editReceipt, listReceipts, optionalDay, readReceipt, readReceiptForm, receiptPhoto, searchBanks, searchBranches, searchCustomers, seenReceipt, type ReceiptViewer } from "../finance/receipts";
+import { clearPayableMarks, markPayables, readPayables, readSeparateSuppliers, saveSeparateSuppliers } from "../finance/payables";
+import { readFinanceSync, readReceivables, startFinanceRefresh } from "../finance/erp-snapshots";
+import { actOnReceipt, createReceipt, editReceipt, listReceipts, optionalDay, readReceipt, readReceiptForm, receiptBills, receiptPhoto, searchBanks, searchBranches, searchCustomers, seenReceipt, type ReceiptViewer } from "../finance/receipts";
+import { PAYABLE_AGENT_VERSION } from "../../shared/finance";
 import { identityClient, type IdentityRuntimeEnv } from "./auth-routes";
 import { readJsonObject, RequestInputError } from "./request";
 import { failure, success } from "./response";
@@ -31,7 +32,7 @@ export async function handleFinanceRoute(request: Request, env: Env, requestId: 
       const rest = path.slice("receivables".length);
       if (rest === "/refresh") {
         if (method !== "POST") return unsupported();
-        const started = await startReceivableRefresh(db, Date.now(), held.member.id);
+        const started = await startFinanceRefresh(db, "RECEIVABLE", Date.now(), held.member.id);
         if (started === "OFFLINE") return failure({ code: "ERP_AGENT_OFFLINE", message: "公司電腦的查詢程式沒有連線" }, requestId, 409);
         return success(await readFinanceSync(db, "RECEIVABLE"), requestId, { status: 202 });
       }
@@ -47,17 +48,25 @@ export async function handleFinanceRoute(request: Request, env: Env, requestId: 
       if (!held.allowed) return denied();
       if (path === "payables") {
         if (method !== "GET") return unsupported();
-        const [sync, rows] = await Promise.all([readFinanceSync(db, "PAYABLE"), readPayables(db)]);
-        return success({ sync, rows }, requestId);
+        const [sync, rows, separate] = await Promise.all([readFinanceSync(db, "PAYABLE"), readPayables(db), readSeparateSuppliers(db)]);
+        return success({ sync, rows, separate }, requestId);
       }
+      if (path === "payables/sync") return method === "GET" ? success(await readFinanceSync(db, "PAYABLE"), requestId) : unsupported();
       if (method !== "POST") return unsupported();
+      if (path === "payables/refresh") {
+        const started = await startFinanceRefresh(db, "PAYABLE", Date.now(), held.member.id);
+        if (started === "OFFLINE") return failure({ code: "ERP_AGENT_OFFLINE", message: "公司電腦的查詢程式沒有連線" }, requestId, 409);
+        if (started === "OUTDATED") return failure({ code: "ERP_AGENT_OUTDATED", message: `公司電腦的查詢程式要更新到 V${PAYABLE_AGENT_VERSION} 以上才能查應付帳款` }, requestId, 409);
+        return success(await readFinanceSync(db, "PAYABLE"), requestId, { status: 202 });
+      }
       const body = await readJsonObject(request, 400 * 1024), ctx = { actor: held.member.id, now, requestId };
+      if (path === "payables/separate") return success(await saveSeparateSuppliers(db, body, ctx), requestId);
       if (path === "payables/marks") await markPayables(db, body, ctx);
       else if (path === "payables/marks/clear") await clearPayableMarks(db, body, ctx);
       else return failure({ code: "NOT_FOUND", message: "找不到資料" }, requestId, 404);
       return success({ rows: await readPayables(db) }, requestId);
     }
-    // 財務設定（使用者 2026-12-29）：結帳單、收款單的單別，有對帳權限的人維護。
+    // 財務設定（使用者 2026-12-29）：收款單的單別，有對帳權限的人維護。
     if (path === "document-kinds") {
       const held = await access("FINANCE_RECONCILE");
       if (!held.allowed) return denied();
@@ -82,10 +91,12 @@ export async function handleFinanceRoute(request: Request, env: Env, requestId: 
       const id = await createReceipt(db, env.ITEM_FILES, await readReceiptForm(request), ctx);
       return success(await readReceipt(db, viewer, id), requestId, { status: 201 });
     }
-    const match = /^receipts\/(\d{1,15})(?:\/(actions|seen|photo))?$/.exec(path);
+    const match = /^receipts\/(\d{1,15})(?:\/(actions|seen|photo|bills))?$/.exec(path);
     if (!match) return failure({ code: "NOT_FOUND", message: "找不到資料" }, requestId, 404);
     const id = Number(match[1]);
     if (match[2] === "photo") return method === "GET" ? await receiptPhoto(db, env.ITEM_FILES, viewer, id) : unsupported();
+    // 對帳要看得到客戶的結帳單，所以有對帳權限就給，不另外要未收款權限。
+    if (match[2] === "bills") return !viewer.reconcile ? denied() : method === "GET" ? success(await receiptBills(db, viewer, id), requestId) : unsupported();
     if (match[2] === "seen") {
       if (method !== "POST") return unsupported();
       await seenReceipt(db, viewer, id);

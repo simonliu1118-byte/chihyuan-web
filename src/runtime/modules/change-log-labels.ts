@@ -1,4 +1,5 @@
 import { ERP_QUERY_TYPES, ERP_QUERY_TYPE_LABELS, type ErpQueryType } from "../../../shared/erp-item-query";
+import { moduleLabel, type CyWebModuleCode } from "../../../shared/modules";
 import { formatDate, formatDateTime, formatItem } from "../../ui/foundation/format";
 import { codeLabels, hiddenFields, moreFields, repairBefore, ruleNames, settingArea, shownIds, typeFields } from "./change-log-fields";
 import type { AuditEvent } from "../api/settings-audit-client";
@@ -8,7 +9,7 @@ const entityNames: Record<string,string> = {
   customer:"客戶",supplier:"供應商",customer_visit:"拜訪紀錄",customer_item_quote:"報價紀錄",customer_frequent_item:"常用商品",
   item:"商品",item_margin_rules:"平台費用與優惠",defect:"瑕疵",sales_work_order:"銷售工單",outsourcing_order:"代工單",
   outsourcing:"代工單",contractor:"協力廠商",contractor_price:"代工單價",bom_recipe:"材料清單",
-  work_log:"工作日誌",setting:"設定",item_category_group:"商品大類",customer_category:"客戶分類",customer_status:"客戶狀態",
+  work_log:"工作日誌",setting:"設定",item_category_group:"商品大類",erp_salesperson_code:"業務代號",customer_category:"客戶分類",customer_status:"客戶狀態",
   department:"部門",item_category:"商品分類",work_log_category:"工作類型",work_log_type:"日誌類型",
   work_log_platform:"日誌平台",work_log_scoring_row:"計分參考列",work_log_scoring_config:"計分門檻",
   module_access:"使用權",module_access_group:"權限群組",application_order:"系統排序",app_tag:"標籤",
@@ -26,12 +27,12 @@ const entityNames: Record<string,string> = {
 export const entityLabel = (type: string): string => entityNames[type] ?? "資料";
 export const actionLabels: Record<string,string> = {
   "finance_receipt.created":"新增收款通知","finance_receipt.updated":"修改收款通知","finance_receipt.remind":"提醒業務","finance_receipt.reply":"回覆會計",
-  "finance_receipt.reconcile":"收款對帳","finance_receipt.clear":"票據兌現","finance_receipt.bounce":"票據跳票","finance_receipt.represent":"票據重新提示","finance_receipt.close":"跳票結案",
+  "finance_receipt.reconcile":"收款對帳","finance_receipt.difference":"處理差額","finance_receipt.clear":"票據兌現","finance_receipt.bounce":"票據跳票","finance_receipt.represent":"票據重新提示","finance_receipt.close":"跳票結案",
   "finance_receipt.undo":"收款通知回上一步","finance_receipt.withdraw":"撤回收款通知",
   "finance_setting.updated":"修改財務設定",
   "item.erp_missing_kept":"ERP 查不到，保留商品","item.erp_missing_deleted":"標為 ERP 已刪除","item.erp_missing_restored":"復原誤標的 ERP 已刪除","customer.erp_missing_kept":"ERP 查不到，保留客戶","customer.erp_missing_deleted":"標為 ERP 已刪除",
   "supplier.erp_missing_kept":"ERP 查不到，保留供應商","supplier.erp_missing_deleted":"標為 ERP 已刪除",
-  "finance_payable.taipei_paid":"標記台北代付","finance_payable.planned":"標記付款方式","finance_payable.unmarked":"取消付款標記",
+  "finance_payable.taipei_paid":"標記台北代付","finance_payable.reconciled":"標記已對帳","finance_payable.paid":"標記已付款","finance_payable.unmarked":"取消標記",
   "store_equipment.created":"新增出機紀錄","store_equipment.updated":"修改出機紀錄","store_maintenance.updated":"修改維護紀錄",
   "store_monthly.settings_updated":"修改月度待辦設定","store_order.auto_ordered":"叫貨單送出自動登記已叫貨","store_order.ordering_linked":"門市訂購加入叫貨單","store_order.ordering_unlinked":"門市訂購移出叫貨單","store_repair.print_settings_updated":"修改維修單列印設定",
   "store_monthly.cell_updated":"修改月度待辦辦理紀錄",
@@ -75,6 +76,7 @@ export const actionLabels: Record<string,string> = {
   "customer.quote.corrected":"修正報價紀錄","customer.frequent_item.created":"加入常用商品",
   "customer.frequent_item.deleted":"移除常用商品",
   "item_category_group.renamed":"修改商品大類名稱",
+  "erp_salesperson_code.updated":"修改業務代號對應",
   "item.created":"新增商品","item.updated":"修改商品","item.deleted":"刪除商品",
   "item_margin_rules.changed":"調整平台費用與優惠",
   "item.number.changed":"更改品號","item.price.changed":"調整商品價格","item.photos_changed":"調整商品照片","item.vendor_codes_changed":"調整廠商品號",
@@ -280,8 +282,23 @@ function erpQuerySentence(event: AuditEvent): string {
       ? "失敗" : "成功";
   return `查詢 ERP ${kind}「${safeQuery}」：${status}`;
 }
+/** 照片異動只列真的有變的（使用者 2026-12-30）；紀錄只存改後的張數，改前由新增、移除推回去。 */
+function photoChanges(event:AuditEvent) {
+  const after=event.after??{},n=(key:string)=>Number(after[key]??0),count=n("count"),old=count-n("added")+n("removed");
+  return [
+    ...(old!==count?[{key:"count",label:"照片張數",before:String(old),after:String(count)}]:[]),
+    ...(n("replaced")?[{key:"replaced",label:"更換照片",before:"—",after:n("replaced")+" 張"}]:[]),
+    ...(after.reordered?[{key:"reordered",label:"照片順序",before:"—",after:"已調整"}]:[]),
+  ];
+}
 export function auditChanges(event:AuditEvent, lookups:FieldLookup={}):
   {key:string;label:string;before:string;after:string}[] {
+  if(event.action==="item.photos_changed") return photoChanges(event);
+  // 使用權寫出是哪個功能（使用者 2026-12-30）；功能代碼在 entityKey「帳號:代碼」，舊紀錄也有。
+  if(event.action==="module_access.updated"&&event.after) {
+    const code=event.entityKey.split(":").pop()??"",state=(row:Record<string,unknown>|null)=>row?.enabled?"開放":"未開放";
+    return [{key:"enabled",label:moduleLabel(code as CyWebModuleCode),before:state(event.before),after:state(event.after)}];
+  }
   // Events without a before/after pair keep what they did in metadata; only its named fields are shown.
   const loose=!event.before&&!event.after?event.metadata??{}:{};
   const b=event.after??loose;

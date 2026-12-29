@@ -9,6 +9,7 @@
 - **V0.34.50 起（使用者 2026-12-29）**：客戶、供應商頁籤已收掉。`SALES` 由客戶頁「銷貨銷退單」送出（`ERP_CUSTOMER_QUERY`「客戶－銷貨銷退單」，需 `CUSTOMERS`）；`PURCHASES` 由供應商頁「進貨退貨單」送出（`ERP_SUPPLIER_QUERY`「供應商－進貨退貨單」，需 `ORDERING`）。代碼沿用。查詢結果照原規則只暫存 5 分鐘，單據不存進資料庫。`CUSTOMER_NAME` 另開放給 `ERP_RECEIVABLE_QUERY`（未收款用名稱找客戶）。進貨輔助只需 `ERP_ITEM_QUERY`。以下頁籤與前置權限的敘述以本項為準。
 - **V0.35.0 起（使用者 2026-12-29）**：未收款頁籤也收掉，頁面只剩商品。`RECEIVABLE`／`ALL` 由財務模組排程與「立即更新」送出，完成時整份存入 `finance_receivables`（`FINANCE_MODULE_CONTRACT.md`）；Agent 不用改。
 - **頁面（V0.35.2）**：「ERP 查詢」（`#erp-item-query`，只剩商品）已從目錄隱藏，之後移除。連線狀態、暫停、關閉、排程佇列與連線憑證在「帳號與系統」的「ERP 連線」頁籤（`ErpConnectionPanel`），只有 ADMIN／SUPER_ADMIN 看得到。`agent-status`、`agent-control`、`queue` 三個 API 開放給任一 ERP 權限的成員，以及 ADMIN／SUPER_ADMIN。查詢失敗後是否強制關閉由 App 層的 `ErpFailedPrompt` 詢問。
+- **V0.35.10 起（使用者 2026-12-30）**：新類型 `PAYABLE`（ACPR12 未結案應付明細表，查詢程式 V1.4.10），只由財務模組排程與「立即同步」建立，claim 只有 `id`。complete 帶 `payables:[{supplierNo,supplierName,date,payableNo,invoiceNo,tax,unpaid,vouchers:[[號碼,日期,未稅,稅額]]}]`、`total`、`truncated`，金額是數字；最多 3,000 張、900 KiB，逾時 600 秒。結果直接存入 `finance_payables`，查詢紀錄只留張數。
 - **頁面（V0.35.2 以前）**：導覽只有「ERP 查詢」（route `erp-item-query`）。類別依權限顯示：商品 `ERP_ITEM_QUERY`、客戶 `ERP_CUSTOMER_QUERY`、供應商 `ERP_SUPPLIER_QUERY`、進貨輔助 `ERP_RESTOCK_ASSIST`（需同時有商品與客戶查詢權限）、未收款 `ERP_RECEIVABLE_QUERY`；類別列右側「排程佇列」按鈕打開右側欄（V0.9.43 起不遮住頁面）。標準進價另需 `ERP_ITEM_COST`。舊連結 `#restock-assist` 轉到 ERP 查詢。
 - **查詢類型**：`ITEM_NO`、`ITEM_NAME`、`CUSTOMER_NO`、`CUSTOMER_NAME`、`SALES`、`SUPPLIER_NO`、`SUPPLIER_NAME`、`PURCHASES`、`RECEIVABLE`、`ORDER`、`RESTOCK`（權限對照見 `MODULES_FOR_TYPE`）。另有網站排程或系統建立、使用者不能自行送出的類型：`STOCKTAKE_SYNC`、`STOCKTAKE_WRITE`（盤點）、`ITEM_SYNC`（V0.33.0 商品單頭全量／增量同步）、`OFFICIAL_DOWNLOAD`（V0.33.20 官方檔案代下載）；`ITEM_DETAIL_SYNC`（庫別輪替）是網站內部的同步種類，送給 Agent 的是一般 `ITEM_NO` 查詢。
 - **佇列**：每位成員最多 3 筆 QUEUED／RUNNING；Agent 一次執行一筆，依送入時間領取；ERP 暫停時可加入佇列，暫停結束後才領取（V0.9.43）。排隊工作在 Agent 連線或執行中時等待，Agent 離線（無 RUNNING、60 秒內無 claim）且建立超過 120 秒才 `EXPIRED`，最長 60 分鐘。
@@ -62,7 +63,7 @@ CYapps `apps/CYERPAutoQuery/ItemFieldCatalog.cs`：
 | Progress | 既有 `/progress`，`{stage:"STOCK",done:0,total:1}`，完成時 `done:1`。 |
 | Complete | `{outcome,codeFrom,codeTo,fields:[],warehouses:[],items:[{fields:[{name,value}]}],total,truncated,elapsedMs,agentVersion}`。照原工作回傳起訖或 `codes`。單頭欄名用 `ERP_ITEM_FIELDS`，品號依不分大小寫順序排列。範圍每頁最多 500 筆，完整回應上限 6 MiB。 |
 | 接續 | `truncated:true` 時用最後一筆品號作為下一次含頭起點，原本重複的邊界筆略過。只在最後一頁完整結束後才套用缺漏停用。無法可靠前進時整次記為失敗，先前已提交的更新保留。 |
-| 庫別輪替 | 網站排程叫做 `ITEM_DETAIL_SYNC`，Agent 收到相同的 `ITEM_NO` 查詢，每次處理一個品號。網站把背景工作排在同一佇列的使用者查詢之後。 |
+| 庫別輪替 | 網站排程叫做 `ITEM_DETAIL_SYNC`，Agent 收到相同的 `ITEM_NO` 查詢，每次處理一個品號。網站把背景工作排在同一佇列的使用者查詢之後。 V0.35.11 起，已經開跑的全量同步（商品、客戶、供應商）後續各頁排在使用者查詢之前，使用者查詢最多等 3 小時；只重查與庫別輪替不變。 |
 | 商品立即更新 | 瀏覽器以 `POST /api/erp/item-queries` 傳 `{queryType:"ITEM_NO",itemNo,refreshItemMaster:true}`。需商品權限、限已建檔品號，完成時由商品 API 讀取有權限的欄位。這種工作的查詢回應只提供狀態以供輪詢。一般 ERP 即時查詢入口維持原結果與授權，成功時也回寫有回傳的商品欄位。 V0.34.48 起可帶 `includeHistory` 與期間（商品頁「歷史異動」），回應只多帶 `history`，主檔與批號庫存照樣回寫。 |
 
 **庫別輪替遇 ERP 卡住時的重試（V0.33.7，V0.33.9 改為 3 次）：** Agent 回報 FAILED 且 `errorCode` 為 `ERP_STATE`（「ERP 畫面狀態不符」）時，該品號不算失敗，網站以 `not_before`＝現在＋10 分鐘重新排同一筆 `ITEM_NO` 工作；同一品號連同第一次共試 3 次（`ITEM_DETAIL_STUCK_ATTEMPTS`），第 3 次仍失敗就停止本次輪替並把該次紀錄標示失敗。Agent V1.4.3 起，單身沒有任何庫別時回傳空的 `warehouses`，網站視為該品號已檢查完成（更新檢查時間，不當失敗）。重試工作排在使用者查詢之後（`idx_erp_query_priority`）。

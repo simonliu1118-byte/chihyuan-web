@@ -1,3 +1,4 @@
+import { ERP_QUEUE_WAIT_MS } from "../erp/full-sync-first";
 import { foundAgainStatement } from "../item/erp-missing";
 import { SYNC_UNREADABLE, retryRead, untrustedRead } from "../item/erp-sync-retry";
 import { vendorNameStatement } from "./supplier-ordering";
@@ -257,7 +258,7 @@ export async function queueSupplierRefresh(db: D1Database, supplierId: number, o
   const waiting = await db.prepare(`SELECT id FROM erp_item_queries WHERE query_type='SUPPLIER_SYNC' AND item_sync_run_id IS NULL
     AND owner_member_id=? AND keyword=? AND status IN ('QUEUED','RUNNING') LIMIT 1`).bind(owner, keyword).first<{id: string}>();
   if (waiting) return { id: waiting.id };
-  const id = crypto.randomUUID(), expires = new Date(Date.parse(now)+10*60000).toISOString();
+  const id = crypto.randomUUID(), expires = new Date(Date.parse(now)+ERP_QUEUE_WAIT_MS).toISOString();
   await db.prepare(`INSERT INTO erp_item_queries(id,owner_member_id,item_no,query_type,keyword,status,created_at,expires_at,item_sync_run_id)
     VALUES(?,?,?,'SUPPLIER_SYNC',?,'QUEUED',?,?,NULL)`).bind(id, owner, supplier.supplier_no, keyword, now, expires).run();
   return { id };

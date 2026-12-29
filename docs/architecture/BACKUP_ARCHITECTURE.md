@@ -412,6 +412,10 @@ V0.35.4（0126）：`CURRENT_MIGRATION` 為 `0126_erp_missing_reviews_finance_se
 
 V0.35.3（0125）：`CURRENT_MIGRATION` 為 `0125_receipt_bank_branch`；收款通知多銀行代碼、分行，`hr_bank_directory_lists` 可重建、列在 `EPHEMERAL_TABLES`。
 
+V0.35.10（0129）：`CURRENT_MIGRATION` 為 `0129_finance_settlement`；收款通知多結帳單與差額，財務設定多分開列的廠商。0124～0128 的備份沒有這些欄位，還原後為預設值；舊標記 `PLANNED` 從未在正式站使用。
+
+V0.35.11（0130）：`CURRENT_MIGRATION` 為 `0130_customer_erp_codes`；`regions` 種子少一筆（23 `CYX`），新增納入備份的 `erp_salesperson_codes`。0130 之前的備份沒有這張表，還原後是空的；備份裡沒有客戶使用的 `CYX` 一併移除。
+
 V0.35.0（0124）：`CURRENT_MIGRATION` 為 `0124_finance`。`finance_erp_snapshots`、`finance_receivables`、`finance_payables` 是 ERP 複本，列在 `EPHEMERAL_TABLES`；標記、收款通知與往來紀錄納入備份。通知照片在 R2，不在備份內。
 
 V0.34.43（0122）：`CURRENT_MIGRATION` 為 `0122_ordering_source_supplier`；`ordering_sources` 多 `supplier_id`，舊備份還原後為空。

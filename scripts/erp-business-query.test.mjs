@@ -151,6 +151,27 @@ test("RECEIVABLE checks scope, code and bill ownership", async () => {
   } finally { sql.close(); }
 });
 
+test("PAYABLE is only queued by 財務, stores every 應付憑單 and leaves no copy on the query", async () => {
+  const { sql, user, agent } = fixture("SUPER_ADMIN");
+  try {
+    assert.equal((await user.create({ queryType: "PAYABLE" })).status, 403);
+    const queue = id => sql.prepare("INSERT INTO erp_item_queries(id,item_no,query_type,receivable_scope,status,created_at,expires_at) VALUES(?,'ALL','PAYABLE','ALL','QUEUED',?,?)").run(id, new Date().toISOString(), new Date(Date.now() + 3600000).toISOString());
+    const [first, second] = ["00000000-0000-4000-8000-0000000000a1", "00000000-0000-4000-8000-0000000000a2"];
+    queue(first); assert.equal((await agent.claim(ALL_TYPES)).body.data.job, null, "舊版查詢程式領不到");
+    const job = (await agent.claim([...ALL_TYPES, "PAYABLE"])).body.data.job; assert.deepEqual([job.id, job.queryType], [first, "PAYABLE"]);
+    const row = { supplierNo: "V1", supplierName: "假廠商", date: "2026-01-05", payableNo: "904A-20260105001", invoiceNo: "", tax: 5, unpaid: 105.5, vouchers: [["905A-20260101001", "2026-01-01", 100.5, 5]] };
+    const base = { outcome: "FOUND", total: 1, truncated: false };
+    assert.equal((await agent.complete(first, { ...base, total: 2, payables: [row, row] })).status, 400, "單號重複");
+    assert.equal((await agent.complete(first, { ...base, payables: [{ ...row, unpaid: "105" }] })).status, 400);
+    assert.equal((await agent.complete(first, { ...base, payables: [row] })).status, 200);
+    assert.deepEqual({ ...sql.prepare("SELECT supplier_no,amount,tax FROM finance_payables").get() }, { supplier_no: "V1", amount: 105.5, tax: 5 });
+    assert.equal(sql.prepare("SELECT result_json FROM erp_item_queries WHERE id=?").get(first).result_json, null);
+    queue(second); await agent.claim(["PAYABLE"]);
+    assert.equal((await agent.complete(second, { outcome: "FAILED", errorCode: "ERP_STATE" })).status, 200);
+    assert.equal(sql.prepare("SELECT COUNT(*) n FROM finance_payables").get().n, 1); assert.ok(sql.prepare("SELECT error_message m FROM finance_erp_snapshots WHERE kind='PAYABLE'").get().m);
+  } finally { sql.close(); }
+});
+
 test("未收款 finds its customer by name with its own grant only", async () => {
   const { sql, user, grant } = fixture();
   try {
@@ -725,5 +746,56 @@ test("OFFICIAL_DOWNLOAD cannot be sent by a member and stays out of the member q
     assert.deepEqual((await user.queue()).body.data.jobs, []);
     assert.equal((await agent.claim(ALL_TYPES)).body.data.job, null, "an Agent that does not list the type is not given it");
     assert.equal((await agent.claim([...ALL_TYPES, "OFFICIAL_DOWNLOAD"])).body.data.job.url, "https://info.nhi.gov.tw/x");
+  } finally { sql.close(); }
+});
+
+test("V0.35.11 手動查詢排在正在跑的全量同步後面，寫出預計時間；還沒開跑的全量、只重查、輪替仍讓手動先做", async () => {
+  const { sql, user, agent, grant, housekeeping } = fixture();
+  try {
+    grant("ERP_ITEM_QUERY");
+    const types = [...ALL_TYPES, "ITEM_SYNC"], ago = minutes => new Date(Date.now() - minutes * 60000).toISOString();
+    const run = (id, kind, status, started, completed, work = null) => sql.prepare(`INSERT INTO item_erp_sync_runs(id,kind,trigger_type,started_at,completed_at,status,work_json)
+      VALUES(?,?,'scheduled',?,?,?,?)`).run(id, kind, started, completed, status, work);
+    const page = (n, runId, status, type = "ITEM_SYNC") => { const id = `00000000-0000-4000-8000-00000000000${n}`;
+      sql.prepare(`INSERT INTO erp_item_queries(id,item_no,query_type,keyword,status,created_at,expires_at,item_sync_run_id) VALUES(?,'0',?,?,?,?,?,?)`)
+        .run(id, type, type === "ITEM_SYNC" ? JSON.stringify({ codeFrom: "0", codeTo: "Z" }) : null, status, new Date().toISOString(), new Date(Date.now() + 3600000).toISOString(), runId); return id; };
+    const claim = async () => (await agent.claim(types)).body.data.job?.id;
+    const free = id => sql.prepare("UPDATE erp_item_queries SET status='DONE' WHERE id=?").run(id);
+    run("old", "ITEM_SYNC", "succeeded", ago(1500), ago(1480));
+    run("full", "ITEM_SYNC", "running", ago(5), null);
+    // 還沒開跑：手動的先做，不寫排在後面。
+    const first = page(1, "full", "QUEUED");
+    const before = (await user.create({ queryType: "ITEM_NO", itemNo: "X0001" })).body.data;
+    assert.equal(before.behindSync, null);
+    assert.equal(await claim(), before.id); free(before.id);
+    // 開跑後：下一頁先做，手動的等到整個同步結束。
+    assert.equal(await claim(), first);
+    const manual = await user.create({ queryType: "ITEM_NO", itemNo: "X0002" });
+    assert.equal(manual.status, 202);
+    const { behindSync, id } = manual.body.data;
+    assert.equal(behindSync.label, "商品全量同步");
+    // 上次跑 20 分鐘，這次 5 分鐘前開始，約 15 分鐘後結束。
+    const wait = (Date.parse(behindSync.until) - Date.now()) / 60000;
+    assert.ok(wait > 14 && wait < 16, String(wait));
+    assert.deepEqual((await user.load(id)).body.data.behindSync.label, "商品全量同步");
+    assert.ok(Date.parse(sql.prepare("SELECT expires_at e FROM erp_item_queries WHERE id=?").get(id).e) > Date.now() + 2.9 * 3600000);
+    free(first);
+    const second = page(2, "full", "QUEUED");
+    const jobs = (await user.queue()).body.data.jobs;
+    assert.deepEqual(jobs.map(job => job.id), [second, id]);
+    assert.ok(Date.parse(jobs[1].estimatedDoneAt) >= Date.parse(behindSync.until));
+    assert.equal(await claim(), second);
+    // 換頁的空檔排程檢查也不會讓手動的過期。
+    await housekeeping();
+    assert.equal((await user.load(id)).body.data.status, "QUEUED");
+    free(second);
+    sql.prepare("UPDATE item_erp_sync_runs SET status='succeeded',completed_at=? WHERE id='full'").run(new Date().toISOString());
+    assert.equal((await user.load(id)).body.data.behindSync, null);
+    // 只重查查不到的、庫別輪替跑到一半：手動的先做。
+    run("recheck", "ITEM_SYNC", "running", ago(1), null, '{"recheck":true}');
+    page(3, "recheck", "DONE"); page(4, "recheck", "QUEUED");
+    run("rotate", "ITEM_DETAIL_SYNC", "running", ago(1), null, '["X0009"]');
+    page(5, "rotate", "DONE", "ITEM_NO"); page(6, "rotate", "QUEUED", "ITEM_NO");
+    assert.equal(await claim(), id);
   } finally { sql.close(); }
 });

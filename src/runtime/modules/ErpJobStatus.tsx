@@ -1,4 +1,5 @@
 import { formatDate } from "../../ui/foundation/format";
+import { behindSyncText } from "../../../shared/erp-item-query";
 import type { ErpField, ErpQueryResult, ErpQueryStatus, ErpQueryType } from "../../../shared/erp-item-query";
 
 const statusLabel: Record<ErpQueryStatus, string> = {
@@ -9,7 +10,7 @@ const subject: Record<ErpQueryType, string> = {
   ITEM_NO: "品號", ITEM_NAME: "品名關鍵字", CUSTOMER_NO: "客戶代號", CUSTOMER_NAME: "客戶名稱關鍵字",
   SUPPLIER_NO: "廠商代號", SUPPLIER_NAME: "廠商名稱關鍵字", PURCHASES: "廠商代號",
   SALES: "客戶代號", RECEIVABLE: "範圍", ORDER: "單號", RESTOCK: "單據日期", STOCKTAKE_SYNC: "盤點單", STOCKTAKE_WRITE: "底稿",
-  ITEM_SYNC: "全部品號", CUSTOMER_SYNC: "全部客戶", SUPPLIER_SYNC: "全部供應商", OFFICIAL_DOWNLOAD: "官方檔案",
+  ITEM_SYNC: "全部品號", CUSTOMER_SYNC: "全部客戶", SUPPLIER_SYNC: "全部供應商", PAYABLE: "範圍", OFFICIAL_DOWNLOAD: "官方檔案",
 };
 const notFound: Record<ErpQueryType, string> = {
   ITEM_NO: "找不到此品號。", ITEM_NAME: "沒有符合的品名。", CUSTOMER_NO: "找不到此客戶代號。",
@@ -17,7 +18,7 @@ const notFound: Record<ErpQueryType, string> = {
   SALES: "此期間沒有銷貨單或銷退單。", RECEIVABLE: "沒有未收款。", ORDER: "ERP 查無此單號。",
   RESTOCK: "此期間沒有銷貨單或銷退單。",
   STOCKTAKE_SYNC: "沒有新盤點單。", STOCKTAKE_WRITE: "沒有需要寫回的列。",
-  ITEM_SYNC: "沒有品號。", CUSTOMER_SYNC: "沒有客戶。", SUPPLIER_SYNC: "沒有供應商。", OFFICIAL_DOWNLOAD: "沒有檔案。",
+  ITEM_SYNC: "沒有品號。", CUSTOMER_SYNC: "沒有客戶。", SUPPLIER_SYNC: "沒有供應商。", PAYABLE: "沒有應付帳款。", OFFICIAL_DOWNLOAD: "沒有檔案。",
 };
 function describe(result: ErpQueryResult): string {
   if (result.queryType === "RECEIVABLE")
@@ -48,7 +49,7 @@ export function ErpJobStatus({ result }: { result: ErpQueryResult }) {
     {result.status === "QUEUED" && <p className="cy-erp-waiting"><span className="cy-loading-spinner" aria-hidden="true" />
       {result.notBefore && Date.parse(result.notBefore) > Date.now()
         ? `ERP 暫停中，已加入查詢佇列，${new Date(result.notBefore).toLocaleTimeString("zh-TW", { hour: "2-digit", minute: "2-digit", hour12: false })} 暫停結束後自動查詢。`
-        : "已加入查詢佇列，等待公司電腦處理。"}</p>}
+        : result.behindSync ? behindSyncText(result.behindSync) : "已加入查詢佇列，等待公司電腦處理。"}</p>}
     {result.status === "RUNNING" && <p className="cy-erp-waiting"><span className="cy-loading-spinner" aria-hidden="true" />{result.queryType === "STOCKTAKE_WRITE" && result.progress?.stage === "STOCK"
       ? `已寫入 ${result.progress.done} / ${result.progress.total} 列。`
       : result.queryType === "STOCKTAKE_WRITE" ? "正在寫回並核對 ERP 庫存。"
@@ -57,7 +58,7 @@ export function ErpJobStatus({ result }: { result: ErpQueryResult }) {
       : ["SALES", "PURCHASES", "RECEIVABLE", "ORDER"].includes(result.queryType)
       ? "正在產生 ERP 報表並轉出，可能需要一到數分鐘。" : "正在查詢 ERP。"}</p>}
     {result.errorMessage && <p className="cy-notice cy-notice-danger">{result.errorMessage}</p>}
-    {result.status === "EXPIRED" && <p>排隊超過兩分鐘，請重新送出查詢。</p>}
+    {result.status === "EXPIRED" && <p>等不到公司電腦處理，請重新送出查詢。</p>}
     {result.status === "NOT_FOUND" && <p>{notFound[result.queryType]}</p>}
     {result.status === "DONE" && result.resultCleared && <p>結果已清除，請重新查詢。</p>}
   </>;

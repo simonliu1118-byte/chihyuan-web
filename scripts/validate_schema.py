@@ -117,6 +117,7 @@ EXPECTED_TABLES = {
     "supplier_erp_sync_pages",
     "item_name_tags",
     "item_category_groups",
+    "erp_salesperson_codes",
     "list_snapshots",
     "finance_erp_snapshots",
     "finance_receivables",

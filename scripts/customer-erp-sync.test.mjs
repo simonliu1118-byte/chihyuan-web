@@ -47,15 +47,14 @@ const row = (f,no)=>f.sql.prepare("SELECT * FROM customers WHERE customer_no=?")
 
 test("欄位解析：103 欄全到、空值不存、客戶描述保留換行；缺欄或未知欄整批不收",()=>{
   assert.equal(code.ERP_CUSTOMER_SYNC_FIELDS.length,103);
-  const profile=code.parseErpCustomerProfile(customer("T00001",{客戶描述:" 第一行\r\n第二行 ",通路別:"KHH"}));
+  const profile=code.parseErpCustomerProfile(customer("T00001",{客戶描述:" 第一行\r\n第二行 ",通路別:"34"}));
   assert.equal(profile.fields.客戶描述,"第一行\n第二行");
   assert.equal(profile.fields.TEL_NO,undefined);
   assert.equal(code.customerRegionCode(profile),"KHH");
-  assert.equal(code.salespersonEmployeeNo({version:1,fields:{業務人員:"CY0002"}}),"3002");
-  // V0.34.29：一個通路別對一個地區；CYI＝嘉義縣/市、E＝網路、INT＝國際（0117 另加的地區）。
-  assert.equal(code.customerRegionCode({version:1,fields:{通路別:"CYI","登記地址(一)":"600 嘉義市東區"}}),"CYX");
-  assert.equal(code.customerRegionCode({version:1,fields:{通路別:"E"}}),"NET");
-  assert.equal(code.customerRegionCode({version:1,fields:{通路別:"int"}}),"INTL");
+  // V0.35.11：只認數字代號，舊的英文代號已全部換掉。
+  assert.equal(code.customerRegionCode({version:1,fields:{通路別:"91"}}),"NET");
+  assert.equal(code.customerRegionCode({version:1,fields:{通路別:"92"}}),"INTL");
+  for(const old of ["CYI","KHH","E","INT"])assert.equal(code.customerRegionCode({version:1,fields:{通路別:old}}),null,old);
   assert.equal(code.customerRegionCode({version:1,fields:{通路別:"ZZZ"}}),null);
   // 數字代號（2026-12-27）：22 縣市各一碼，加網路、國際；嘉義市與嘉義縣分開。
   const numeric=Object.entries(code.ERP_CHANNEL_REGION).filter(([erp])=>/^\d\d$/.test(erp));
@@ -79,10 +78,10 @@ test("分頁全量：新增、同代號網站客戶併入、只改有變動的�
     const a=await f.claim();
     assert.equal(a.queryType,"CUSTOMER_SYNC");
     assert.equal(a.codeFrom,"0");
-    assert.equal((await f.page(a,[customer("T00001",{型態別:"AC1",型態簡稱:"中醫診所",通路別:"KHH",業務人員:"CY0001"})],true)).data.status,"DONE");
+    assert.equal((await f.page(a,[customer("T00001",{型態別:"AC1",型態簡稱:"中醫診所",通路別:"34",業務人員:"SA01"})],true)).data.status,"DONE");
     const b=await f.claim();
     assert.equal(b.codeFrom,"T00001");
-    assert.equal((await f.page(b,[customer("T00001",{型態別:"AC1",型態簡稱:"中醫診所",通路別:"KHH",業務人員:"CY0001"}),customer("T00002",{客戶描述:"多行\n描述"})])).data.status,"DONE");
+    assert.equal((await f.page(b,[customer("T00001",{型態別:"AC1",型態簡稱:"中醫診所",通路別:"34",業務人員:"SA01"}),customer("T00002",{客戶描述:"多行\n描述"})])).data.status,"DONE");
     const run=f.sql.prepare("SELECT * FROM customer_erp_sync_runs").get();
     assert.deepEqual([run.status,run.read_count,run.added_count,run.updated_count],["succeeded",2,1,1]);
     const merged=row(f,"T00001");
@@ -98,7 +97,7 @@ test("分頁全量：新增、同代號網站客戶併入、只改有變動的�
     // Same data again: nothing is written.
     const before=f.sql.prepare("SELECT * FROM customers ORDER BY id").all();
     await f.customers("/erp-sync","POST");
-    await f.page(await f.claim(),[customer("T00001",{型態別:"AC1",型態簡稱:"中醫診所",通路別:"KHH",業務人員:"CY0001"}),customer("T00002",{客戶描述:"多行\n描述"})]);
+    await f.page(await f.claim(),[customer("T00001",{型態別:"AC1",型態簡稱:"中醫診所",通路別:"34",業務人員:"SA01"}),customer("T00002",{客戶描述:"多行\n描述"})]);
     assert.deepEqual(f.sql.prepare("SELECT * FROM customers ORDER BY id").all(),before);
     assert.deepEqual(f.sql.prepare("PRAGMA foreign_key_check").all(),[]);
   }finally{f.sql.close()}
@@ -193,7 +192,7 @@ test("ERP 客戶：ERP 來的欄位網站不能改，網站欄位可以改；客
   const f=setup();
   try{
     await f.customers("/erp-sync","POST");
-    await f.page(await f.claim(),[customer("T00001",{統一編號:"1234",型態別:"AC1",通路別:"KHH"})]);
+    await f.page(await f.claim(),[customer("T00001",{統一編號:"1234",型態別:"AC1",通路別:"34"})]);
     const id=row(f,"T00001").id;
     const status=f.sql.prepare("SELECT id FROM customer_statuses WHERE code='S02'").get().id;
     const other=f.sql.prepare("SELECT id FROM regions WHERE code='TPE'").get().id;
@@ -245,11 +244,11 @@ test("V0.34.29 分類、地區、負責業務一律照 ERP：ERP 空白網站也
     // A site customer with its own 分類／地區 gets the ERP code; ERP leaves those fields empty.
     f.sql.prepare("INSERT INTO customers(customer_no,short_name,customer_category_id,region_id,created_at,updated_at) VALUES('T00001','網站',?2,?3,?1,?1)").run(at,ac1,tpe);
     await f.customers("/erp-sync","POST");
-    await f.page(await f.claim(),[customer("T00001"),customer("T00002",{通路別:"E",業務人員:"WEB02"}),customer("T00003",{通路別:"CYI",業務人員:"CY0002"})]);
+    await f.page(await f.claim(),[customer("T00001"),customer("T00002",{通路別:"91",業務人員:"WEB02"}),customer("T00003",{通路別:"31",業務人員:"SA02"})]);
     const a=row(f,"T00001"), b=row(f,"T00002");
     assert.deepEqual([a.customer_category_id,a.region_id,a.owner_employee_id],[null,null,null]);
     assert.equal(b.region_id,f.sql.prepare("SELECT id FROM regions WHERE code='NET'").get().id);
-    assert.equal(row(f,"T00003").region_id,f.sql.prepare("SELECT id FROM regions WHERE code='CYX'").get().id);
+    assert.equal(row(f,"T00003").region_id,f.sql.prepare("SELECT id FROM regions WHERE code='CYI'").get().id);
     assert.equal(b.owner_employee_id,null);
     // Locked even while empty: the site cannot fill 分類／地區／負責業務 for an ERP customer.
     const status=f.sql.prepare("SELECT id FROM customer_statuses WHERE code='S01'").get().id;
@@ -263,9 +262,13 @@ test("V0.34.29 分類、地區、負責業務一律照 ERP：ERP 空白網站也
     // A member with the code appears later: the next sync maps the unchanged customer too, and writes nothing else.
     const member=f.sql.prepare("INSERT INTO app_members(identity_employee_id,employee_no,display_name,is_active,created_at,updated_at) VALUES(?,?,?,?,?,?) RETURNING id")
       .get("emp-test-3002","3002","測試業務",1,at,at).id;
+    // 代號和工號不同：在 客戶設定 › 業務代號 對到成員，馬上套用。
+    const linked=await f.customers("/erp-salespeople","PUT",{code:"sa02",name:"",memberId:member});
+    assert.equal(linked.status,200,JSON.stringify(linked));
+    assert.equal(row(f,"T00003").owner_employee_id,member);
     const before=row(f,"T00002");
     await f.customers("/erp-sync","POST");
-    await f.page(await f.claim(),[customer("T00001"),customer("T00002",{通路別:"E",業務人員:"WEB02"}),customer("T00003",{通路別:"CYI",業務人員:"CY0002"})]);
+    await f.page(await f.claim(),[customer("T00001"),customer("T00002",{通路別:"91",業務人員:"WEB02"}),customer("T00003",{通路別:"31",業務人員:"SA02"})]);
     assert.equal(row(f,"T00003").owner_employee_id,member);
     assert.deepEqual(row(f,"T00002"),before);
   }finally{f.sql.close()}
@@ -275,21 +278,21 @@ test("V0.34.29 每次同步記下代號：對不到的標出來，與上一次�
   const f=setup();
   try{
     await f.customers("/erp-sync","POST");
-    await f.page(await f.claim(),[customer("T00001",{型態別:"AC1",通路別:"KHH",業務人員:"888"}),customer("T00002",{型態別:"AC1",通路別:"KHH",業務人員:"888"})]);
+    await f.page(await f.claim(),[customer("T00001",{型態別:"AC1",通路別:"34",業務人員:"888"}),customer("T00002",{型態別:"AC1",通路別:"34",業務人員:"888"})]);
     let runs=(await f.customers("/erp-sync")).data.runs;
     assert.deepEqual(runs[0].codes,[
       {field:"型態別",code:"AC1",count:2,mapped:true},
       {field:"業務人員",code:"888",count:2,mapped:false},
-      {field:"通路別",code:"KHH",count:2,mapped:true}]);
+      {field:"通路別",code:"34",count:2,mapped:true}]);
     assert.deepEqual(code.newCustomerSyncCodes(runs[0].codes,null),[]);
     await f.customers("/erp-sync","POST");
-    await f.page(await f.claim(),[customer("T00001",{型態別:"AC1",通路別:"KHH",業務人員:"888"}),customer("T00002",{型態別:"ZZ",通路別:"QQ",業務人員:"888"})]);
+    await f.page(await f.claim(),[customer("T00001",{型態別:"AC1",通路別:"34",業務人員:"888"}),customer("T00002",{型態別:"ZZ",通路別:"QQ",業務人員:"888"})]);
     runs=(await f.customers("/erp-sync")).data.runs;
     assert.deepEqual(code.newCustomerSyncCodes(runs[0].codes,runs[1].codes).map(c=>c.field+c.code+c.mapped),["型態別ZZtrue","通路別QQfalse"]);
   }finally{f.sql.close()}
 });
 
-test("V0.34.29 地區另加的三筆與 migration 0117、備份種子一致；SQL 對照與程式對照一致",async()=>{
+test("V0.34.29 地區另加的兩筆與 migration 0117、備份種子一致；SQL 對照與程式對照一致",async()=>{
   const {readFileSync}=await import("node:fs");
   const sql=readFileSync("migrations/0117_customer_erp_sync_codes.sql","utf8");
   const regions=await build({stdin:{contents:`export * from "./shared/taiwan-regions"; export * from "./shared/backup-migration-seeds";`,resolveDir:process.cwd()},bundle:true,write:false,platform:"node",format:"esm"});
@@ -298,11 +301,13 @@ test("V0.34.29 地區另加的三筆與 migration 0117、備份種子一致；SQ
     assert.ok(sql.includes(`(${x.id}, '${x.code}', '${x.name}', '${x.group}', ${x.sortOrder}, 1)`),x.code);
     assert.ok(r.MIGRATION_SEEDS.regions.predicate.includes(`id=${x.id} AND code='${x.code}' AND name='${x.name}' AND group_code='${x.group}' AND sort_order=${x.sortOrder}`),x.code);
   }
+  // 0117 另外建立的「嘉義縣/市」由 0130 移除。
+  assert.ok(!r.MIGRATION_SEEDS.regions.predicate.includes("CYX"));
   assert.equal(r.MIGRATION_SEEDS.regions.count,22+r.ERP_EXTRA_REGIONS.length);
   // 每個縣市都有數字代號，且第一碼和網站的分區一致。
   const first={NORTH:"1",CENTRAL:"2",SOUTH:"3",EAST:"4",ISLANDS:"5"};
   for(const x of r.TAIWAN_REGIONS)assert.ok(Object.entries(code.ERP_CHANNEL_REGION).some(([erp,site])=>site===x.code&&erp.length===2&&erp[0]===first[x.group]),x.name+x.group);
-  assert.equal(r.shortRegionName("嘉義縣/市"),"嘉義");assert.equal(r.shortRegionName("臺北市"),"臺北市");
+  assert.equal(r.shortRegionName("臺北市"),"臺北市");
   for(const site of Object.values(code.ERP_CHANNEL_REGION))
     assert.ok([...r.TAIWAN_REGIONS,...r.ERP_EXTRA_REGIONS].some(x=>x.code===site),site);
 });
@@ -317,7 +322,7 @@ test("V0.34.29 單一客戶立即更新：用客戶代號問 ERP 一位，寫入
     await f.claim(); // the query program reports V1.4.8 when it asks for work
     assert.equal((await f.customers("/"+siteOnly+"/erp-refresh","POST")).error.code,"CUSTOMER_NO_CODE");
     await f.customers("/erp-sync","POST");
-    await f.page(await f.claim(),[customer("T00001",{通路別:"KHH"})]);
+    await f.page(await f.claim(),[customer("T00001",{通路別:"34"})]);
     const id=row(f,"T00001").id;
     f.sql.prepare("UPDATE customers SET erp_synced_at='2000-01-01T00:00:00.000Z' WHERE id=?").run(id);
     const queued=await f.customers("/"+id+"/erp-refresh","POST");
@@ -326,7 +331,7 @@ test("V0.34.29 單一客戶立即更新：用客戶代號問 ERP 一位，寫入
     assert.equal((await f.customers("/"+id+"/erp-refresh","POST")).data.id,queued.data.id);
     const job=await f.claim();
     assert.deepEqual(job.codes,["T00001"]);
-    const done=await f.page(job,[customer("T00001",{通路別:"E",客戶描述:"改過"})]);
+    const done=await f.page(job,[customer("T00001",{通路別:"91",客戶描述:"改過"})]);
     assert.equal(done.status,200,JSON.stringify(done));
     const after=row(f,"T00001");
     assert.equal(JSON.parse(after.erp_profile_json).fields.客戶描述,"改過");
@@ -356,5 +361,28 @@ test("V0.34.29 客戶清單照客戶代號 A→Z，沒代號的放最下面（�
     assert.deepEqual(await names(""),["甲","乙","丙","網站二","網站一"]);
     assert.deepEqual(await names("&hasCode=yes"),["甲","乙","丙"]);
     assert.deepEqual(await names("&hasCode=no"),["網站二","網站一"]);
+  }finally{f.sql.close()}
+});
+
+test("V0.35.11 業務代號設定：不是個人的代號給名稱，算對得到；取消就回到對不到，都不寫死在程式",async()=>{
+  const f=setup();
+  try{
+    await f.customers("/erp-sync","POST");
+    await f.page(await f.claim(),[customer("T00001",{業務人員:"WEBX"}),customer("T00002",{業務人員:"WEBX"})]);
+    const codes=async()=>(await f.customers("/erp-sync")).data.runs[0].codes.filter(c=>c.field==="業務人員");
+    assert.deepEqual(await codes(),[{field:"業務人員",code:"WEBX",count:2,mapped:false}]);
+    let set=(await f.customers("/erp-salespeople")).data;
+    assert.deepEqual(set.rows,[{code:"WEBX",name:null,memberId:null,count:2,label:null,automatic:false}]);
+    set=await f.customers("/erp-salespeople","PUT",{code:"WEBX",name:" 測試賣場 ",memberId:null});
+    assert.equal(set.status,200,JSON.stringify(set));
+    assert.equal(set.data.rows[0].label,"測試賣場");
+    // 只給名稱：網站的負責業務仍空白，查詢選項帶名稱給明細顯示。
+    assert.equal(row(f,"T00001").owner_employee_id,null);
+    assert.deepEqual({...(await f.customers("/lookups")).data.erpSalespeople},{WEBX:"測試賣場"});
+    assert.equal((await codes())[0].mapped,true,"不用等下一次同步");
+    assert.equal((await f.customers("/erp-salespeople","PUT",{code:"NOPE",name:"x",memberId:null})).status,422);
+    assert.equal((await f.customers("/erp-salespeople","PUT",{code:"WEBX",name:"",memberId:null})).data.rows[0].label,null);
+    assert.equal((await codes())[0].mapped,false);
+    assert.equal(f.sql.prepare("SELECT count(*) n FROM audit_events WHERE entity_type='erp_salesperson_code'").get().n,2);
   }finally{f.sql.close()}
 });

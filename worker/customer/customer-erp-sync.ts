@@ -1,3 +1,5 @@
+import { erpSalespersonMemberSql } from "./erp-salesperson";
+import { ERP_QUEUE_WAIT_MS } from "../erp/full-sync-first";
 import { foundAgainStatement } from "../item/erp-missing";
 import { SYNC_UNREADABLE, retryRead, untrustedRead } from "../item/erp-sync-retry";
 import type { ErpField } from "../../shared/erp-item-query";
@@ -5,7 +7,7 @@ import { ErpSyncInputError, validItemSyncCode, type ItemSyncTarget } from "../..
 import {
   agentSupportsCustomerSync,
   CUSTOMER_SYNC_COMPARE_LIMIT, CUSTOMER_SYNC_FIRST_CODE, CUSTOMER_SYNC_LAST_CODE, CUSTOMER_SYNC_PAGE_LIMIT, CUSTOMER_SYNC_TIME,
-  customerAddressKey, customerCodeOf, erpChannelRegionSql, erpSalespersonSql, type CustomerSyncCode, customerPhoneKey, customerRegionCode, erpCustomerContactKeys, parseCustomerSyncTarget, parseErpCustomerProfile, salespersonEmployeeNo,
+  customerAddressKey, customerCodeOf, erpChannelRegionSql, type CustomerSyncCode, customerPhoneKey, customerRegionCode, erpCustomerContactKeys, parseCustomerSyncTarget, parseErpCustomerProfile,
   type CustomerSyncRun, type ErpCustomerProfile,
 } from "../../shared/customer-erp-sync";
 
@@ -63,7 +65,7 @@ export async function customerMasterStatements(db: D1Database, profiles: readonl
         code, profile,
         shortName: f.客戶簡稱 || f.客戶全名 || code, fullName: f.客戶全名 ?? null, taxId: f.統一編號 ?? null,
         category: f.型態別 ?? null, categoryName: f.型態簡稱 || f.型態別 || null,
-        region: customerRegionCode(profile), owner: salespersonEmployeeNo(profile),
+        region: customerRegionCode(profile), owner: f.業務人員 ?? null,
       });
       if (!old) added++;
       else if (old.erp_missing_since) restored++;
@@ -82,7 +84,7 @@ export async function customerMasterStatements(db: D1Database, profiles: readonl
         SELECT value->>'code',value->>'shortName',value->>'fullName',value->>'taxId',
           (SELECT id FROM customer_categories WHERE code=value->>'category'),
           (SELECT id FROM regions WHERE code=value->>'region'),
-          (SELECT MIN(id) FROM app_members WHERE employee_no=value->>'owner' HAVING count(*)=1),
+          ${erpSalespersonMemberSql("value->>'owner'")},
           value->'profile',?2,?2,?2
         FROM json_each(?1) WHERE true
         ON CONFLICT(customer_no) WHERE customer_no IS NOT NULL DO UPDATE SET
@@ -292,7 +294,7 @@ export const CUSTOMER_SYNC_CODES_SQL = `WITH c AS (SELECT json_extract(erp_profi
       UNION ALL SELECT '型態別',trim(f->>'型態別'),count(*) FROM c WHERE trim(coalesce(f->>'型態別',''))<>'' GROUP BY 2
       UNION ALL SELECT '通路別',trim(f->>'通路別'),count(*) FROM c WHERE trim(coalesce(f->>'通路別',''))<>'' GROUP BY 2)
   SELECT coalesce(json_group_array(json_object('field',field,'code',code,'count',n,'mapped',CASE field
-      WHEN '業務人員' THEN (SELECT count(*)=1 FROM app_members WHERE employee_no=${erpSalespersonSql("codes.code")})
+      WHEN '業務人員' THEN (${erpSalespersonMemberSql("codes.code")} IS NOT NULL OR EXISTS(SELECT 1 FROM erp_salesperson_codes s WHERE s.code=upper(codes.code)))
       WHEN '型態別' THEN EXISTS(SELECT 1 FROM customer_categories WHERE customer_categories.code=codes.code)
       ELSE EXISTS(SELECT 1 FROM regions WHERE regions.code=${erpChannelRegionSql("codes.code")}) END)),'[]')
   FROM (SELECT * FROM codes ORDER BY field,code) codes`;
@@ -302,7 +304,7 @@ const field = (name: string) => `json_extract(customers.erp_profile_json,'$.fiel
 const MAPPED = {
   category: `(SELECT id FROM customer_categories WHERE code=${field("型態別")})`,
   region: `(SELECT id FROM regions WHERE code=${erpChannelRegionSql(field("通路別"))})`,
-  owner: `(SELECT MIN(id) FROM app_members WHERE employee_no=${erpSalespersonSql(field("業務人員"))} HAVING count(*)=1)`,
+  owner: erpSalespersonMemberSql(field("業務人員")),
 };
 
 /** Up to 99 remaining candidates are asked for by 客戶代號 in one job; with none left the run ends. A code the sweep did return goes along as `control` (erp-sync-retry.ts). */
@@ -335,9 +337,11 @@ export async function customerSyncRuns(db: D1Database, limit = 10): Promise<Cust
   const rows = (await db.prepare(`SELECT id,kind,trigger_type,started_at,completed_at,status,read_count,added_count,updated_count,
     retired_count,restored_count,failed_count,error_message,codes_json FROM customer_erp_sync_runs ORDER BY started_at DESC,id DESC LIMIT ?`)
     .bind(limit).all<Omit<CustomerSyncRun, "codes"> & { codes_json: string | null }>()).results;
+  // 同步後才在「業務代號」設定的，馬上算對得到。
+  const known = new Set((await db.prepare("SELECT code FROM erp_salesperson_codes").all<{ code: string }>()).results.map(row => row.code));
   return rows.map(({ codes_json, ...run }) => ({ ...run,
     codes: codes_json ? (JSON.parse(codes_json) as { field: CustomerSyncCode["field"]; code: string; count: number; mapped: number }[])
-      .map(row => ({ field: row.field, code: row.code, count: row.count, mapped: Boolean(row.mapped) })) : null }));
+      .map(row => ({ field: row.field, code: row.code, count: row.count, mapped: Boolean(row.mapped) || (row.field === "業務人員" && known.has(row.code.toUpperCase())) })) : null }));
 }
 
 /**
@@ -355,7 +359,7 @@ export async function queueCustomerRefresh(db: D1Database, customerId: number, o
   const waiting = await db.prepare(`SELECT id FROM erp_item_queries WHERE query_type='CUSTOMER_SYNC' AND item_sync_run_id IS NULL
     AND owner_member_id=? AND keyword=? AND status IN ('QUEUED','RUNNING') LIMIT 1`).bind(owner, keyword).first<{id: string}>();
   if (waiting) return { id: waiting.id };
-  const id = crypto.randomUUID(), expires = new Date(Date.parse(now)+10*60000).toISOString();
+  const id = crypto.randomUUID(), expires = new Date(Date.parse(now)+ERP_QUEUE_WAIT_MS).toISOString();
   await db.prepare(`INSERT INTO erp_item_queries(id,owner_member_id,item_no,query_type,keyword,status,created_at,expires_at,item_sync_run_id)
     VALUES(?,?,?,'CUSTOMER_SYNC',?,'QUEUED',?,?,NULL)`).bind(id, owner, customer.customer_no, keyword, now, expires).run();
   return { id };

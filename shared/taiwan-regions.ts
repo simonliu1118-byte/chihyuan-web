@@ -40,17 +40,15 @@ export const TAIWAN_REGIONS: readonly { code: string; name: string; group: Regio
 ];
 
 /**
- * ERP 通路別對照另加的地區（V0.34.29，使用者 2026-12-27：「E網路INT國際可以加網站」、CYI 是嘉義縣/市）。
- * migration 0117 以 id 23–25 建立；原本 22 個縣市不動。嘉義縣/市排在嘉義縣後面。
+ * 縣市以外的地區（V0.34.29）：migration 0117 以 id 24、25 建立。同時建立的 23「嘉義縣/市」由 0130 移除（V0.35.11）。
  */
 export const ERP_EXTRA_REGIONS: readonly { id: number; code: string; name: string; group: RegionGroupCode; sortOrder: number }[] = [
-  { id: 23, code: "CYX", name: "嘉義縣/市", group: "SOUTH", sortOrder: 14 },
   { id: 24, code: "NET", name: "網路", group: "OTHER", sortOrder: 24 },
   { id: 25, code: "INTL", name: "國際", group: "OTHER", sortOrder: 25 },
 ];
 
-/** 清單方框用的地區名，最多三個字：「嘉義縣/市」寫「嘉義」；完整名稱在明細與篩選照常顯示。 */
-export const shortRegionName = (name: string) => Array.from(name.replace(/縣[/／]市$/, "")).slice(0, 3).join("");
+/** 清單方框用的地區名，最多三個字；完整名稱在明細與篩選照常顯示。 */
+export const shortRegionName = (name: string) => Array.from(name).slice(0, 3).join("");
 
 /**
  * Customer status lights (user 2026-11-03, after the legacy sheet): each status shows one light.

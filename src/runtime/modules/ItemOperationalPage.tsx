@@ -12,6 +12,7 @@ import {useItemPhotos} from "./item/useItemPhotos";
 import type {PriceDeskLink} from "./item/price-desk-link";
 import {validateConversions} from "./item/ItemConversionDialog";
 import {createErpQuery,loadErpItemQuery} from "../api/erp-item-query-client";
+import { BEHIND_POLL_MS, useBehindSync } from "./useBehindSync";
 import { RelatedCard } from "../../ui/records/RelatedCard";
 import { EntityPicker } from "../../ui/pickers/EntityPicker";
 import { DefectForm } from "./defect/DefectForm";
@@ -157,6 +158,7 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
   const [tagFilter, setTagFilter] = useState<string[]>([]);
   const [editing, setEditing] = useState(false);
   const [refreshing,setRefreshing] = useState(false);
+  const { behind, announce: announceBehind, update: updateBehind } = useBehindSync();
   const [syncJob,setSyncJob] = useState<string|null>(null);
   const refreshLock = useRef(false);
   const originalConversions = useRef("");
@@ -477,6 +479,7 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
     setMessage(null);
     try {
       const job = await createErpQuery({queryType:"ITEM_NO",itemNo:selected.itemNo,includeHistory:false,historyFrom:null,historyTo:null,refreshItemMaster:true});
+      announceBehind(job.behindSync);
       setSyncJob(job.id);
     } catch (error) {
       refreshLock.current=false;
@@ -488,13 +491,14 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
     if (!syncJob) return;
     const abort = new AbortController();
     let timer:number|undefined;
-    function finish() {refreshLock.current=false;setRefreshing(false);setSyncJob(null)}
+    function finish() {refreshLock.current=false;setRefreshing(false);setSyncJob(null);updateBehind(null)}
     async function poll() {
       try {
         const job = await loadErpItemQuery(syncJob!,abort.signal);
         if (abort.signal.aborted) return;
         if (job.status==="QUEUED"||job.status==="RUNNING") {
-          timer=window.setTimeout(poll,2500);
+          updateBehind(job.behindSync);
+          timer=window.setTimeout(poll,job.behindSync?BEHIND_POLL_MS:2500);
           return;
         }
         finish();
@@ -506,12 +510,12 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
     }
     timer=window.setTimeout(poll,1500);
     return ()=>{abort.abort();window.clearTimeout(timer)};
-  },[syncJob,reportError]);
+  },[syncJob,reportError,updateBehind]);
 
   if (!listReady) return <Loading />;
   const syncedAt = selected ? [selected.erpLatestSuccessfulSyncAt,selected.erpSyncedAt,selected.erpSingleCheckedAt].filter(Boolean).sort().at(-1) : undefined;
   // 手機放在「返回」列最右邊，不另佔一行。
-  const erpMenu = selected ? <ErpMenu busy={refreshing} disabled={busy} items={[{label:"立即同步",onClick:()=>void refreshErp()},{label:"查歷史異動",onClick:()=>setErpHistoryOpen(true)}]}/> : null;
+  const erpMenu = selected ? <ErpMenu busy={refreshing} behind={behind} disabled={busy} items={[{label:"立即同步",onClick:()=>void refreshErp()},{label:"查歷史異動",onClick:()=>setErpHistoryOpen(true)}]}/> : null;
   return <ItemNameTagsContext.Provider value={lookups?.nameTags ?? null}><div className="cy-item-op">
     {confirmationDialog}
     {selected && relatedDialog === "defectCreate" && canViewDefects ? <DefectForm key={selected.id} mode="create"

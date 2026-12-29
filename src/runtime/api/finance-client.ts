@@ -1,5 +1,5 @@
 import { apiRequest } from "../../api/client";
-import type { FinanceBankOption, FinanceCustomerOption, FinanceSync, DocumentKind, DocumentKindList, DocumentKinds, PayableList, PayableMarkInput, PayableRow, ReceiptAction, ReceiptDetail, ReceiptInput, ReceiptList, ReceivableList } from "../../../shared/finance";
+import type { DifferenceAs, ReceiptBillOption, FinanceBankOption, FinanceCustomerOption, FinanceSync, DocumentKind, DocumentKindList, DocumentKinds, PayableList, PayableMarkInput, PayableRow, ReceiptAction, ReceiptDetail, ReceiptInput, ReceiptList, ReceivableList } from "../../../shared/finance";
 
 const BASE = "/api/business/finance";
 export const loadReceivables = (signal?: AbortSignal) => apiRequest<ReceivableList>(`${BASE}/receivables`, { signal });
@@ -23,8 +23,9 @@ export const createReceipt = (input: ReceiptInput & { confirmDuplicate: boolean 
   apiRequest<ReceiptDetail>(`${BASE}/receipts`, { method: "POST", body: receiptForm(input, photo) });
 export const updateReceipt = (id: number, input: ReceiptInput & { revision: number; removePhoto: boolean }, photo: Blob | null) =>
   apiRequest<ReceiptDetail>(`${BASE}/receipts/${id}`, { method: "PATCH", body: receiptForm(input, photo) });
-export const actOnReceipt = (id: number, revision: number, action: ReceiptAction, note: string, extra?: { billNo: string; receiptNo: string } | { dueDate: string }) =>
+export const actOnReceipt = (id: number, revision: number, action: ReceiptAction, note: string, extra?: { bills: string[]; differenceAs: DifferenceAs | null; receiptNo: string } | { differenceAs: DifferenceAs } | { dueDate: string }) =>
   apiRequest<ReceiptDetail>(`${BASE}/receipts/${id}/actions`, { method: "POST", json: { revision, action, note, ...extra } });
+export const loadReceiptBills = (id: number) => apiRequest<ReceiptBillOption[]>(`${BASE}/receipts/${id}/bills`);
 export const loadDocumentKinds = () => apiRequest<DocumentKinds>(`${BASE}/document-kinds`);
 export const saveDocumentKinds = (list: DocumentKindList, rows: DocumentKind[], revision: number) =>
   apiRequest<DocumentKinds>(`${BASE}/document-kinds`, { method: "PUT", json: { list, rows, revision } });
@@ -49,3 +50,6 @@ export function readFinanceBanks(bank?: { code: string; name: string }): Promise
   list.then(rows => { if (!rows.length) bankLists.delete(query); }, () => bankLists.delete(query));
   return list;
 }
+export const loadPayableSync = () => apiRequest<FinanceSync>(`${BASE}/payables/sync`);
+export const refreshPayables = () => apiRequest<FinanceSync>(`${BASE}/payables/refresh`, { method: "POST" });
+export const saveSeparateSuppliers = (supplierNos: string[]) => apiRequest<string[]>(`${BASE}/payables/separate`, { method: "POST", json: { supplierNos } });

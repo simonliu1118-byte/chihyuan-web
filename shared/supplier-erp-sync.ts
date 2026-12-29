@@ -1,5 +1,4 @@
 import type { ErpField } from "./erp-item-query";
-import { ERP_SALESPERSON_ALIASES } from "./customer-erp-sync";
 import { ErpSyncInputError, ITEM_SYNC_COMPARE_LIMIT, ITEM_SYNC_FIRST_CODE, ITEM_SYNC_LAST_CODE, ITEM_SYNC_PAGE_LIMIT,
   validItemSyncCode, type ItemSyncTarget } from "./item-erp-sync";
 
@@ -69,13 +68,6 @@ export function agentSupportsSupplierSync(version: string | null | undefined) {
   const min = SUPPLIER_SYNC_MIN_AGENT_VERSION.split(".").map(Number);
   for (let i = 0; i < 3; i++) { const n = Number(parts[i+1]); if (n !== min[i]) return n > min[i]; }
   return true;
-}
-
-/** 採購人員的網站員工編號：跟客戶的業務人員用同一份舊編號對照（使用者 2026-12-27：CY0001＝3001、CY0002＝3002）。 */
-export function purchaserEmployeeNo(profile: ErpSupplierProfile): string | null {
-  const code = (profile.fields.採購人員 ?? "").trim();
-  if (!code) return null;
-  return ERP_SALESPERSON_ALIASES[code.toUpperCase()] ?? code;
 }
 
 export const supplierCodeOf = (profile: ErpSupplierProfile) => profile.fields.廠商代號 ?? "";

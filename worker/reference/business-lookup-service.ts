@@ -50,6 +50,7 @@ export class BusinessLookupService {
       this.db.prepare("SELECT id,code,name,sort_order,is_active,updated_at,light,pin FROM customer_statuses ORDER BY CASE pin WHEN 'TOP' THEN 0 WHEN 'BOTTOM' THEN 2 ELSE 1 END,sort_order,id"),
       this.db.prepare("SELECT id,code,name,group_code,sort_order,is_active FROM regions ORDER BY sort_order,id"),
       this.db.prepare("SELECT id, employee_no, display_name, is_active FROM app_members ORDER BY is_active DESC, COALESCE(employee_no, ''), id LIMIT 500"),
+      this.db.prepare("SELECT code,name FROM erp_salesperson_codes WHERE name IS NOT NULL"),
     ]);
     return {
       actor,
@@ -59,6 +60,7 @@ export class BusinessLookupService {
       regions: ((results[3]?.results ?? []) as (Omit<LookupRow, "updated_at"> & { group_code: string | null })[]).map<RegionSetting>(row => ({ id: row.id, code: row.code, name: row.name, groupCode: row.group_code, sortOrder: row.sort_order, isActive: row.is_active === 1 })),
       owners: ((results[4]?.results ?? []) as { id: number; employee_no: string | null; display_name: string | null; is_active: number }[])
         .map(row => ({ id: row.id, employeeNo: row.employee_no, displayName: row.display_name, isActive: row.is_active === 1 })),
+      erpSalespeople: Object.fromEntries(((results[5]?.results ?? []) as { code: string; name: string }[]).map(row => [row.code, row.name])),
     };
   }
 

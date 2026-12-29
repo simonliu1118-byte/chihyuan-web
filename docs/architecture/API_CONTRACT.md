@@ -203,9 +203,10 @@ Every route below resolves the current CYID session and requires the matching **
 | POST | `/api/business/items/:itemId/number` | controlled Item number change |
 | GET／POST／PUT | `/api/business/items/erp-sync` | V0.33.0：商品 ERP 同步狀態與設定。GET 回 `settings`、最近一次全量、最近紀錄（最多 50 筆，執行中的先列）、`oldestCheckedAt`；POST 手動排入全量同步，`?scope=missing`（V0.35.4）只重查 `notFound` 那些查不到的商品（已有排隊或執行中回 409 `ITEM_SYNC_ACTIVE`）；PUT 設定庫別輪替 `detailLimit`（1–1000）與 `detailTime`（`HH:mm`）。僅 ADMIN 以上 |
 | GET／POST | `/api/business/customers/erp-sync` | V0.34.22：客戶 ERP 全量同步紀錄與手動開始。GET 回 `runs`（最近紀錄）與 `agentVersion`（V0.34.26，公司電腦 query 程式版本）；POST 排入全量同步回 202 `{id}`（已有排隊或執行中回 409 `CUSTOMER_SYNC_ACTIVE`）。`GET /api/business/customers` 預設不列 ERP 已刪除，`erpDeleted=1` 只列已刪除；V0.34.26 起分類、狀態、地區、部門、負責人員可重複帶多個值（同欄位為「或」），`erpDeleted=1` 加狀態時兩者都列。已同步客戶的 ERP 欄位 PATCH 時維持 ERP 值；`POST .../:customerId/number` 回 409 `CUSTOMER_NO_ERP_MANAGED`。僅 ADMIN 以上 |
+| GET／PUT | `/api/business/customers/erp-salespeople` | V0.35.11：ERP 業務人員代號對照，管理員以上。GET 回 `rows`（代號、名稱、成員、客戶數）與可選成員；PUT `{code,name,memberId}` 儲存一個代號（都空白＝取消）並馬上套用到使用該代號的 ERP 客戶。 |
 | POST | `/api/business/customers/:customerId/erp-refresh` | V0.34.29：單一客戶「立即更新」。排入一筆不屬於全量同步的 `CUSTOMER_SYNC`（`{codes:[客戶代號]}`）回 202 `{id}`，畫面用 `GET /api/erp/item-queries/:id` 輪詢；同一成員同一客戶已在排隊時回同一個 id。沒有客戶代號 409 `CUSTOMER_NO_CODE`；query 程式版本太舊 409 `ERP_AGENT_OUTDATED`。ERP 查無不標刪除。V0.34.29 起 `GET /api/business/customers` 照客戶代號由小到大排、沒有代號的在最後（新建的在前），多 `hasCode=yes\|no`；清單項目多 `erpSalesperson`（ERP 業務人員代號）；`erp-sync` 的 `runs[].codes` 為該次成功同步的業務人員／型態別／通路別代號、客戶數與是否對得到（`null`＝0117 之前）。所有可看客戶的成員 |
 | GET／POST | `/api/business/erp-missing` | V0.35.4：ERP 同步查不到的資料，只有超級管理員。GET 回清單；POST `{decision:"DELETED"\|"KEEP", rows:[{entity,id}]}`，回最新清單 |
-| GET／PUT | `/api/business/finance/document-kinds` | V0.35.4：結帳單、收款單單別，需對帳權限。PUT `{list:"bill"\|"receipt", rows, revision}` 整份取代其中一種 |
+| GET／PUT | `/api/business/finance/document-kinds` | 收款單單別，需對帳權限。PUT `{list:"receipt", rows, revision}` 整份取代 |
 | GET | `/api/business/ordering/item?itemCode=`、`/item-units?itemCode=` | V0.35.6：品號查品名與單位 `{item_name,unit}`（先商品，再進貨輔助銷貨資料；查不到 `null`）；能選的單位 `[{value,text}]`，基本單位在前。`GET /api/business/items/list*` 有商品或叫貨權限都可以讀 |
 | GET | `/api/business/items/vendor-sources` | V0.35.7：商品頁能選的廠商 `[{id,name}]`（使用中的叫貨來源）。商品明細多 `vendorCodes:[{sourceId,sourceName,code,name}]`；`PATCH /api/business/items/:id` 可送 `vendorCodes`（整份取代，沒送就不動；同一廠商不可重複、至少填一欄、停止叫貨的廠商不能新加）。 |
 | GET | `/api/business/ordering/suppliers` | V0.34.30：叫貨 › 供應商清單，全部一次回（照廠商代號 A→Z，含 ERP 已刪除，畫面篩），項目 `{id,supplierNo,shortName,fullName,taxId,category,categoryName,paymentTerm,paymentTermName,purchaser,purchaserName,erpMissingSince}`；超過 3000 家 409 `SUPPLIER_LIMIT`。模組 `ORDERING` |
@@ -218,8 +219,10 @@ Every route below resolves the current CYID session and requires the matching **
 | GET／PATCH | `/api/business/finance/receipts/:id` | V0.35.0：明細含 `events`；修改同新增格式並帶 `revision` |
 | POST | `/api/business/finance/receipts/:id/actions`、`/seen` | V0.35.0：`{revision,action,note}`；V0.35.5 `represent`（重新提示）另帶 `dueDate`；`seen` 清掉業務的提醒 |
 | GET | `/api/business/finance/receipts/:id/photo`、`/customers?q=` | V0.35.0：照片；選客戶（20 筆） |
-| GET | `/api/business/finance/payables` | V0.35.0：`{sync,rows}` |
-| POST | `/api/business/finance/payables/marks`、`/marks/clear` | V0.35.0：`{payableNos,mark,method,paidDate,note}`，一次最多 5,000 張 |
+| GET | `/api/business/finance/receipts/:id/bills` | V0.35.10：對帳可勾的結帳單 `[{no,unpaid,date,invoiceNo}]` |
+| GET | `/api/business/finance/payables`、`/payables/sync` | V0.35.10：`{sync,rows,separate}`；`rows[]` 含 `tax` 與 `vouchers:[[號碼,日期,未稅,稅額]]` |
+| POST | `/api/business/finance/payables/refresh`、`/payables/separate` | V0.35.10：立即同步回 202 `sync`（409 `ERP_AGENT_OFFLINE`／`ERP_AGENT_OUTDATED`）；分開列的廠商 `{supplierNos}`，最多 20 家，整份取代 |
+| POST | `/api/business/finance/payables/marks`、`/marks/clear` | V0.35.10：`{payableNos,mark:"RECONCILED"\|"PAID"\|"TAIPEI",method,paidDate,note}`，一次最多 5,000 張 |
 | GET／POST | `/api/business/ordering/supplier-sync` | V0.34.30：供應商全量同步紀錄（`runs`、`agentVersion`）與手動開始（202 `{id}`；已有在跑 409 `SUPPLIER_SYNC_ACTIVE`）。模組 `ORDERING` 且為管理員 |
 
 > **商品唯讀（V0.33.0 起）：** 商品資料由高雄 ERP 同步，`POST /api/business/items`、`POST|PUT|DELETE /api/business/items/:itemId`、`.../number` 一律回 403 `ERP_ITEM_READ_ONLY`（「商品請在 ERP 修改」），超級管理員亦同。`PATCH /api/business/items/:itemId` 只接受網站欄位（`expectedRevision`、`costTaxMode`、`clinicPrice`、`notes`、`unitConversions`、`wholesalePrices`、`onlinePrices`、`platformFeeCategories`）；`wholesalePrices[]` 每筆 `{condition?, unit, price, sortOrder}`（V0.33.39：`condition` 為文字、可省略、≤200 字；`unit` 為銷售單位；同一 condition＋unit 不可重複，回 422 `wholesalePrices.N.unit`）；其他欄位（含 `storePrice`，V0.33.4 起由 ERP 售價定價一帶入）回 403。成本與 ERP 成本欄位仍依 `ERP_ITEM_COST`／`ITEMS_COST_MARGIN` 過濾。同步與單筆「立即更新」（`POST /api/erp/item-queries` 帶 `refreshItemMaster:true`）才會寫入 ERP 欄位。

@@ -46,9 +46,9 @@ export const ERP_SUPPLIER_SEARCH_FIELDS = ["廠商代號", "廠商簡稱", "廠�
  * One queue, one Agent, one job per member.
  */
 export type ErpQueryType = "ITEM_NO" | "ITEM_NAME" | "CUSTOMER_NO" | "CUSTOMER_NAME" | "SUPPLIER_NO" | "SUPPLIER_NAME"
-  | "PURCHASES" | "SALES" | "RECEIVABLE" | "ORDER" | "RESTOCK" | "STOCKTAKE_SYNC" | "STOCKTAKE_WRITE" | "ITEM_SYNC" | "OFFICIAL_DOWNLOAD" | "CUSTOMER_SYNC" | "SUPPLIER_SYNC";
+  | "PURCHASES" | "SALES" | "RECEIVABLE" | "ORDER" | "RESTOCK" | "STOCKTAKE_SYNC" | "STOCKTAKE_WRITE" | "ITEM_SYNC" | "OFFICIAL_DOWNLOAD" | "CUSTOMER_SYNC" | "SUPPLIER_SYNC" | "PAYABLE";
 export const ERP_QUERY_TYPES: readonly ErpQueryType[] = [
-  "ITEM_NO", "ITEM_NAME", "CUSTOMER_NO", "CUSTOMER_NAME", "SUPPLIER_NO", "SUPPLIER_NAME", "PURCHASES", "SALES", "RECEIVABLE", "ORDER", "RESTOCK", "STOCKTAKE_SYNC", "STOCKTAKE_WRITE", "ITEM_SYNC", "OFFICIAL_DOWNLOAD", "CUSTOMER_SYNC", "SUPPLIER_SYNC",
+  "ITEM_NO", "ITEM_NAME", "CUSTOMER_NO", "CUSTOMER_NAME", "SUPPLIER_NO", "SUPPLIER_NAME", "PURCHASES", "SALES", "RECEIVABLE", "ORDER", "RESTOCK", "STOCKTAKE_SYNC", "STOCKTAKE_WRITE", "ITEM_SYNC", "OFFICIAL_DOWNLOAD", "CUSTOMER_SYNC", "SUPPLIER_SYNC", "PAYABLE",
 ];
 /** 進貨輔助 range limit: at most 31 days, both ends included (user 2026-10-20: a simple first version). */
 export const ERP_RESTOCK_MAX_DAYS = 31;
@@ -60,7 +60,7 @@ export const ERP_QUERY_TYPE_LABELS: Readonly<Record<ErpQueryType, string>> = {
   ITEM_NO: "商品", ITEM_NAME: "商品",
   CUSTOMER_NO: "客戶", CUSTOMER_NAME: "客戶",
   SUPPLIER_NO: "供應商", SUPPLIER_NAME: "供應商",
-  PURCHASES: "進貨", SALES: "銷貨", RECEIVABLE: "未收款", ORDER: "單據", RESTOCK: "進貨輔助", STOCKTAKE_SYNC: "盤點單更新", STOCKTAKE_WRITE: "盤點寫回",
+  PURCHASES: "進貨", SALES: "銷貨", RECEIVABLE: "未收款", PAYABLE: "應付帳款", ORDER: "單據", RESTOCK: "進貨輔助", STOCKTAKE_SYNC: "盤點單更新", STOCKTAKE_WRITE: "盤點寫回",
   ITEM_SYNC: "ERP 商品全量同步",
   CUSTOMER_SYNC: "ERP 客戶全量同步",
   SUPPLIER_SYNC: "ERP 供應商全量同步",
@@ -176,7 +176,13 @@ export interface ErpQueryResult extends ErpHistoryRequest {
   resultCleared: boolean;
   /** QUEUED while ERP is paused: the query runs once the pause ends (V0.9.43). */
   notBefore: string | null;
+  /** 排在正在跑的全量同步後面（V0.35.11）；只在排隊中有值。 */
+  behindSync?: ErpBehindSync | null;
 }
+/** 正在跑的全量同步與預計結束時間。 */
+export interface ErpBehindSync { label: string; until: string }
+export const behindSyncTime = (behind: ErpBehindSync) => new Date(Date.parse(behind.until) + 8 * 3600000).toISOString().slice(11, 16);
+export const behindSyncText = (behind: ErpBehindSync) => `正在跑${behind.label}，已排在後面，預計 ${behindSyncTime(behind)} 左右開始。`;
 /** ERP 關閉／暫停 (user 2026-10-27). */
 export type ErpControlRequest = "CLOSE" | "FORCE_CLOSE";
 export type ErpControlResult = "CLOSED" | "KEPT_OPEN" | "NOT_OPEN" | "FAILED";

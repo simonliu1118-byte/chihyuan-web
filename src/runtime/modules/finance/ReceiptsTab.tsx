@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { PAYMENT_METHODS, paymentMethodLabel, type PaymentMethod, type ReceiptAction, type ReceiptList, type ReceiptNotice } from "../../../../shared/finance";
+import { differenceText, PAYMENT_METHODS, paymentMethodLabel, receiptDifference, type DifferenceAs, type PaymentMethod, type ReceiptAction, type ReceiptList, type ReceiptNotice } from "../../../../shared/finance";
 import { erpMoney } from "../../../../shared/erp-sales-links";
 import { taipeiToday } from "../../../../shared/erp-query-history";
 import { IconButton } from "../../../ui/actions/IconButton";
@@ -50,14 +50,14 @@ export function ReceiptsTab({ canSubmit, canReconcile }: { canSubmit: boolean; c
     return (list?.rows ?? []).filter(row => (!methods.length || methods.includes(row.method))
       && (!keyword || [row.customerNo, row.customerName, row.accountTail, row.checkNo, row.billNo, row.receiptNo, String(row.amount), row.createdByName].some(value => value.toLowerCase().includes(keyword))));
   }, [list, q, methods]);
-  const [settling, setSettling] = useState<{ row: ReceiptNotice; action: "reconcile" | "clear" } | null>(null);
+  const [settling, setSettling] = useState<ReceiptNotice | null>(null);
   const [bounced, setBounced] = useState<ReceiptNotice | null>(null);
   async function act(row: ReceiptNotice, action: Exclude<ReceiptAction, "represent" | "close">) {
-    if (action === "reconcile" || action === "clear") { setSettling({ row, action }); return; }
+    if (action === "reconcile") { setSettling(row); return; }
     const answer = await ask(receiptPrompt(row, action));
     if (!answer) return;
     setBusy(true); setMessage(null);
-    try { await actOnReceipt(row.id, row.revision, action, answer.note ?? ""); setMessage(`${row.customerName}：${EVENT_LABELS[action]}`); }
+    try { await actOnReceipt(row.id, row.revision, action, answer.note ?? "", action === "difference" ? { differenceAs: answer.differenceAs as DifferenceAs } : undefined); setMessage(`${row.customerName}：${EVENT_LABELS[action]}`); }
     catch (error) { reportError(errorText(error)); }
     finally { setBusy(false); void load(); }
   }
@@ -71,6 +71,8 @@ export function ReceiptsTab({ canSubmit, canReconcile }: { canSubmit: boolean; c
   </RowActions>;
   const due = (row: ReceiptNotice) => row.status === "AWAITING" && !!row.dueDate && row.dueDate <= today;
   // 到期當天或過期還沒兌現（使用者 2026-12-29：整列變紅看不出原因）；整列紅色只留給跳票。
+  const gap = (row: ReceiptNotice) => differenceText(receiptDifference(row.amount, row.bills), row.differenceAs === "OPEN" ? null : row.differenceAs);
+  const left = (row: ReceiptNotice) => row.unsettled === null ? "" : `ERP 未收 ${erpMoney(row.unsettled)}`;
   const dueChip = (row: ReceiptNotice) => due(row) ? <span className="cy-finance-chips"><StatusChip tone={row.dueDate === today ? "warning" : "danger"}>{row.dueDate === today ? "今天到期" : "已過期"}</StatusChip></span> : null;
   const total = rows.reduce((sum, row) => sum + (row.status === "WITHDRAWN" ? 0 : row.amount), 0);
   const empty = scope === "open" ? "沒有待處理的收款通知。" : "沒有符合的收款通知。";
@@ -86,14 +88,14 @@ export function ReceiptsTab({ canSubmit, canReconcile }: { canSubmit: boolean; c
       columns={[{ key: "date", label: "日期", width: 90 }, { key: "name", label: "客戶" }, { key: "amount", label: "金額", width: 80, align: "right" }, { key: "status", label: "狀態", width: 68, align: "center" }]}
       rows={rows.map(row => ({ key: row.id, label: receiptTitle(row), tone: row.status === "BOUNCED" ? "danger" : undefined, struck: row.status === "WITHDRAWN",
         cells: { date: formatDate(row.receivedDate), name: <CustomerName name={row.customerName} />, amount: erpMoney(row.amount), status: <ReceiptStatusChips row={row} /> },
-        actions: <><span className="cy-ct-step">{[paymentMethodLabel(row.method), row.dueDate ? "到期 " + formatDate(row.dueDate) : reference(row)].filter(Boolean).join("　")}</span>{dueChip(row)}{actions(row)}</>,
+        actions: <><span className="cy-ct-step">{[paymentMethodLabel(row.method), row.dueDate ? "到期 " + formatDate(row.dueDate) : reference(row)].filter(Boolean).join("　")}</span>{dueChip(row)}{gap(row) ? <span className="cy-ct-step">{gap(row)}</span> : null}{left(row) ? <span className="cy-ct-step">{left(row)}</span> : null}{actions(row)}</>,
         details: [{ label: "編號", value: row.customerNo }, { label: "業務", value: row.createdByName }, { label: row.method === "CHECK" ? "支票號碼" : "末五碼", value: reference(row), wide: row.method === "CHECK" },
-          { label: "結帳單號", value: row.billNo, wide: true }, { label: "收款單號", value: row.receiptNo, wide: true }, { label: "備註", value: row.note, wide: true }] }))} />
-      : <ListTable label="收款通知" minWidth={1180} widths={[44, 92, 82, undefined, 50, 90, 170, 92, 74, 152, 120, 74, rowActionsWidth(columns)]}
+          { label: "結帳單號", value: row.billNo, wide: true }, { label: "收款單號", value: row.receiptNo, wide: true }, { label: "差額", value: gap(row), wide: true }, { label: "備註", value: row.note, wide: true }] }))} />
+      : <ListTable label="收款通知" minWidth={1180} widths={[44, 92, 82, undefined, 50, 104, 170, 92, 74, 152, 120, 74, rowActionsWidth(columns)]}
         heads={HEADS.map((head, index) => ({ key: head, label: head, align: index === 5 ? "right" : [0, 1, 4, 7, 11, 12].includes(index) ? "center" : undefined }))}>
         <tbody>{rows.map((row, index) => <tr key={row.id} className={row.status === "BOUNCED" ? "is-danger" : row.status === "WITHDRAWN" ? "is-struck" : undefined}>
           <td className="is-center">{index + 1}</td><td className="is-center">{formatDate(row.receivedDate)}</td><td>{row.customerNo || "—"}</td><td><CustomerName name={row.customerName} /></td>
-          <td className="is-center">{paymentMethodLabel(row.method)}</td><td className="cy-num">{erpMoney(row.amount)}</td><td>{row.method === "CHECK" ? <>{row.checkNo}<div>{[row.bank, row.branch].filter(Boolean).join(" ")}</div></> : row.accountTail || "—"}</td>
+          <td className="is-center">{paymentMethodLabel(row.method)}</td><td className="cy-num">{erpMoney(row.amount)}{gap(row) ? <small className="cy-finance-gap">{gap(row)}</small> : null}{left(row) ? <small className="cy-finance-gap is-danger">{left(row)}</small> : null}</td><td>{row.method === "CHECK" ? <>{row.checkNo}<div>{[row.bank, row.branch].filter(Boolean).join(" ")}</div></> : row.accountTail || "—"}</td>
           <td className="is-center">{row.dueDate ? formatDate(row.dueDate) : "—"}{dueChip(row)}</td><td>{row.createdByName}</td><td className="cy-finance-numbers">{row.billNo || row.receiptNo ? [row.billNo, row.receiptNo].join("、").split("、").filter(Boolean).map(value => <div key={value}>{value}</div>) : "—"}</td><td>{row.note || "—"}</td>
           <td className="is-center"><ReceiptStatusChips row={row} /></td><td>{actions(row)}</td></tr>)}
           {rows.length ? null : <tr><td colSpan={HEADS.length}>{empty}</td></tr>}</tbody>
@@ -103,8 +105,8 @@ export function ReceiptsTab({ canSubmit, canReconcile }: { canSubmit: boolean; c
     {bounced ? <ReceiptBounceDialog row={bounced} canReconcile={canReconcile} onClose={() => setBounced(null)}
       onReplace={method => { setForm({ original: null, replaces: { row: bounced, method } }); setBounced(null); }}
       onSaved={action => { setMessage(`${bounced.customerName}：${EVENT_LABELS[action]}`); setBounced(null); void load(); }} /> : null}
-    {settling ? <ReceiptReconcileDialog row={settling.row} action={settling.action} onClose={() => setSettling(null)}
-      onSaved={() => { setMessage(`${settling.row.customerName}：${EVENT_LABELS[settling.action]}`); setSettling(null); void load(); }} /> : null}
+    {settling ? <ReceiptReconcileDialog row={settling} onClose={() => setSettling(null)}
+      onSaved={() => { setMessage(`${settling.customerName}：${EVENT_LABELS.reconcile}`); setSettling(null); void load(); }} /> : null}
     {promptDialog}
   </div>;
 }

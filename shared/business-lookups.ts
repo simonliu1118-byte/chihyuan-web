@@ -15,6 +15,8 @@ export interface CustomerModuleLookups {
   regions: readonly RegionSetting[];
   /** Active members for 負責業務; a customer's current owner is always included in its own list. */
   owners: readonly DefectOwnerOption[];
+  /** 不是網站成員的 ERP 業務人員代號 → 名稱（客戶設定 › 業務代號）。 */
+  erpSalespeople: Readonly<Record<string, string>>;
 }
 
 export interface ItemModuleLookups {

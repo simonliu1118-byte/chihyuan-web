@@ -7,8 +7,10 @@ import { inspectJpeg, JpegUploadError } from "../files/jpeg-upload";
 import {
   FINANCE_NOTE_LIMIT, FINANCE_PHOTO_BYTES, FINANCE_PHOTO_SIDE, nextReceiptStatus, PAYMENT_METHODS, RECEIPT_LIST_LIMIT, RECEIPT_OPEN_STATUSES,
   type CheckBank, type DocumentKind, type FinanceBankOption, type FinanceCustomerOption, type PaymentMethod, type ReceiptAction, type ReceiptDetail, type ReceiptList, type ReceiptNotice, type ReceiptStatus,
-  checkErpNumbers, splitErpNumbers,
+  checkErpNumbers, differenceOptions, differenceText, RECEIPT_BILL_LIMIT, receiptDifference, splitErpNumbers, type DifferenceAs, type ReceiptBillOption, type SettledBill,
 } from "../../shared/finance";
+import { erpNumber } from "../../shared/erp-sales-links";
+import type { ErpReceivableBill } from "../../shared/erp-item-query";
 import { readDocumentKinds } from "./document-kinds";
 import { day, FinanceError, oneOf, optionalDay, text } from "./input";
 
@@ -20,6 +22,7 @@ type Row = {
   account_tail: string; check_no: string; bank: string; bank_code: string; branch_code: string; branch: string; due_date: string | null; bill_no: string; receipt_no: string; note: string; status: ReceiptStatus;
   attention: "REMINDED" | "REPLIED" | null; owner_unread: number; photo_id: string | null; created_at: string; created_by: number; revision: number;
   created_by_name: string | null; customer_unpaid: number | null;
+  bills_json: string | null; difference_as: DifferenceAs | null; erp_check: "WAIT" | "OVERDUE" | null; erp_left: number | null;
   bounce_count: number; replaces_id: number | null; old_check_no: string | null; old_receipt_no: string | null; new_id: number | null; new_method: PaymentMethod | null;
 };
 const SELECT = `SELECT n.*,COALESCE(m.display_name,m.employee_no) created_by_name,r.unpaid customer_unpaid,
@@ -27,8 +30,10 @@ const SELECT = `SELECT n.*,COALESCE(m.display_name,m.employee_no) created_by_nam
   LEFT JOIN app_members m ON m.id=n.created_by LEFT JOIN finance_receivables r ON r.customer_code=n.customer_no AND n.customer_no<>''
   LEFT JOIN finance_receipt_notices o ON o.id=n.replaces_id LEFT JOIN finance_receipt_notices p ON p.replaces_id=n.id AND p.status<>'WITHDRAWN'`;
 const OPEN = RECEIPT_OPEN_STATUSES.map(status => `'${status}'`).join(",");
+/** 還要處理：狀態還沒走完，對帳後 ERP 還沒沖帳，或差額還沒決定。 */
+const TODO = `(n.status IN (${OPEN}) OR n.erp_check='OVERDUE' OR n.difference_as='OPEN')`;
 const METHODS = PAYMENT_METHODS.map(m => m.value);
-const ACTIONS = ["remind", "reply", "reconcile", "clear", "bounce", "represent", "close", "undo", "withdraw"] as const satisfies readonly ReceiptAction[];
+const ACTIONS = ["remind", "reply", "reconcile", "difference", "clear", "bounce", "represent", "close", "undo", "withdraw"] as const satisfies readonly ReceiptAction[];
 const REPLACED: Record<PaymentMethod, string> = { CHECK: "換票，另開新的收款通知", TRANSFER: "改匯款，另開新的收款通知", CASH: "改現金，另開新的收款通知" };
 const photoKey = (id: string) => `finance/receipts/${id}.jpg`;
 const missing = () => new FinanceError("找不到這筆收款通知", "NOT_FOUND", 404);
@@ -39,6 +44,7 @@ const view = (row: Row, viewer: ReceiptViewer): ReceiptNotice => ({
   receivedDate: row.received_date, accountTail: row.account_tail, checkNo: row.check_no, bankCode: row.bank_code, bank: row.bank, branchCode: row.branch_code, branch: row.branch, dueDate: row.due_date, billNo: row.bill_no, receiptNo: row.receipt_no,
   note: row.note, status: row.status, attention: row.attention, unread: row.created_by === viewer.id && row.owner_unread === 1, photoId: row.photo_id,
   createdAt: row.created_at, createdBy: row.created_by, createdByName: row.created_by_name ?? "", mine: row.created_by === viewer.id, revision: row.revision,
+  bills: row.bills_json ? JSON.parse(row.bills_json) as SettledBill[] : [], differenceAs: row.difference_as, unsettled: row.erp_check === "OVERDUE" ? row.erp_left : null,
   bounceCount: row.bounce_count, replaces: row.replaces_id === null ? null : { id: row.replaces_id, checkNo: row.old_check_no ?? "", receiptNo: row.old_receipt_no ?? "" },
   replacedBy: row.new_id === null ? null : { id: row.new_id, method: row.new_method! },
   customerUnpaid: viewer.receivable ? row.customer_unpaid : null,
@@ -47,8 +53,8 @@ const view = (row: Row, viewer: ReceiptViewer): ReceiptNotice => ({
 /** 業務只看自己的，有對帳權限的看全部。 */
 export async function listReceipts(db: D1Database, viewer: ReceiptViewer, scope: string | null, from: string | null, to: string | null): Promise<ReceiptList> {
   const where = ["(?1=1 OR n.created_by=?2)", "(?3 IS NULL OR n.received_date>=?3)", "(?4 IS NULL OR n.received_date<=?4)"];
-  if (scope === "open") where.push(`n.status IN (${OPEN})`);
-  else if (scope === "done") where.push(`n.status NOT IN (${OPEN})`);
+  if (scope === "open") where.push(TODO);
+  else if (scope === "done") where.push(`n.status NOT IN (${OPEN}) AND n.erp_check IS NOT 'OVERDUE' AND n.difference_as IS NOT 'OPEN'`);
   const rows = (await db.prepare(`${SELECT} WHERE ${where.join(" AND ")} ORDER BY n.received_date DESC,n.id DESC LIMIT ${RECEIPT_LIST_LIMIT + 1}`)
     .bind(viewer.reconcile ? 1 : 0, viewer.id, from, to).all<Row>()).results;
   return { rows: rows.slice(0, RECEIPT_LIST_LIMIT).map(row => view(row, viewer)), more: rows.length > RECEIPT_LIST_LIMIT };
@@ -216,7 +222,29 @@ export async function editReceipt(db: D1Database, bucket: R2Bucket | undefined, 
   if (drop && old.photo_id && bucket) await bucket.delete(photoKey(old.photo_id)).catch(() => undefined);
 }
 
-/** 沒有送單號（舊畫面）就保留原值；原值不重新檢查。 */
+/** 對帳時可以勾的結帳單；只讀這位客戶一列。 */
+export async function receiptBills(db: D1Database, viewer: ReceiptViewer, id: number): Promise<ReceiptBillOption[]> {
+  return customerBills(db, (await find(db, viewer, id)).customer_no);
+}
+async function customerBills(db: D1Database, customerNo: string): Promise<ReceiptBillOption[]> {
+  const row = customerNo ? await db.prepare("SELECT bills_json FROM finance_receivables WHERE customer_code=?").bind(customerNo).first<{ bills_json: string }>() : null;
+  return row ? (JSON.parse(row.bills_json) as ErpReceivableBill[]).map(bill => ({ no: bill.billNo, unpaid: erpNumber(bill.unpaid), date: bill.date, invoiceNo: bill.invoiceNo })) : [];
+}
+/** 沒選就是 OPEN，掛在待處理等會計決定。 */
+const handling = (value: unknown, difference: number): DifferenceAs => value === null || value === undefined || value === "" ? "OPEN"
+  : oneOf(value, differenceOptions(difference).map(option => option.value), difference > 0 ? "溢收的處理方式" : "少收的處理方式");
+/** 勾選的結帳單與差額處理方式。之前填過、已經不在未收款的單號保留。 */
+async function settlement(db: D1Database, body: Record<string, unknown>, old: Row) {
+  const picked = body.bills;
+  if (!Array.isArray(picked) || picked.length > RECEIPT_BILL_LIMIT || !picked.every(no => typeof no === "string")) throw new FinanceError(`請重新整理後再對帳（結帳單一次最多 ${RECEIPT_BILL_LIMIT} 張）`);
+  const options = await customerBills(db, old.customer_no), wanted = new Set(picked as string[]);
+  const bills = options.filter(bill => wanted.has(bill.no)).map(({ no, unpaid }) => ({ no, unpaid }));
+  if (bills.length !== wanted.size) throw new FinanceError("有結帳單已經不在 ERP 未收款，請重新整理", "VERSION_CONFLICT", 409);
+  const difference = receiptDifference(old.amount, bills);
+  return { bills, difference, as: difference ? handling(body.differenceAs, difference) : null,
+    billNo: [...splitErpNumbers(old.bill_no).filter(no => !options.some(bill => bill.no === no)), ...bills.map(bill => bill.no)].join("、") };
+}
+/** 原值不重新檢查。 */
 function erpNumbers(value: unknown, old: string, label: string, kinds: readonly string[]) {
   if (value === undefined || value === old) return old;
   // 原本就有的單號，單別後來停用也照樣留著。
@@ -236,20 +264,31 @@ export async function actOnReceipt(db: D1Database, id: number, body: Record<stri
   const dueDate = action === "represent" ? day(body.dueDate, "提示日期") : old.due_date;
   const message = action === "represent" ? [`提示日期 ${dueDate!.replaceAll("-", "/")}`, typed].filter(Boolean).join("　").slice(0, FINANCE_NOTE_LIMIT) : typed;
   const bounces = old.bounce_count + (action === "bounce" ? 1 : action === "undo" && old.status === "BOUNCED" ? -1 : 0);
-  const kinds = action === "reconcile" || action === "clear" ? await readDocumentKinds(db) : null;
+  const kinds = action === "reconcile" ? await readDocumentKinds(db) : null, settled = action === "reconcile" ? await settlement(db, body, old) : null;
   const usable = (list: DocumentKind[]) => list.filter(kind => kind.isActive).map(kind => kind.code);
-  const numbers = kinds ? { billNo: erpNumbers(body.billNo, old.bill_no, "結帳單號", usable(kinds.bill)), receiptNo: erpNumbers(body.receiptNo, old.receipt_no, "收款單號", usable(kinds.receipt)) } : null;
+  const numbers = kinds ? { billNo: settled!.billNo, receiptNo: erpNumbers(body.receiptNo, old.receipt_no, "收款單號", usable(kinds.receipt)) } : null;
+  if (numbers && !numbers.receiptNo) throw new FinanceError("請填寫收款單號");
+  // 處理差額：扣匯費、折讓要等 ERP 沖掉，所以重新等下一次更新。
+  const saved = view(old, ctx.viewer), oldGap = receiptDifference(old.amount, saved.bills), decided = action === "difference" ? handling(body.differenceAs, oldGap) : null;
+  if (action === "difference" && old.difference_as !== "OPEN") throw new FinanceError("這筆的差額已經處理過了", "RECEIPT_STATE", 409);
+  if (decided === "OPEN") throw new FinanceError("請選擇處理方式");
+  // 兌現不影響沖帳檢查；跳票、回上一步要重新對帳，就不再檢查。
+  const keep = action !== "bounce" && action !== "undo";
+  const check = settled ? { bills: settled.bills.length ? JSON.stringify(settled.bills) : null, as: settled.as, state: settled.bills.length ? "WAIT" : null, left: null }
+    : { bills: old.bills_json, as: decided ?? (keep ? old.difference_as : null), state: decided === "DEDUCT" ? "WAIT" : keep ? old.erp_check : null, left: keep ? old.erp_left : null };
   const changed = numbers && (numbers.billNo !== old.bill_no || numbers.receiptNo !== old.receipt_no);
   const attention = action === "remind" ? "REMINDED" : action === "reply" ? "REPLIED" : action === "undo" ? old.attention : null;
   const unread = action === "remind" || action === "bounce" ? 1 : owner ? 0 : old.owner_unread;
+  const difference = settled?.difference ? { difference: differenceText(settled.difference, settled.as) } : decided ? { difference: differenceText(oldGap, decided) } : null;
   const result = await db.batch([
-    db.prepare("UPDATE finance_receipt_notices SET status=?1,attention=?2,owner_unread=?3,updated_at=?4,revision=revision+1,bill_no=?7,receipt_no=?8,due_date=?9,bounce_count=?10 WHERE id=?5 AND revision=?6")
-      .bind(status, attention, unread, ctx.now, id, old.revision, numbers?.billNo ?? old.bill_no, numbers?.receiptNo ?? old.receipt_no, dueDate, bounces),
+    db.prepare(`UPDATE finance_receipt_notices SET status=?1,attention=?2,owner_unread=?3,updated_at=?4,revision=revision+1,bill_no=?7,receipt_no=?8,due_date=?9,bounce_count=?10,
+      bills_json=?11,difference_as=?12,erp_check=?13,erp_left=?14 WHERE id=?5 AND revision=?6`)
+      .bind(status, attention, unread, ctx.now, id, old.revision, numbers?.billNo ?? old.bill_no, numbers?.receiptNo ?? old.receipt_no, dueDate, bounces, check.bills, check.as, check.state, check.left),
     db.prepare("INSERT INTO finance_receipt_events(notice_id,action,status_to,body,member_id,occurred_at) SELECT ?1,?2,?3,?4,?5,?6 WHERE changes()=1")
-      .bind(id, action, status, message, ctx.viewer.id, ctx.now),
+      .bind(id, action, status, [difference?.difference, message].filter(Boolean).join("　").slice(0, FINANCE_NOTE_LIMIT), ctx.viewer.id, ctx.now),
     new AuditService(db).prepareRecord({ entityType: "finance_receipt", entityKey: String(id), action: "finance_receipt." + action, actorEmployeeId: ctx.viewer.id, occurredAt: ctx.now,
       requestId: ctx.requestId, statusFrom: old.status, statusTo: status,
-      before: changed ? { billNo: old.bill_no, receiptNo: old.receipt_no } : action === "represent" ? { dueDate: old.due_date } : null, after: action === "represent" ? { dueDate, ...(typed ? { message: typed } : {}) } : message || changed ? { ...(message ? { message } : {}), ...(changed ? numbers : {}) } : null }, { sql: "changes()=1" }),
+      before: changed ? { billNo: old.bill_no, receiptNo: old.receipt_no } : action === "represent" ? { dueDate: old.due_date } : null, after: action === "represent" ? { dueDate, ...(typed ? { message: typed } : {}) } : message || changed || difference ? { ...(message ? { message } : {}), ...(changed ? numbers : {}), ...difference } : null }, { sql: "changes()=1" }),
     // 撤回補收的通知，原本那張跳票要回來等處理。
     ...(action === "withdraw" && old.replaces_id !== null ? [
       db.prepare("UPDATE finance_receipt_notices SET status='BOUNCED',updated_at=?1,revision=revision+1 WHERE id=?2 AND status='CLOSED' AND changes()=1").bind(ctx.now, old.replaces_id),
@@ -268,13 +307,15 @@ export async function receiptPhoto(db: D1Database, bucket: R2Bucket | undefined,
 }
 
 /** 鈴鐺：會計看待對帳、到期票據、跳票；業務看會計的提醒與跳票。 */
-export interface FinancePending { reconcile: number; replied: number; due: number; bounced: number; mine: string[] }
+export interface FinancePending { reconcile: number; replied: number; due: number; bounced: number; unsettled: number; difference: number; mine: string[] }
 export async function financePending(db: D1Database, memberId: number, reconcile: boolean, submit: boolean, day: string): Promise<FinancePending> {
   const all = reconcile ? await db.prepare(`SELECT COALESCE(SUM(status='PENDING'),0) reconcile,COALESCE(SUM(attention='REPLIED'),0) replied,
-      COALESCE(SUM(status='AWAITING' AND due_date<=date(?1,'+1 day')),0) due,COALESCE(SUM(status='BOUNCED'),0) bounced
-    FROM finance_receipt_notices WHERE status IN (${OPEN})`).bind(day).first<{ reconcile: number; replied: number; due: number; bounced: number }>() : null;
+      COALESCE(SUM(status='AWAITING' AND due_date<=date(?1,'+1 day')),0) due,COALESCE(SUM(status='BOUNCED'),0) bounced,
+      (SELECT COUNT(*) FROM finance_receipt_notices WHERE erp_check='OVERDUE') unsettled,
+      (SELECT COUNT(*) FROM finance_receipt_notices WHERE difference_as='OPEN' AND status<>'AWAITING') difference
+    FROM finance_receipt_notices WHERE status IN (${OPEN})`).bind(day).first<Omit<FinancePending, "mine">>() : null;
   const mine = submit ? (await db.prepare("SELECT customer_name FROM finance_receipt_notices WHERE created_by=? AND owner_unread=1 ORDER BY id LIMIT 50")
     .bind(memberId).all<{ customer_name: string }>()).results.map(row => row.customer_name) : [];
-  return { reconcile: all?.reconcile ?? 0, replied: all?.replied ?? 0, due: all?.due ?? 0, bounced: all?.bounced ?? 0, mine };
+  return { reconcile: all?.reconcile ?? 0, replied: all?.replied ?? 0, due: all?.due ?? 0, bounced: all?.bounced ?? 0, unsettled: all?.unsettled ?? 0, difference: all?.difference ?? 0, mine };
 }
 export { optionalDay };

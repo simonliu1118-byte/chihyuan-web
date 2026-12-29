@@ -37,6 +37,7 @@ import { CustomerReceivableDialog } from "./finance/CustomerReceivableDialog";
 import { ErpPartyOrdersDialog } from "./ErpPartyOrdersDialog";
 import { FormEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { loadErpItemQuery } from "../api/erp-item-query-client";
+import { BEHIND_POLL_MS, useBehindSync } from "./useBehindSync";
 import "./item/item-sheet.css";
 import { useConfirmation } from "../../ui/overlays/useConfirmation";
 import { Dialog } from "../../ui/overlays/Dialog";
@@ -541,6 +542,7 @@ export function CustomerOperationalPage({ role, canViewOrders = false, canViewRe
 
   // 立即同步（比照商品頁）：向 ERP 問這一位客戶，在背景更新，頁面不跳開。
   const [refreshing, setRefreshing] = useState(false);
+  const { behind, announce: announceBehind, update: updateBehind } = useBehindSync();
   const refreshLock = useRef(false);
   async function refreshErp() {
     if (!selected || refreshLock.current) return;
@@ -548,12 +550,16 @@ export function CustomerOperationalPage({ role, canViewOrders = false, canViewRe
     setRefreshing(true);
     setMessage(null);
     const customerId = selected.id;
-    const finish = () => { refreshLock.current = false; setRefreshing(false); };
+    const finish = () => { refreshLock.current = false; setRefreshing(false); updateBehind(null); };
     try {
       const job = await refreshCustomerFromErp(customerId);
+      announceBehind(job.behindSync);
+      let wait = job.behindSync ? BEHIND_POLL_MS : 2500;
       for (;;) {
-        await new Promise(resolve => window.setTimeout(resolve, 2500));
+        await new Promise(resolve => window.setTimeout(resolve, wait));
         const result = await loadErpItemQuery(job.id);
+        updateBehind(result.behindSync);
+        wait = result.behindSync ? BEHIND_POLL_MS : 2500;
         if (result.status === "QUEUED" || result.status === "RUNNING") continue;
         finish();
         if (result.status === "DONE") { setRefreshEpoch(n => n + 1); setMessage("ERP 客戶資料已更新。"); }
@@ -923,7 +929,7 @@ export function CustomerOperationalPage({ role, canViewOrders = false, canViewRe
     setCategoryFilter(pick("c:")); setRegionFilter(pick("r:")); setStatusFilter(pick("s:")); setOwnerFilter(pick("o:"));
   };
   // 手機放在「返回」列最右邊，不另佔一行。
-  const erpMenu = selected?.customerNo ? <ErpMenu busy={refreshing} disabled={busy} items={[{ label: "立即同步", onClick: () => void refreshErp() },
+  const erpMenu = selected?.customerNo ? <ErpMenu busy={refreshing} behind={behind} disabled={busy} items={[{ label: "立即同步", onClick: () => void refreshErp() },
     ...(canViewOrders ? [{ label: "查銷貨銷退單", onClick: () => setOrdersOpen(true) }] : []),
     ...(canViewReceivables ? [{ label: "查未收款", onClick: () => setReceivablesOpen(true) }] : [])]} /> : null;
   return (
@@ -1168,7 +1174,7 @@ function CustomerSheet({ draft, editing, busy, lookups, ownerLabel = "", erp = n
           </select> }, locks?.region ?? false),
         lock({ label: "負責部門", view: name(lookups?.departments, draft.ownerDepartmentId),
           edit: select(lookups?.departments, draft.ownerDepartmentId, ownerDepartmentId => patch({ ownerDepartmentId })) }, false),
-        lock({ label: "負責業務", view: ownerName(draft.ownerEmployeeId) || erpText("業務人員"),
+        lock({ label: "負責業務", view: ownerName(draft.ownerEmployeeId) || lookups?.erpSalespeople[erpText("業務人員").toUpperCase()] || erpText("業務人員"),
           edit: <select className={input} value={draft.ownerEmployeeId ?? ""} disabled={busy}
             onChange={event => patch({ ownerEmployeeId: event.target.value ? Number(event.target.value) : null })}>
             <option value="">未設定</option>

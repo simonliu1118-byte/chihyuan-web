@@ -5,7 +5,7 @@ const root=new URL("../../",import.meta.url).pathname,port=Number(process.env.PO
 const status=(id,name,light)=>({id,code:"S"+id,name,light,sortOrder:id,isActive:true,updatedAt:at});
 const statuses=[status(1,"正常往來","GREEN"),status(2,"需預收款","ORANGE"),status(3,"已歇業","CLOSED"),status(4,"已拜訪","BLUE"),status(5,"少量叫貨","YELLOW"),status(6,"不再往來","RED"),status(7,"未拜訪","BLACK")];
 const named=(id,name,more={})=>({id,code:"X"+id,name,sortOrder:id,isActive:true,updatedAt:at,...more});
-const regions=["NORTH 基隆市 臺北市 新北市 桃園市 新竹市 新竹縣 宜蘭縣","CENTRAL 苗栗縣 臺中市 彰化縣 南投縣 雲林縣","SOUTH 嘉義市 嘉義縣 嘉義縣/市 臺南市 高雄市 屏東縣","EAST 花蓮縣 臺東縣","ISLANDS 澎湖縣 金門縣 連江縣","OTHER 網路 國際"]
+const regions=["NORTH 基隆市 臺北市 新北市 桃園市 新竹市 新竹縣 宜蘭縣","CENTRAL 苗栗縣 臺中市 彰化縣 南投縣 雲林縣","SOUTH 嘉義市 嘉義縣 臺南市 高雄市 屏東縣","EAST 花蓮縣 臺東縣","ISLANDS 澎湖縣 金門縣 連江縣","OTHER 網路 國際"]
  .flatMap(line=>{const [groupCode,...names]=line.split(" ");return names.map(name=>({name,groupCode}))}).map((r,i)=>named(i+1,r.name,{groupCode:r.groupCode}));
 const kinds=["中醫診所","中醫醫院","西醫診所","獸醫診所","治療所","藥局","藥廠","器材同行","書局","學校/教學單位","民俗整復美容","網路客戶","一般客戶","其他"].map((n,i)=>named(i+1,n));
 const erpCategories=Object.entries({A:"醫療儀器 醫療器材 針灸針 其他針具 拔罐器材 放血器材 其他器材 一般耗材 埋線耗材 傷科耗材 電極線/貼片 藥膏 藥布 床/椅 枕頭 護具",B:"本版書 外版書 簡體書",C:"艾條 艾絨 溫灸器",D:"身體部位穴位模型 掛圖",E:"文具 清潔用品",
@@ -27,7 +27,7 @@ const bom=(id,finishedItemNo,finishedItemName,isActive=true)=>({id,finishedItemI
 const person=(id,employee_no,name,s,store_name)=>({id,employee_no,name,status:s,store_name});
 const LONG="示範醫療器材加工股份有限公司台中分公司";
 const lists={
- "/customers":[customer(1,"AC0001","高美中醫",0,"臺中市","中醫診所"),customer(2,"AC0002","示範中醫聯合診所",3,"臺北市","中醫診所"),customer(3,"BC0012",LONG,1,"高雄市","器材同行"),customer(4,"BC0031","示範整復推拿",4,"嘉義縣/市","民俗整復美容"),
+ "/customers":[customer(1,"AC0001","高美中醫",0,"臺中市","中醫診所"),customer(2,"AC0002","示範中醫聯合診所",3,"臺北市","中醫診所"),customer(3,"BC0012",LONG,1,"高雄市","器材同行"),customer(4,"BC0031","示範整復推拿",4,"嘉義縣","民俗整復美容"),
   customer(5,"CC0007","示範科技大學",3,"新北市","學校/教學單位"),customer(6,"DC0100","示範中醫診所",2,"花蓮縣","中醫診所"),customer(7,"DC0123","示範動物醫院",5,"桃園市","獸醫診所"),customer(8,"EC0009","示範診所",6,"臺南市","西醫診所",{erpMissingSince:at}),
   customer(9,"EC0010","示範治療所",0,null,"治療所"),customer(10,null,"尚未有編號的客戶",3,"網路",null)],
  "/items":[item(1,"A00001","志遠拔罐杯#1","拔罐器材"),item(2,"B012345","<停售>示範手套無粉(M)100入","一般耗材"),item(3,"C012346","示範人體骨骼模型真人比例(含支架與底座)","身體部位穴位模型"),item(4,"D012347","示範品名非常非常長一直寫到兩行都放不下的商品名稱用來檢查刪節號有沒有正常顯示","整脊床/摺疊床零配件"),item(5,"E0123456","示範已刪除商品","針灸針",false),item(6,"A00050","有預定新品號的商品","針灸針",true,"A000501")],

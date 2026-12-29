@@ -3,7 +3,7 @@ import type { ErpAgentControl, ErpAgentStatus, ErpQueryStatus, ErpQueryType, Erp
 
 export type NewErpJob = Pick<ErpQueryResult,
   "id" | "queryType" | "itemNo" | "keyword" | "code" | "scope" | "dateFrom" | "dateTo"
-  | "status" | "createdAt" | "includeHistory" | "historyFrom" | "historyTo" | "notBefore">;
+  | "status" | "createdAt" | "includeHistory" | "historyFrom" | "historyTo" | "notBefore" | "behindSync">;
 /** Every ERP query request, one per query type (see worker/http/erp-item-query-routes.ts). */
 export type ErpQueryRequest =
   | ({ queryType: "ITEM_NO"; itemNo: string; refreshItemMaster?:boolean } & ErpHistoryRequest)
