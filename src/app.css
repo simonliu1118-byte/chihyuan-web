@@ -416,19 +416,15 @@ tr.cy-row-struck > td::after { content: ""; position: absolute; top: 50%; left: 
 .cy-ordering-grid td:first-child { text-align: center; vertical-align: middle; color: var(--cy-text-muted); font-variant-numeric: tabular-nums; }
 .cy-ordering-grid tbody tr:nth-child(even) { background: color-mix(in srgb,var(--cy-surface-muted) 45%,var(--cy-surface)); }
 .cy-ordering-grid tbody tr:focus-within { background: var(--cy-accent-soft); }
-/* ListTable：一筆一列的唯讀清單。展開的明細列（.cy-list-detail）不算進斑馬紋。 */
+/* ListTable：一筆一列的唯讀清單。 */
 .cy-ordering-grid.cy-list-table { min-width: 0; font-size: var(--cy-fs-sm); }
 .cy-ordering-grid.cy-list-table > * > tr > * { padding: 4px 6px; vertical-align: middle; overflow-wrap: anywhere; }
 .cy-ordering-grid.cy-list-table > tbody > tr { background: var(--cy-surface); }
-.cy-ordering-grid.cy-list-table > tbody > tr:nth-child(even of :not(.cy-list-detail)) { background: color-mix(in srgb,var(--cy-surface-muted) 45%,var(--cy-surface)); }
-.cy-ordering-grid.cy-list-table > tbody > tr:not(.cy-list-detail):focus-within { background: var(--cy-accent-soft); }
+.cy-ordering-grid.cy-list-table > tbody > tr:nth-child(even) { background: color-mix(in srgb,var(--cy-surface-muted) 45%,var(--cy-surface)); }
+.cy-ordering-grid.cy-list-table > tbody > tr:focus-within { background: var(--cy-accent-soft); }
 .cy-ordering-grid.cy-list-table .is-center { text-align: center; }
 .cy-ordering-grid.cy-list-table :is(.num, .cy-num) { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .cy-ordering-grid.cy-list-table > tbody > tr.is-danger > td { background: var(--cy-danger-soft); }
-/* 明細裡的表格維持自己的內距與字色，不吃外層清單的設定。 */
-.cy-ordering-grid.cy-list-table .cy-list-detail .cy-op-table :is(th, td) { padding: 5px 8px; vertical-align: middle; color: var(--cy-text); }
-.cy-ordering-grid.cy-list-table .cy-list-detail .cy-op-table :is(th, td):first-child { text-align: left; }
-.cy-ordering-grid.cy-list-table > tbody > .cy-list-detail > td { max-width: 0; padding: 6px 8px; overflow: hidden; color: inherit; text-align: left; }
 .cy-op-total { margin-top: 12px; font-size: var(--cy-fs-lg); font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
 
 /* ---------- Tabs (one style for every module) ---------- */

@@ -26,7 +26,7 @@ export function ErpNumbersInput({ label, rows, kinds, disabled, onChange }: { la
         {active.some(option => option.code === kind) ? null : <option value={kind}>{kind || "未設定"}</option>}
         {active.map(option => <option key={option.code} value={option.code}>{option.code}{option.name ? "　" + option.name : ""}</option>)}</select></Field>
       <span aria-hidden="true">-</span>
-      <Field label={name} presentation="cell"><input className="cy-op-input" value={digits} disabled={disabled || !kind} inputMode="numeric" autoComplete="off" placeholder="年月日＋3碼"
+      <Field label={name} presentation="cell"><input className="cy-op-input" value={digits} disabled={disabled || !kind} inputMode="numeric" autoComplete="off"
         onChange={event => type(index, kind, event.target.value)} /></Field>
       {rows.length > 1 ? <IconButton variant="table" icon={Icons.remove} tone="danger" label={"移除" + name} disabled={disabled} onClick={() => onChange(rows.filter((_, i) => i !== index))} /> : null}
       {index === rows.length - 1 ? <IconButton variant="table" icon={Icons.add} label={`再加一張${label.replace("號", "")}`} disabled={disabled || !digits || rows.length >= 20} onClick={() => onChange([...rows, kind + "-"])} /> : null}

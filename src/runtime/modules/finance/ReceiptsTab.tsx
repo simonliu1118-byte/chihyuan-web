@@ -12,7 +12,7 @@ import { CycleButton, ListTools } from "../../../ui/data/ListTools";
 import { FeedbackBanner, useFeedbackMessage } from "../../../ui/feedback/FeedbackProvider";
 import { Loading } from "../../../ui/feedback/Loading";
 import { formatDate } from "../../../ui/foundation/format";
-import { useCompactLayout, useWideLayout } from "../../../ui/foundation/useCompactLayout";
+import { useCompactLayout } from "../../../ui/foundation/useCompactLayout";
 import { StatusChip } from "../../../ui/primitives/StatusChip";
 import { useFormPrompt } from "../../../ui/overlays/useFormPrompt";
 import { actOnReceipt, loadReceipts } from "../../api/finance-client";
@@ -25,12 +25,12 @@ import { receiptButtons, receiptPrompt, ReceiptStatusChips, receiptTitle, EVENT_
 
 type Scope = "open" | "done" | "all";
 const SCOPES: readonly { value: Scope; label: string }[] = [{ value: "open", label: "待處理" }, { value: "done", label: "已完成" }, { value: "all", label: "全部" }];
-const HEADS = ["項次", "收款日期", "客戶編號", "客戶名稱", "方式", "金額", "末五碼／票號、銀行", "票據到期", "業務", "結帳單號／收款單號", "備註", "狀態", "操作"];
+const HEADS = ["項次", "收款日期", "客戶編號", "客戶名稱", "方式", "金額", "末五碼／支票號碼", "票據到期", "業務", "結帳單號／收款單號", "備註", "狀態", "操作"];
 const reference = (row: ReceiptNotice) => row.method === "TRANSFER" ? row.accountTail : [row.checkNo, row.bank, row.branch].filter(Boolean).join(" ");
 
 /** 收款通知（使用者 2026-12-29）：業務告知會計匯款、票據、現金；和 ERP 未收款各自獨立，沖帳不會讓通知消失。 */
 export function ReceiptsTab({ canSubmit, canReconcile }: { canSubmit: boolean; canReconcile: boolean }) {
-  const compact = useCompactLayout(), wide = useWideLayout();
+  const compact = useCompactLayout();
   const [list, setList] = useState<ReceiptList | null>(null), [scope, setScope] = useState<Scope>("open"), [period, setPeriod] = useState(NO_PERIOD);
   const [q, setQ] = useState(""), [methods, setMethods] = useState<string[]>([]);
   const [form, setForm] = useState<{ original: ReceiptNotice | null } | null>(null), [detail, setDetail] = useState<ReceiptNotice | null>(null), [busy, setBusy] = useState(false);
@@ -74,7 +74,7 @@ export function ReceiptsTab({ canSubmit, canReconcile }: { canSubmit: boolean; c
   return <div className="cy-op-panel cy-finance-panel">
     <FeedbackBanner message={message} tone={tone} />
     <ListTools wide count={rows.length} hasMore={list?.more} loading={!list} create={canSubmit ? { label: "新增通知", onClick: () => setForm({ original: null }) } : undefined}
-      search={{ value: q, onChange: setQ, label: "搜尋收款通知", placeholder: compact ? "客戶、金額、末五碼、單號" : "客戶、金額、末五碼、票號、單號、業務" }}>
+      search={{ value: q, onChange: setQ, label: "搜尋收款通知", placeholder: compact ? "客戶、金額、末五碼、單號" : "客戶、金額、末五碼、支票號碼、單號、業務" }}>
       <FilterMenu value={methods} onChange={setMethods} period={{ value: period, onChange: setPeriod }} sections={[{ key: "method", label: "方式", groups: [{ key: "all", options: PAYMENT_METHODS }] }]} />
       <CycleButton label="狀態" options={SCOPES} value={scope} onChange={setScope} />
     </ListTools>
@@ -84,13 +84,13 @@ export function ReceiptsTab({ canSubmit, canReconcile }: { canSubmit: boolean; c
       rows={rows.map(row => ({ key: row.id, label: receiptTitle(row), tone: row.status === "BOUNCED" ? "danger" : undefined, struck: row.status === "WITHDRAWN",
         cells: { date: formatDate(row.receivedDate), name: <CustomerName name={row.customerName} />, amount: erpMoney(row.amount), status: <ReceiptStatusChips row={row} /> },
         actions: <><span className="cy-ct-step">{[paymentMethodLabel(row.method), row.dueDate ? "到期 " + formatDate(row.dueDate) : reference(row)].filter(Boolean).join("　")}</span>{dueChip(row)}{actions(row)}</>,
-        details: [{ label: "編號", value: row.customerNo }, { label: "業務", value: row.createdByName }, { label: row.method === "CHECK" ? "票號" : "末五碼", value: reference(row), wide: row.method === "CHECK" },
+        details: [{ label: "編號", value: row.customerNo }, { label: "業務", value: row.createdByName }, { label: row.method === "CHECK" ? "支票號碼" : "末五碼", value: reference(row), wide: row.method === "CHECK" },
           { label: "結帳單號", value: row.billNo, wide: true }, { label: "收款單號", value: row.receiptNo, wide: true }, { label: "備註", value: row.note, wide: true }] }))} />
-      : <ListTable label="收款通知" minWidth={1180} widths={[44, 92, 82, undefined, 50, 90, wide ? 210 : 150, 92, 74, 152, 120, 74, rowActionsWidth(columns)]}
+      : <ListTable label="收款通知" minWidth={1180} widths={[44, 92, 82, undefined, 50, 90, 170, 92, 74, 152, 120, 74, rowActionsWidth(columns)]}
         heads={HEADS.map((head, index) => ({ key: head, label: head, align: index === 5 ? "right" : [0, 1, 4, 7, 11, 12].includes(index) ? "center" : undefined }))}>
         <tbody>{rows.map((row, index) => <tr key={row.id} className={row.status === "BOUNCED" ? "is-danger" : row.status === "WITHDRAWN" ? "is-struck" : undefined}>
           <td className="is-center">{index + 1}</td><td className="is-center">{formatDate(row.receivedDate)}</td><td>{row.customerNo || "—"}</td><td><CustomerName name={row.customerName} /></td>
-          <td className="is-center">{paymentMethodLabel(row.method)}</td><td className="cy-num">{erpMoney(row.amount)}</td><td className={wide ? "cy-finance-reference" : undefined}>{row.method === "CHECK" ? <><span>{row.checkNo}</span> <span>{[row.bank, row.branch].filter(Boolean).join(" ")}</span></> : row.accountTail || "—"}</td>
+          <td className="is-center">{paymentMethodLabel(row.method)}</td><td className="cy-num">{erpMoney(row.amount)}</td><td>{row.method === "CHECK" ? <>{row.checkNo}<div>{[row.bank, row.branch].filter(Boolean).join(" ")}</div></> : row.accountTail || "—"}</td>
           <td className="is-center">{row.dueDate ? formatDate(row.dueDate) : "—"}{dueChip(row)}</td><td>{row.createdByName}</td><td className="cy-finance-numbers">{row.billNo || row.receiptNo ? [row.billNo, row.receiptNo].join("、").split("、").filter(Boolean).map(value => <div key={value}>{value}</div>) : "—"}</td><td>{row.note || "—"}</td>
           <td className="is-center"><ReceiptStatusChips row={row} /></td><td>{actions(row)}</td></tr>)}
           {rows.length ? null : <tr><td colSpan={HEADS.length}>{empty}</td></tr>}</tbody>

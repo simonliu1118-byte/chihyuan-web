@@ -166,7 +166,7 @@
 | 次要動作 | `OverflowMenu`（⋯） | 同桌機；點外面或 Esc 關閉 | 同 |
 | 對話框 | `Dialog`（不用改呼叫方式） | 自動變成從下方滑出的面板；表單底部 `cy-op-form-footer` 固定在面板底部 | 不變 |
 | 表格式表單 | `EntryTable`（不用改呼叫方式） | 自動變成「欄名｜內容」逐列；必填欄名帶＊ | 不變 |
-| 小視窗表單 | `RecordSheet labels="left"` | 左欄名、右輸入，一欄一行（使用者 2026-12-29）；用於 `Dialog size="small"` | 相同 |
+| 小視窗表單 | `RecordSheet labels="left"` | 左欄名、右輸入，一欄一行（使用者 2026-12-29）；用於 `Dialog size="small"`。加 `pairs` 為一列兩個項目，用於 `size="medium"`，整列的項目給 `span: 2` | 一欄一行；`pairs` 為兩欄並排、欄名在上 |
 | 主檔單據 | `RecordSheet`、`RecordRows` | 「欄名｜內容」；子表檢視時為緊密表格（`RowColumn.phone` 設定列上欄位），修改時每列一個輸入區塊，刪除在項次那一列 | 不變 |
 | 寬表格（舊，禁止新用） | **手機不可再用**，改用下方 `CompactTable`；現有 `cy-rt` 只留在桌機分支，`scripts/phone-no-cards.test.mjs` 會擋下新用法。原用法：在 `<table>` 加 `cy-rt`，每個 `td` 加 `data-label`；可選 `data-priority="title"`（卡片標題）、`"wide"`（整列寬）、`"hide"`（只在桌機顯示） | 每列變一張兩欄卡片 | 不變 |
 | 手機緊密表格 | `CompactTable`（`src/ui/data/CompactTable.tsx`）：`columns` 欄名一次、`rows` 一筆一列；`lines` 多品項合併儲存格；`actions` 每筆固定操作列（操作不可放進展開內容）；`details`／`expansion` 按 › 展開；`below` 操作紀錄；`summary` 加減項與合計；`attributes` 每筆的 data-*（拖曳目標）；`head` 欄頭控制項（全選）；`onSelect`「選一筆」的清單點整列 | 多筆同欄位、要上下對照的手機清單用這個，不可再用一筆一張大卡片（V0.34.18）；點進去看的清單維持 `ListRow`，欄位超過一列放得下時把次要欄位移到 `actions` 列或 `details`；頁面以 `useCompactLayout()` 切換，操作與規則和桌機表格共用同一個函式；桌機是圖示的操作，手機也用圖示 | 桌機維持各頁完整表格 |

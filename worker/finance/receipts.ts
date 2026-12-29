@@ -112,7 +112,7 @@ async function fields(db: D1Database, body: Record<string, unknown>) {
   const check = method === "CHECK";
   return { customerId: customer.id, customerNo: customer.customer_no ?? "", customerName: customer.short_name, method, amount,
     receivedDate: day(body.receivedDate, method === "TRANSFER" ? "匯款日期" : "收款日期"), accountTail: tail,
-    checkNo: check ? text(body.checkNo, "票號", 40, true) : "", ...await checkBank(db, check ? body : {}),
+    checkNo: check ? text(body.checkNo, "支票號碼", 40, true) : "", ...await checkBank(db, check ? body : {}),
     dueDate: check ? day(body.dueDate, "到期日") : null, note: text(body.note, "備註", FINANCE_NOTE_LIMIT) };
 }
 async function photo(value: unknown) {

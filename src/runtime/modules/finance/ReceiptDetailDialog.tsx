@@ -28,7 +28,7 @@ export function ReceiptDetailDialog({ row, onClose, onSeen }: { row: ReceiptNoti
   const rows: SheetRow[] = data ? [
     { columns: "2fr 1fr 1fr 1fr", cells: [{ label: "客戶", view: [data.customerNo, data.customerName].filter(Boolean).join(" ") }, { label: "方式", view: paymentMethodLabel(data.method) },
       { label: "金額", view: erpMoney(data.amount) }, { label: isTransfer ? "匯款日期" : "收款日期", view: formatDate(data.receivedDate) }] },
-    ...(isCheck ? [{ columns: "2fr 1fr 1fr 1fr", cells: [{ label: "票號", view: data.checkNo }, { label: "銀行", view: data.bank }, { label: "分行", view: data.branch }, { label: "到期日", view: data.dueDate ? formatDate(data.dueDate) : "" }] }] : []),
+    ...(isCheck ? [{ columns: "2fr 1fr 1fr 1fr", cells: [{ label: "支票號碼", view: data.checkNo }, { label: "銀行", view: data.bank }, { label: "分行", view: data.branch }, { label: "到期日", view: data.dueDate ? formatDate(data.dueDate) : "" }] }] : []),
     { columns: "minmax(0,1fr) minmax(0,1fr)", cells: [{ label: "結帳單號", view: data.billNo }, { label: "收款單號", view: data.receiptNo }] },
     { columns: isTransfer ? "1fr 1fr 1fr" : "1fr 1fr", cells: [...(isTransfer ? [{ label: "帳號末五碼", view: data.accountTail }] : []),
       { label: "業務", view: data.createdByName }, { label: "目前未收款", view: data.customerUnpaid === null ? "" : erpMoney(data.customerUnpaid) }] },

@@ -41,7 +41,7 @@ try{
   await page.clock.setFixedTime(new Date("2026-12-29T10:00:00+08:00"));
   const shot=async name=>{await delay(350);await page.screenshot({path:`${out}/${name}-${width}.png`});const wide=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);if(wide>0)console.log("橫向溢出",name,width,wide)};
   await page.goto(base);await page.getByRole("tab",{name:"未收款"}).waitFor();await delay(1200);await shot("ar");
-  await page.getByRole("button",{name:/C0001 .*結帳單/}).first().click();await shot("ar-open");
+  await page.locator(".cy-result-row").first().click();await shot("ar-open");if(width===390)await page.getByRole("button",{name:"未收款清單"}).click();
   await page.getByRole("button",{name:"篩選"}).click();await shot("ar-filter");await page.keyboard.press("Escape");
   await page.getByRole("tab",{name:"收款通知"}).click();await shot("notes");
   await page.getByRole("button",{name:/^查看/}).first().click();await shot("note-detail");await page.getByRole("button",{name:"關閉",exact:true}).click();

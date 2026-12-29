@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 /**
  * 電腦版的作業清單表格（使用者 2026-12-29：財務要跟門市、叫貨的清單一樣）：外框、格線、斑馬紋、列高都在 app.css，
  * 模組只給欄寬、欄名和列。手機用 CompactTable。
- * 儲存格 class：`is-center` 置中、`cy-num` 金額數量靠右；列 class：`is-danger` 整列警示、`cy-list-detail` 展開的明細。
+ * 儲存格 class：`is-center` 置中、`cy-num` 金額數量靠右；列 class：`is-danger` 整列警示。
  */
 export function ListTable({ label, widths, minWidth, heads, className = "", children }: {
   label: string;
