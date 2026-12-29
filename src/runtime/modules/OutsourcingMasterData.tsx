@@ -1,3 +1,4 @@
+import { RecordActions } from "../../ui/actions/RecordActions";
 import { CycleButton, ListTools } from "../../ui/data/ListTools";
 import { ACTIVE_SCOPES, inActiveScope, type ActiveScope } from "../../ui/data/list-filters";
 import {CompactTable} from "../../ui/data/CompactTable";
@@ -304,12 +305,11 @@ export function ContractorWorkspace({ contractors, onChanged, onEditingChange, n
             onRemove={i=>patch({contacts:draft.contacts.filter((_,j)=>i!==j)})}/>
         </form> : loadingDetail ? <Loading /> : detail ? <div>
           <div className="cy-record-header"><div><h2>{detail.displayName} <StatusChip tone={detail.isActive ? "success" : "neutral"}>{detail.isActive ? "使用中" : "停用"}</StatusChip></h2></div>
-            <div className="cy-record-actions">
-              <button type="button" className="cy-op-button" disabled={busy} onClick={startEdit}>修改</button>
-              {detail.canDelete
+            <RecordActions danger={detail.canDelete
                 ? <button type="button" className="cy-op-button danger" disabled={busy} onClick={() => void remove()}>刪除</button>
-                : <button type="button" className="cy-op-button" disabled={busy} onClick={() => void toggleActive()}>{detail.isActive ? "停用" : "啟用"}</button>}
-            </div></div>
+                : <button type="button" className="cy-op-button" disabled={busy} onClick={() => void toggleActive()}>{detail.isActive ? "停用" : "啟用"}</button>}>
+              <button type="button" className="cy-op-button primary" disabled={busy} onClick={startEdit}>修改</button>
+            </RecordActions></div>
           <RecordSheet label="協力廠商主檔" editing={false} rows={sheetRows(false, contractorDraft(detail))}/>
           <RecordRows title="聯絡人" editing={false} columns={contactColumns}
             rows={detail.contacts.filter(c=>c.isActive).map(c=>({id:c.id,name:c.name,title:c.title??"",phone:c.phone??"",mobile:c.mobile??""}))}
@@ -504,13 +504,12 @@ export function BomWorkspace({ boms, onChanged, onEditingChange, notify, reportE
             onRemove={i=>patch({components:draft.components.filter((_,j)=>i!==j)})}/>
         </form> : loadingDetail ? <Loading /> : detail ? <div>
           <div className="cy-record-header"><div><h2>{title} <StatusChip tone={detail.isActive ? "success" : "neutral"}>{detail.isActive ? "使用中" : "停用"}</StatusChip></h2></div>
-            <div className="cy-record-actions">
-              <button type="button" className="cy-op-button" disabled={busy} aria-busy={busy || undefined} onClick={() => void loadDraft(detail, false)}>修改</button>
-              <button type="button" className="cy-op-button" disabled={busy} onClick={() => void loadDraft(detail, true)}>複製成新 BOM</button>
-              {detail.canDelete
+            <RecordActions danger={detail.canDelete
                 ? <button type="button" className="cy-op-button danger" disabled={busy} onClick={() => void remove()}>刪除</button>
-                : <button type="button" className="cy-op-button" disabled={busy} onClick={() => void toggleActive()}>{detail.isActive ? "停用" : "啟用"}</button>}
-            </div></div>
+                : <button type="button" className="cy-op-button" disabled={busy} onClick={() => void toggleActive()}>{detail.isActive ? "停用" : "啟用"}</button>}>
+              <button type="button" className="cy-op-button" disabled={busy} onClick={() => void loadDraft(detail, true)}>複製成新 BOM</button>
+              <button type="button" className="cy-op-button primary" disabled={busy} aria-busy={busy || undefined} onClick={() => void loadDraft(detail, false)}>修改</button>
+            </RecordActions></div>
           <RecordSheet label="BOM 主檔" editing={false} rows={sheetRows(false, { finished: title, quantity: detail.outputQuantity, unit: detail.outputUnit })}/>
           <RecordRows title={perText(detail.outputQuantity, detail.outputUnit)} editing={false} columns={readComponentColumns} rows={detail.components} rowKey={r=>r.id} onInsert={()=>{}} onRemove={()=>{}}/>
         </div> : <MasterDetailEmpty title="尚未選擇 BOM" />}

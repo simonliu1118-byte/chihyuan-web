@@ -1,3 +1,4 @@
+import { RecordActions } from "../../ui/actions/RecordActions";
 import { customerRowName } from "./customer/CustomerName";
 import {CompactTable} from "../../ui/data/CompactTable";
 import { DateInput } from "../../ui/forms/DateInput";
@@ -625,11 +626,13 @@ export function SalesOrderOperationalPage() {
                   ...(selected.statusCode!=="created"&&selected.statusCode!=="voided"?[{label:"更正 ERP 資料",disabled:busy,onClick:()=>track("fillOrCorrectErp",fillOrCorrectErp())}]:[]),
                   ...(selected.statusCode==="shipped"?[{label:"撤銷出貨",disabled:busy,onClick:()=>track("transition:reverse",transition("reverse"))}]:[]),
                   ...(["issued","waiting_stock","picked","shipped"].includes(selected.statusCode)?[{label:"作廢",danger:true,disabled:busy,onClick:()=>track("transition:void",transition("void"))}]:[])
-                 ]}/>:                <div className="cy-record-actions">
+                 ]}/>:<RecordActions danger={<>
+                  {selected.statusCode === "created" && selected.erpNo == null ? <button className="cy-op-button danger" disabled={busy} aria-busy={(busy && pending === "deleteDraft") || undefined} onClick={() => track("deleteDraft", deleteDraft())}>刪除草稿</button> : null}
+                  {["issued", "waiting_stock", "picked", "shipped"].includes(selected.statusCode) ? <button className="cy-op-button danger" disabled={busy} aria-busy={(busy && pending === "transition:void") || undefined} onClick={() => track("transition:void", transition("void"))}>作廢</button> : null}
+                </>}>
                 {selected.statusCode === "created" && selected.erpNo == null ? <>
                   <button className="cy-op-button" disabled={busy} onClick={startEdit}>修改草稿</button>
                   <button className="cy-op-button primary" disabled={busy} aria-busy={(busy && pending === "fillOrCorrectErp") || undefined} onClick={() => track("fillOrCorrectErp", fillOrCorrectErp())}>ERP 回填／開單</button>
-                  <button className="cy-op-button danger" disabled={busy} aria-busy={(busy && pending === "deleteDraft") || undefined} onClick={() => track("deleteDraft", deleteDraft())}>刪除草稿</button>
                 </> : null}
                 {selected.statusCode !== "created" && selected.statusCode !== "voided" ? <button className="cy-op-button" disabled={busy} aria-busy={(busy && pending === "fillOrCorrectErp") || undefined} onClick={() => track("fillOrCorrectErp", fillOrCorrectErp())}>更正 ERP 資料</button> : null}
                 {selected.statusCode === "issued" ? <>
@@ -639,8 +642,7 @@ export function SalesOrderOperationalPage() {
                 {selected.statusCode === "waiting_stock" ? <button className="cy-op-button primary" disabled={busy} aria-busy={(busy && pending === "transition:picked") || undefined} onClick={() => track("transition:picked", transition("picked"))}>完成撿貨</button> : null}
                 {selected.statusCode === "picked" ? <button className="cy-op-button primary" disabled={busy} aria-busy={(busy && pending === "transition:shipped") || undefined} onClick={() => track("transition:shipped", transition("shipped"))}>確認出貨</button> : null}
                 {selected.statusCode === "shipped" ? <button className="cy-op-button" disabled={busy} aria-busy={(busy && pending === "transition:reverse") || undefined} onClick={() => track("transition:reverse", transition("reverse"))}>撤銷出貨</button> : null}
-                {["issued", "waiting_stock", "picked", "shipped"].includes(selected.statusCode) ? <button className="cy-op-button danger" disabled={busy} aria-busy={(busy && pending === "transition:void") || undefined} onClick={() => track("transition:void", transition("void"))}>作廢</button> : null}
-                </div>}
+                </RecordActions>}
 
               </div>
               {compact?<ActionBar>

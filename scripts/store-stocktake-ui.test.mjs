@@ -54,7 +54,7 @@ test("stocktake detail uses shared ordering record header and toolbar",()=>{
  assert.match(stocktake,/<header className="cy-record-header">/);
  assert.match(stocktake,/<div className="cy-ordering-title">[\s\S]*?<StatusChip[\s\S]*?formatDate\(currentSheet\.sheetDate\)\+"盤點"/);
  assert.match(stocktake,/商品 \{filledCount\}\/\{totalCount\} 已填/);
- assert.match(stocktake,/<div className="cy-record-actions">/);
+ assert.match(stocktake,/<RecordActions view=/);
  assert.match(stocktake,/>初盤確認<\/button>/);
  assert.match(stocktake,/>複盤確認<\/button>/);
  assert.match(stocktake,/<DataViewToolbar searchValue=\{search\} onSearchChange=\{setSearch\}/);

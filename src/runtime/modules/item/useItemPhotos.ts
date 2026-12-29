@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ItemPhoto } from "../../../../shared/item-photo";
-import { loadItemPhotos, saveItemPhotos, type ItemPhotoUpload } from "../../api/item-photo-client";
+import { saveItemPhotos, type ItemPhotoUpload } from "../../api/item-photo-client";
 
 export type PhotoSlotDraft =
   | { kind: "stored"; photo: ItemPhoto }
@@ -13,19 +13,14 @@ const revoke = (slots: readonly PhotoSlotDraft[] | undefined) => slots?.forEach(
 
 /**
  * Stored photos of the open item, plus the edit draft that is committed together with the other fields on 儲存.
- * 照片比其他欄位晚載入：還沒載入完就按修改時沒有草稿，存檔不碰照片；載入完才開始可以改（2026-12-29 正式站照片被清掉）。
+ * 照片清單跟商品資料一起來（`photos`）；還沒有清單時沒有草稿，存檔不碰照片（2026-12-29 正式站照片被清掉）。
  */
-export function useItemPhotos(itemId: number | null, epoch: number) {
-  const [loaded, setLoaded] = useState<{ itemId: number; photos: readonly ItemPhoto[] | null } | null>(null);
+export function useItemPhotos(itemId: number | null, photos: readonly ItemPhoto[] | null | undefined) {
+  const [saved, setSaved] = useState<{ from: readonly ItemPhoto[] | null | undefined; photos: readonly ItemPhoto[] } | null>(null);
   const [editing, setEditing] = useState(false), [draft, setDraft] = useState<PhotoDraft | null>(null);
   const [preparing, setPreparing] = useState(false);
-  useEffect(() => {
-    let live = true;
-    setLoaded(null);
-    if (itemId != null) loadItemPhotos(itemId).then(photos => { if (live) setLoaded({ itemId, photos }); }).catch(() => { if (live) setLoaded({ itemId, photos: null }); });
-    return () => { live = false; };
-  }, [itemId, epoch]);
-  const ready = loaded?.itemId === itemId ? loaded : null, stored = ready?.photos ?? null;
+  // 剛存好的照片先用到商品重讀為止。
+  const stored = (saved && saved.from === photos ? saved.photos : photos) ?? null;
   useEffect(() => {
     if (editing && !draft && itemId != null && stored) setDraft(draftOf(itemId, stored));
   }, [editing, draft, itemId, stored]);
@@ -43,8 +38,8 @@ export function useItemPhotos(itemId: number | null, epoch: number) {
       draft.slots.map(slot => slot.kind === "stored" ? { id: slot.photo.id } : { upload: slot.upload }));
     revoke(draft.slots);
     // 其他欄位若接著存檔失敗，再按一次不會重傳同一批照片。
-    setLoaded({ itemId: id, photos: next }); setDraft(draftOf(id, next));
+    setSaved({ from: photos, photos: next }); setDraft(draftOf(id, next));
   }
   const slots = draft && draft.itemId === itemId ? draft.slots : null;
-  return { stored: stored ?? [], status: ready ? stored ? "ready" as const : "failed" as const : "loading" as const, slots, setSlots, changed, preparing, setPreparing, begin, discard, commit };
+  return { stored: stored ?? [], slots, setSlots, changed, preparing, setPreparing, begin, discard, commit };
 }

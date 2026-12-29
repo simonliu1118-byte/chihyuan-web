@@ -205,36 +205,40 @@ async function photoHook(){
  const out=await build({entryPoints:["src/runtime/modules/item/useItemPhotos.ts"],bundle:true,write:false,platform:"node",format:"esm",plugins:[{name:"stub",setup(b){
   b.onResolve({filter:/^react$|item-photo-client$/},a=>({path:a.path,namespace:"stub"}));
   b.onLoad({filter:/.*/,namespace:"stub"},a=>({contents:a.path==="react"?"module.exports=globalThis.photoReact":"module.exports=globalThis.photoApi",loader:"js"}))}}]});
- const cells=[];let at=0,dirty=false,queue=[],pending=null,args=[7,0],api;const puts=[];
+ const cells=[];let at=0,dirty=false,queue=[],args=[7,undefined],api;const puts=[];
  const same=(a,b)=>a&&b&&a.length===b.length&&a.every((v,i)=>Object.is(v,b[i]));
  globalThis.photoReact={useState:init=>{const i=at++;cells[i]??={v:init};return [cells[i].v,n=>{const v=typeof n==="function"?n(cells[i].v):n;if(!Object.is(v,cells[i].v)){cells[i].v=v;dirty=true}}]},
   useRef:init=>cells[at++]??=({current:init}),useCallback:fn=>{at++;return fn},
   useEffect:(fn,deps)=>{const i=at++;if(!same(cells[i]?.deps,deps)){queue.push(()=>{cells[i]?.off?.();cells[i]={deps,off:fn()}})}}};
- globalThis.photoApi={loadItemPhotos:()=>new Promise((ok,no)=>{pending={ok,no}}),saveItemPhotos:async(id,previous,slots)=>{puts.push({id,previous,slots});return slots.map((s,i)=>s.id?{id:s.id}:{id:"n"+i})}};
+ globalThis.photoApi={saveItemPhotos:async(id,previous,slots)=>{puts.push({id,previous,slots});return slots.map((s,i)=>s.id?{id:s.id}:{id:"n"+i})}};
  const {useItemPhotos}=await import("data:text/javascript;base64,"+Buffer.from(out.outputFiles[0].text+"\n//"+Math.random()).toString("base64"));
  const render=()=>{for(let n=0;n<20;n++){at=0;dirty=false;queue=[];api=useItemPhotos(...args);queue.forEach(run=>run());if(!dirty)return api}throw Error("loop")};
- const settle=async()=>{await new Promise(r=>setTimeout(r));return render()};
- return {puts,render,settle,load:async ids=>{pending.ok(ids.map(id=>({id})));return settle()},failLoad:async()=>{pending.no(Error("x"));return settle()},at:(...next)=>{args=next;return render()}};
+ return {puts,render,at:(...next)=>{args=next;return render()}};
 }
+const list=ids=>ids.map(id=>({id}));
 test("saving before the photos arrive never touches them; only a real edit sends anything",async t=>{
  t.after(()=>{delete globalThis.photoReact;delete globalThis.photoApi});
- const h=await photoHook();let p=h.render();
- p.begin();p=h.render();assert.equal(p.slots,null,"還沒載入就沒有可以改的照片");assert.equal(p.status,"loading");
- await p.commit(7);assert.deepEqual(h.puts,[],"載入前存檔不動照片");
- p=await h.load(["a","b"]);assert.equal(p.slots.length,2,"載入後才開始編輯");assert.equal(p.changed,false);
+ const h=await photoHook();let p=h.at(7,undefined);
+ p.begin();p=h.render();assert.equal(p.slots,null,"還沒有清單就沒有可以改的照片");
+ await p.commit(7);assert.deepEqual(h.puts,[],"清單來之前存檔不動照片");
+ p=h.at(7,list(["a","b"]));assert.equal(p.slots.length,2,"有清單才開始編輯");assert.equal(p.changed,false);
  await p.commit(7);assert.deepEqual(h.puts,[],"沒改照片就不送");
  p.setSlots(p.slots.slice(1));p=h.render();await p.commit(7);assert.deepEqual(h.puts,[{id:7,previous:["a","b"],slots:[{id:"b"}]}]);
- p=h.render();await p.commit(7);assert.equal(h.puts.length,1,"其他欄位存檔失敗後再存，不重送照片");
- // 編輯途中重新載入到別人改過的照片：沒改就不送，有改以開始編輯時為準，由伺服器擋下。
- h.at(7,1);p=await h.load(["b","c"]);assert.equal(p.changed,false);
+ p=h.render();assert.deepEqual(p.stored,[{id:"b"}],"商品重讀前先顯示剛存的照片");await p.commit(7);assert.equal(h.puts.length,1,"其他欄位存檔失敗後再存，不重送照片");
+ // 編輯途中商品重讀，別人改過照片：沒改就不送，有改以開始編輯時為準，由伺服器擋下。
+ p=h.at(7,list(["b","c"]));assert.equal(p.changed,false);assert.equal(p.stored.length,2);
  p.setSlots([]);p=h.render();await p.commit(7);assert.deepEqual(h.puts[1],{id:7,previous:["b"],slots:[]});
 });
-test("a failed photo load blocks photo editing; switching items never carries photos over",async t=>{
+test("switching items never carries photos over",async t=>{
  t.after(()=>{delete globalThis.photoReact;delete globalThis.photoApi});
- const h=await photoHook();h.render();let p=await h.failLoad();p.begin();p=h.render();
- assert.deepEqual([p.status,p.slots,p.stored],["failed",null,[]]);await p.commit(7);assert.deepEqual(h.puts,[]);
- p.discard();h.render();h.at(8,0);p=await h.load(["x"]);p.begin();p=h.render();assert.equal(p.slots.length,1);
- p=h.at(9,0);assert.equal(p.slots,null);p.setSlots([]);p=h.render();await p.commit(9);assert.deepEqual(h.puts,[]);
+ const h=await photoHook();let p=h.at(8,list(["x"]));p.begin();p=h.render();assert.equal(p.slots.length,1);
+ p=h.at(9,[]);assert.equal(p.slots,null);p.setSlots([]);p=h.render();await p.commit(9);assert.deepEqual(h.puts,[]);
+});
+test("the item detail carries its photo list, in order",async t=>{
+ const f=setup("SUPER_ADMIN");t.after(()=>f.close?.());
+ await f.put([],[{upload:"u0"},{upload:"u1"}],{u0:[40,30],u1:[30,40]});
+ const res=await handleBusinessApiRoute(new Request("https://acceptance.test/api/business/items/1",{headers:{cookie}}),f.env,"req-d");
+ assert.deepEqual((await res.json()).data.photos.map(x=>[x.id,x.position,x.width]),f.ids().map((id,i)=>[id,i+1,[40,30][i]]));
 });
 test("修改紀錄 lists photo changes in words",async t=>{
  const f=setup("SUPER_ADMIN");t.after(()=>f.close?.());

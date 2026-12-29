@@ -17,8 +17,11 @@ const view = (row: PhotoRow): ItemPhoto => ({id: row.file_id, position: row.posi
   bytes: row.bytes, createdAt: row.created_at, createdByName: row.created_by_name});
 const fail = (message: string, requestId: string, status = 400) => failure({code: "ITEM_PHOTO_INVALID", message}, requestId, status);
 
+export const itemPhotosStatement = (db: D1Database, itemId: number) =>
+  db.prepare(`SELECT ${COLUMNS} FROM item_photos WHERE item_id=? ORDER BY position`).bind(itemId);
+export const itemPhotoViews = (list: readonly unknown[] | undefined): ItemPhoto[] => ((list ?? []) as PhotoRow[]).map(view);
 async function rows(db: D1Database, itemId: number) {
-  return (await db.prepare(`SELECT ${COLUMNS} FROM item_photos WHERE item_id=? ORDER BY position`).bind(itemId).all<PhotoRow>()).results ?? [];
+  return (await itemPhotosStatement(db, itemId).all<PhotoRow>()).results ?? [];
 }
 export async function listItemPhotos(db: D1Database, itemId: number): Promise<ItemPhoto[]> {
   return (await rows(db, itemId)).map(view);

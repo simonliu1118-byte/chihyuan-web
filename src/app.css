@@ -541,6 +541,10 @@ a.cy-op-button, a.cy-button { text-decoration: none; }
   margin: -16px -16px 4px; padding: 16px 16px 12px;
   background: var(--cy-surface); border-radius: var(--cy-radius-lg) var(--cy-radius-lg) 0 0;
 }
+.cy-record-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cy-record-group:empty { display: none; }
+.cy-record-group:not(:empty) ~ .cy-record-group:not(:empty) { padding-left: 8px; border-left: 1px solid var(--cy-border-strong, var(--cy-border)); }
+.cy-record-meta { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 6px 12px; margin-top: 8px; color: var(--cy-text-muted); font-size: var(--cy-fs-sm); }
 .cy-edit-header .cy-record-actions { flex: 0 0 auto; }
 
 @media (max-width: 1180px) {
@@ -571,6 +575,7 @@ a.cy-op-button, a.cy-button { text-decoration: none; }
     color: var(--cy-accent); font-size: var(--cy-fs-md); font-weight: 600;
   }
   .cy-md-back-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -4px 0 8px; }
+  .cy-md-back-row > .cy-overflow > .cy-op-button:not(.cy-icon-button) { min-height: 36px; height: 36px; padding: 0 12px; }
   .cy-md-back-row > .cy-md-back { margin: 0 0 0 -6px; }
   .cy-md-back-row > .cy-overflow .cy-icon-button { border-color: transparent; background: transparent; box-shadow: none; }
   .cy-md-detail { padding: 12px; }

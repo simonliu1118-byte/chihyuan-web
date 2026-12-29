@@ -54,7 +54,7 @@ try {
 } finally { if (existsSync(outfile)) unlinkSync(outfile); rmdirSync(directory); }
 
 const descendants = node => !node || typeof node !== "object" ? [] :
-  [node, ...[node.props?.children].flat(Infinity).flatMap(descendants)];
+  [node, ...[node.props?.view, node.props?.danger, node.props?.children].flat(Infinity).flatMap(descendants)];
 const text = node => typeof node === "string" ? node : Array.isArray(node) ? node.map(text).join("") : text(node?.props?.children ?? "");
 const sources = [{ id: 1, name: "測試來源甲", kind: "GENERAL", isActive: true }, { id: 2, name: "測試來源乙", kind: "GENERAL", isActive: true }, {id:3,name:"永全",kind:"VENDOR",isActive:true,sortOrder:2,conditions:"滿額免運",paymentTerms:"月結30天"}, {id:4,name:"其他",kind:"VENDOR",isActive:true,sortOrder:3,conditions:"",paymentTerms:""}];
 const order = sourceId => ({ id: sourceId * 10, sourceId, sourceName: sources[sourceId - 1].name, sourceKind: "GENERAL",

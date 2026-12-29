@@ -59,7 +59,7 @@ try{
   await page.screenshot({path:`${out}/${view}-${width}.png`,fullPage:true});
   const wide=await page.evaluate(()=>[document.documentElement.scrollWidth-innerWidth,...[...document.querySelectorAll(".cy-ct")].map(x=>x.scrollWidth-x.clientWidth)]);if(wide.some(x=>x>0))console.log("橫向溢出",view,width,wide);
   if(width===390){for(const b of (await page.locator(".cy-ct-toggle").all()).slice(0,3))await b.click().catch(()=>{});await delay(200);await page.screenshot({path:`${out}/${view}-open-390.png`,fullPage:true})}
-  if(width===390&&view==="item"){await page.evaluate(()=>scrollTo(0,0));await page.getByRole("button",{name:"更多操作"}).first().click();await delay(300);await page.keyboard.press("ArrowDown");await page.getByRole("menuitem",{name:"修改紀錄"}).click({force:true});await delay(400);await page.screenshot({path:`${out}/item-history-390.png`})}
+  if(width===390&&view==="item"){await page.getByRole("button",{name:"查看修改紀錄"}).click();await delay(400);await page.screenshot({path:`${out}/item-history-390.png`})}
   if(width===390&&["shifts","registry"].includes(view)){ // 手把要能用觸控拖曳：把第 1 列拖到第 2 列
    let put="";page.on("request",r=>{if(r.method()==="PUT")put=r.postData()});
    const grips=page.getByRole("button",{name:/，拖拉排序/}),a=await grips.nth(0).boundingBox(),b=await grips.nth(1).boundingBox();

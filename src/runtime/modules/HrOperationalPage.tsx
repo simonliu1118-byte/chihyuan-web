@@ -1,3 +1,4 @@
+import { RecordActions } from "../../ui/actions/RecordActions";
 import {CompactTable} from "../../ui/data/CompactTable";
 import {salaryDiffs,salaryHeadline,salaryContent,lockText,type SalaryRecordFull} from './hr-salary-diff';
 import {HrSalaryDialog} from './HrSalaryDialog';
@@ -534,13 +535,12 @@ export function HrOperationalPage() {
               <div>
                 <h2>{detail.employee_no} {detail.name} <StatusChip tone={statusTone(detail.status)}>{statusLabels[detail.status]}</StatusChip></h2>
               </div>
-              <div className="cy-record-actions cy-hr-profile-actions">
-                <button type="button" className="cy-op-button" disabled={busy||preparingFiles>0} onClick={() => {setCreating(false);setDraft(draftFrom(detail))}}>修改</button>
-                <HrProfileFileField key={detail.id} kind="personnel-form" employeeId={detail.id} current={detail.files?.["personnel-form"]}
-                  canUpload busy={busy||preparingFiles>0} onPreparing={onPreparingFile} onPick={file=>savePersonnelForm(detail,file)}/>
-                {compact?<OverflowMenu items={detail.deletable?[{label:"刪除",danger:true,disabled:busy,onClick:()=>setDeleteNo("")}]:[]}/>
-                  :detail.deletable?<button type="button" className="cy-op-button danger" disabled={busy} onClick={()=>setDeleteNo("")}>刪除</button>:null}
-              </div>
+              <RecordActions className="cy-hr-profile-actions" view={<HrProfileFileField key={detail.id} kind="personnel-form" employeeId={detail.id} current={detail.files?.["personnel-form"]}
+                  canUpload busy={busy||preparingFiles>0} onPreparing={onPreparingFile} onPick={file=>savePersonnelForm(detail,file)}/>}
+                danger={compact?<OverflowMenu items={detail.deletable?[{label:"刪除",danger:true,disabled:busy,onClick:()=>setDeleteNo("")}]:[]}/>
+                  :detail.deletable?<button type="button" className="cy-op-button danger" disabled={busy} onClick={()=>setDeleteNo("")}>刪除</button>:null}>
+                <button type="button" className="cy-op-button primary" disabled={busy||preparingFiles>0} onClick={() => {setCreating(false);setDraft(draftFrom(detail))}}>修改</button>
+              </RecordActions>
             </div>
             <div className="cy-hr-detail-body">
               <HrEmployeeSheet value={draftFrom(detail)} detail={detail} editing={false} creating={false} busy={busy}

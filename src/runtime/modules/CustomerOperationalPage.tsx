@@ -1,3 +1,4 @@
+import { ErpMenu, RecordActions, RecordMeta } from "../../ui/actions/RecordActions";
 import {SearchInput} from "../../ui/forms/SearchInput";
 import { DateInput } from "../../ui/forms/DateInput";
 import { Field, FormSection } from "../../ui/forms/Field";
@@ -538,7 +539,7 @@ export function CustomerOperationalPage({ role, canViewOrders = false, canViewRe
     setMessage(null);
   }
 
-  // 立即更新（比照商品頁）：向 ERP 問這一位客戶，在背景更新，頁面不跳開。
+  // 立即同步（比照商品頁）：向 ERP 問這一位客戶，在背景更新，頁面不跳開。
   const [refreshing, setRefreshing] = useState(false);
   const refreshLock = useRef(false);
   async function refreshErp() {
@@ -921,6 +922,10 @@ export function CustomerOperationalPage({ role, canViewOrders = false, canViewRe
     const pick = (prefix: string) => values.filter(v => v.startsWith(prefix)).map(v => v.slice(prefix.length));
     setCategoryFilter(pick("c:")); setRegionFilter(pick("r:")); setStatusFilter(pick("s:")); setOwnerFilter(pick("o:"));
   };
+  // 手機放在「返回」列最右邊，不另佔一行。
+  const erpMenu = selected?.customerNo ? <ErpMenu busy={refreshing} disabled={busy} items={[{ label: "立即同步", onClick: () => void refreshErp() },
+    ...(canViewOrders ? [{ label: "查銷貨銷退單", onClick: () => setOrdersOpen(true) }] : []),
+    ...(canViewReceivables ? [{ label: "查未收款", onClick: () => setReceivablesOpen(true) }] : [])]} /> : null;
   return (
     <div className="cy-customer-op">
       {confirmationDialog}
@@ -990,7 +995,7 @@ export function CustomerOperationalPage({ role, canViewOrders = false, canViewRe
         </section>
 
         <section className="cy-op-panel cy-md-detail cy-customer-detail-pane">
-          <MasterDetailBack label="客戶清單" onBack={() => void backToList()} disabled={busy} />
+          <MasterDetailBack trailing={compact && !draft ? erpMenu : undefined} label="客戶清單" onBack={() => void backToList()} disabled={busy} />
           {editing && draft ? (
             <form onKeyDown={enterAdvancesFields} className="cy-op-form cy-customer-sheet-form" onSubmit={(event) => void saveCustomer(event)}>
               <div className="cy-record-header cy-edit-header">
@@ -1009,7 +1014,7 @@ export function CustomerOperationalPage({ role, canViewOrders = false, canViewRe
             </form>
           ) : loadingDetail && selected?.id !== selectedId ? <Loading /> : selected ? (
             <div>
-              {/* 跟商品頁同一個樣子（使用者 2026-12-27）：一行「客戶代號｜客戶簡稱（客戶全稱）」、ERP 同步時間，右邊 立即更新／修改網站欄位／修改紀錄。 */}
+              {/* 跟商品頁同一個樣子（使用者 2026-12-27）：一行「客戶代號｜客戶簡稱（客戶全稱）」、ERP 同步時間，右邊 ERP操作／修改網站欄位；修改紀錄在最下方。 */}
               <div className="cy-record-header">
                 <div>
                   <h2 className="cy-item-title"><span className="cy-item-title-text">{selected.customerNo ? selected.customerNo + "｜" : ""}<CustomerName name={selected.shortName} />{selected.fullName ? `（${selected.fullName}）` : ""}</span>
@@ -1017,14 +1022,10 @@ export function CustomerOperationalPage({ role, canViewOrders = false, canViewRe
                     {selected.erpMissingSince ? <StatusChip>ERP 已刪除</StatusChip> : null}
                     {selected.erpSyncedAt ? <small className="cy-nowrap">ERP 同步 {formatDateTime(selected.erpSyncedAt)}</small> : null}</h2>
                 </div>
-                <div className="cy-record-actions">
-                  {selected.customerNo ? <button type="button" className="cy-op-button" disabled={busy || refreshing} aria-busy={refreshing || undefined}
-                    onClick={() => void refreshErp()}>{refreshing ? "更新中…" : "立即更新"}</button> : null}
-                  {canViewOrders && selected.customerNo ? <button type="button" className="cy-op-button" disabled={busy} onClick={() => setOrdersOpen(true)}>銷貨銷退單</button> : null}
-                  {canViewReceivables && selected.customerNo ? <button type="button" className="cy-op-button" disabled={busy} onClick={() => setReceivablesOpen(true)}>未收款</button> : null}
-                  {compact ? null : <button type="button" className="cy-op-button" disabled={busy || refreshing} onClick={startEdit}>修改網站欄位</button>}
-                  {role !== "USER" ? <button type="button" className="cy-op-button" disabled={busy} onClick={() => setHistoryOpen(true)}>修改紀錄</button> : null}
-                </div>
+                <RecordActions
+                  erp={compact ? null : erpMenu}>
+                  {compact ? null : <button type="button" className="cy-op-button primary" disabled={busy || refreshing} onClick={startEdit}>修改網站欄位</button>}
+                </RecordActions>
               </div>
               {compact?<ActionBar><button type="button" className="cy-op-button primary" disabled={busy || refreshing} onClick={startEdit}>修改網站欄位</button></ActionBar>:null}
 
@@ -1054,7 +1055,7 @@ export function CustomerOperationalPage({ role, canViewOrders = false, canViewRe
                     row.item?.name ?? row.customItemName ?? ""] }))} />
               </section>
               {/* 最後修改 sits under the record cards (user 2026-11-03). */}
-              <p className="cy-record-meta cy-customer-updated">最後修改：{formatDateTime(selected.updatedAt)}{selected.updatedBy ? ` · ${formatPerson(selected.updatedBy)}` : ""}</p>
+              <RecordMeta onHistory={role !== "USER" ? () => setHistoryOpen(true) : undefined} disabled={busy}>最後修改：{formatDateTime(selected.updatedAt)}{selected.updatedBy ? ` · ${formatPerson(selected.updatedBy)}` : ""}</RecordMeta>
             </div>
           ) : <MasterDetailEmpty title="尚未選擇客戶" />}
         </section>

@@ -1,4 +1,4 @@
-import {describePhotoAudit} from "./item-photos";
+import {describePhotoAudit,itemPhotosStatement,itemPhotoViews} from "./item-photos";
 import { itemVendorCodesStatement } from "./item-vendor-codes";
 import { formatScaled4 } from "../../shared/fixed-point";
 import { ITEM_ERP_DELETED, ITEM_NAME_TAG_NONE } from "../../shared/item-name-tag";
@@ -293,6 +293,7 @@ export class ItemRepository {
         FROM item_erp_warehouses WHERE item_id=? ORDER BY warehouse_code`).bind(itemId),
       this.db.prepare("SELECT rows_json,read_at FROM item_erp_batches WHERE item_id=?").bind(itemId),
       itemVendorCodesStatement(this.db, itemId),
+      itemPhotosStatement(this.db, itemId),
     ]);
 
     const master = (results[0]?.results?.[0] ?? null) as ItemDetailRow | null;
@@ -311,6 +312,7 @@ export class ItemRepository {
       erpWarehouses:(results[5]?.results??[]) as unknown as NonNullable<ItemDetail["erpWarehouses"]>,
       erpBatches: batches ? { readAt: batches.read_at, rows: JSON.parse(batches.rows_json) as ItemErpBatch[] } : null,
       vendorCodes: (results[7]?.results ?? []) as unknown as ItemVendorCode[],
+      photos: itemPhotoViews(results[8]?.results),
       createdAt: master.created_at,
       wholesalePrices: ((results[2]?.results??[]) as {condition:string;unit:string;price:number;sort_order:number}[]).map(row=>({condition:row.condition,unit:row.unit,price:formatScaled4(row.price),sortOrder:row.sort_order})),
       onlinePrices: ((results[3]?.results??[]) as {platform_id:number;price:number}[]).map(row=>({platformId:row.platform_id,price:formatScaled4(row.price)})),
