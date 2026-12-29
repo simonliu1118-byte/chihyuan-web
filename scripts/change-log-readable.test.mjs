@@ -145,3 +145,8 @@ test("V0.35.11 商品照片異動只列真的有變的，舊紀錄也一樣",()=
   assert.deepEqual(photo({...none,removed:2,count:1}),[["照片張數","3","1"]]);
   assert.deepEqual(photo({...none,replaced:1,reordered:true,count:3}),[["更換照片","—","1 張"],["照片順序","—","已調整"]]);
 });
+
+test("V0.35.11 使用權異動寫出是哪個功能",()=>{
+  const row=event({entityType:"module_access",entityKey:"E1:CUSTOMERS",action:"module_access.updated",before:{enabled:false},after:{enabled:true},metadata:{moduleCode:"CUSTOMERS"}});
+  assert.deepEqual(L.auditChanges(row).map(x=>[x.label,x.before,x.after]),[["客戶","未開放","開放"]]);
+});

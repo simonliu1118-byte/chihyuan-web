@@ -1,4 +1,5 @@
 import { ERP_QUERY_TYPES, ERP_QUERY_TYPE_LABELS, type ErpQueryType } from "../../../shared/erp-item-query";
+import { moduleLabel, type CyWebModuleCode } from "../../../shared/modules";
 import { formatDate, formatDateTime, formatItem } from "../../ui/foundation/format";
 import { codeLabels, hiddenFields, moreFields, repairBefore, ruleNames, settingArea, shownIds, typeFields } from "./change-log-fields";
 import type { AuditEvent } from "../api/settings-audit-client";
@@ -293,6 +294,11 @@ function photoChanges(event:AuditEvent) {
 export function auditChanges(event:AuditEvent, lookups:FieldLookup={}):
   {key:string;label:string;before:string;after:string}[] {
   if(event.action==="item.photos_changed") return photoChanges(event);
+  // 使用權寫出是哪個功能（使用者 2026-12-30）；功能代碼在 entityKey「帳號:代碼」，舊紀錄也有。
+  if(event.action==="module_access.updated"&&event.after) {
+    const code=event.entityKey.split(":").pop()??"",state=(row:Record<string,unknown>|null)=>row?.enabled?"開放":"未開放";
+    return [{key:"enabled",label:moduleLabel(code as CyWebModuleCode),before:state(event.before),after:state(event.after)}];
+  }
   // Events without a before/after pair keep what they did in metadata; only its named fields are shown.
   const loose=!event.before&&!event.after?event.metadata??{}:{};
   const b=event.after??loose;
