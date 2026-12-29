@@ -49,6 +49,7 @@ textarea.cy-sheet-input{height:auto;min-height:64px;resize:none}
  .cy-sheet-cell{border-right:0;border-bottom:1px solid var(--cy-border);display:grid;grid-template-columns:7.5em minmax(0,1fr)}
  .cy-sheet-row>.cy-sheet-cell:last-child{border-bottom:0}
  .cy-sheet-cell::before{content:attr(data-label);align-self:stretch;display:flex;align-items:center;padding:7px 8px;background:var(--cy-surface-muted);color:var(--cy-text-muted);font-size:var(--cy-fs-sm);font-weight:600}
+ .cy-sheet-cell[data-required]::before{content:attr(data-label) "＊"}
 }
 @media(max-width:820px){
  .cy-sheet-table,.cy-sheet-table tbody,.cy-sheet-table tr,.cy-sheet-table td{display:block;width:100%}
@@ -112,3 +113,13 @@ textarea.cy-sheet-input{height:auto;min-height:64px;resize:none}
  .cy-sheet-mobile-pairs .cy-sheet-cell:last-child{border-bottom:1px solid var(--cy-border)}
  .cy-sheet-mobile-pairs .cy-sheet-row+.cy-sheet-row,.cy-sheet-mobile-pairs .cy-sheet-side-layout+.cy-sheet-row{border-top:0}
 }
+
+/* Search pickers and segmented switches as an editing cell (V0.35.3): the picker fills the cell, its own label is the header cell. */
+.cy-sheet-cell>.cy-field{position:relative;width:100%;min-width:0;margin:0;gap:0}
+.cy-sheet-cell>.cy-field>.cy-field-label{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.cy-sheet-cell>.cy-field .cy-entity-picker-input{width:100%;height:34px;min-height:0;padding:6px 32px 6px 8px;border:0;border-radius:0;background:transparent;box-shadow:none;font-size:var(--cy-fs-md)}
+.cy-sheet-cell>.cy-field .cy-entity-picker-input:focus{outline:0;box-shadow:inset 0 0 0 1.5px var(--cy-accent)}
+.cy-sheet-cell>.cy-segmented{margin:4px 8px}
+/* Let the search results hang below the sheet; the first header row keeps the rounded corners. */
+.cy-sheet.editing:has(.cy-entity-picker){overflow:visible}
+.cy-sheet.editing:has(.cy-entity-picker)>.cy-sheet-row:first-child>.cy-sheet-head{border-radius:var(--cy-radius-sm) var(--cy-radius-sm) 0 0}

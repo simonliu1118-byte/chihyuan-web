@@ -18,12 +18,13 @@ import { CustomerName } from "../customer/CustomerName";
 import { errorText } from "./finance-events";
 import { ReceiptDetailDialog } from "./ReceiptDetailDialog";
 import { ReceiptFormDialog } from "./ReceiptFormDialog";
+import { ReceiptReconcileDialog } from "./ReceiptReconcileDialog";
 import { receiptButtons, receiptPrompt, ReceiptStatusChips, receiptTitle, EVENT_LABELS, type ReceiptButton } from "./receipt-actions";
 
 type Scope = "open" | "done" | "all";
 const SCOPES: readonly { value: Scope; label: string }[] = [{ value: "open", label: "待處理" }, { value: "done", label: "已完成" }, { value: "all", label: "全部" }];
-const HEADS = ["項次", "收款日期", "客戶編號", "客戶名稱", "方式", "金額", "末五碼／票號、銀行", "票據到期", "業務", "備註", "狀態", "操作"];
-const reference = (row: ReceiptNotice) => row.method === "TRANSFER" ? row.accountTail : [row.checkNo, row.bank].filter(Boolean).join(" ");
+const HEADS = ["項次", "收款日期", "客戶編號", "客戶名稱", "方式", "金額", "末五碼／票號、銀行", "票據到期", "業務", "結帳單號／收款單號", "備註", "狀態", "操作"];
+const reference = (row: ReceiptNotice) => row.method === "TRANSFER" ? row.accountTail : [row.checkNo, row.bank, row.branch].filter(Boolean).join(" ");
 
 /** 收款通知（使用者 2026-12-29）：業務告知會計匯款、票據、現金；和 ERP 未收款各自獨立，沖帳不會讓通知消失。 */
 export function ReceiptsTab({ canSubmit, canReconcile }: { canSubmit: boolean; canReconcile: boolean }) {
@@ -44,9 +45,11 @@ export function ReceiptsTab({ canSubmit, canReconcile }: { canSubmit: boolean; c
   const rows = useMemo(() => {
     const keyword = q.trim().toLowerCase();
     return (list?.rows ?? []).filter(row => (!methods.length || methods.includes(row.method))
-      && (!keyword || [row.customerNo, row.customerName, row.accountTail, row.checkNo, String(row.amount), row.createdByName].some(value => value.toLowerCase().includes(keyword))));
+      && (!keyword || [row.customerNo, row.customerName, row.accountTail, row.checkNo, row.billNo, row.receiptNo, String(row.amount), row.createdByName].some(value => value.toLowerCase().includes(keyword))));
   }, [list, q, methods]);
+  const [settling, setSettling] = useState<{ row: ReceiptNotice; action: "reconcile" | "clear" } | null>(null);
   async function act(row: ReceiptNotice, action: ReceiptAction) {
+    if (action === "reconcile" || action === "clear") { setSettling({ row, action }); return; }
     const answer = await ask(receiptPrompt(row, action));
     if (!answer) return;
     setBusy(true); setMessage(null);
@@ -67,7 +70,7 @@ export function ReceiptsTab({ canSubmit, canReconcile }: { canSubmit: boolean; c
   return <div className="cy-op-panel cy-finance-panel">
     <FeedbackBanner message={message} tone={tone} />
     <ListTools wide count={rows.length} hasMore={list?.more} loading={!list} create={canSubmit ? { label: "新增通知", onClick: () => setForm({ original: null }) } : undefined}
-      search={{ value: q, onChange: setQ, label: "搜尋收款通知", placeholder: compact ? "客戶、金額、末五碼、票號" : "客戶編號、名稱、金額、末五碼、票號、業務" }}>
+      search={{ value: q, onChange: setQ, label: "搜尋收款通知", placeholder: compact ? "客戶、金額、末五碼、單號" : "客戶、金額、末五碼、票號、單號、業務" }}>
       <FilterMenu value={methods} onChange={setMethods} period={{ value: period, onChange: setPeriod }} sections={[{ key: "method", label: "方式", groups: [{ key: "all", options: PAYMENT_METHODS }] }]} />
       <CycleButton label="狀態" options={SCOPES} value={scope} onChange={setScope} />
     </ListTools>
@@ -78,19 +81,21 @@ export function ReceiptsTab({ canSubmit, canReconcile }: { canSubmit: boolean; c
         cells: { date: formatDate(row.receivedDate), name: <CustomerName name={row.customerName} />, amount: erpMoney(row.amount), status: <ReceiptStatusChips row={row} /> },
         actions: <><span className="cy-ct-step">{[paymentMethodLabel(row.method), row.dueDate ? "到期 " + formatDate(row.dueDate) : reference(row)].filter(Boolean).join("　")}</span>{actions(row)}</>,
         details: [{ label: "編號", value: row.customerNo }, { label: "業務", value: row.createdByName }, { label: row.method === "CHECK" ? "票號" : "末五碼", value: reference(row), wide: row.method === "CHECK" },
-          { label: "結帳單", value: row.billNo, wide: true }, { label: "備註", value: row.note, wide: true }] }))} />
+          { label: "結帳單號", value: row.billNo, wide: true }, { label: "收款單號", value: row.receiptNo, wide: true }, { label: "備註", value: row.note, wide: true }] }))} />
       : <div className="cy-op-table-wrap"><table className="cy-op-table cy-finance-table" aria-label="收款通知">
-        <colgroup>{[44, 92, 82, undefined, 50, 96, 170, 92, 74, undefined, 74, rowActionsWidth(columns)].map((width, index) => <col key={index} style={width ? { width } : undefined} />)}</colgroup>
-        <thead><tr>{HEADS.map((head, index) => <th key={head} scope="col" className={index === 5 ? "cy-num" : [0, 1, 4, 7, 10, 11].includes(index) ? "cy-finance-center" : undefined}>{head}</th>)}</tr></thead>
+        <colgroup>{[44, 92, 82, undefined, 50, 90, 150, 92, 74, 152, undefined, 74, rowActionsWidth(columns)].map((width, index) => <col key={index} style={width ? { width } : undefined} />)}</colgroup>
+        <thead><tr>{HEADS.map((head, index) => <th key={head} scope="col" className={index === 5 ? "cy-num" : [0, 1, 4, 7, 11, 12].includes(index) ? "cy-finance-center" : undefined}>{head}</th>)}</tr></thead>
         <tbody>{rows.map((row, index) => <tr key={row.id} data-overdue={due(row) || row.status === "BOUNCED" || undefined} className={row.status === "WITHDRAWN" ? "is-struck" : undefined}>
           <td className="cy-finance-center">{index + 1}</td><td className="cy-finance-center">{formatDate(row.receivedDate)}</td><td>{row.customerNo || "—"}</td><td><CustomerName name={row.customerName} /></td>
           <td className="cy-finance-center">{paymentMethodLabel(row.method)}</td><td className="cy-num">{erpMoney(row.amount)}</td><td>{reference(row) || "—"}</td>
-          <td className="cy-finance-center">{row.dueDate ? formatDate(row.dueDate) : "—"}</td><td>{row.createdByName}</td><td>{[row.billNo, row.note].filter(Boolean).join("　") || "—"}</td>
+          <td className="cy-finance-center">{row.dueDate ? formatDate(row.dueDate) : "—"}</td><td>{row.createdByName}</td><td className="cy-finance-numbers">{row.billNo || row.receiptNo ? [row.billNo, row.receiptNo].join("、").split("、").filter(Boolean).map(value => <div key={value}>{value}</div>) : "—"}</td><td>{row.note || "—"}</td>
           <td className="cy-finance-center"><ReceiptStatusChips row={row} /></td><td>{actions(row)}</td></tr>)}
           {rows.length ? null : <tr><td colSpan={HEADS.length}>{empty}</td></tr>}</tbody>
       </table></div>}
     {form ? <ReceiptFormDialog original={form.original} onClose={() => setForm(null)} onSaved={saved => { setForm(null); setMessage(`${saved.customerName}：${form.original ? "已儲存" : "已通知會計"}`); void load(); }} /> : null}
     {detail ? <ReceiptDetailDialog key={detail.id} row={detail} onClose={() => setDetail(null)} onSeen={() => void load()} /> : null}
+    {settling ? <ReceiptReconcileDialog row={settling.row} action={settling.action} onClose={() => setSettling(null)}
+      onSaved={() => { setMessage(`${settling.row.customerName}：${EVENT_LABELS[settling.action]}`); setSettling(null); void load(); }} /> : null}
     {promptDialog}
   </div>;
 }

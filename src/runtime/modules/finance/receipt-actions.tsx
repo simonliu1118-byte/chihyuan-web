@@ -30,15 +30,12 @@ export function receiptButtons(row: ReceiptNotice, canSubmit: boolean, canReconc
 
 export const receiptTitle = (row: ReceiptNotice) => `${row.customerName}　${paymentMethodLabel(row.method)} ${erpMoney(row.amount)}`;
 /** 每個操作要填的內容；提醒、回覆、結案必填。 */
-export function receiptPrompt(row: ReceiptNotice, action: ReceiptAction): FormPromptRequest {
-  const unpaid = row.customerUnpaid === null || action !== "reconcile" ? "" : `\n客戶目前未收款 ${erpMoney(row.customerUnpaid)}`;
-  const base = { description: receiptTitle(row) + unpaid, size: "small" as const };
+export function receiptPrompt(row: ReceiptNotice, action: Exclude<ReceiptAction, "reconcile" | "clear">): FormPromptRequest {
+  const base = { description: receiptTitle(row), size: "small" as const };
   const note = (label: string, required = false) => [{ name: "note", label, required, multiline: true }];
   switch (action) {
     case "remind": return { ...base, title: "提醒業務", fields: note("提醒內容", true), confirmLabel: "送出" };
     case "reply": return { ...base, title: "回覆會計", fields: note("回覆內容", true), confirmLabel: "送出" };
-    case "reconcile": return { ...base, title: row.method === "CHECK" ? "已對帳，等待兌現" : "已對帳", fields: note("說明"), confirmLabel: "已對帳" };
-    case "clear": return { ...base, title: "票據已兌現", fields: note("說明"), confirmLabel: "已兌現" };
     case "bounce": return { ...base, title: "票據跳票", fields: note("說明"), confirmLabel: "跳票", confirmTone: "danger" };
     case "close": return { ...base, title: "跳票結案", fields: note("處理結果", true), confirmLabel: "結案" };
     case "undo": return { ...base, title: "回上一步", fields: note("原因"), confirmLabel: "回上一步" };

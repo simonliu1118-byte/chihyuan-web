@@ -13,7 +13,7 @@ import { LoadMoreRow } from "../../../ui/data/useLoadMore";
 import { FeedbackBanner, useFeedbackMessage } from "../../../ui/feedback/FeedbackProvider";
 import { Loading } from "../../../ui/feedback/Loading";
 import { DateInput } from "../../../ui/forms/DateInput";
-import { Field, FormSection } from "../../../ui/forms/Field";
+import { RecordSheet, type SheetCell, type SheetRow } from "../../../ui/forms/RecordSheet";
 import { formatDate, formatDateTime } from "../../../ui/foundation/format";
 import { useCompactLayout } from "../../../ui/foundation/useCompactLayout";
 import { Dialog } from "../../../ui/overlays/Dialog";
@@ -120,19 +120,23 @@ function MarkDialog({ rows, onClose, onSaved }: { rows: PayableRow[]; onClose: (
     try { onSaved((await markPayables({ payableNos: rows.map(row => row.payableNo), mark, method: method || null, paidDate: mark === "TAIPEI" ? paidDate : null, note })).rows); }
     catch (error) { reportError(errorText(error)); setBusy(false); }
   }
+  const full = "minmax(0,1fr)";
+  const methodCell: SheetCell = { label: "付款方式", required: mark === "PLANNED", view: "", edit: <select className="cy-op-input" value={method} disabled={busy} onChange={event => setMethod(event.target.value as PaymentMethod | "")}>
+    <option value="">{mark === "PLANNED" ? "請選擇" : "不填"}</option>{PAYMENT_METHODS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select> };
+  const sheet: SheetRow[] = [
+    { columns: "minmax(0,2fr) minmax(0,1fr)", cells: [{ label: rows.length === 1 ? "應付單" : "張數", view: rows.length === 1 ? `${rows[0].supplierName}　${rows[0].payableNo}` : `${rows.length} 張應付單` },
+      { label: "金額", view: <strong>{erpMoney(sum(rows))}</strong> }] },
+    { columns: full, cells: [{ label: "標記", view: "", editGroup: <SegmentedControl label="標記" value={mark} disabled={busy} options={[{ value: "TAIPEI", label: "台北代付" }, { value: "PLANNED", label: "只記付款方式" }] as const} onChange={setMark} /> }] },
+    mark === "TAIPEI" ? { columns: "minmax(0,1fr) minmax(0,1fr)", cells: [{ label: "付款日期", required: true, view: "", edit: <DateInput density="regular" className="cy-op-input" value={paidDate} disabled={busy} onChange={setPaidDate} /> }, methodCell] }
+      : { columns: full, cells: [methodCell] },
+    { columns: full, cells: [{ label: "備註", view: "", edit: <textarea className="cy-op-input" rows={2} value={note} maxLength={FINANCE_NOTE_LIMIT} disabled={busy} onChange={event => setNote(event.target.value)} /> }] },
+  ];
   return <Dialog open size="small" title="標記付款" showCloseButton={false} dismissible={false} onClose={onClose}
     footer={<div className="cy-dialog-action-row"><button type="button" className="cy-op-button" disabled={busy} onClick={onClose}>取消</button>
       <button type="submit" form="cy-payable-mark" className="cy-op-button primary" disabled={busy}>儲存</button></div>}>
     <FeedbackBanner message={message} tone={tone} />
     <form id="cy-payable-mark" onKeyDown={enterAdvancesFields} onSubmit={event => void submit(event)}>
-      <p className="cy-finance-total">{rows.length === 1 ? `${rows[0].supplierName}　${rows[0].payableNo}` : `${rows.length} 張應付單`}　<strong>{erpMoney(sum(rows))}</strong></p>
-      <SegmentedControl label="標記" value={mark} disabled={busy} options={[{ value: "TAIPEI", label: "台北代付" }, { value: "PLANNED", label: "未付，先記付款方式" }] as const} onChange={setMark} />
-      <FormSection>
-        {mark === "TAIPEI" ? <Field size="s" label="付款日期" required><DateInput density="regular" className="cy-op-input" value={paidDate} disabled={busy} onChange={setPaidDate} /></Field> : null}
-        <Field size="s" label="付款方式" required={mark === "PLANNED"}><select className="cy-op-input" value={method} disabled={busy} onChange={event => setMethod(event.target.value as PaymentMethod | "")}>
-          <option value="">{mark === "PLANNED" ? "請選擇" : "不填"}</option>{PAYMENT_METHODS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></Field>
-        <Field label="備註" size="l"><textarea className="cy-op-input" rows={2} value={note} maxLength={FINANCE_NOTE_LIMIT} disabled={busy} onChange={event => setNote(event.target.value)} /></Field>
-      </FormSection>
+      <RecordSheet label="標記付款" editing rows={sheet} />
     </form>
   </Dialog>;
 }

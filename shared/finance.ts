@@ -44,9 +44,29 @@ export function nextReceiptStatus(action: ReceiptAction, status: ReceiptStatus, 
     : status === "CLEARED" || status === "BOUNCED" ? "AWAITING" : status === "CLOSED" ? "BOUNCED" : null;
 }
 
-export interface ReceiptNotice {
+/** 高雄的 ERP 單別（使用者 2026-12-29）；單號是單別、連字號、年月日與三碼流水號。 */
+export const ERP_BILL_KINDS = ["611A", "612A", "613A"] as const;
+export const ERP_RECEIPT_KINDS = ["631A"] as const;
+/** 接受沒有連字號、全形、小寫；單別只有一種時可只打數字。多張用逗號、頓號或空白分開。格式不對丟出 Error。 */
+export function normalizeErpNumbers(value: string, label: string, kinds: readonly string[]): string {
+  const numbers = value.normalize("NFKC").toUpperCase().split(/[\s,、;]+/).filter(Boolean).map(part => {
+    const match = /^(?:(\d{3}[A-Z])-?)?(\d{4})(\d{2})(\d{2})(\d{3})$/.exec(part), kind = match?.[1] ?? (kinds.length === 1 ? kinds[0] : "");
+    const day = match ? new Date(Date.UTC(+match[2], +match[3] - 1, +match[4])) : null;
+    if (!match || !kinds.includes(kind) || day!.getUTCMonth() + 1 !== +match[3] || day!.getUTCDate() !== +match[4])
+      throw new Error(`${label}「${part}」不正確，請填 ${kinds.join("、")} 開頭加年月日與三碼流水號`);
+    return `${kind}-${match.slice(2).join("")}`;
+  });
+  return [...new Set(numbers)].join("、");
+}
+
+/** 票據的銀行（簡稱）與分行；代碼空白是手動輸入或舊資料。 */
+export interface CheckBank { bankCode: string; bank: string; branchCode: string; branch: string }
+/** 銀行清單的一家；`name` 是簡稱，`fullName` 只用來搜尋。 */
+export interface FinanceBankOption { code: string; name: string; fullName?: string }
+export interface ReceiptNotice extends CheckBank {
   id: number; customerId: number | null; customerNo: string; customerName: string; method: PaymentMethod; amount: number; receivedDate: string;
-  accountTail: string; checkNo: string; bank: string; dueDate: string | null; billNo: string; note: string;
+  accountTail: string; checkNo: string; dueDate: string | null; note: string;
+  /** 會計對帳時填的 ERP 單號，多張以「、」分開。 */ billNo: string; receiptNo: string;
   status: ReceiptStatus; attention: "REMINDED" | "REPLIED" | null; unread: boolean; photoId: string | null;
   createdAt: string; createdBy: number; createdByName: string; mine: boolean; revision: number;
   /** 客戶目前的 ERP 未收款；沒有未收款權限或 ERP 沒有這位客戶的未收款時是 null。 */ customerUnpaid: number | null;
@@ -54,11 +74,12 @@ export interface ReceiptNotice {
 export interface ReceiptEvent { id: number; action: string; statusTo: ReceiptStatus; body: string; by: string; at: string }
 export interface ReceiptDetail extends ReceiptNotice { events: ReceiptEvent[] }
 export interface ReceiptList { rows: ReceiptNotice[]; more: boolean }
-export interface ReceiptInput {
-  customerId: number; method: PaymentMethod; amount: number; receivedDate: string; accountTail: string; checkNo: string; bank: string;
-  dueDate: string | null; billNo: string; note: string;
+export interface ReceiptInput extends CheckBank {
+  customerId: number; method: PaymentMethod; amount: number; receivedDate: string; accountTail: string; checkNo: string;
+  dueDate: string | null; note: string;
 }
-export interface FinanceCustomerOption { id: number; customerNo: string | null; shortName: string }
+/** `lastBank`：這個客戶最近一張票據的銀行與分行，新增票據時自動帶入；沒有就是 null。 */
+export interface FinanceCustomerOption { id: number; customerNo: string | null; shortName: string; lastBank?: CheckBank | null }
 
 export interface PayableMark { mark: "TAIPEI" | "PLANNED"; method: PaymentMethod | null; paidDate: string | null; note: string;
   /** 標記當時的金額。 */ amount: number; markedAt: string; markedBy: string }

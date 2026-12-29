@@ -38,7 +38,7 @@ export function RecordSheet({ label, editing, rows, side, mobileColumns }: {
         className={"cy-sheet-head" + (cell.editable ? " cy-sheet-editable" : "") + (i === row.cells.length - 1 ? " last" : "") + (editing && cell.headExtra ? " has-extra" : "")}>{cell.label}
         {editing && cell.required ? <span className="cy-field-required" aria-hidden="true">＊</span> : null}
         {editing && cell.headExtra ? <span className="cy-sheet-head-extra">{cell.headExtra}</span> : null}</div>)}
-      {row.cells.map((cell, i) => <div key={"v" + cell.label} data-label={cell.label} data-wide={cell.span && cell.span>1 ? "" : undefined} style={cell.span ? { gridColumn: "span " + cell.span } : undefined}
+      {row.cells.map((cell, i) => <div key={"v" + cell.label} data-label={cell.label} data-required={editing && cell.required ? "" : undefined} data-wide={cell.span && cell.span>1 ? "" : undefined} style={cell.span ? { gridColumn: "span " + cell.span } : undefined}
         className={"cy-sheet-cell" + (cell.editable ? " cy-sheet-editable" : "") + (cell.mono ? " mono" : "") + (i === row.cells.length - 1 ? " last" : "")}>
         {editing && cell.editGroup ? cell.editGroup : editing && cell.edit ? <Field label={cell.label} required={cell.required} presentation="cell">{cell.edit}</Field>
           : <span className="cy-sheet-value">{isEmpty(cell.view) ? "—" : cell.view}</span>}

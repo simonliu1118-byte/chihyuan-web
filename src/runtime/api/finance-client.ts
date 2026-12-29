@@ -1,5 +1,5 @@
 import { apiRequest } from "../../api/client";
-import type { FinanceCustomerOption, FinanceSync, PayableList, PayableMarkInput, PayableRow, ReceiptAction, ReceiptDetail, ReceiptInput, ReceiptList, ReceivableList } from "../../../shared/finance";
+import type { FinanceBankOption, FinanceCustomerOption, FinanceSync, PayableList, PayableMarkInput, PayableRow, ReceiptAction, ReceiptDetail, ReceiptInput, ReceiptList, ReceivableList } from "../../../shared/finance";
 
 const BASE = "/api/business/finance";
 export const loadReceivables = (signal?: AbortSignal) => apiRequest<ReceivableList>(`${BASE}/receivables`, { signal });
@@ -23,8 +23,8 @@ export const createReceipt = (input: ReceiptInput & { confirmDuplicate: boolean 
   apiRequest<ReceiptDetail>(`${BASE}/receipts`, { method: "POST", body: receiptForm(input, photo) });
 export const updateReceipt = (id: number, input: ReceiptInput & { revision: number; removePhoto: boolean }, photo: Blob | null) =>
   apiRequest<ReceiptDetail>(`${BASE}/receipts/${id}`, { method: "PATCH", body: receiptForm(input, photo) });
-export const actOnReceipt = (id: number, revision: number, action: ReceiptAction, note: string) =>
-  apiRequest<ReceiptDetail>(`${BASE}/receipts/${id}/actions`, { method: "POST", json: { revision, action, note } });
+export const actOnReceipt = (id: number, revision: number, action: ReceiptAction, note: string, numbers?: { billNo: string; receiptNo: string }) =>
+  apiRequest<ReceiptDetail>(`${BASE}/receipts/${id}/actions`, { method: "POST", json: { revision, action, note, ...numbers } });
 export const markReceiptSeen = (id: number) => apiRequest<{ seen: true }>(`${BASE}/receipts/${id}/seen`, { method: "POST" });
 /** 照片要登入才看得到，所以用 fetch 取回再轉成暫時網址；用完要 revoke。 */
 export async function loadReceiptPhoto(id: number): Promise<string> {
@@ -36,3 +36,13 @@ export async function loadReceiptPhoto(id: number): Promise<string> {
 export const loadPayables = (signal?: AbortSignal) => apiRequest<PayableList>(`${BASE}/payables`, { signal });
 export const markPayables = (input: PayableMarkInput) => apiRequest<{ rows: PayableRow[] }>(`${BASE}/payables/marks`, { method: "POST", json: input });
 export const clearPayableMarks = (payableNos: string[]) => apiRequest<{ rows: PayableRow[] }>(`${BASE}/payables/marks/clear`, { method: "POST", json: { payableNos } });
+
+const bankLists = new Map<string, Promise<FinanceBankOption[]>>();
+/** 官方銀行清單；給了銀行就是它的分行。同一次開啟網站只讀一次。 */
+export function readFinanceBanks(bank?: { code: string; name: string }): Promise<FinanceBankOption[]> {
+  const query = bank ? "?" + new URLSearchParams({ bank: bank.code, name: bank.name }) : "";
+  const list = bankLists.get(query) ?? apiRequest<FinanceBankOption[]>(`${BASE}/banks${query}`);
+  bankLists.set(query, list);
+  list.then(rows => { if (!rows.length) bankLists.delete(query); }, () => bankLists.delete(query));
+  return list;
+}

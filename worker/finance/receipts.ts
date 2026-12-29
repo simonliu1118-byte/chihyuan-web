@@ -1,8 +1,13 @@
+import { compareCustomers, customerListRow, filterCustomers } from "../../shared/customer-list";
+import { shortBankName } from "../../shared/bank-names";
+import { readSnapshotRows } from "../lists/list-snapshot";
+import { bankOptions, branchOptions } from "../hr/hr-bank-directory";
 import { AuditService } from "../audit/audit-service";
 import { inspectJpeg, JpegUploadError } from "../files/jpeg-upload";
 import {
   FINANCE_NOTE_LIMIT, FINANCE_PHOTO_BYTES, FINANCE_PHOTO_SIDE, nextReceiptStatus, PAYMENT_METHODS, RECEIPT_LIST_LIMIT, RECEIPT_OPEN_STATUSES,
-  type FinanceCustomerOption, type PaymentMethod, type ReceiptAction, type ReceiptDetail, type ReceiptList, type ReceiptNotice, type ReceiptStatus,
+  type CheckBank, type FinanceBankOption, type FinanceCustomerOption, type PaymentMethod, type ReceiptAction, type ReceiptDetail, type ReceiptList, type ReceiptNotice, type ReceiptStatus,
+  ERP_BILL_KINDS, ERP_RECEIPT_KINDS, normalizeErpNumbers,
 } from "../../shared/finance";
 import { day, FinanceError, oneOf, optionalDay, text } from "./input";
 
@@ -11,7 +16,7 @@ export interface ReceiptViewer { id: number; submit: boolean; reconcile: boolean
 interface Context { viewer: ReceiptViewer; now: string; requestId: string }
 type Row = {
   id: number; customer_id: number | null; customer_no: string; customer_name: string; method: PaymentMethod; amount: number; received_date: string;
-  account_tail: string; check_no: string; bank: string; due_date: string | null; bill_no: string; note: string; status: ReceiptStatus;
+  account_tail: string; check_no: string; bank: string; bank_code: string; branch_code: string; branch: string; due_date: string | null; bill_no: string; receipt_no: string; note: string; status: ReceiptStatus;
   attention: "REMINDED" | "REPLIED" | null; owner_unread: number; photo_id: string | null; created_at: string; created_by: number; revision: number;
   created_by_name: string | null; customer_unpaid: number | null;
 };
@@ -26,7 +31,7 @@ const conflict = () => new FinanceError("這筆通知剛被更新過，請重新
 
 const view = (row: Row, viewer: ReceiptViewer): ReceiptNotice => ({
   id: row.id, customerId: row.customer_id, customerNo: row.customer_no, customerName: row.customer_name, method: row.method, amount: row.amount,
-  receivedDate: row.received_date, accountTail: row.account_tail, checkNo: row.check_no, bank: row.bank, dueDate: row.due_date, billNo: row.bill_no,
+  receivedDate: row.received_date, accountTail: row.account_tail, checkNo: row.check_no, bankCode: row.bank_code, bank: row.bank, branchCode: row.branch_code, branch: row.branch, dueDate: row.due_date, billNo: row.bill_no, receiptNo: row.receipt_no,
   note: row.note, status: row.status, attention: row.attention, unread: row.created_by === viewer.id && row.owner_unread === 1, photoId: row.photo_id,
   createdAt: row.created_at, createdBy: row.created_by, createdByName: row.created_by_name ?? "", mine: row.created_by === viewer.id, revision: row.revision,
   customerUnpaid: viewer.receivable ? row.customer_unpaid : null,
@@ -57,12 +62,42 @@ export async function seenReceipt(db: D1Database, viewer: ReceiptViewer, id: num
   await db.prepare("UPDATE finance_receipt_notices SET owner_unread=0 WHERE id=? AND created_by=? AND owner_unread=1").bind(id, viewer.id).run();
 }
 
-export async function searchCustomers(db: D1Database, query: string): Promise<FinanceCustomerOption[]> {
-  const keyword = text(query, "搜尋文字", 60);
-  if (!keyword) return [];
-  return (await db.prepare(`SELECT id,customer_no customerNo,short_name shortName FROM customers WHERE erp_missing_since IS NULL
-    AND (instr(lower(COALESCE(customer_no,'')),lower(?1))>0 OR instr(lower(short_name),lower(?1))>0 OR instr(lower(COALESCE(full_name,'')),lower(?1))>0)
-    ORDER BY customer_no IS NULL,customer_no COLLATE NOCASE,id LIMIT 20`).bind(keyword).all<FinanceCustomerOption>()).results;
+/** 查整理好的客戶清單，不掃整張客戶表；只回傳編號、簡稱與上次票據的銀行。 */
+export async function searchCustomers(db: D1Database, query: string, now: string): Promise<FinanceCustomerOption[]> {
+  const q = text(query, "搜尋文字", 60);
+  if (!q) return [];
+  const all = (await readSnapshotRows(db, "customers", now)).map(customerListRow);
+  const rows = filterCustomers(all, { q, categoryIds: [], regionIds: [], statusIds: [], ownerIds: [], erpDeleted: false, hasCode: "all" }).sort(compareCustomers).slice(0, 20);
+  if (!rows.length) return [];
+  const banks = (await db.prepare(`SELECT j.value id,(SELECT json_object('bankCode',n.bank_code,'bank',n.bank,'branchCode',n.branch_code,'branch',n.branch) FROM finance_receipt_notices n
+      WHERE n.customer_id=j.value AND n.method='CHECK' AND n.bank<>'' AND n.status<>'WITHDRAWN' ORDER BY n.id DESC LIMIT 1) bank FROM json_each(?) j`)
+    .bind(JSON.stringify(rows.map(row => row.id))).all<{ id: number; bank: string | null }>()).results;
+  const last = new Map(banks.map(row => [row.id, row.bank ? JSON.parse(row.bank) as CheckBank : null]));
+  return rows.map(row => ({ id: row.id, customerNo: row.customerNo, shortName: row.shortName, lastBank: last.get(row.id) ?? null }));
+}
+
+/** 官方銀行清單（和薪資共用），名稱用簡稱。 */
+export async function searchBanks(db: D1Database): Promise<FinanceBankOption[]> {
+  return (await bankOptions(db)).map(bank => ({ code: bank.code, name: shortBankName(bank.code, bank.name), fullName: bank.name }));
+}
+async function officialBank(db: D1Database, code: string, name: string) {
+  const bank = (await searchBanks(db)).find(option => option.code === code && option.name === name);
+  if (!bank) throw new FinanceError("請從清單選擇銀行");
+  return bank;
+}
+export async function searchBranches(db: D1Database, code: string, name: string): Promise<FinanceBankOption[]> {
+  return branchOptions(db, code, (await officialBank(db, code, name)).fullName!);
+}
+/** 有代碼的要對得上清單；沒有代碼是清單還沒下載時手動輸入，或舊資料。 */
+async function checkBank(db: D1Database, body: Record<string, unknown>): Promise<CheckBank> {
+  const bankCode = text(body.bankCode, "銀行代碼", 3), bank = text(body.bank, "銀行", 60), branchCode = text(body.branchCode, "分行代碼", 4), branch = text(body.branch, "分行", 60);
+  if (!bank) return { bankCode: "", bank: "", branchCode: "", branch: "" };
+  if (!bankCode) return { bankCode: "", bank, branchCode: "", branch };
+  const official = await officialBank(db, bankCode, bank);
+  if (!branchCode) return { bankCode, bank, branchCode: "", branch: "" };
+  const row = await db.prepare("SELECT branch_name FROM hr_bank_directory WHERE bank_code=? AND branch_code=? AND bank_name=?").bind(bankCode, branchCode, official.fullName!).first<{ branch_name: string }>();
+  if (!row) throw new FinanceError("請從清單選擇分行");
+  return { bankCode, bank, branchCode, branch: row.branch_name };
 }
 
 async function fields(db: D1Database, body: Record<string, unknown>) {
@@ -76,8 +111,8 @@ async function fields(db: D1Database, body: Record<string, unknown>) {
   const check = method === "CHECK";
   return { customerId: customer.id, customerNo: customer.customer_no ?? "", customerName: customer.short_name, method, amount,
     receivedDate: day(body.receivedDate, method === "TRANSFER" ? "匯款日期" : "收款日期"), accountTail: tail,
-    checkNo: check ? text(body.checkNo, "票號", 40, true) : "", bank: check ? text(body.bank, "銀行", 60) : "",
-    dueDate: check ? day(body.dueDate, "到期日") : null, billNo: text(body.billNo, "結帳單號", 60), note: text(body.note, "備註", FINANCE_NOTE_LIMIT) };
+    checkNo: check ? text(body.checkNo, "票號", 40, true) : "", ...await checkBank(db, check ? body : {}),
+    dueDate: check ? day(body.dueDate, "到期日") : null, note: text(body.note, "備註", FINANCE_NOTE_LIMIT) };
 }
 async function photo(value: unknown) {
   if (!value || typeof value === "string") return null;
@@ -103,7 +138,7 @@ async function withPhoto(bucket: R2Bucket | undefined, bytes: Uint8Array | null,
   try { await write(id); } catch (error) { await bucket.delete(photoKey(id)); throw error; }
 }
 const audited = (f: Awaited<ReturnType<typeof fields>>) => ({ customerId: f.customerId, method: f.method, amount: f.amount, receivedDate: f.receivedDate, accountTail: f.accountTail,
-  checkNo: f.checkNo, bank: f.bank, dueDate: f.dueDate, billNo: f.billNo, note: f.note });
+  checkNo: f.checkNo, bank: f.bank, branch: f.branch, dueDate: f.dueDate, note: f.note });
 
 export async function createReceipt(db: D1Database, bucket: R2Bucket | undefined, input: Awaited<ReturnType<typeof readReceiptForm>>, ctx: Context) {
   const f = await fields(db, input.body);
@@ -115,9 +150,9 @@ export async function createReceipt(db: D1Database, bucket: R2Bucket | undefined
   let id = 0;
   await withPhoto(bucket, input.photo, async photoId => {
     const result = await db.batch<{ id: number }>([
-      db.prepare(`INSERT INTO finance_receipt_notices(customer_id,customer_no,customer_name,method,amount,received_date,account_tail,check_no,bank,due_date,bill_no,note,photo_id,created_at,created_by,updated_at)
-        VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?14) RETURNING id`)
-        .bind(f.customerId, f.customerNo, f.customerName, f.method, f.amount, f.receivedDate, f.accountTail, f.checkNo, f.bank, f.dueDate, f.billNo, f.note, photoId, ctx.now, ctx.viewer.id),
+      db.prepare(`INSERT INTO finance_receipt_notices(customer_id,customer_no,customer_name,method,amount,received_date,account_tail,check_no,bank,due_date,note,photo_id,created_at,created_by,updated_at,bank_code,branch_code,branch)
+        VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?13,?15,?16,?17) RETURNING id`)
+        .bind(f.customerId, f.customerNo, f.customerName, f.method, f.amount, f.receivedDate, f.accountTail, f.checkNo, f.bank, f.dueDate, f.note, photoId, ctx.now, ctx.viewer.id, f.bankCode, f.branchCode, f.branch),
       db.prepare("INSERT INTO finance_receipt_events(notice_id,action,status_to,member_id,occurred_at) SELECT MAX(id),'create','PENDING',?1,?2 FROM finance_receipt_notices WHERE created_by=?1").bind(ctx.viewer.id, ctx.now),
     ]);
     id = result[0].results[0].id;
@@ -136,20 +171,26 @@ export async function editReceipt(db: D1Database, bucket: R2Bucket | undefined, 
   const f = await fields(db, input.body), drop = input.photo !== null || input.body.removePhoto === true;
   await withPhoto(bucket, input.photo, async photoId => {
     const result = await db.batch([
-      db.prepare(`UPDATE finance_receipt_notices SET customer_id=?1,customer_no=?2,customer_name=?3,method=?4,amount=?5,received_date=?6,account_tail=?7,check_no=?8,bank=?9,due_date=?10,
-        bill_no=?11,note=?12,photo_id=CASE WHEN ?13=1 THEN ?14 ELSE photo_id END,updated_at=?15,revision=revision+1,owner_unread=0,
-        attention=CASE WHEN attention='REMINDED' THEN 'REPLIED' ELSE attention END WHERE id=?16 AND revision=?17 AND status='PENDING'`)
-        .bind(f.customerId, f.customerNo, f.customerName, f.method, f.amount, f.receivedDate, f.accountTail, f.checkNo, f.bank, f.dueDate, f.billNo, f.note, drop ? 1 : 0, photoId, ctx.now, id, old.revision),
+      db.prepare(`UPDATE finance_receipt_notices SET customer_id=?1,customer_no=?2,customer_name=?3,method=?4,amount=?5,received_date=?6,account_tail=?7,check_no=?8,bank=?9,bank_code=?17,branch_code=?18,branch=?19,due_date=?10,
+        note=?11,photo_id=CASE WHEN ?12=1 THEN ?13 ELSE photo_id END,updated_at=?14,revision=revision+1,owner_unread=0,
+        attention=CASE WHEN attention='REMINDED' THEN 'REPLIED' ELSE attention END WHERE id=?15 AND revision=?16 AND status='PENDING'`)
+        .bind(f.customerId, f.customerNo, f.customerName, f.method, f.amount, f.receivedDate, f.accountTail, f.checkNo, f.bank, f.dueDate, f.note, drop ? 1 : 0, photoId, ctx.now, id, old.revision, f.bankCode, f.branchCode, f.branch),
       db.prepare("INSERT INTO finance_receipt_events(notice_id,action,status_to,member_id,occurred_at) SELECT ?1,'edit','PENDING',?2,?3 WHERE changes()=1").bind(id, ctx.viewer.id, ctx.now),
       new AuditService(db).prepareRecord({ entityType: "finance_receipt", entityKey: String(id), action: "finance_receipt.updated", actorEmployeeId: ctx.viewer.id, occurredAt: ctx.now,
         requestId: ctx.requestId, before: { customerId: old.customer_id, method: old.method, amount: old.amount, receivedDate: old.received_date, accountTail: old.account_tail,
-          checkNo: old.check_no, bank: old.bank, dueDate: old.due_date, billNo: old.bill_no, note: old.note }, after: audited(f) }, { sql: "changes()=1" }),
+          checkNo: old.check_no, bank: old.bank, branch: old.branch, dueDate: old.due_date, note: old.note }, after: audited(f) }, { sql: "changes()=1" }),
     ]);
     if (result[0].meta.changes !== 1) throw conflict();
   });
   if (drop && old.photo_id && bucket) await bucket.delete(photoKey(old.photo_id)).catch(() => undefined);
 }
 
+/** 沒有送單號（舊畫面）就保留原值；原值不重新檢查。 */
+function erpNumbers(value: unknown, old: string, label: string, kinds: readonly string[]) {
+  if (value === undefined || value === old) return old;
+  try { return normalizeErpNumbers(text(value, label, 300), label, kinds); }
+  catch (error) { if (error instanceof FinanceError) throw error; throw new FinanceError((error as Error).message); }
+}
 export async function actOnReceipt(db: D1Database, id: number, body: Record<string, unknown>, ctx: Context) {
   const action = oneOf(body.action, ACTIONS, "操作"), old = await find(db, ctx.viewer, id), mine = old.created_by === ctx.viewer.id;
   const owner = action === "reply" || action === "withdraw";
@@ -159,15 +200,18 @@ export async function actOnReceipt(db: D1Database, id: number, body: Record<stri
   if (!status) throw new FinanceError("目前的狀態不能做這個操作", "RECEIPT_STATE", 409);
   const required = action === "remind" ? "提醒內容" : action === "reply" ? "回覆內容" : action === "close" ? "處理結果" : null;
   const message = text(body.note, required ?? "說明", FINANCE_NOTE_LIMIT, required !== null);
+  const numbers = action === "reconcile" || action === "clear" ? { billNo: erpNumbers(body.billNo, old.bill_no, "結帳單號", ERP_BILL_KINDS), receiptNo: erpNumbers(body.receiptNo, old.receipt_no, "收款單號", ERP_RECEIPT_KINDS) } : null;
+  const changed = numbers && (numbers.billNo !== old.bill_no || numbers.receiptNo !== old.receipt_no);
   const attention = action === "remind" ? "REMINDED" : action === "reply" ? "REPLIED" : action === "undo" ? old.attention : null;
   const unread = action === "remind" || action === "bounce" ? 1 : owner ? 0 : old.owner_unread;
   const result = await db.batch([
-    db.prepare("UPDATE finance_receipt_notices SET status=?1,attention=?2,owner_unread=?3,updated_at=?4,revision=revision+1 WHERE id=?5 AND revision=?6")
-      .bind(status, attention, unread, ctx.now, id, old.revision),
+    db.prepare("UPDATE finance_receipt_notices SET status=?1,attention=?2,owner_unread=?3,updated_at=?4,revision=revision+1,bill_no=?7,receipt_no=?8 WHERE id=?5 AND revision=?6")
+      .bind(status, attention, unread, ctx.now, id, old.revision, numbers?.billNo ?? old.bill_no, numbers?.receiptNo ?? old.receipt_no),
     db.prepare("INSERT INTO finance_receipt_events(notice_id,action,status_to,body,member_id,occurred_at) SELECT ?1,?2,?3,?4,?5,?6 WHERE changes()=1")
       .bind(id, action, status, message, ctx.viewer.id, ctx.now),
     new AuditService(db).prepareRecord({ entityType: "finance_receipt", entityKey: String(id), action: "finance_receipt." + action, actorEmployeeId: ctx.viewer.id, occurredAt: ctx.now,
-      requestId: ctx.requestId, statusFrom: old.status, statusTo: status, after: message ? { message } : null }, { sql: "changes()=1" }),
+      requestId: ctx.requestId, statusFrom: old.status, statusTo: status,
+      before: changed ? { billNo: old.bill_no, receiptNo: old.receipt_no } : null, after: message || changed ? { ...(message ? { message } : {}), ...(changed ? numbers : {}) } : null }, { sql: "changes()=1" }),
   ]);
   if (result[0].meta.changes !== 1) throw conflict();
 }
