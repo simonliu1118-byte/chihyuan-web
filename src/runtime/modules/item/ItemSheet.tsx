@@ -260,12 +260,12 @@ export function ItemSheet({item,draft,editing,busy,photoBox,photoEditor,canViewC
   {label:"售價",rows:[grid((ERP_PROFILE_GROUPS.售價.slice(8) as readonly ErpKey[]).map(read))]},
   ...(canViewErpCost?[{label:"進價與成本",rows:chunk(costDetail,4)}]:[]),
  ];
- // 一個儲位四碼，多個儲位在 ERP 用「;」分開；放不下時換行，不從中間切斷。
+ // 儲位可能是四碼或中文，多個儲位在 ERP 一律用「;」分開（使用者 2026-12-30）；整個標籤換行，單一儲位比格子長時才在標籤內折行。
  const locations=(value:string|null|undefined)=>{
   const codes=(value??"").split(/[;；]/).map(x=>x.trim()).filter(Boolean);
   return codes.length?<span className="cy-item-locations">{codes.map((code,i)=><span key={i}>{code}</span>)}</span>:"—";
  };
- const warehouses=!!item.erpWarehouses?.length && (compact?<CompactTable label="ERP 庫別" columns={[{key:"wh",label:"庫別"},{key:"loc",label:"儲位",width:56},{key:"safe",label:"安全存量",width:66,align:"right"},{key:"reorder",label:"補貨點",width:56,align:"right"}]}
+ const warehouses=!!item.erpWarehouses?.length && (compact?<CompactTable label="ERP 庫別" columns={[{key:"wh",label:"庫別"},{key:"loc",label:"儲位",width:92},{key:"safe",label:"安全存量",width:66,align:"right"},{key:"reorder",label:"補貨點",width:56,align:"right"}]}
        rows={item.erpWarehouses.map(row=>({key:row.warehouse_code,label:row.warehouse_name||row.warehouse_code,cells:{wh:[row.warehouse_code,row.warehouse_name].filter(Boolean).join(" "),loc:locations(row.location),safe:row.safety_stock||"—",reorder:row.reorder_point||"—"},
         details:[{label:"庫性",value:row.warehouse_kind},{label:"經濟批量",value:row.economic_quantity},{label:"最近入庫",value:erpDate(row.last_in_date)},{label:"最近出庫",value:erpDate(row.last_out_date)},{label:"上次盤點",value:erpDate(row.last_count_date)}]}))}/>
         :<div className="cy-op-table-wrap"><table className="cy-op-table cy-rt">
