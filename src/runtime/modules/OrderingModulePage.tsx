@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ModuleSections } from "../../ui/mobile/ModuleSections";
 import { ORDERING_OPEN_RESTOCK_EVENT, OrderingPage } from "./OrderingPage";
+import { SUPPLIER_OPEN_EVENT, takeSupplierRequest } from "./supplier/supplier-events";
 import { SupplierPage } from "./supplier/SupplierPage";
 
 type Section = "ordering" | "suppliers";
@@ -22,6 +23,13 @@ export function OrderingModulePage({ role, canRestock, canOpenItem, canCnPurchas
     const back = () => setSection("ordering");
     window.addEventListener(ORDERING_OPEN_RESTOCK_EVENT, back);
     return () => window.removeEventListener(ORDERING_OPEN_RESTOCK_EVENT, back);
+  }, []);
+  // 從商品頁的供應商視窗按「開啟供應商」。
+  useEffect(() => {
+    const open = () => { const id = takeSupplierRequest(); if (id !== null) { setSupplierFocus({ id }); setSection("suppliers"); setSuppliersOpened(true); } };
+    open();
+    window.addEventListener(SUPPLIER_OPEN_EVENT, open);
+    return () => window.removeEventListener(SUPPLIER_OPEN_EVENT, open);
   }, []);
   return <div className="cy-supplier-module">
     <ModuleSections label="叫貨功能" sections={SECTIONS} value={section}

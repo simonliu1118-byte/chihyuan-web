@@ -16,7 +16,7 @@ createRoot(document.getElementById("root")!).render(
     <div className="cy-shell-workspace" style={{maxWidth:"1440px",margin:"auto"}}>
       <header className="cy-shell-topbar"><h1 className="cy-shell-topbar-title">商品</h1>
         <div className="cy-shell-page-tools"><ModuleSettingsButton role="SUPER_ADMIN" label="商品" only={["item_platform","item_margin"]} /></div></header>
-      <main className="cy-shell-main"><ItemsModulePage route="items" canItems canDefects canViewCustomers canViewCost canViewErpCost canAdminSync /></main>
+      <main className="cy-shell-main"><ItemsModulePage route="items" canItems canDefects canViewCustomers canViewCost canViewErpCost canAdminSync canViewSuppliers /></main>
     </div>
   </UnsavedChangesBoundary></FeedbackProvider>,
 );

@@ -50,6 +50,7 @@ import { FeedbackBanner, useFeedbackMessage } from "../../ui/feedback/FeedbackPr
 import { useUnsavedChangesGuard } from "../../ui/foundation/useUnsavedChangesGuard";
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSettingsSaved } from "./settings-events";
+import { SupplierDialog } from "./supplier/SupplierDialog";
 import type { ItemModuleLookups } from "../../../shared/business-lookups";
 import type {
   ItemDetail,
@@ -140,8 +141,8 @@ function quoteGroupText(group: ItemQuoteSummary["groups"][number]): string {
   return `${group.unit}　${tiers}　${group.customers.length} 位客戶　最近 ${formatDate(group.latestQuoteDate)}`;
 }
 
-export function ItemOperationalPage({ canViewDefects = false, canViewCustomers = false, canViewCost = false,canViewErpCost=false,canAdminSync=false,priceDesk=null }: {
-  canViewDefects?:boolean;canViewCustomers?:boolean;canViewCost?:boolean;canViewErpCost?:boolean;canAdminSync?:boolean;priceDesk?:PriceDeskLink|null;
+export function ItemOperationalPage({ canViewDefects = false, canViewCustomers = false, canViewCost = false,canViewErpCost=false,canAdminSync=false,canViewSuppliers=false,priceDesk=null }: {
+  canViewDefects?:boolean;canViewCustomers?:boolean;canViewCost?:boolean;canViewErpCost?:boolean;canAdminSync?:boolean;canViewSuppliers?:boolean;priceDesk?:PriceDeskLink|null;
 }) {
   const [lookups, setLookups] = useState<ItemModuleLookups | null>(null);
   const [searchedRows, setSearchedRows] = useState<readonly ItemSummary[]>([]);
@@ -149,6 +150,7 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
   const [selected, setSelected] = useState<ItemDetail | null>(null);
   const [priceHistory,setPriceHistory]=useState<Awaited<ReturnType<typeof loadItemPriceHistory>>>([]);
   const [historyOpen,setHistoryOpen]=useState(false);
+  const [supplierId,setSupplierId]=useState<number|null>(null);
   const [erpHistoryOpen,setErpHistoryOpen]=useState(false);
   // 從進貨輔助點品號開啟（#items?no=品號）。
   const wantedItemNo = useRef(readRouteParams().get("no"));
@@ -582,6 +584,7 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
     
     {selected&&erpHistoryOpen?<ItemHistoryDialog key={selected.id} itemNo={selected.itemNo} onClose={()=>setErpHistoryOpen(false)}
       onRefreshed={()=>setRefreshEpoch(n=>n+1)}/>:null}
+    {supplierId!==null?<SupplierDialog id={supplierId} onClose={()=>setSupplierId(null)}/>:null}
     {selected&&historyOpen?<Dialog open title={"商品修改紀錄 — "+selected.itemNo} size="medium" onClose={()=>setHistoryOpen(false)}>
       <div className="cy-item-history-panel">
        {priceHistory.length?compact?<CompactTable label="商品異動" columns={[{key:"at",label:"時間",width:94},{key:"field",label:"欄位",width:74},{key:"before",label:"修改前"},{key:"after",label:"修改後"}]}
@@ -655,7 +658,7 @@ export function ItemOperationalPage({ canViewDefects = false, canViewCustomers =
             {compact?<ActionBar><button type="button" className="cy-op-button primary" disabled={busy||refreshing} onClick={startEdit}>修改網站欄位</button></ActionBar>:null}
             <div className="cy-item-detail-body">
               <ItemSheet editing={false} item={selected} draft={null}
-                busy={busy} canViewCost={canViewCost} canViewErpCost={canViewErpCost} platforms={platforms} priceDesk={priceDesk}
+                busy={busy} canViewCost={canViewCost} canViewErpCost={canViewErpCost} platforms={platforms} priceDesk={priceDesk} onSupplier={canViewSuppliers?setSupplierId:undefined}
                 refreshing={refreshing} onRefresh={()=>void refreshErp()}
                 photoBox={<ItemPhotoBox itemNo={selected.itemNo} name={selected.name} views={storedViews(selected.id,photos.stored)}/>}
                 onPatch={patch}/>

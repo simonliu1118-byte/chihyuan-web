@@ -1,3 +1,4 @@
+import {SupplierLink} from "../supplier/SupplierDialog";
 import {CompactTable} from "../../../ui/data/CompactTable";
 import {useCompactLayout} from "../../../ui/foundation/useCompactLayout";
 import { useState, type ReactNode } from "react";
@@ -90,11 +91,13 @@ function categoryPath(name:string|null|undefined){
  const parts=name.split("›");
  return <>{parts.map((part,i)=><span key={i}>{part}{i<parts.length-1?<>›<wbr/></>:null}</span>)}</>;
 }
-export function ItemSheet({item,draft,editing,busy,photoBox,photoEditor,canViewCost=false,canViewErpCost=false,platforms,onPatch,refreshing,onRefresh,priceDesk=null}:{
+export function ItemSheet({item,draft,editing,busy,photoBox,photoEditor,canViewCost=false,canViewErpCost=false,platforms,onPatch,refreshing,onRefresh,priceDesk=null,onSupplier}:{
  item:ItemDetail|null;draft:ItemSheetDraft|null;editing:boolean;busy:boolean;
  photoBox?:ReactNode;photoEditor?:ReactNode;
  canViewCost?:boolean;canViewErpCost?:boolean;platforms:readonly ItemWebPlatform[];
  priceDesk?:PriceDeskLink|null;
+ /** 點主供應商或廠商品號的廠商；沒有叫貨權限就不給，顯示普通文字。 */
+ onSupplier?:(id:number)=>void;
  refreshing?:boolean;onRefresh?:()=>void;
  onPatch:(partial:Partial<ItemSheetDraft>)=>void;
 }){
@@ -234,7 +237,7 @@ export function ItemSheet({item,draft,editing,busy,photoBox,photoEditor,canViewC
   ?<span className="cy-nowrap">(NTD) {group(local||original)}</span>
   :<span className="cy-nowrap">({currency}) {group(original)||"—"} = (NTD) {group(local)||"—"}</span>;
  const costRows:ReactNode[]=[
-  <Row key="supplier" label="主供應商">{dash(joined(erp("主供應商"),erp("主供應商名稱")))}</Row>,
+  <Row key="supplier" label="主供應商"><SupplierLink id={item.mainSupplierId} name={joined(erp("主供應商"),erp("主供應商名稱"))} onOpen={onSupplier}/></Row>,
   ...(canViewErpCost?[
    <Row key="std" label="標準進價">{dash(group(erp("標準進價")))}</Row>,
   ]:[]),
@@ -290,7 +293,7 @@ export function ItemSheet({item,draft,editing,busy,photoBox,photoEditor,canViewC
     </div>
    </section>
    <section aria-label="廠商品號"><h3 className="cy-item-section-title">廠商品號</h3>
-    {editing?<ItemVendorCodesEditor rows={draft!.vendorCodes??[]} busy={busy} onChange={next=>onPatch({vendorCodes:next})}/>:<ItemVendorCodes rows={item.vendorCodes??[]}/>}
+    {editing?<ItemVendorCodesEditor rows={draft!.vendorCodes??[]} busy={busy} onChange={next=>onPatch({vendorCodes:next})}/>:<ItemVendorCodes rows={item.vendorCodes??[]} onSupplier={onSupplier}/>}
    </section>
    <details className="cy-item-erp-more">
      <summary>更多 ERP 資料</summary>

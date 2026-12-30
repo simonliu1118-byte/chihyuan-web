@@ -42,7 +42,7 @@ export function rememberVendorItem(db: D1Database, sourceId: number, itemCode: s
 }
 
 export const itemVendorCodesStatement = (db: D1Database, itemId: number) => db.prepare(`
-  SELECT c.source_id AS sourceId,s.name AS sourceName,c.vendor_item_code AS code,c.vendor_item_name AS name
+  SELECT c.source_id AS sourceId,s.name AS sourceName,c.vendor_item_code AS code,c.vendor_item_name AS name,s.supplier_id AS supplierId
     FROM item_vendor_codes c JOIN ordering_sources s ON s.id=c.source_id WHERE c.item_id=? ORDER BY s.sort_order,s.id`).bind(itemId);
 
 /** 商品頁能選的廠商：使用中的叫貨來源。 */
