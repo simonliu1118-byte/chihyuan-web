@@ -24,7 +24,7 @@ test("打字停頓：電腦 0.5 秒、手機 1 秒，組注音時 2 秒；已確
 
 test("要查資料庫的清單都會等；只在畫面上篩選的不等",()=>{
  const page=name=>read("src/runtime/modules/"+name+".tsx"),lists=source=>[...source.matchAll(/search=\{\{.*?\}\}/gs)].map(m=>m[0]);
- for(const name of ["SalesOrderOperationalPage","WorkLogOperationalPage","DefectOperationalPage","HrOperationalPage","OrderingPage","StoreRepairs","StoreEquipment","StoreMaintenanceMatrix"])assert.match(lists(page(name))[0],/wait: ?true/,name);
+ for(const name of ["sales/OrdersTab","WorkLogOperationalPage","DefectOperationalPage","HrOperationalPage","OrderingPage","StoreRepairs","StoreEquipment","StoreMaintenanceMatrix"])assert.match(lists(page(name))[0],/wait: ?true/,name);
  for(const name of ["ItemOperationalPage","CustomerOperationalPage"])assert.match(lists(page(name))[0],/wait: fallback/,name);
  const [orders,black]=lists(page("StoreCustomerOrders"));assert.match(orders,/wait:true/);assert.doesNotMatch(black,/wait/);
  for(const name of ["OutsourcingOperationalPage","OutsourcingMasterData","supplier/SupplierPage","StoreStocktake"])for(const found of lists(page(name)))assert.doesNotMatch(found,/wait/,name);

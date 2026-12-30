@@ -109,8 +109,6 @@ const messages: Record<string, string> = {
   CONTRACTOR_PRICE_DATE_CONFLICT: "這個生效日已經有調價紀錄。",
   OUTSOURCING_PRICE_MISSING: "尚未設定適用的廠商價格，請先完成價格設定。",
   OUTSOURCING_UNIT_CONVERSION_FAILED: "單位換算失敗，請檢查商品單位與換算設定。",
-  SALES_WORK_ORDER_CUSTOMER_UNRESOLVED: "無法確認工單的客戶資料，請重新選擇。",
-  SALES_WORK_ORDER_ERP_CUSTOMER_NOT_FOUND: "找不到對應的企業資源系統客戶編號，請先確認客戶主檔。",
   WORK_LOG_ACCESS_DENIED: "您目前無權存取此工作日誌。",
   WORK_LOG_REVIEW_ENTRY_INVALID: "確認項目與目前日誌不符，請重新載入後再確認。",
   WORK_LOG_REVIEW_NOT_ALLOWED: "目前無法確認這份日誌，請檢查日誌狀態與操作權限。",
@@ -146,7 +144,7 @@ export function localizeApiError(code: string, message?: string): string {
   if (code.includes("REVISION_CONFLICT") || code === "CREDENTIAL_VERSION_CONFLICT") return "資料已變更，請重新載入最新資料後再操作。";
   if (code.includes("RATE_LIMIT") || code.includes("COOLDOWN") || code.includes("BUDGET") || code.includes("DAILY_LIMIT")) return "操作或寄信次數已達限制，請稍後再試。";
   if (code.includes("EMAIL") && (code.includes("DELIVERY") || code.includes("SEND"))) return "驗證信未能寄出，請稍後重新寄送。";
-  const domain = Object.entries({ CUSTOMER_VISIT: "拜訪紀錄", CUSTOMER_QUOTE: "報價紀錄", CUSTOMER_FREQUENT_ITEM: "常用商品", CUSTOMER: "客戶", ITEM: "商品", DEFECT: "瑕疵紀錄", CONTRACTOR: "協力廠商", BOM: "物料表", OUTSOURCING: "代工單", SALES_WORK_ORDER: "銷售工單", WORK_LOG: "工作日誌", SETTINGS: "設定" }).find(([prefix]) => code.startsWith(prefix + "_"))?.[1];
+  const domain = Object.entries({ CUSTOMER_VISIT: "拜訪紀錄", CUSTOMER_QUOTE: "報價紀錄", CUSTOMER_FREQUENT_ITEM: "常用商品", CUSTOMER: "客戶", ITEM: "商品", DEFECT: "瑕疵紀錄", CONTRACTOR: "協力廠商", BOM: "物料表", OUTSOURCING: "代工單", WORK_LOG: "工作日誌", SETTINGS: "設定" }).find(([prefix]) => code.startsWith(prefix + "_"))?.[1];
   if (domain) {
     if (code.endsWith("_NOT_FOUND")) return `找不到此${domain}，請重新載入清單。`;
     if (code.endsWith("_DELETE_NOT_ALLOWED")) return `此${domain}目前不可刪除，請確認狀態及是否已有相關紀錄。`;

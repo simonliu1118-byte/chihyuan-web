@@ -35,7 +35,8 @@ import {StorePage} from "./runtime/modules/StorePage";
 import { ErpFailedPrompt } from "./runtime/modules/ErpFailedPrompt";
 
 import { OutsourcingOperationalPage } from "./runtime/modules/OutsourcingOperationalPage";
-import { SalesOrderOperationalPage } from "./runtime/modules/SalesOrderOperationalPage";
+import { SalesOrderPage } from "./runtime/modules/sales/SalesOrderPage";
+import { SalesOrderSettingsButton } from "./runtime/modules/sales/SalesOrderSettings";
 import { WorkLogOperationalPage } from "./runtime/modules/WorkLogOperationalPage";
 import { BackupOperationalPage } from "./runtime/modules/BackupOperationalPage";
 import { ProgramCatalogPage } from "./runtime/modules/ProgramCatalogPage";
@@ -396,7 +397,7 @@ function OperationalApp({
     canViewCustomers={allowedModules.has("CUSTOMERS")} canViewCost={allowedModules.has("ITEMS_COST_MARGIN")}
     canViewErpCost={allowedModules.has("ERP_ITEM_COST")} canAdminSync={adminAllowed}
     priceDesk={priceDeskLink(verifiedProgramCatalog.programs, webAppsLoaded ? webApps : null)}/>;
-  else if (route === "orders") content = <SalesOrderOperationalPage />;
+  else if (route === "orders") content = <SalesOrderPage allowedModules={allowedModules} />;
   else if (route === "finance") content = <FinancePage allowedModules={allowedModules} />;
   else if (route === "outsourcing") content = <OutsourcingOperationalPage />;
   else if (route === "worklogs") content = <WorkLogOperationalPage />;
@@ -510,6 +511,7 @@ function OperationalApp({
         : route === "items" || route === "defects" ? <ModuleSettingsButton key="items" settingsKey="items" role={role} label="商品" allowUser={allowedModules.has("ITEMS_NAME_TAG_NOTICE")}
           only={role==="USER"?["item_name_tag"]:["item_name_tag","item_category_group","item_platform",...(role==="SUPER_ADMIN"?["item_margin" as const]:[])]} />
         : route === "worklogs" ? <ModuleSettingsButton key={route} role={role} label="工作日誌" settingsKey="worklogs" only={["worklog-types","worklog-categories","worklog-platforms","scoring"]} />
+        : route === "orders" && allowedModules.has("ORDERS_SHIPPING") ? <SalesOrderSettingsButton />
         : route === "finance" && (allowedModules.has("FINANCE_RECONCILE") || allowedModules.has("FINANCE_PAYABLE")) ? <FinanceSettingsButton allowedModules={allowedModules} />
         : undefined}
       subtitle="CY Web"

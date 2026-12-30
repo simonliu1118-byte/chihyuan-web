@@ -266,21 +266,18 @@ CY Web 0.5 Phase 2 exposes the existing D1 domain services for Sales Work Order,
 
 Every route below resolves the current CYID session and requires the matching current CY Web Module Access **before** the domain service is constructed or touched.
 
-### Sales Work Order — `ORDERS`
+### Sales Work Order — `ORDERS`／`ORDERS_SHIPPING`（V0.36.0）
 
-| Method | Path | Purpose |
-| --- | --- | --- |
-| GET | `/api/business/orders` | bounded search/list; `statusCode` may repeat (any match, V0.34.36); first page adds `statusCounts` |
-| POST | `/api/business/orders` | create draft order |
-| GET | `/api/business/orders/:orderId` | detail |
-| PATCH | `/api/business/orders/:orderId` | revision-gated draft update |
-| DELETE | `/api/business/orders/:orderId` | administrative hard delete under service rules |
-| POST | `/api/business/orders/:orderId/erp` | fill/correct ERP number |
-| POST | `/api/business/orders/:orderId/waiting-stock` | transition to waiting stock |
-| POST | `/api/business/orders/:orderId/picked` | mark picked |
-| POST | `/api/business/orders/:orderId/shipped` | mark shipped |
-| POST | `/api/business/orders/:orderId/reverse-shipment` | administrative shipment reversal |
-| POST | `/api/business/orders/:orderId/void` | void order under workflow rules |
+| Method | Path | Permission | Purpose |
+| --- | --- | --- | --- |
+| GET | `/api/business/orders` | `ORDERS` | 清單（未完成＋最近完成；期間、狀態、搜尋） |
+| POST | `/api/business/orders` | `ORDERS` | 送出工單；同一 `requestKey` 只建立一張 |
+| GET／PATCH | `/api/business/orders/:id` | `ORDERS` | 內容／進 ERP 前修改（帶 `revision`） |
+| POST | `/api/business/orders/:id/actions` | 依動作 | 填單號、重新讀取、確認價格、改價、取消、列印、撿貨、出貨 |
+| GET | `/api/business/orders/customers`、`customer-info`、`item-info` | `ORDERS` | 打單用的客戶、含稅別、單位與庫存 |
+| GET | `/api/business/orders/desk` | `ORDERS_SHIPPING` | 出貨作業：全部未完成工單 |
+| POST | `/api/business/orders/batch` | `ORDERS_SHIPPING` | 多選已列印、可出貨、已寄出、已出貨 |
+| GET／PUT | `/api/business/orders/settings` | `ORDERS_SHIPPING` | 銷售工單設定 |
 
 ### Outsourcing — `OUTSOURCING`
 
@@ -535,33 +532,7 @@ Legacy `LocalDefect` fixtures may remain temporarily only where not-yet-migrated
 
 ## 18. React transport cutover — Sales Work Order
 
-Sales Work Order is the fourth business React page whose forward data authority is Worker API → D1 rather than the temporary browser-local runtime.
-
-The Order page uses:
-
-- `GET /api/business/orders/lookups` for bounded Customer / Item / operator projections under `ORDERS` Module Access;
-- `GET /api/business/orders` and `GET /api/business/orders/:orderId`;
-- `POST /api/business/orders` and `PATCH /api/business/orders/:orderId`;
-- `POST /api/business/orders/:orderId/erp` for ERP fill/correction;
-- `POST /api/business/orders/:orderId/waiting-stock`;
-- `POST /api/business/orders/:orderId/picked`;
-- `POST /api/business/orders/:orderId/shipped`;
-- `POST /api/business/orders/:orderId/reverse-shipment`;
-- `POST /api/business/orders/:orderId/void`;
-- `DELETE /api/business/orders/:orderId` for the existing server-authorized draft-delete rule.
-
-Browser requirements:
-
-- Customer / Item / operator choices come from the `ORDERS`-guarded lookup projection and do not require separate `CUSTOMERS` or `ITEMS` Module Access;
-- selected Item options include the base unit plus allowed conversion units needed for line validation;
-- quantities and unit prices stay decimal strings across the browser/API boundary;
-- draft update, ERP fill/correction, lifecycle actions and delete carry the current D1 `revision`;
-- first ERP fill and later ERP correction use the dedicated action; ordinary draft PATCH never mutates ERP relationship state;
-- shipment reversal and hard-delete authority remain server-derived from the current principal; browser button visibility is not authorization;
-- workflow state changes use explicit server actions rather than a generic client-side status setter;
-- API failure never falls back to `localStorage` Sales Work Order writes.
-
-Legacy `LocalSalesOrder` fixtures may remain temporarily only because the not-yet-migrated local runtime is still being dismantled module by module. The active `#orders` route does not use those fixtures as authority.
+The page uses only the routes in the `ORDERS`／`ORDERS_SHIPPING` table above; the server returns the actions the current member may take. Every change carries `revision`. An API failure never falls back to `localStorage`. Rules: `SALES_WORK_ORDER_MODULE_CONTRACT.md`.
 
 ## 19. React transport cutover — Contractor / BOM / Outsourcing
 

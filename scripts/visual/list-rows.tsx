@@ -4,7 +4,6 @@ import type {ReactNode} from "react";
 import {useEffect,useState} from "react";
 import {CustomerOperationalPage} from "../../src/runtime/modules/CustomerOperationalPage";
 import {ItemOperationalPage} from "../../src/runtime/modules/ItemOperationalPage";
-import {SalesOrderOperationalPage} from "../../src/runtime/modules/SalesOrderOperationalPage";
 import {DefectOperationalPage} from "../../src/runtime/modules/DefectOperationalPage";
 import {WorkLogOperationalPage} from "../../src/runtime/modules/WorkLogOperationalPage";
 import {OrderingPage} from "../../src/runtime/modules/OrderingPage";
@@ -20,7 +19,7 @@ import "../../src/ui/data/data-view.css";
 import "../../src/ui/overlays/overlay.css";
 import "../../src/ui/mobile/mobile.css";
 import.meta.glob(["../../src/**/*.css","!../../src/**/print*.css","!../../src/ui/overlays/**","!../../src/ui/mobile/**"],{eager:true});
-const pages:Record<string,()=>ReactNode>={customer:()=><CustomerOperationalPage role="ADMIN" canViewOrders canViewReceivables/>,item:()=><ItemOperationalPage/>,sales:()=><SalesOrderOperationalPage/>,
+const pages:Record<string,()=>ReactNode>={customer:()=><CustomerOperationalPage role="ADMIN" canViewOrders canViewReceivables/>,item:()=><ItemOperationalPage/>,
  defect:()=><DefectOperationalPage/>,worklog:()=><WorkLogOperationalPage/>,ordering:()=><OrderingPage/>,stocktake:()=><StoreStocktake role="ADMIN"/>,
  outsourcing:()=><OutsourcingOperationalPage/>,hr:()=><HrOperationalPage/>,supplier:()=><SupplierPage role="ADMIN" canViewOrders/>};
 /** 測試用：送出 cy-visual-toggle 事件可離開、再進入頁面（不重新整理）。 */

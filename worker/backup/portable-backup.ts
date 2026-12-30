@@ -10,7 +10,7 @@ export const BACKUP_TABLES = Object.keys(BACKUP_COLUMNS).sort();
  * The latest migration in migrations/ (file name without .sql). Bump it with every migration; a test
  * keeps it in step. A backup records it, and a restore maps its data by table and column name.
  */
-export const CURRENT_MIGRATION = "0132_member_navigation_orders";
+export const CURRENT_MIGRATION = "0133_sales_orders_v2";
 /**
  * Only for a migration that changes what existing data means (moves, renames, drops or recomputes
  * values). New tables, new columns with a default, new indexes and wider checks need nothing here:
@@ -311,6 +311,13 @@ export const UPGRADES: BackupUpgrade[] = [
     regions.rows = regions.rows.filter(row => row[code] !== "CYX");
     const region = customers?.columns.indexOf("region_id") ?? -1;
     if (region >= 0) for (const row of customers.rows) if (row[region] === old) row[region] = null;
+  } },
+  // 0133: 銷售工單 is a new table under the old name; the old ones never held a record.
+  { migration: "0133_sales_orders_v2", tables: ["sales_work_order_items", "sales_work_orders"], apply: data => {
+    for (const table of ["sales_work_order_items", "sales_work_orders"]) {
+      check(!data.tables[table]?.rows.length, "BACKUP_SALES_ORDER_LEGACY_RECORDS_UNSUPPORTED");
+      delete data.tables[table];
+    }
   } },
 ];
 // Operational queue, heartbeat and revocable credential hashes are intentionally

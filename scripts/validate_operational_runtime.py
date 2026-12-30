@@ -26,8 +26,8 @@ def main() -> int:
     defect = read("src/runtime/modules/DefectOperationalPage.tsx")
     defect_form = read("src/runtime/modules/defect/DefectForm.tsx")
     defect_client = read("src/runtime/api/defect-runtime-client.ts")
-    order = read("src/runtime/modules/SalesOrderOperationalPage.tsx")
-    order_client = read("src/runtime/api/sales-order-runtime-client.ts")
+    order = "\n".join(path.read_text(encoding="utf-8") for path in sorted((ROOT / "src/runtime/modules/sales").glob("*.tsx")))
+    order_client = read("src/runtime/api/sales-order-client.ts")
     outsourcing = read("src/runtime/modules/OutsourcingOperationalPage.tsx")
     outsourcing_client = read("src/runtime/api/outsourcing-runtime-client.ts")
     worklog = read("src/runtime/modules/WorkLogOperationalPage.tsx")
@@ -176,16 +176,12 @@ def main() -> int:
 
 
     for token in [
-        "loadSalesOrderLookups",
         "searchSalesOrders",
-        "loadSalesOrderDetail",
+        "loadSalesOrder",
         "createSalesOrder",
         "updateSalesOrder",
-        "fillOrCorrectSalesOrderErp",
-        "markSalesOrderPicked",
-        "markSalesOrderShipped",
-        "reverseSalesOrderShipment",
-        "deleteSalesOrderDraft",
+        "actOnSalesOrder",
+        "batchSalesOrders",
     ]:
         if token not in order:
             raise AssertionError(f"missing D1 Sales Order operational behavior: {token}")
@@ -203,13 +199,10 @@ def main() -> int:
 
     for token in [
         "/api/business/orders",
-        "/lookups",
-        "/erp",
-        "waiting-stock",
-        "picked",
-        "shipped",
-        "reverse-shipment",
-        "void",
+        "/actions",
+        "/batch",
+        "/desk",
+        "/settings",
         "apiRequest",
     ]:
         if token not in order_client:

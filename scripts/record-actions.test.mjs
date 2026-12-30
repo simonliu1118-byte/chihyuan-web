@@ -24,7 +24,7 @@ test("ERP操作 only opens a menu; while syncing it is disabled and says so",()=
  assert.match(busy,/同步中…/);assert.match(busy,/aria-busy="true"/);assert.match(busy,/disabled=""/);
 });
 test("detail pages use the shared row; ERP calls are named 立即同步／查… and live in the menu",()=>{
- for(const f of ["ItemOperationalPage.tsx","CustomerOperationalPage.tsx","supplier/SupplierPage.tsx","SalesOrderOperationalPage.tsx","OrderingPage.tsx","DefectOperationalPage.tsx","OutsourcingMasterData.tsx","OutsourcingFlowView.tsx","OutsourcingOperationalPage.tsx","HrOperationalPage.tsx","WorkLogOperationalPage.tsx","StoreStocktake.tsx"])
+ for(const f of ["ItemOperationalPage.tsx","CustomerOperationalPage.tsx","supplier/SupplierPage.tsx","sales/OrderDetail.tsx","OrderingPage.tsx","DefectOperationalPage.tsx","OutsourcingMasterData.tsx","OutsourcingFlowView.tsx","OutsourcingOperationalPage.tsx","HrOperationalPage.tsx","WorkLogOperationalPage.tsx","StoreStocktake.tsx"])
   assert.match(read(f),/<RecordActions/,f);
  for(const [f,...labels] of [["ItemOperationalPage.tsx","立即同步","查歷史異動"],["CustomerOperationalPage.tsx","立即同步","查銷貨銷退單","查未收款"],["supplier/SupplierPage.tsx","立即同步","查進貨退貨單"]]){
   const menu=/<ErpMenu[\s\S]*?\/>/.exec(read(f))[0];

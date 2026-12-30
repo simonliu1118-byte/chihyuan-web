@@ -262,69 +262,7 @@ CY Web owns the field/pre-ERP work order and operational fulfillment workflow; S
 
 ### `sales_work_orders`
 
-- `id`
-- system-generated human/display reference separate from the technical PK
-- `customer_id` nullable only for the confirmed name-only field-entry flow
-- `customer_no_snapshot` nullable
-- `customer_name_snapshot` required
-- `order_date`
-- `operator_employee_id`
-- `note`
-- `status_code`
-- `erp_no` nullable until ERP handoff
-- `hide_price_on_sales_document`
-- `invoice_type_code` nullable stable value/code
-- `receipt_option_code` nullable stable value/code
-- void metadata when applicable
-- latest-modified metadata/revision
-
-Permitted customer-entry modes follow BD-031:
-
-```text
-A. lookup/select a Customer
-   customer_id = present
-   customer_no may be present or absent on the Customer
-   displayed name comes from Customer master and is snapshotted for the work order
-
-B. field name only
-   customer_id = null
-   customer_no snapshot = null
-   customer-name snapshot = required free text
-   internal staff later performs deliberate reconciliation
-```
-
-CY Web does not fuzzy-match, auto-link, or silently merge the name-only Order entry with a Customer.
-
-Candidate stable lifecycle codes:
-
-```text
-created
-issued
-waiting_stock
-picked
-shipped
-voided
-```
-
-`waiting_stock` is optional in the flow. ERP first-fill changes the work order into the issued phase. ERP data fill/correction uses the single contextual action defined in BD-034.
-
-Hard delete is limited to the pre-ERP condition defined by BD-029. After ERP issuance the explicit termination action is `voided / 作廢`.
-
-### `sales_work_order_items`
-
-- `id`
-- `sales_work_order_id`
-- `item_id` required in the initial schema because the validated Legacy/current workflow selects a formal Item
-- `item_no_snapshot`
-- `item_name_snapshot`
-- `spec_snapshot`
-- `quantity`
-- `unit_snapshot`
-- `unit_price`
-- `note`
-- `sort_order`
-
-Formal snapshots follow BD-006. An unfiled/free-text Order item is not part of the initial confirmed workflow.
+One row per order (V0.36.0, `0133_sales_orders_v2`). `customer_id` is required; lines, the last ERP copy, price requests and the stage history are JSON on the row, so an order is one row read. The stage history (status, time, member) is permanent; the typed content is cleared 10 days after the order is finished. `sales_order_settings` is a single row. Rules: `SALES_WORK_ORDER_MODULE_CONTRACT.md`.
 
 ## 9. Defect domain
 

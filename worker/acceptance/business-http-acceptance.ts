@@ -1,5 +1,6 @@
 import { handleBusinessApiRoute } from "../http/business-api-routes";
 import { handleBusinessApiPhase2Route } from "../http/business-api-phase2-routes";
+import { handleSalesOrderRoute } from "../http/sales-order-routes";
 import type { IdentityRuntimeEnv } from "../http/auth-routes";
 import { itemMasterStatements } from "../item/item-erp-sync";
 import { parseErpItemProfile } from "../../shared/item-erp-sync";
@@ -31,6 +32,7 @@ export async function acceptBusinessHttpAuthority(db: D1Database, componentId: n
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     const result = await handleBusinessApiRoute(request, env, "accept-business-http")
+      ?? await handleSalesOrderRoute(request, env, "accept-business-http")
       ?? await handleBusinessApiPhase2Route(request, env, "accept-business-http");
     check(result, "ROUTE_MISSING_" + path);
     return result;
@@ -72,7 +74,7 @@ export async function acceptBusinessHttpAuthority(db: D1Database, componentId: n
   const protectedActions = [
     ["customers/1/quotes/1/correct", "POST"], ["customers/1/visits/1", "DELETE"],
     ["items/1", "PATCH"], ["defects/1", "DELETE"],
-    ["orders/1/erp", "POST"], ["orders/1/reverse-shipment", "POST"],
+    ["orders/1/actions", "POST"], ["orders/batch", "POST"],
     ["outsourcing/orders/1/cancel-payment", "POST"], ["outsourcing/contractors/1", "DELETE"],
     ["worklogs/1/review", "POST"], ["worklogs/1", "DELETE"],
   ] as const;
@@ -126,7 +128,7 @@ export async function acceptBusinessHttpAuthority(db: D1Database, componentId: n
     }
   }
   provider = "ready";
-  for (const path of ["orders/1/reverse-shipment"]) {
+  for (const path of ["orders/batch"]) {
     await expect(path, 403, "POST", { ...spoof, expectedRevision: 1 });
   }
   check(await snapshot() === initial, "GATE_OR_VALIDATION_BUSINESS_MUTATION");
@@ -346,35 +348,30 @@ export async function acceptBusinessHttpAuthority(db: D1Database, componentId: n
   check(deleted === null, "ADMIN_DEFECT_DELETE");
   role = "USER"; employee = "http-acceptance-owner";
 
-  // Sales HTTP lifecycle uses only synthetic ERP reference text in isolated D1.
+  // 銷售工單：打單、修改、取消都走 HTTP；讀回 ERP 的流程在 scripts/sales-order.test.mjs。
   const priorAudit = await db.prepare("SELECT * FROM audit_events ORDER BY id").all<{ id: number }>();
   const auditBoundary = priorAudit.results.at(-1)?.id ?? 0;
-  const order = (await (await expect("orders", 201, "POST", {
-    customerId: created.id, orderDate: "2026-10-02", operatorEmployeeId: await memberId(),
-    lines: [{ itemId: 1001, quantity: "2", unit: "EA", unitPrice: "1.25", sortOrder: 0 }], ...spoof,
-  })).json() as { data: { id: number; revision: number } }).data;
-  const draftSaved = await snapshot();
-  await expect("orders/" + order.id, 403, "DELETE", { expectedRevision: order.revision, ...spoof });
-  check(await snapshot() === draftSaved, "USER_ORDER_DELETE_MUTATION");
-  let revision = order.revision;
-  for (const action of ["erp", "picked", "shipped", "reverse-shipment", "void"]) {
-    const body = action === "erp" ? { expectedRevision: revision, customerNo: profile.customerNo, erpNo: "ACC-HTTP-ERP-001" }
-      : { expectedRevision: revision, reason: "isolated HTTP acceptance", ...spoof };
-    if (action === "reverse-shipment") {
-      const shipped = await snapshot();
-      await expect("orders/" + order.id + "/" + action, 403, "POST", body);
-      check(await snapshot() === shipped, "USER_SHIPMENT_REVERSAL_MUTATION");
-      role = "ADMIN";
-    }
-    const current = (await (await expect("orders/" + order.id + "/" + action, 200, "POST", body)).json() as { data: { revision: number } }).data;
-    check(current.revision === revision + 1, "SALES_HTTP_REVISION_" + action);
-    revision = current.revision;
-  }
+  const orderItem = await db.prepare("SELECT item_no,base_unit FROM items WHERE id=1001").first<{ item_no: string; base_unit: string }>();
+  check(orderItem, "SALES_HTTP_ITEM");
+  const orderBody = { customerId: created.id, documentDate: null, invoiceKind: "TAX_ID", hidePrice: true, note: "", requestKey: "ACC-HTTP-ORDER-1",
+    lines: [{ itemNo: orderItem.item_no, quantity: 2, gift: 0, unit: orderItem.base_unit, price: 1.25 }], ...spoof };
+  type OrderReply = { data: { id: number; revision: number; status: string; createdById: number } };
+  const order = (await (await expect("orders", 201, "POST", orderBody)).json() as OrderReply).data;
+  check(order.createdById === await memberId(), "SALES_HTTP_ACTOR");
+  const again = (await (await expect("orders", 201, "POST", orderBody)).json() as OrderReply).data;
+  check(again.id === order.id, "SALES_HTTP_DUPLICATE_SUBMIT");
+  const orderSaved = await snapshot();
+  for (const path of ["orders/desk", "orders/settings"]) await expect(path, 403);
+  await expect("orders/" + order.id + "/actions", 403, "POST", { action: "erpNo", erpNo: "230X-20261002001", revision: order.revision });
+  await expect("orders/" + order.id, 409, "PATCH", { ...orderBody, revision: order.revision + 1 });
+  check(await snapshot() === orderSaved, "SALES_HTTP_REFUSED_MUTATION");
+  const edited = (await (await expect("orders/" + order.id, 200, "PATCH", { ...orderBody, note: "isolated", revision: order.revision })).json() as OrderReply).data;
+  const cancelledOrder = (await (await expect("orders/" + order.id + "/actions", 200, "POST", { action: "cancel", reason: "isolated", revision: edited.revision })).json() as OrderReply).data;
+  check(cancelledOrder.status === "voided" && cancelledOrder.revision === order.revision + 2, "SALES_HTTP_CANCEL");
   const orderAudit = await db.prepare("SELECT action,actor_employee_id FROM audit_events WHERE entity_type='sales_work_order' AND entity_key=? ORDER BY id")
     .bind(String(order.id)).all<{ action: string; actor_employee_id: number }>();
-  check(JSON.stringify(orderAudit.results.map(row => row.action)) === JSON.stringify([
-    "sales_work_order.erp.filled", "sales_work_order.picked", "sales_work_order.shipped", "sales_work_order.shipment.reversed", "sales_work_order.voided",
-  ]) && orderAudit.results.every(row => row.actor_employee_id === creator?.created_by), "SALES_HTTP_AUDIT");
+  check(JSON.stringify(orderAudit.results.map(row => row.action)) === JSON.stringify(["sales_work_order.created", "sales_work_order.updated", "sales_work_order.cancel"])
+    && orderAudit.results.every(row => row.actor_employee_id === order.createdById), "SALES_HTTP_AUDIT");
   const retainedAudit = await db.prepare("SELECT * FROM audit_events WHERE id<=? ORDER BY id").bind(auditBoundary).all();
   check(JSON.stringify(retainedAudit.results) === JSON.stringify(priorAudit.results), "PREVIOUS_AUDIT_RETENTION");
   role = "USER";

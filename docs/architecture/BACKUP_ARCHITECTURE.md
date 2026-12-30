@@ -429,3 +429,5 @@ V0.34.32（0119）：`CURRENT_MIGRATION` 為 `0119_backup_parts`；備份改為�
 V0.34.35（0120）：`CURRENT_MIGRATION` 為 `0120_item_category_groups`；新增納入備份的 `item_category_groups`。0120 之前的備份沒有這張表，還原後保留種子的 7 個名稱，不需資料升級。
 
 V0.34.41：`list_snapshots` 為可重做的暫存表，列在 `EPHEMERAL_TABLES`，匯出不含、還原後第一次打開頁面時自動重做。
+
+V0.36.0（0133）：`CURRENT_MIGRATION` 為 `0133_sales_orders_v2`。舊的銷售工單兩張表沒有資料，還原 0133 之前的備份時略過；新增納入備份的 `sales_order_settings`。

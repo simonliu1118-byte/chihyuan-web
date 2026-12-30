@@ -1,4 +1,5 @@
 import { PAYMENT_METHODS, RECEIPT_STATUS_LABELS } from "../../../shared/finance";
+import { SALES_ORDER_STATUS_LABELS } from "../../../shared/sales-work-order";
 import { CLOSED_AS_LABELS } from "../../../shared/ordering";
 import { STOCKTAKE_LABELS } from "../../../shared/stocktake";
 import { ITEM_NAME_TAG_KIND_LABELS } from "../../../shared/item-name-tag";
@@ -47,6 +48,8 @@ export const moreFields: Record<string, string> = {
 export const typeFields: Record<string, Record<string, string>> = {
   finance_receipt:{method:"付款方式",receivedDate:"收款日期",accountTail:"帳號末五碼",checkNo:"支票號碼",bank:"銀行",branch:"分行",dueDate:"到期日",billNo:"結帳單號",receiptNo:"收款單號",difference:"差額",message:"說明"},
   finance_setting:{documentKinds:"單別"},
+  sales_order_setting:{workDays:"工作日",workTime:"上下班時間",overdueDays:"超時天數",documentKind:"銷貨單別"},
+  sales_work_order:{erpNo:"銷貨單號"},
   finance_payable:{method:"付款方式",paidDate:"付款日期",payableNos:"應付單號"},
   store_blacklist:{name:"客戶姓名",action:"處置",reason:"理由",from:"原處置",to:"新處置"},
   store_repair:{date:"作業日期",closed_at:"結案時間",receivedDate:"送修日期"},
@@ -90,7 +93,7 @@ export const codeLabels: Record<string, Record<string, string>> = {
   "hr_payroll.status":DOCUMENT,"hr_bonus.status":DOCUMENT,"statement.status":DOCUMENT,"item_name_tag.status":{ pending:"待確認",confirmed:"已確認" },
   "hr_employee.kind":{ "personnel-form":"人事資料表",photo:"照片" },"store_monthly_settings.kind":{ stores:"門市",items:"項目" },
   "store_order.status":STORE_ORDER_STATUS_LABELS,
-  "finance_receipt.method":PAY_METHODS,"finance_payable.method":PAY_METHODS,"finance_receipt.status":RECEIPT_STATUS_LABELS,
+  "finance_receipt.method":PAY_METHODS,"finance_payable.method":PAY_METHODS,"finance_receipt.status":RECEIPT_STATUS_LABELS,"sales_work_order.status":SALES_ORDER_STATUS_LABELS,
   "store_blacklist.action":BLACKLIST,"store_blacklist.from":BLACKLIST,"store_blacklist.to":BLACKLIST,
   "store_equipment.category":{ OTHER:"其他" },closedAs:CLOSED_AS_LABELS,分類:ITEM_NAME_TAG_KIND_LABELS,
   method:{ cash:"現金",transfer:"匯款",cheque:"支票",other:"其他" },provider:{ r2:"主要備份",gcs:"異地備份" },

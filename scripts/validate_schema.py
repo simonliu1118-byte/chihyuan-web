@@ -196,7 +196,7 @@ EXPECTED_TABLES = {
     "outsourcing_stock_in_items",
     "quote_price_breaks",
     "regions",
-    "sales_work_order_items",
+    "sales_order_settings",
     "sales_work_orders",
     "work_log_categories",
     "work_log_entries",
@@ -304,26 +304,17 @@ def validate_order_customer_modes(schema: str) -> None:
     seed_member(conn)
     now = "2026-09-27T00:00:00Z"
 
-    conn.execute(
-        """
+    conn.execute("INSERT INTO customers(id, customer_no, short_name, created_at, updated_at) VALUES (1, 'A001', '甲診所', ?, ?)", (now, now))
+    insert = """
         INSERT INTO sales_work_orders(
-            work_order_ref, customer_id, customer_no_snapshot, customer_name_snapshot,
-            order_date, operator_employee_id, status_code, created_at, updated_at
-        ) VALUES ('O1', NULL, NULL, '未知診所', '2026-09-27', 1, 'created', ?, ?)
-        """,
-        (now, now),
-    )
-
-    assert_integrity_error(
-        conn,
+            request_key, customer_id, customer_no, customer_name, owner_member_id, invoice_kind,
+            status_code, stages_json, created_at, created_by, updated_at
+        ) VALUES (%s, %s, '甲診所', 1, 'GENERAL', 'waiting', '[]', ?, 1, ?)
         """
-        INSERT INTO sales_work_orders(
-            work_order_ref, customer_id, customer_no_snapshot, customer_name_snapshot,
-            order_date, operator_employee_id, status_code, created_at, updated_at
-        ) VALUES ('O2', NULL, 'A001', '未知診所', '2026-09-27', 1, 'created', ?, ?)
-        """,
-        (now, now),
-    )
+    conn.execute(insert % ("'request-1'", "1, 'A001'"), (now, now))
+    # 銷售工單一定要是有 ERP 代號的客戶。
+    assert_integrity_error(conn, insert % ("'request-2'", "NULL, 'A001'"), (now, now))
+    assert_integrity_error(conn, insert % ("'request-3'", "1, ''"), (now, now))
     conn.close()
 
 

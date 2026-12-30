@@ -8,6 +8,8 @@ export const CYWEB_MODULES = [
   { code: "ITEMS_NAME_TAG_NOTICE", route: null, label: "商品－品名標籤通知" },
   { code: "DEFECTS", route: "defects", label: "瑕疵" },
   { code: "ORDERS", route: "orders", label: "銷售工單" },
+  // 內勤的出貨作業與銷售工單設定（使用者 2026-12-30：獨立權限，再自己開）。
+  { code: "ORDERS_SHIPPING", route: null, label: "銷售工單－出貨作業" },
   { code: "OUTSOURCING", route: "outsourcing", label: "委外/代工" },
   { code: "WORKLOGS", route: "worklogs", label: "工作日誌" },
   { code: "ERP_ITEM_QUERY", route: "erp-item-query", label: "ERP 商品查詢" },
@@ -65,6 +67,7 @@ export function moduleCodesForRoute(route: string): CyWebModuleCode[] {
 export const MODULE_REQUIREMENTS: Partial<Record<CyWebModuleCode, readonly CyWebModuleCode[]>> = {
   ERP_RESTOCK_ASSIST: ["ERP_ITEM_QUERY"],
   ERP_CUSTOMER_QUERY: ["CUSTOMERS"],
+  ORDERS_SHIPPING: ["ORDERS"],
   ERP_SUPPLIER_QUERY: ["ORDERING"],
   ORDERING_CN_PURCHASE: ["ORDERING"],
   ITEMS_COST_MARGIN: ["ITEMS"],

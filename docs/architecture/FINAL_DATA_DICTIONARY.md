@@ -278,49 +278,29 @@ Indexes support Customer/date and Item/date history queries.
 
 CY Web owns the field/pre-ERP work order and fulfillment workflow. SMART ERP owns the authoritative formal sales order.
 
-### `sales_work_orders`
+### `sales_work_orders`（V0.36.0，0133）
 
 | Column | Type | Null | Rule |
 | --- | --- | --- | --- |
 | `id` | INTEGER PK | no | internal identity |
-| `work_order_ref` | TEXT | no | UNIQUE user-facing/system reference |
-| `customer_id` | INTEGER FK customers | yes | nullable only for name-only field entry |
-| `customer_no_snapshot` | TEXT | yes | NULL before formal customer number/reconciliation |
-| `customer_name_snapshot` | TEXT | no | always required |
-| `order_date` | TEXT date | no | |
-| `operator_employee_id` | INTEGER FK app_members | no | |
-| `note` | TEXT | yes | |
-| `status_code` | TEXT | no | fixed lifecycle code |
-| `erp_no` | TEXT | yes | SMART ERP sales-order number |
-| `hide_price_on_sales_document` | INTEGER bool | no | default 0 |
-| `invoice_type_code` | TEXT code | yes | `two_copy / three_copy` |
-| `receipt_option_code` | TEXT code | yes | `with_receipt / without_receipt` |
-| `voided_at`, `voided_by` | metadata | yes | |
-| creation/update actor/timestamps + `revision` |  |  | |
+| `request_key` | TEXT | no | UNIQUE；同一次送出只建立一張 |
+| `customer_id`、`customer_no`、`customer_name` | FK／TEXT | no | 送出當時的 ERP 客戶 |
+| `owner_member_id` | FK app_members | no | 負責業務 |
+| `document_date` | TEXT date | yes | 空白＝輸入 ERP 當天 |
+| `invoice_kind` | TEXT | no | `GENERAL / TAX_ID / NONE` |
+| `hide_price`、`stock_short` | INTEGER bool | no | default 0 |
+| `status_code` | TEXT | no | 見 §16 |
+| `erp_no` | TEXT | yes | 未作廢的工單不可重複 |
+| `problem_code`、`problem_text` | TEXT | yes | `READ_FAILED / NOT_FOUND / CUSTOMER / LINES / PRICE` |
+| `note`、`lines_json`、`erp_json`、`price_request_json`、`cancel_reason` | TEXT | yes | 完成 10 天後清空 |
+| `stages_json` | TEXT | no | `[{ s 狀態, at 時間, by 成員 }]`，永久保留 |
+| `erp_query_id` | TEXT | yes | 正在讀取的 ERP 工作 |
+| `finished_at` | TEXT | yes | 只有完成的狀態有值 |
+| 建立／更新人員與時間、`revision` |  |  | |
 
-Customer modes:
+### `sales_order_settings`
 
-1. **Lookup mode** — `customer_id` present; name comes from the selected Customer. `customer_no_snapshot` may still be NULL if the Customer is not yet in ERP.
-2. **Name-only field mode** — `customer_id NULL`, `customer_no_snapshot NULL`, `customer_name_snapshot` required. Internal staff later reconcile the exact Customer.
-
-No fuzzy/automatic Customer guessing is allowed. ERP fill/correction uses the controlled BD-034 action with audited before/after values.
-
-Workflow codes:
-
-```text
-created
-issued
-waiting_stock
-picked
-shipped
-voided
-```
-
-### `sales_work_order_items`
-
-`id`, `sales_work_order_id`, `item_id`, `item_no_snapshot`, `item_name_snapshot`, `spec_snapshot`, `quantity scaled4 > 0`, `unit_snapshot`, `unit_price scaled4 >= 0`, `note`, `sort_order`.
-
-Initial Order lines require a formal Item lookup; no free-text/unfiled Order line is part of the initial schema.
+只有 `id = 1` 一列：`settings_json`（工作日、上下班時間、各步驟超時天數、銷貨單別）、`revision`、`updated_at`、`updated_by`。
 
 ## 8. Defect domain
 
@@ -592,11 +572,16 @@ Provider credentials/secrets are never stored here. Backup catalog rows are oper
 ### Sales Work Order
 
 ```text
-created
-issued
-waiting_stock
-picked
+waiting
+problem
+pricing
+price_fix
+cancelling
+printing
+picking
+ready
 shipped
+sent
 voided
 ```
 

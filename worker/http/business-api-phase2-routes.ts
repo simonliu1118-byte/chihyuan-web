@@ -3,10 +3,6 @@ import type {
   ContractorSearchQuery,
 } from "../../shared/contractor-outsourcing";
 import type {
-  SalesWorkOrderSearchQuery,
-  SalesWorkOrderStatusCode,
-} from "../../shared/sales-work-order";
-import type {
   WorkLogSearchQuery,
   WorkLogStatisticsQuery,
   WorkLogStatusCode,
@@ -16,19 +12,15 @@ import { BomService, BomServiceError } from "../bom/bom-service";
 import { ContractorService, ContractorServiceError } from "../contractor/contractor-service";
 import { OutsourcingFlowService, OutsourcingFlowError } from "../outsourcing/flow-service";
 import { BusinessLookupService } from "../reference/business-lookup-service";
-import { SalesWorkOrderService, SalesWorkOrderServiceError } from "../sales-order/sales-order-service";
 import { FieldValidationError } from "../validation/fields";
 import { AuditService as WorkAudit } from "../audit/audit-service";
 import { WorkLogService, WorkLogServiceError } from "../worklog/work-log-service";
 import { identityClient, type IdentityRuntimeEnv } from "./auth-routes";
 import { failure, success } from "./response";
 
-type Phase2Module = "ORDERS" | "OUTSOURCING" | "WORKLOGS";
+type Phase2Module = "OUTSOURCING" | "WORKLOGS";
 type Guarded = { gate: ModuleGateSuccess } | { response: Response };
 
-const SALES_STATUSES = new Set<SalesWorkOrderStatusCode>([
-  "created", "issued", "waiting_stock", "picked", "shipped", "voided",
-]);
 const WORKLOG_STATUSES = new Set<WorkLogStatusCode>(["created", "pending_review", "reviewed"]);
 const CONTRACTOR_TYPES = new Set<ContractorEntityType>(["person", "organization"]);
 
@@ -149,30 +141,6 @@ function expectedRevision(value: unknown): number {
   return revision;
 }
 
-function opaqueReference(prefix: "WO" | "OUT", date?: string): string {
-  const suffix = crypto.randomUUID().replace(/-/g, "").slice(0, 16).toUpperCase();
-  const datePart = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? `-${date.replace(/-/g, "")}` : "";
-  return `${prefix}${datePart}-${suffix}`;
-}
-
-function salesSearch(url: URL): SalesWorkOrderSearchQuery {
-  const from = dateQuery(url.searchParams.get("orderDateFrom"), "orderDateFrom");
-  const to = dateQuery(url.searchParams.get("orderDateTo"), "orderDateTo");
-  assertDateRange(from, to, "orderDateTo");
-  const statusCodes = [...new Set(url.searchParams.getAll("statusCode").filter(Boolean))] as SalesWorkOrderStatusCode[];
-  if (statusCodes.some((code) => !SALES_STATUSES.has(code))) throw new FieldValidationError({ statusCode: "狀態無效" });
-  return {
-    q: url.searchParams.get("q")?.trim() || undefined,
-    statusCodes: statusCodes.length ? statusCodes : undefined,
-    customerId: positiveInteger(url.searchParams.get("customerId"), "customerId"),
-    operatorEmployeeId: positiveInteger(url.searchParams.get("operatorEmployeeId"), "operatorEmployeeId"),
-    orderDateFrom: from,
-    orderDateTo: to,
-    limit: boundedLimit(url.searchParams.get("limit")),
-    cursor: url.searchParams.get("cursor")?.trim() || undefined,
-  };
-}
-
 function contractorSearch(url: URL): ContractorSearchQuery {
   const entityRaw = url.searchParams.get("entityType");
   let entityType: ContractorEntityType | undefined;
@@ -243,70 +211,12 @@ function knownFailure(error: unknown, requestId: string): Response | null {
     return failure({ code: "VALIDATION_ERROR", message: "Request validation failed", fields: error.fields }, requestId, 422);
   }
   if (
-    error instanceof SalesWorkOrderServiceError
-    || error instanceof ContractorServiceError
+    error instanceof ContractorServiceError
     || error instanceof BomServiceError
     || error instanceof OutsourcingFlowError
     || error instanceof WorkLogServiceError
   ) {
     return failure({ code: error.code, message: error.message }, requestId, error.status);
-  }
-  return null;
-}
-
-async function handleOrders(request: Request, env: IdentityRuntimeEnv, requestId: string, url: URL): Promise<Response | null> {
-  if (!url.pathname.startsWith("/api/business/orders")) return null;
-  const guarded = await requireBusinessModule(request, env, requestId, "ORDERS");
-  if (isGuardedResponse(guarded)) return guarded.response;
-  const admin = isWorkspaceAdmin(guarded.gate);
-  const service = new SalesWorkOrderService(env.DB, {
-    nextReference: async () => opaqueReference("WO"),
-  });
-  const lookups = new BusinessLookupService(env.DB);
-  const context = {
-    actorMemberId: guarded.gate.member.id,
-    now: new Date().toISOString(),
-    requestId,
-    allowHardDelete: admin,
-    allowShipmentReversal: admin,
-  };
-
-  if (request.method === "GET" && url.pathname === "/api/business/orders/lookups") {
-    return success(await lookups.salesWorkOrderLookups(actorRef(guarded.gate), {
-      customerId: positiveInteger(url.searchParams.get("customerId"), "customerId"),
-      itemIds: positiveIntegerList(url.searchParams.get("itemIds"), "itemIds"),
-      operatorId: positiveInteger(url.searchParams.get("operatorId"), "operatorId"),
-      customerQuery: url.searchParams.get("customerQ")?.trim() ?? "",
-      itemQuery: url.searchParams.get("itemQ")?.trim() ?? "",
-      limit: boundedLimit(url.searchParams.get("limit")) ?? 100,
-    }), requestId);
-  }
-
-  if (url.pathname === "/api/business/orders") {
-    if (request.method === "GET") return success(await service.search(salesSearch(url)), requestId);
-    if (request.method === "POST") return success(await service.create(await jsonBody(request), context), requestId, { status: 201 });
-  }
-
-  let match = /^\/api\/business\/orders\/(\d+)\/(erp|waiting-stock|picked|shipped|reverse-shipment|void)$/.exec(url.pathname);
-  if (match && request.method === "POST") {
-    const orderId = routeId(match[1], "orderId");
-    const body = await jsonBody(request);
-    if (match[2] === "erp") return success(await service.fillOrCorrectErp(orderId, body, context), requestId);
-    if (match[2] === "waiting-stock") return success(await service.markWaitingStock(orderId, body, context), requestId);
-    if (match[2] === "picked") return success(await service.markPicked(orderId, body, context), requestId);
-    if (match[2] === "shipped") return success(await service.markShipped(orderId, body, context), requestId);
-    if (match[2] === "reverse-shipment") return success(await service.reverseShipment(orderId, body, context), requestId);
-    return success(await service.voidOrder(orderId, body, context), requestId);
-  }
-
-  match = /^\/api\/business\/orders\/(\d+)$/.exec(url.pathname);
-  if (!match) return null;
-  const orderId = routeId(match[1], "orderId");
-  if (request.method === "GET") return success(await service.getDetail(orderId), requestId);
-  if (request.method === "PATCH") return success(await service.updateDraft(orderId, await jsonBody(request), context), requestId);
-  if (request.method === "DELETE") {
-    await service.deleteDraft(orderId, await jsonBody(request), context);
-    return success({ deleted: true, orderId }, requestId);
   }
   return null;
 }
@@ -569,8 +479,7 @@ export async function handleBusinessApiPhase2Route(
   const url = new URL(request.url);
   if (!url.pathname.startsWith("/api/business/")) return null;
   try {
-    return await handleOrders(request, env, requestId, url)
-      ?? await handleOutsourcing(request, env, requestId, url)
+    return await handleOutsourcing(request, env, requestId, url)
       ?? await handleWorkLogs(request, env, requestId, url);
   } catch (error) {
     const known = knownFailure(error, requestId);

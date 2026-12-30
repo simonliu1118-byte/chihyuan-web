@@ -1,166 +1,74 @@
 #!/usr/bin/env python3
-"""Zero-dependency structural smoke checks for Sales Work Order foundation."""
-
+"""Structural checks for the 銷售工單 (V0.36.0) schema and its shared rules."""
 from __future__ import annotations
 
 import sqlite3
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def read(path: str) -> str:
-    text = (ROOT / path).read_text(encoding="utf-8")
-    if not text.strip():
-        raise AssertionError(f"empty file: {path}")
-    return text
+    target = ROOT / path
+    if not target.is_file():
+        raise AssertionError(f"missing required file: {path}")
+    return target.read_text(encoding="utf-8")
 
 
-def schema() -> str:
-    parts = []
-    for path in sorted((ROOT / "migrations").glob("*.sql")):
-        parts.append(path.read_text(encoding="utf-8"))
-    if not parts:
-        raise AssertionError("no migrations found")
-    return "\n".join(parts)
+def need(text: str, tokens: tuple[str, ...], label: str) -> None:
+    for token in tokens:
+        if token not in text:
+            raise AssertionError(f"{label} missing: {token}")
 
 
-def check_source_contracts() -> None:
-    shared = read("shared/sales-work-order.ts")
-    validation = read("worker/sales-order/sales-order-validation.ts")
-    repo = read("worker/sales-order/sales-order-repository.ts")
-    persistence = read("worker/sales-order/sales-order-persistence.ts")
-    service = read("worker/sales-order/sales-order-service.ts")
-    doc = read("docs/architecture/SALES_WORK_ORDER_MODULE_CONTRACT.md")
-
-    required_shared = [
-        '"created"', '"issued"', '"waiting_stock"', '"picked"', '"shipped"', '"voided"',
-        "FillOrCorrectErpRequest", "SalesWorkOrderLineInput",
-    ]
-    for token in required_shared:
-        if token not in shared:
-            raise AssertionError(f"missing shared contract token: {token}")
-
-    for token in ["parseScaled4", "最多 4 位小數", "customerName", "MAX_LINES"]:
-        if token not in validation:
-            raise AssertionError(f"missing validation token: {token}")
-
-    for token in ["item_unit_conversions", "allowedUnits", "customer_no = ?", "LIMIT ?"]:
-        if token not in repo:
-            raise AssertionError(f"missing repository token: {token}")
-
-    # Persistence owns the actual Audit write boundary. Generic lifecycle action
-    # names are selected by SalesWorkOrderService and passed into persistence.
-    for token in [
-        "sales_work_order.erp.filled",
-        "sales_work_order.erp.corrected",
-        "sales_work_order.deleted",
-        "AuditService",
-        "status_code = 'created'",
-        "erp_no IS NULL",
-    ]:
-        if token not in persistence:
-            raise AssertionError(f"missing persistence token: {token}")
-
-    for token in [
-        "markWaitingStock",
-        "markPicked",
-        "markShipped",
-        "reverseShipment",
-        "voidOrder",
-        "allowShipmentReversal",
-        "allowHardDelete",
-        "nextReference",
-        "sales_work_order.shipment.reversed",
-        "sales_work_order.voided",
-    ]:
-        if token not in service:
-            raise AssertionError(f"missing service token: {token}")
-
-    if "fuzzy" not in doc.lower() or "hard delete" not in doc.lower():
-        raise AssertionError("module contract must preserve no-guessing and delete/void boundary")
+def validate_source() -> None:
+    need(read("shared/sales-work-order.ts"), ("SALES_ORDER_STATUSES", "SALES_ORDER_STEPS", "salesOrderProgress", "salesOrderActions", "lineDifferences", "pricesApplied", "SALES_ORDER_CONTENT_DAYS = 10"), "shared rules")
+    orders = read("worker/sales-order/orders.ts")
+    need(orders, ("nextEntityIdSql", "AND revision=?", "erp_query_id IS NULL", "ON CONFLICT(request_key) DO NOTHING", "salesOrderActions", "AuditService"), "order service")
+    if "DELETE FROM sales_work_orders" in orders:
+        raise AssertionError("sales work orders are never deleted")
+    need(read("worker/sales-order/erp-read.ts"), ("settleErpRead", "clearFinishedContent", "lines_json=NULL"), "ERP read-back")
+    need(read("docs/architecture/SALES_WORK_ORDER_MODULE_CONTRACT.md"), ("ORDERS_SHIPPING", "0133_sales_orders_v2", "待核價", "10 天"), "module contract")
 
 
-def check_schema_contracts() -> None:
+def validate_schema() -> None:
     conn = sqlite3.connect(":memory:")
+    for path in sorted((ROOT / "migrations").glob("*.sql")):
+        conn.executescript(path.read_text(encoding="utf-8"))
     conn.execute("PRAGMA foreign_keys = ON")
-    conn.executescript(schema())
-    now = "2026-09-27T00:00:00Z"
-    conn.execute(
-        "INSERT INTO app_members(identity_employee_id, employee_no, is_active, created_at, updated_at) VALUES ('e1','E001',1,?,?)",
-        (now, now),
-    )
-    conn.execute(
-        "INSERT INTO customers(customer_no, short_name, created_at, updated_at) VALUES ('C001','甲診所',?,?)",
-        (now, now),
-    )
-    conn.execute(
-        "INSERT INTO items(item_no,name,base_unit,created_at,updated_at) VALUES ('I001','商品甲','盒',?,?)",
-        (now, now),
-    )
-    conn.execute(
-        """
-        INSERT INTO sales_work_orders(
-          work_order_ref, customer_id, customer_no_snapshot, customer_name_snapshot,
-          order_date, operator_employee_id, status_code, created_at, created_by, updated_at, updated_by
-        ) VALUES ('W1',1,'C001','甲診所','2026-09-27',1,'created',?,1,?,1)
-        """,
-        (now, now),
-    )
-    conn.execute(
-        """
-        INSERT INTO sales_work_order_items(
-          sales_work_order_id,item_id,item_no_snapshot,item_name_snapshot,quantity,unit_snapshot,unit_price
-        ) VALUES (1,1,'I001','商品甲',10000,'盒',250000)
-        """
-    )
-    row = conn.execute("SELECT status_code, revision FROM sales_work_orders WHERE id=1").fetchone()
-    if row != ("created", 1):
-        raise AssertionError(f"unexpected initial work-order state: {row}")
+    now = "2026-12-30T00:00:00Z"
+    conn.execute("INSERT INTO app_members(id,identity_employee_id,employee_no,created_at,updated_at) VALUES(1,'emp-1','E001',?,?)", (now, now))
+    conn.execute("INSERT INTO customers(id,customer_no,short_name,created_at,updated_at) VALUES(1,'C001','示範診所',?,?)", (now, now))
 
-    # Name-only draft remains explicitly supported.
-    conn.execute(
-        """
-        INSERT INTO sales_work_orders(
-          work_order_ref, customer_id, customer_no_snapshot, customer_name_snapshot,
-          order_date, operator_employee_id, status_code, created_at, updated_at
-        ) VALUES ('W2',NULL,NULL,'現場新客戶','2026-09-27',1,'created',?,?)
-        """,
-        (now, now),
-    )
+    def insert(key: str, status: str, erp_no: str | None = None, finished: str | None = None) -> None:
+        conn.execute("""INSERT INTO sales_work_orders(request_key,customer_id,customer_no,customer_name,owner_member_id,invoice_kind,status_code,erp_no,stages_json,finished_at,created_at,created_by,updated_at)
+            VALUES(?,1,'C001','示範診所',1,'GENERAL',?,?,'[]',?,?,1,?)""", (key, status, erp_no, finished, now, now))
 
-    # Unlinked rows may never pretend to carry a formal Customer number.
-    try:
-        conn.execute(
-            """
-            INSERT INTO sales_work_orders(
-              work_order_ref, customer_id, customer_no_snapshot, customer_name_snapshot,
-              order_date, operator_employee_id, status_code, created_at, updated_at
-            ) VALUES ('W3',NULL,'C999','錯誤組合','2026-09-27',1,'created',?,?)
-            """,
-            (now, now),
-        )
-    except sqlite3.IntegrityError:
-        pass
-    else:
-        raise AssertionError("schema accepted unlinked Customer number/name combination")
+    def refused(message: str, *values: str | None) -> None:
+        try:
+            insert(*values)  # type: ignore[arg-type]
+        except sqlite3.IntegrityError:
+            return
+        raise AssertionError(message)
 
-    # Fixed workflow remains bounded.
-    try:
-        conn.execute("UPDATE sales_work_orders SET status_code='unknown' WHERE id=1")
-    except sqlite3.IntegrityError:
-        pass
-    else:
-        raise AssertionError("schema accepted unknown Sales Work Order status")
-
+    insert("request-1", "printing", "230X-1")
+    refused("same request key accepted twice", "request-1", "waiting")
+    refused("one ERP number linked to two open orders", "request-2", "printing", "230X-1")
+    refused("unknown status accepted", "request-3", "unknown")
+    refused("finished status without finish time", "request-4", "shipped")
+    insert("request-5", "voided", "230X-1", now)
     conn.close()
 
 
 def main() -> int:
-    check_source_contracts()
-    print("PASS sales work order source contracts")
-    check_schema_contracts()
-    print("PASS sales work order schema contracts")
+    try:
+        validate_source()
+        validate_schema()
+    except (AssertionError, sqlite3.Error) as exc:
+        print(f"FAIL sales work order foundation: {exc}", file=sys.stderr)
+        return 1
+    print("PASS sales work order source and schema contracts")
     return 0
 
 

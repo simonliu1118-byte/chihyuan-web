@@ -1,172 +1,60 @@
-# CY Web Sales Work Order Module Contract
+# CY Web 銷售工單模組規則
 
-Status: active Sales Work Order domain/runtime contract; protected HTTP API and React Worker/D1 transport are implemented in development.
+狀態：第一階段（網站）已實作，`0133_sales_orders_v2`（使用者 2026-12-30）。取代舊版的現場工單流程；BD-024、BD-029、BD-031、BD-034 中與本文不同的部分以本文為準。
 
-This contract follows the confirmed Sales Work Order decisions, especially BD-024, BD-029, BD-031, BD-034 and BD-035. Legacy Desktop is behavior evidence only; the new Worker/D1 domain service is authoritative.
+## 1. 範圍與資料來源
 
-## Purpose and system boundary
+- 業務在網站打工單 → 輸入 ERP 銷貨單 → 讀回單價與金額 → 業務核價 → 列印 → 撿貨 → 出貨。
+- 正式銷貨單、單價、金額、稅額、批號以 SMART ERP 為準。網站不改 ERP 的單據，只存最後讀回的一份。
+- 第一階段由內勤在 ERP 打單後填回單號。第二階段由查詢程式輸入 ERP；第三階段用開關啟用，隨時可退回第一階段。
+- 不寫入 AUTOINPUT 程式；第二階段把需要的部分複製到查詢程式。
 
-CY Web owns a field/pre-ERP Sales Work Order used to capture customer/order requirements and continue the operational fulfillment workflow. SMART ERP remains authoritative for the formal sales-order document and official ERP document number.
+## 2. 權限
 
-CY Web must never treat `sales_work_orders.id` or `work_order_ref` as the SMART ERP sales-order identity.
+- `ORDERS`：工單頁。業務可以處理自己的工單（自己打的或負責的），管理員可以處理全部。
+- `ORDERS_SHIPPING`：出貨作業頁與銷售工單設定，由使用者授權，沒有預設名單。同時需要 `ORDERS`。
+- 可做的操作由伺服器決定；畫面只顯示伺服器回傳的操作。
 
-## Customer modes while status is `created`
+## 3. 打單
 
-A draft work order supports exactly two customer-entry modes.
+- 客戶必須選有 ERP 客戶代號的客戶；品項必須選商品。單位是基本單位或有換算的單位。
+- 特殊單價可空白，空白由 ERP 帶入；欄名依客戶的 ERP 課稅別顯示含稅或未稅。
+- 單據日期空白代表輸入 ERP 當天。發票（開一般／開統編／不開）與「單據不顯示價格」只給內勤看，不寫入 ERP。
+- 目前庫存是前一晚的庫存；數量加贈品量超過就標「庫存不足」，仍可送出。
+- 同一次送出用同一個識別碼，重複送出只建立一張。
 
-### Linked Customer
+## 4. 狀態
 
-- `customer_id` is present.
-- Customer name and current Customer number are derived server-side from the selected Customer.
-- The selected Customer may legitimately have `customer_no = NULL` before ERP qualification.
-- The browser does not persist an arbitrary number/name combination.
+| 代碼 | 顯示 | 進度 | 下一步 |
+| --- | --- | --- | --- |
+| `waiting` | 待輸入 | ERP | 內勤填單號；業務可修改或取消 |
+| `problem` | 待處理 | ERP | 查不到、讀取失敗或內容不符，內勤處理 |
+| `pricing` | 待核價 | 核價 | 業務確認價格或提出改價 |
+| `price_fix` | 待改價 | 核價 | 內勤在 ERP 改價後重新讀取 |
+| `cancelling` | 待作廢 | 停在原步驟 | 內勤在 ERP 作廢後結案 |
+| `printing` | 待列印 | 列印 | 內勤在 ERP 列印後按已列印 |
+| `picking` | 撿貨中 | 撿貨 | 已寄出，或可出貨 |
+| `ready` | 可出貨 | 出貨 | 已出貨 |
+| `shipped`／`sent`／`voided` | 已出貨／已寄出／已作廢 | 完成 | — |
 
-### Name-only field entry
+- 讀回時比對客戶、品項、單位、數量、贈品量與特殊單價。內勤在 ERP 改過後手動重新讀取，以 ERP 為準。
+- 改價後讀回的單價等於業務要求的單價，直接到待列印；不同則留在待改價。
+- 進 ERP 前取消直接作廢；進 ERP 後取消先到待作廢，要填原因。
+- 負責業務與 ERP 業務人員不同只提示，不擋。
 
-- `customer_id = NULL`.
-- `customer_no_snapshot = NULL`.
-- `customer_name_snapshot` is required free text.
-- CY Web does not fuzzy-match, auto-link or silently merge this name to a Customer master.
+## 5. 進度與計時
 
-Closed-business status is informational and does not by itself block the workflow (BD-035).
+- 進度固定六步：送出、ERP、核價、列印、撿貨、出貨，每步固定顏色，狀態標籤用同一組顏色。
+- 只算工作日的工作時段，扣除人事的國定假日；一天等於一個工作日。
+- 超時只把時間變粗體紅字，不改進度顏色。工作日、上下班時間、各步驟超時天數、銷貨單別都是設定，預設週一到週五 09:00–18:00、超過 2 天。實際單別只存在設定，不寫在程式、測試或文件。
 
-## Line-item rule
+## 6. 保留
 
-Initial Sales Work Order lines require formal Item selection.
+- 永久保留：銷貨單號、客戶、負責業務、各階段的人員與時間。
+- 完成（已出貨、已寄出、已作廢）10 天後清空品項、備註、讀回內容、改價要求與原因。完整內容在 ERP。
+- 異動紀錄只記動作，不記品項與價格。
 
-Each input line carries only the selected `itemId`, quantity, chosen unit, unit price and optional note. The Worker resolves and freezes current Item number/name/spec snapshots. Free-text/unfiled order lines are not part of the initial contract.
+## 7. 讀取量
 
-Quantity and unit price use exact scaled4 storage; browser/API decimal strings are parsed by the shared fixed-point helpers.
-
-## Editable boundary
-
-Ordinary commercial editing is allowed only while the work order is still `created` and has no ERP sales-order number.
-
-Editable draft content includes customer mode/selection, order date, operator, note, document flags and line items.
-
-After ERP handoff, ordinary commercial fields are locked. Later changes to ERP references or workflow state use explicit domain actions rather than general edit.
-
-## ERP fill / correction
-
-One contextual business capability is used:
-
-```text
-ERP relationship incomplete  -> 回填 ERP 資料
-ERP relationship complete    -> 更正 ERP 資料
-```
-
-Input includes:
-
-- exact ERP Customer number; and
-- SMART ERP sales-order number.
-
-The ERP Customer number must resolve exactly to an existing Customer master row whose `customer_no` matches. The Worker then supplies the canonical `customer_id`, Customer number snapshot and Customer name snapshot. No fuzzy inference or free-entered number/name pair is accepted.
-
-First successful ERP fill from `created` changes status to `issued`. A later correction keeps the existing fulfillment status (`issued`, `waiting_stock`, `picked` or `shipped`) while replacing only the corrected ERP/customer relationship values.
-
-ERP correction is a meaningful business action and records compact before/after structured Audit in the same D1 batch as the mutation.
-
-A voided work order is terminal and does not accept ERP correction.
-
-## Fulfillment lifecycle
-
-Canonical codes:
-
-```text
-created
-  -> issued                    first ERP fill
-issued
-  -> waiting_stock             optional
-  -> picked                    direct pick is allowed
-waiting_stock
-  -> picked
-picked
-  -> shipped
-shipped
-  -> picked                    explicit shipment reversal only
-
-issued / waiting_stock / picked / shipped
-  -> voided                    explicit void action
-```
-
-The service does not expose a generic `setStatus()` operation. Each meaningful transition has an explicit action and server-side source-state check.
-
-Shipment reversal is a controlled correction action and requires the caller context to carry the explicit permission resolved by the application authorization layer. It records structured Audit.
-
-## Delete versus void
-
-Hard delete is permitted only when all are true:
-
-- status is `created`;
-- no ERP sales-order number is present; and
-- caller authorization permits the delete.
-
-After ERP issuance or later fulfillment, hard delete is prohibited. The supported terminal business action is `void`, which preserves the work order, ERP references and prior business facts. Eligible draft deletion identifies success by its returned master row; cascaded line deletion counts are not interpreted as revision conflicts.
-
-The exact role/tag-to-permission mapping remains outside this domain contract; the service consumes already-resolved authorization capability flags.
-
-## Snapshot behavior
-
-Sales Work Order is a formal operational record, so it freezes deliberate snapshots:
-
-- Customer number/name snapshot;
-- Item number/name/spec snapshots;
-- line unit and unit-price input.
-
-Later Customer or Item master edits do not rewrite existing work-order snapshots.
-
-## Search / reads
-
-List/search is server-side and bounded. Search may match:
-
-- `work_order_ref`;
-- `erp_no`;
-- Customer number/name snapshot.
-
-Filters may include status, order-date range, operator and linked Customer. Detail reads load the master plus only that order's line items.
-
-No whole Order module dataset is loaded into browser-global memory as in GAS.
-
-## Audit boundary
-
-Ordinary draft edits follow BD-053 and keep only latest modification metadata/revision.
-
-The following actions create structured shared-Audit events:
-
-- first ERP fill;
-- ERP correction;
-- `issued -> waiting_stock`;
-- `issued/waiting_stock -> picked`;
-- `picked -> shipped`;
-- shipment reversal `shipped -> picked`;
-- void;
-- hard delete of an eligible draft.
-
-Audit payloads remain compact. They do not duplicate whole row/line snapshots unless a future explicit requirement justifies it.
-
-## Concurrency
-
-All mutations require `expectedRevision` where a record already exists. Worker-side optimistic concurrency is authoritative.
-
-Meaningful state/reference actions use one D1 batch for the domain update plus Audit insert so the event is not recorded if the guarded mutation did not occur. ERP fill/correction and status Audit require `changes() = 1` from their immediately preceding master UPDATE, as well as the expected resulting revision/state. A captured stale request produces no event even if another request already reached the same resulting state.
-
-## Reference generation
-
-`work_order_ref` is a user-facing/system reference and remains distinct from the internal D1 `id` and SMART ERP `erp_no`.
-
-The exact production formatting rule for newly generated `work_order_ref` remains an explicitly deferred presentation/reference-format decision in the Final Data Dictionary. The domain service therefore receives a generated reference through an injected/reference-provider boundary instead of hard-coding a format in Public source.
-
-## Runtime boundary
-
-Sales Work Order now uses the protected same-origin Worker API in the integrated React application.
-
-Runtime rules:
-
-- every Order request resolves the current CYID Session and requires current `ORDERS` Module Access before lookup or domain-service access;
-- Customer / Item / operator picker data comes from bounded `/api/business/orders/lookups` projections under that same `ORDERS` authority and does not depend on browser-local Customer/Item data;
-- mutation actor, draft-delete authority and shipment-reversal authority are derived server-side from the current principal;
-- the React route uses current D1 `revision` for draft update, ERP fill/correction, lifecycle actions and delete;
-- React does not fall back to browser-local Order writes when the API fails;
-- development writes target development Worker/D1 only; production cutover remains a separate explicitly approved operation.
-
-Production D1, Worker bindings, DNS and backup resources are not modified by this development transport cutover.
+- 清單預設只讀未完成與最近完成的；更早的要選期間。搜尋同樣有期間範圍。
+- 出貨作業一次讀全部未完成的工單，各分頁的筆數從同一份算，不另外查詢。
