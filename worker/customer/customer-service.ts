@@ -295,10 +295,11 @@ export class CustomerService {
   }
 
   private async assertReferences(profile: NormalizedCustomerProfile, locked: ErpLockedProfile | null = null): Promise<void> {
-    // ERP 帶來的分類、地區、負責業務不必是網站上啟用中的選項，不檢查（V0.34.22）。
+    // ERP 帶來的分類、地區、負責部門、負責業務不必是網站上啟用中的選項，不檢查（V0.34.22）。
     const checked = locked ? { ...profile,
       customerCategoryId: Object.hasOwn(locked, "customerCategoryId") ? null : profile.customerCategoryId,
       regionId: Object.hasOwn(locked, "regionId") ? null : profile.regionId,
+      ownerDepartmentId: Object.hasOwn(locked, "ownerDepartmentId") ? null : profile.ownerDepartmentId,
       ownerEmployeeId: Object.hasOwn(locked, "ownerEmployeeId") ? null : profile.ownerEmployeeId } : profile;
     const errors = await this.repository.validateReferences(referenceIds(checked));
     assertReferenceErrors(errors);

@@ -500,14 +500,15 @@ export class CustomerRepository {
   /** ERP 管理的客戶（曾由 ERP 同步）由 ERP 來、網站不能改的欄位與目前值；網站客戶回傳 null（V0.34.22）。 */
   async erpLockedProfile(customerId: number): Promise<ErpLockedProfile | null> {
     const row = await this.db.prepare(`SELECT customer_no,short_name,full_name,tax_id,customer_category_id,region_id,
-        owner_employee_id,erp_profile_json FROM customers WHERE id=?1 AND erp_synced_at IS NOT NULL`).bind(customerId)
+        owner_department_id,owner_employee_id,erp_profile_json FROM customers WHERE id=?1 AND erp_synced_at IS NOT NULL`).bind(customerId)
       .first<{ customer_no: string|null; short_name: string; full_name: string|null; tax_id: string|null; customer_category_id: number|null;
-        region_id: number|null; owner_employee_id: number|null; erp_profile_json: string|null }>();
+        region_id: number|null; owner_department_id: number|null; owner_employee_id: number|null; erp_profile_json: string|null }>();
     if (!row) return null;
     const locked: ErpLockedProfile = { customerNo: row.customer_no, shortName: row.short_name, fullName: row.full_name, taxId: row.tax_id };
-    // 分類、地區、負責業務一律由 ERP 管，ERP 空白時網站也不能自己填（使用者 2026-12-27：「ERP有同步就不能自己填」）。
+    // 分類、地區、負責部門（部門別，使用者 2026-12-30）、負責業務一律由 ERP 管，ERP 空白時網站也不能自己填（使用者 2026-12-27：「ERP有同步就不能自己填」）。
     locked.customerCategoryId = row.customer_category_id;
     locked.regionId = row.region_id;
+    locked.ownerDepartmentId = row.owner_department_id;
     locked.ownerEmployeeId = row.owner_employee_id;
     return locked;
   }

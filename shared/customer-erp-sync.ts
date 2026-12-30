@@ -69,25 +69,10 @@ export function agentSupportsCustomerSync(version: string | null | undefined) {
 }
 
 /**
- * ERP 通路別 → 網站地區代碼（shared/taiwan-regions.ts），一個代號對一個地區（使用者 2026-12-27：規則一致）。
- * 第一碼是區域，22 縣市各一碼，另有 91 網路、92 國際。舊的英文代號 ERP 已全部換掉，V0.35.11 移除（使用者 2026-12-30）。
+ * 地區＝ERP 通路別、分類＝ERP 型態別，名稱直接用 ERP 一起給的簡稱（使用者 2026-12-30：「34:高雄市」「AC1:中醫診所」），程式裡沒有對照表。
+ * 地區依通路簡稱找網站同名的縣市（「台」「臺」視為相同），網站沒有的就照 ERP 建在「其他」。
  */
-export const ERP_CHANNEL_REGION: Readonly<Record<string, string>> = {
-  11: "KEE", 12: "TPE", 13: "NWT", 14: "TAO", 15: "HSZ", 16: "HSQ", 17: "ILA",
-  21: "MIA", 22: "TXG", 23: "CHA", 24: "NAN", 25: "YUN",
-  31: "CYI", 32: "CYQ", 33: "TNN", 34: "KHH", 35: "PIF",
-  41: "HUA", 42: "TTT", 51: "PEN", 52: "KIN", 53: "LIE", 91: "NET", 92: "INTL",
-};
-
-export function customerRegionCode(profile: ErpCustomerProfile): string | null {
-  return ERP_CHANNEL_REGION[(profile.fields.通路別 ?? "").trim().toUpperCase()] ?? null;
-}
-
-const sqlText = (value: string) => "'" + value.replace(/'/g, "''") + "'";
-/** SQL CASE that turns an ERP 通路別 expression into the site region code (NULL when unknown). */
-export function erpChannelRegionSql(expr: string) {
-  return `CASE upper(trim(${expr})) ${Object.entries(ERP_CHANNEL_REGION).map(([erp, site]) => `WHEN ${sqlText(erp)} THEN ${sqlText(site)}`).join(" ")} END`;
-}
+export const erpRegionNameSql = (expr: string) => `replace(trim(${expr}),'台','臺')`;
 /** 每次同步成功時記下的代號（V0.34.29）：業務人員／型態別／通路別各代號、客戶數、對不對得到網站資料。 */
 export type CustomerSyncCode = { field: "業務人員" | "型態別" | "通路別"; code: string; count: number; mapped: boolean };
 export const CUSTOMER_SYNC_CODE_FIELDS = ["業務人員", "型態別", "通路別"] as const;
