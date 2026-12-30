@@ -9,7 +9,7 @@ import { useConfirmation } from "../../../ui/overlays/useConfirmation";
 import { changeSupplierOrdering, listSuppliers, loadSupplier, refreshSupplierFromErp, saveSupplier } from "../../api/supplier-client";
 import { loadErpItemQuery } from "../../api/erp-item-query-client";
 import { BEHIND_POLL_MS, useBehindSync } from "../useBehindSync";
-import { RecordSheet, type SheetCell, type SheetRow } from "../../../ui/forms/RecordSheet";
+import { packSheetRows, RecordSheet, type SheetCell, type SheetRow } from "../../../ui/forms/RecordSheet";
 import { FilterMenu, type FilterSection } from "../../../ui/data/FilterMenu";
 import { ListTools } from "../../../ui/data/ListTools";
 import { ResultRow } from "../../../ui/data/ResultRow";
@@ -263,7 +263,6 @@ const MORE_GROUPS: readonly { title: string; fields: readonly ErpSupplierFieldNa
   { title: "總公司與評等", fields: ["總公司收款", "總公司", "廠商簡稱", "交貨評等"] },
   { title: "電子發票", fields: ["使用加值中心寄送發票功能", "發票寄送E-MAIL", "啟動電子發票自動對帳", "買方開立折讓單", "上傳類型", "進項發票處理人員", "進項發票處理人員E-MAIL"] },
 ];
-const MORE_COLUMNS = 4;
 
 /** ERP 的廠商描述與備註照 ERP 顯示；其餘有值的 ERP 欄位收在「其他 ERP 欄位」，分組、一列四格（同客戶頁）。 */
 function ErpSupplierSection({ supplier }: { supplier: SupplierDetail }) {
@@ -274,24 +273,7 @@ function ErpSupplierSection({ supplier }: { supplier: SupplierDetail }) {
     .map(group => ({ title: group.title, fields: group.fields.filter(field => !SHOWN.has(field) && !TEXTS.includes(field) && value(field)) }))
     .filter(group => group.fields.length);
   const count = groups.reduce((total, group) => total + group.fields.length, 0);
-  const rows = (fields: readonly ErpSupplierFieldName[]): SheetRow[] => {
-    const result: SheetRow[] = [];
-    let cells: SheetCell[] = [], used = 0;
-    const flush = () => {
-      if (!cells.length) return;
-      if (used < MORE_COLUMNS) cells[cells.length - 1] = { ...cells[cells.length - 1], span: (cells[cells.length - 1].span ?? 1) + MORE_COLUMNS - used };
-      result.push({ columns: `repeat(${MORE_COLUMNS},minmax(0,1fr))`, cells });
-      cells = []; used = 0;
-    };
-    for (const field of fields) {
-      const span = value(field).length > 24 ? 2 : 1;
-      if (used + span > MORE_COLUMNS) flush();
-      cells.push({ label: label(field), view: value(field), span: span > 1 ? span : undefined });
-      used += span;
-    }
-    flush();
-    return result;
-  };
+  const rows = (fields: readonly ErpSupplierFieldName[]) => packSheetRows(fields.map(field => ({ label: label(field), view: value(field) })));
   const texts = TEXTS.filter(field => value(field));
   if (!texts.length && !count) return null;
   return <section className="cy-supplier-erp" aria-label="ERP 資料">

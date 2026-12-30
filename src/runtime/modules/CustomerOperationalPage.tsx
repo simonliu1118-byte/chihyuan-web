@@ -2,7 +2,7 @@ import { ErpMenu, RecordActions, RecordMeta } from "../../ui/actions/RecordActio
 import {SearchInput} from "../../ui/forms/SearchInput";
 import { DateInput } from "../../ui/forms/DateInput";
 import { Field, FormSection } from "../../ui/forms/Field";
-import { RecordRows, RecordSheet, type RowColumn, type SheetCell, type SheetRow } from "../../ui/forms/RecordSheet";
+import { packSheetRows, RecordRows, RecordSheet, type RowColumn, type SheetCell } from "../../ui/forms/RecordSheet";
 import { phoneEntryColumns, phoneEntryText } from "../../ui/forms/PhoneInput";
 import { Icons } from "../../ui/actions/icons";
 import { SidePanel } from "../../ui/overlays/SidePanel";
@@ -1089,9 +1089,12 @@ function customerNeedsFix(customer: CustomerListRow) {
   return customer.categoryId === null || customer.regionId === null || (customer.ownerId === null && !customer.hasSalesperson);
 }
 
+/** ERP 選項的顯示字：「1:內含」「1.自然人」→「內含」「自然人」。 */
+const withoutErpCode = (value: string) => value.replace(/^\d+[.:：]\s*(?=\D)/, "");
+
 function erpLocks(profile: ErpCustomerProfile | null | undefined) {
-  // 分類、地區、負責業務一律照 ERP，ERP 空白也不能在網站填（使用者 2026-12-27：「ERP有同步就不能自己填」），到 ERP 補後下次同步帶進來。
-  return profile ? { category: true, region: true, owner: true } : null;
+  // 分類、地區、負責部門、負責業務一律照 ERP，ERP 空白也不能在網站填（使用者 2026-12-27：「ERP有同步就不能自己填」），到 ERP 補後下次同步帶進來。
+  return profile ? { category: true, region: true, department: true, owner: true } : null;
 }
 
 function CustomerSheet({ draft, editing, busy, lookups, ownerLabel = "", erp = null, patch, insertRow, removeRow, patchRow }: {
@@ -1139,6 +1142,44 @@ function CustomerSheet({ draft, editing, busy, lookups, ownerLabel = "", erp = n
       edit: (row, index) => <input className={input} value={row.note} maxLength={240} disabled={busy}
         onChange={event => patchRow(list, index, { note: event.target.value })} /> },
   ];
+  /** ERP 的唯讀欄位；「1:內含」這類選項代號不顯示。 */
+  const erpCell = (label: string, field: ErpCustomerFieldName): SheetCell => ({ label, view: withoutErpCode(erpText(field)) });
+  /** ERP 客戶在名稱前附 ERP 編號（使用者 2026-12-30）：「34 高雄市」；還沒取名、名稱就是編號時只寫一次。 */
+  const withErpNo = (field: ErpCustomerFieldName, label: string) => {
+    const no = site ? erpText(field) : "";
+    return no && no !== label ? [no, label].filter(Boolean).join(" ") : label;
+  };
+  const owned: SheetCell[] = [
+    lock({ label: "分類（型態）", required: true, view: withErpNo("型態別", name(lookups?.customerCategories, draft.customerCategoryId) || erpText("型態簡稱")),
+      edit: select(lookups?.customerCategories, draft.customerCategoryId, customerCategoryId => patch({ customerCategoryId }), "請選擇") }, locks?.category ?? false),
+    lock({ label: "地區（通路）", required: true, view: withErpNo("通路別", name(lookups?.regions, draft.regionId) || erpText("通路簡稱")),
+      edit: <select className={input} value={draft.regionId ?? ""} disabled={busy}
+        onChange={event => patch({ regionId: event.target.value ? Number(event.target.value) : null })}>
+        <option value="">請選擇</option>
+        {REGION_GROUPS.map(group => <optgroup key={group.code} label={group.label}>
+          {(lookups?.regions ?? []).filter(row => row.groupCode === group.code && (row.isActive || row.id === draft.regionId))
+            .map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
+        </optgroup>)}
+      </select> }, locks?.region ?? false),
+    lock({ label: "負責部門", view: withErpNo("部門別", name(lookups?.departments, draft.ownerDepartmentId)),
+      edit: select(lookups?.departments, draft.ownerDepartmentId, ownerDepartmentId => patch({ ownerDepartmentId })) }, locks?.department ?? false),
+    lock({ label: "負責業務", view: ownerName(draft.ownerEmployeeId) || lookups?.erpSalespeople[erpText("業務人員").toUpperCase()] || erpText("業務人員"),
+      edit: <select className={input} value={draft.ownerEmployeeId ?? ""} disabled={busy}
+        onChange={event => patch({ ownerEmployeeId: event.target.value ? Number(event.target.value) : null })}>
+        <option value="">未設定</option>
+        {owners.filter(row => row.isActive || row.id === draft.ownerEmployeeId).map(row =>
+          <option key={row.id} value={row.id}>{[row.employeeNo, row.displayName].filter(Boolean).join(" ")}</option>)}
+      </select> }, locks?.owner ?? false),
+  ];
+  const terms: SheetCell[] = [
+    // ERP 客戶的付款條件、發票聯數照 ERP 顯示且不能改；ERP 沒填才用網站的。
+    lock({ label: "付款條件", view: (site && erpText("付款條件")) ? [erpText("付款條件"), erpText("付款條件名稱")].filter(Boolean).join(" ") : draft.paymentTerms,
+      edit: <PresetTextInput className={input} presets={PAYMENT_TERMS_PRESETS} value={draft.paymentTerms} disabled={busy}
+        maxLength={CUSTOMER_LIMITS.termsLength} onChange={paymentTerms => patch({ paymentTerms })} /> }, Boolean(erpText("付款條件"))),
+    lock({ label: "發票開立", view: (site && erpText("發票聯數")) ? withoutErpCode(erpText("發票聯數")) : draft.invoiceType,
+      edit: <PresetTextInput className={input} presets={INVOICE_TYPE_PRESETS} value={draft.invoiceType} disabled={busy}
+        maxLength={CUSTOMER_LIMITS.termsLength} onChange={invoiceType => patch({ invoiceType })} /> }, Boolean(erpText("發票聯數"))),
+  ];
   return <div className="cy-customer-sheet">
     <section aria-label="基本資料">
     {/* 跟商品頁一樣（使用者 2026-12-27）：「基本資料」標題，右邊「▲ 可在網站修改」。 */}
@@ -1146,7 +1187,7 @@ function CustomerSheet({ draft, editing, busy, lookups, ownerLabel = "", erp = n
     <RecordSheet label="客戶基本資料" editing={editing} rows={[
       // 客戶狀態 is a pill in the header (user 2026-11-03); 統一編號 lines up with 發票開立 below it and
       // 客戶全稱 ends where 付款條件 ends.
-      { columns: `9.5em 12em minmax(0,1fr) ${TAIL}`, cells: [
+      { columns: `9.5em 12em minmax(0,1fr) ${TAIL}${site ? " 9em" : ""}`, cells: [
         lock({ label: "客戶編號", mono: true, view: draft.customerNo,
           edit: <input className={mono} value={draft.customerNo} disabled={busy} maxLength={CUSTOMER_LIMITS.customerNo}
             pattern="[A-Za-z0-9]+" onChange={event => patch({ customerNo: event.target.value.replace(/[^A-Za-z0-9]/g, "") })} /> }, true),
@@ -1159,36 +1200,13 @@ function CustomerSheet({ draft, editing, busy, lookups, ownerLabel = "", erp = n
         lock({ label: "統一編號", mono: true, view: draft.taxId,
           edit: <input className={mono} inputMode="numeric" value={draft.taxId} disabled={busy} maxLength={8} pattern="[0-9]{8}"
             onChange={event => patch({ taxId: event.target.value.replace(/\D/g, "") })} /> }, true),
+        ...(site ? [erpCell("法人別", "客戶分類")] : []),
       ] },
-      { columns: `repeat(4, minmax(0,1fr)) ${TAIL} ${TAIL}`, cells: [
-        lock({ label: "分類", required: true, view: name(lookups?.customerCategories, draft.customerCategoryId),
-          edit: select(lookups?.customerCategories, draft.customerCategoryId, customerCategoryId => patch({ customerCategoryId }), "請選擇") }, locks?.category ?? false),
-        lock({ label: "地區", required: true, view: name(lookups?.regions, draft.regionId) || erpText("通路簡稱"),
-          edit: <select className={input} value={draft.regionId ?? ""} disabled={busy}
-            onChange={event => patch({ regionId: event.target.value ? Number(event.target.value) : null })}>
-            <option value="">請選擇</option>
-            {REGION_GROUPS.map(group => <optgroup key={group.code} label={group.label}>
-              {(lookups?.regions ?? []).filter(row => row.groupCode === group.code && (row.isActive || row.id === draft.regionId))
-                .map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
-            </optgroup>)}
-          </select> }, locks?.region ?? false),
-        lock({ label: "負責部門", view: name(lookups?.departments, draft.ownerDepartmentId),
-          edit: select(lookups?.departments, draft.ownerDepartmentId, ownerDepartmentId => patch({ ownerDepartmentId })) }, false),
-        lock({ label: "負責業務", view: ownerName(draft.ownerEmployeeId) || lookups?.erpSalespeople[erpText("業務人員").toUpperCase()] || erpText("業務人員"),
-          edit: <select className={input} value={draft.ownerEmployeeId ?? ""} disabled={busy}
-            onChange={event => patch({ ownerEmployeeId: event.target.value ? Number(event.target.value) : null })}>
-            <option value="">未設定</option>
-            {owners.filter(row => row.isActive || row.id === draft.ownerEmployeeId).map(row =>
-              <option key={row.id} value={row.id}>{[row.employeeNo, row.displayName].filter(Boolean).join(" ")}</option>)}
-          </select> }, locks?.owner ?? false),
-        // ERP 客戶的付款條件、發票聯數照 ERP 顯示且不能改；ERP 沒填才用網站的。
-        lock({ label: "付款條件", view: (site && erpText("付款條件")) ? [erpText("付款條件"), erpText("付款條件名稱")].filter(Boolean).join(" ") : draft.paymentTerms,
-          edit: <PresetTextInput className={input} presets={PAYMENT_TERMS_PRESETS} value={draft.paymentTerms} disabled={busy}
-            maxLength={CUSTOMER_LIMITS.termsLength} onChange={paymentTerms => patch({ paymentTerms })} /> }, Boolean(erpText("付款條件"))),
-        lock({ label: "發票開立", view: (site && erpText("發票聯數")) ? erpText("發票聯數") : draft.invoiceType,
-          edit: <PresetTextInput className={input} presets={INVOICE_TYPE_PRESETS} value={draft.invoiceType} disabled={busy}
-            maxLength={CUSTOMER_LIMITS.termsLength} onChange={invoiceType => patch({ invoiceType })} /> }, Boolean(erpText("發票聯數"))),
-      ] },
+      // ERP 客戶（使用者 2026-12-30）：歸屬一列，交易條件兩列，各四格對齊；網站自建的客戶沒有 ERP 欄位，維持一列六格。
+      { columns: site ? "repeat(4,minmax(0,1fr))" : `repeat(4, minmax(0,1fr)) ${TAIL} ${TAIL}`, cells: [...owned, ...(site ? [] : terms)] },
+      ...(site ? [{ columns: "repeat(4,minmax(0,1fr))", cells: [...terms, erpCell("課稅別", "課稅別"), erpCell("交易幣別", "交易幣別")] },
+        { columns: "repeat(4,minmax(0,1fr))", cells: [erpCell("單據發送方式", "單據發送方式"), erpCell("預計收款日（結帳後）", "預計收款日 結帳後"),
+          erpCell("資金實現日（收款後）", "資金實現日 收款後"), erpCell("收入遞延天數", "收入遞延天數")] }] : []),
     ]} />
     </section>
     {erp ? <ErpCustomerSection profile={erp} /> : null}
@@ -1314,25 +1332,24 @@ function erpRows(profile: ErpCustomerProfile) {
 
 /** 已在上面網站欄位或各表第一筆顯示的 ERP 欄位。 */
 const ERP_SHOWN_IN_SHEET = new Set<string>(["客戶代號", "客戶簡稱", "客戶全名", "統一編號", "型態別", "通路別", "業務人員", "付款條件", "付款條件名稱",
-  "發票聯數", "負責人", "連絡人", "TEL_NO", "行動電話", "FAX NO", "E-Mail",
+  "發票聯數", "型態簡稱", "通路簡稱", "部門別", "客戶分類", "交易幣別", "課稅別", "單據發送方式", "預計收款日 結帳後", "資金實現日 收款後", "收入遞延天數",
+  "負責人", "連絡人", "TEL_NO", "行動電話", "FAX NO", "E-Mail",
   ...ERP_CUSTOMER_ADDRESS_KINDS.flatMap(kind => [`${kind}郵遞區號`, `${kind}地址(一)`, `${kind}地址(二)`])]);
 const ERP_TEXT_FIELDS: readonly ErpCustomerFieldName[] = ["客戶描述", "備註"];
 
 /** 「其他 ERP 欄位」的分組（使用者 2026-12-27：一個一列太鬆散，要密集化，比照商品的「更多 ERP 資料」）。 */
 const ERP_MORE_GROUPS: readonly { title: string; fields: readonly ErpCustomerFieldName[] }[] = [
-  { title: "付款・發票・稅務", fields: ["交易條件", "交易條件簡稱", "價格條件", "原付款條件", "取價順序", "折扣率", "交易幣別", "課稅別",
-    "單據發送方式", "結帳日期 每月", "預計收款日 結帳後", "資金實現日 收款後", "收入遞延天數", "付款銀行", "銀行帳號",
+  { title: "付款・發票・稅務", fields: ["交易條件", "交易條件簡稱", "價格條件", "原付款條件", "取價順序", "折扣率", "結帳日期 每月", "付款銀行", "銀行帳號",
     "帳款科目", "帳款科目名稱", "票據科目", "票據科目名稱"] },
   { title: "信用額度", fields: ["信用額度依總公司控管", "信用額度管制", "信用額度", "訂單信用查核方式", "銷貨信用查核方式", "暫出單信用查核方式",
     "未兌現應收票據比率", "應收帳款比率", "未結帳銷貨金額比率", "未出貨訂單金額比率", "未歸還暫出金額比率"] },
-  { title: "總店與管理", fields: ["客戶分類", "部門別", "總店號", "總公司請款", "發票號碼依總公司控管", "分店數", "客戶核准日"] },
+  { title: "總店與管理", fields: ["總店號", "總公司請款", "發票號碼依總公司控管", "分店數", "客戶核准日"] },
   { title: "運輸・報關", fields: ["運輸方式", "品牌", "目的地", "海運港口", "空運機場", "海運公司", "海運公司簡稱", "空運公司", "空運公司簡稱",
     "代理商", "代理商簡稱", "報關行", "報關行簡稱", "驗貨公司", "驗貨公司簡稱", "佣金比率", "其它比率", "保險費率"] },
   { title: "加值中心・電子發票", fields: ["加值中心代號", "加值中心名稱", "發票寄送E-MAIL", "上傳類型", "使用加值中心寄送發票功能", "賣方開立折讓單",
     "B2B列印電子發票類別(開立)", "B2B電子發票憑證列印格式(銷貨單)", "B2B電子發票憑證列印格式(結帳單)", "B2B折讓證明單憑證列印格式(銷退單)",
     "B2B折讓證明單憑證列印格式(結帳單)", "發票單價上傳依據", "列印客戶品號", "B2B列印電子發票類別(銷退/折讓)", "機關團體", "買受人簽署適用零稅率註記"] },
 ];
-const ERP_MORE_COLUMNS = 4;
 
 /**
  * ERP 的客戶描述與備註照 ERP 顯示（不能改）；其餘大多空白的 ERP 欄位收在「其他 ERP 欄位」，需要才展開（使用者 2026-12-27）。
@@ -1348,25 +1365,7 @@ function ErpCustomerSection({ profile }: { profile: ErpCustomerProfile }) {
   const groups = [...ERP_MORE_GROUPS, { title: "其他", fields: ERP_CUSTOMER_SYNC_FIELDS.filter(field => !grouped.has(field)) }]
     .map(group => ({ title: group.title, fields: filled(group.fields) })).filter(group => group.fields.length);
   const count = groups.reduce((total, group) => total + group.fields.length, 0);
-  // 一列四格，長的值（超過 24 字）佔兩格；一列排不下就換下一列。
-  const rows = (fields: readonly ErpCustomerFieldName[]): SheetRow[] => {
-    const result: SheetRow[] = [];
-    let cells: SheetCell[] = [], used = 0;
-    const flush = () => {
-      if (!cells.length) return;
-      if (used < ERP_MORE_COLUMNS) cells[cells.length - 1] = { ...cells[cells.length - 1], span: (cells[cells.length - 1].span ?? 1) + ERP_MORE_COLUMNS - used };
-      result.push({ columns: `repeat(${ERP_MORE_COLUMNS},minmax(0,1fr))`, cells });
-      cells = []; used = 0;
-    };
-    for (const field of fields) {
-      const span = value(field).length > 24 ? 2 : 1;
-      if (used + span > ERP_MORE_COLUMNS) flush();
-      cells.push({ label: label(field), view: value(field), span: span > 1 ? span : undefined });
-      used += span;
-    }
-    flush();
-    return result;
-  };
+  const rows = (fields: readonly ErpCustomerFieldName[]) => packSheetRows(fields.map(field => ({ label: label(field), view: value(field) })));
   if (!texts.length && !count) return null;
   return <section className="cy-customer-erp" aria-label="ERP 資料">
     {texts.map(field => <div key={field} className="cy-customer-erp-rows"><h3 className="cy-item-section-title">ERP {label(field)}</h3>
