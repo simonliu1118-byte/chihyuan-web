@@ -25,7 +25,7 @@ export const CHANGE_LOG_MODULES: readonly { key: string; label: string; types: r
   { key: "payroll", label: "薪資", superAdmin: true, types: ["hr_salary_record", "hr_bank_account", "hr_payroll", "hr_payroll_transfer", "hr_payroll_rule", "hr_payroll_profile", "hr_payroll_legal", "hr_payroll_correction", "hr_payroll_review", "hr_bonus"] },
   { key: "bot", label: "BOT", types: ["bot_draft", "bot_profile", "bot_ingest", "bot_review_push"] },
   { key: "settings", label: "設定", types: ["setting", "customer_category", "customer_status", "department", "item_category", "setting.customer_category", "setting.customer_status", "setting.department", "setting.item_category",
-    "setting.item_platform", "item_category_group", "erp_salesperson_code", "finance_setting", "work_log_category", "work_log_type", "work_log_platform", "work_log_scoring", "work_log_scoring_row", "work_log_scoring_config",
+    "setting.item_platform", "item_category_group", "erp_salesperson_code", "finance_setting", "sales_order_setting", "work_log_category", "work_log_type", "work_log_platform", "work_log_scoring", "work_log_scoring_row", "work_log_scoring_config",
     "store_monthly_settings", "store_repair_print_settings"] },
   { key: "access", label: "使用權", types: ["module_access", "module_access_group", "application_order", "app_tag"], strip: /使用權/ },
   { key: "erp", label: "ERP 連線", types: ["erp_sync_schedule", "erp_item_agent", "erp_agent_control"] },

@@ -13,7 +13,7 @@ export interface HubNotice {
 export interface HubRecipient {id:number; employeeNo:string|null; name:string;}
 export interface HubReadReceipt {id:number; employeeNo:string|null; name:string; readAt:string|null;}
 export interface HubReminder {
- id:string; kind:"todo"|NoticeKind|"bot"|"nameTag"|"priceDesk"|"bankAccount"|"legalWatch"|"legalProposal"|"finance"|"erpMissing"; title:string; subtitle:string; sortAt:string; tier:number;
+ id:string; kind:"todo"|NoticeKind|"bot"|"nameTag"|"priceDesk"|"bankAccount"|"legalWatch"|"legalProposal"|"finance"|"salesOrder"|"erpMissing"; title:string; subtitle:string; sortAt:string; tier:number;
  /** kind "priceDesk" only: the CY Web 品號 the line is about (one item, or the rest on the summary line). */
  itemNos?:string[];
 }
@@ -34,6 +34,8 @@ export interface HubReminderCounts {overdue:number; today:number; personal:numbe
  legalProposals:number;
  /** 財務：待對帳、業務回覆、到期票據、跳票，與給自己的提醒（V0.35.0）。 */
  finance:number;
+ /** 銷售工單：等自己確認價格的，與出貨作業要處理、要輸入 ERP 的張數。 */
+ salesOrders:number;
  /** ERP 同步查不到、還沒決定怎麼處理的筆數（只算超級管理員）。 */
  erpMissing:number;}
 export interface HubReminderPage {items:HubReminder[]; nextCursor:string|null; more:boolean; counts:HubReminderCounts;}

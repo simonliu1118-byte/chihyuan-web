@@ -7,6 +7,7 @@ import { pruneSyncTimes, syncTimeStatements } from "../erp/sync-center";
 import { scheduleFinanceRefresh } from "../finance/erp-snapshots";
 import { healthDownloadFailureStatements, retryHealthDownload } from "../hr/hr-payroll-import";
 import { HEALTH_DOWNLOAD_PURPOSE, HEALTH_OFFLINE_TEXT, LAW_DOWNLOAD_PURPOSE } from "../../shared/official-download";
+import { clearFinishedContent, settleErpRead } from "../sales-order/erp-read";
 import { LAW_OFFLINE_TEXT } from "../../shared/hr-official-updates";
 import { lawDownloadFailureStatements, retryLawDownloads } from "../hr/hr-official-updates";
 
@@ -78,6 +79,12 @@ export async function expireStaleErpQueries(db: D1Database, nowMs: number, onlyI
     timedOut = rows.results ?? [];
   }
   const audit = new AuditService(db);
+  // 銷售工單正在等的單據：讀不到就放進待處理，不會一直停在讀取中。
+  for (const [jobs, error] of [[expired, "公司電腦的查詢程式沒有連線"], [timedOut, "ERP 讀取逾時"]] as const)
+    for (const job of jobs) if (job.query_type === "ORDER") {
+      const statements = await settleErpRead(db, job.id, { status: "FAILED", order: null, error }, nowIso);
+      if (statements.length) await db.batch(statements);
+    }
   for (const job of expired) {
     await audit.record({ entityType: "erp_item_query", entityKey: job.id,
       action: "erp_item_query.expired", actorEmployeeId: job.owner_member_id,
@@ -155,6 +162,7 @@ export async function runErpHousekeeping(db: D1Database, scheduledTime: number, 
   // Daily (Taiwan 03:15): ask the company PC for the 一般健保 table again while the last attempt did not finish.
   if (phases.retention) await retryHealthDownload(db, now.toISOString(), transport).catch(() => undefined);
   if (phases.retention) await retryLawDownloads(db, now.toISOString()).catch(() => undefined);
+  if (phases.retention) await clearFinishedContent(db, scheduledTime).catch(() => console.error("[sales_order_content_failed]"));
   if (phases.purge) {
     // Every 5 minutes reads only the last hour's completions; the daily pass (lower bound '')
     // sweeps anything a missed run left, so reads do not grow with the retention.

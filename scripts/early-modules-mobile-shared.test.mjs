@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import {readFileSync as read} from "node:fs";
 const modules=[
  ["DefectOperationalPage.tsx","瑕疵"],
- ["SalesOrderOperationalPage.tsx","工單"],
  ["OutsourcingOperationalPage.tsx","代工單"],
  ["WorkLogOperationalPage.tsx","工作日誌"],
 ].map(([name,label])=>({code:read("src/runtime/modules/"+name,"utf8"),label}));
@@ -28,7 +27,7 @@ test("early modules retain shared phone list, filter, action and desktop list",(
  }
 });
 test("Outsourcing ModuleSections guards unsaved order, Contractor and BOM edits on phone and desktop",()=>{
- const code=modules[2].code;
+ const code=modules[1].code;
  assert.match(code,/<ModuleSections label="委外代工功能"/);
  assert.match(code,/async function switchTab\(value:Tab\)/);
  assert.match(code,/if\(draft && !\(await confirm\(/);
@@ -39,12 +38,11 @@ test("Outsourcing ModuleSections guards unsaved order, Contractor and BOM edits 
 });
 test("responsive data tables and shared narrow-row styles do not replace original handlers",()=>{
  assert.match(modules[1].code,/cy-op-table cy-rt/);
- assert.match(modules[2].code,/cy-op-table cy-rt/);
- assert.match(modules[3].code,/track\("submit",submit\(\)\)/);
+ assert.match(modules[2].code,/track\("submit",submit\(\)\)/);
  const shared=read("src/ui/mobile/mobile.css","utf8");
  assert.match(shared,/\.cy-mobile-form-two-col\{/);
  assert.match(shared,/\.cy-mobile-form-stack\{/);
- for(const file of ["sales-order-operational.css","outsourcing-operational.css","worklog-operational.css"]){
+ for(const file of ["sales/sales-order.css","outsourcing-operational.css","worklog-operational.css"]){
   const code=read("src/runtime/modules/"+file,"utf8");
   assert.doesNotMatch(code,/@media \(max-width: (560|720)px\)/);
  }

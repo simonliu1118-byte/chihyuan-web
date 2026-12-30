@@ -27,7 +27,7 @@ export function ErpMenu({ items, busy = false, disabled = false, behind = null }
 }
 
 /** 明細最下方一行：「最後修改：時間 · 人」和「查看修改紀錄」按鈕（使用者 2026-12-30）。 */
-export function RecordMeta({ children, onHistory, disabled }: { children?: ReactNode; onHistory?: () => void; disabled?: boolean }) {
+export function RecordMeta({ children, onHistory, disabled, historyLabel = "查看修改紀錄" }: { children?: ReactNode; onHistory?: () => void; disabled?: boolean; historyLabel?: string }) {
   return <div className="cy-record-meta">{children ? <span>{children}</span> : null}
-    {onHistory ? <button type="button" className="cy-op-button compact" disabled={disabled} onClick={onHistory}>查看修改紀錄</button> : null}</div>;
+    {onHistory ? <button type="button" className="cy-op-button compact" disabled={disabled} onClick={onHistory}>{historyLabel}</button> : null}</div>;
 }

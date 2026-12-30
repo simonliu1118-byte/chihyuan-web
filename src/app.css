@@ -604,15 +604,19 @@ a.cy-op-button, a.cy-button { text-decoration: none; }
 
 /* ---------- Workflow status and progress (shared by work-order style modules) ---------- */
 .cy-progress { display: flex; gap: 4px; margin: 12px 0 16px; padding: 0; list-style: none; }
-.cy-progress li {
-  flex: 1 1 0; min-width: 0; padding: 6px 4px 0; border-top: 3px solid var(--cy-border);
-  color: var(--cy-text-subtle); font-size: var(--cy-fs-sm); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.cy-progress li[data-state="done"] { border-top-color: var(--cy-accent); color: var(--cy-text-muted); }
-.cy-progress li[data-state="current"] { border-top-color: var(--cy-accent); color: var(--cy-accent); font-weight: 600; }
+.cy-progress li { flex: 1 1 0; min-width: 0; color: var(--cy-text-muted); font-size: 13px; line-height: 1.45; text-align: center; }
+.cy-progress li::before { content: ""; display: block; height: 6px; margin-bottom: 6px; border-radius: 3px; background: var(--cy-border); }
+.cy-progress li:is([data-state="done"], [data-state="current"])::before { background: var(--cy-step); }
+.cy-progress li:is([data-state="done"], [data-state="current"], [data-state="total"]) { color: var(--cy-text); }
+.cy-progress li[data-state="current"], .cy-progress li[data-state="current"] small { font-weight: 600; }
+.cy-progress li[data-state="total"]::before { background: transparent; }
+.cy-progress small { display: block; min-height: 17px; font-size: 12px; font-weight: 400; white-space: nowrap; }
+/* 超時只加粗標紅，不動進度顏色（使用者 2026-12-30）。 */
+.cy-progress small.is-late, .cy-late { color: var(--cy-danger); font-weight: 700; }
+.cy-progress li[data-state] small.is-late { font-weight: 700; }
 .cy-progress-voided { margin: 12px 0; padding: 8px 12px; border-radius: var(--cy-radius-md); background: var(--cy-danger-soft); color: var(--cy-danger); font-weight: 600; }
 .cy-form-grid-spaced { margin-top: 16px; }
-@media (max-width: 560px) { .cy-progress li { font-size: var(--cy-fs-xs); } }
+@media (max-width: 560px) { .cy-progress { gap: 3px; } .cy-progress li { font-size: 12px; } .cy-progress small { font-size: 11px; letter-spacing: -.2px; } }
 
 /* ---------- Filter bar, clickable tables, code blocks ---------- */
 .cy-filter-bar { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px 12px; align-items: end; margin-bottom: 16px; }

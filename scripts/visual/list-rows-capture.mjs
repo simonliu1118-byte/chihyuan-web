@@ -49,7 +49,7 @@ const plain={"/customers/lookups":{actor:{appMemberId:1,employeeNo:"A001",displa
  "/outsourcing/lookups":{items:[],contractors:[]},"/outsourcing/stock":{items:[],stockRevision:null},"/outsourcing/stock/groups":{items:[]},
  "/ordering/sources":[["台中","GENERAL"],["桃園","GENERAL"],["一般中國貨","CN_REGULAR"],["自訂中國貨","CN_CUSTOM"],...["示範印刷廠","示範包材行","示範醫療器材","示範拔罐器材行","示範針灸用品","示範模型公司","示範書局","示範紙器廠","示範塑膠工業","示範貿易公司","示範床業","示範五金行"].map(x=>[x,"VENDOR"])].map(([name,kind],i)=>({id:i+1,name,kind,conditions:"",paymentTerms:"",sortOrder:i,isActive:i!==15,version:1})),"/ordering/pending":[],"/ordering/drafts/open":{drafts:[],order:null},"/ordering/vendors/status":[],"/ordering/preferences/vendors":[],"/hr/lookups":{stores:[],members:[],jobTitles:[]}};
 const bare=new Set(["/ordering/orders","/store/stocktake"]);
-const shots=[["customer"],["item"],["sales"],["defect"],["worklog"],["ordering",/^叫貨(單|紀錄)/],["stocktake"],["outsourcing"],["outsourcing",/^對帳/,"statements"],["outsourcing",/^協力廠商/,"contractors"],["outsourcing",/^BOM/,"boms"],["hr"],["supplier"]];
+const shots=[["customer"],["item"],["defect"],["worklog"],["ordering",/^叫貨(單|紀錄)/],["stocktake"],["outsourcing"],["outsourcing",/^對帳/,"statements"],["outsourcing",/^協力廠商/,"contractors"],["outsourcing",/^BOM/,"boms"],["hr"],["supplier"]];
 const vite=spawn(process.execPath,[root+"node_modules/.bin/vite",root+"scripts/visual","--config",root+"scripts/visual/vite.config.ts","--port",String(port)],{cwd:root,stdio:"ignore"});
 const browser=await chromium.launch();let bad=0;
 try{
@@ -91,7 +91,7 @@ try{
   if(await tools.count()){const wrong=await tools.evaluate(e=>[...e.querySelectorAll(":scope>button,:scope>select,:scope>input")].filter(x=>x.scrollWidth>x.clientWidth+1||x.offsetHeight!==(innerWidth>820?32:40)).map(x=>`${x.textContent.slice(0,12)||x.placeholder} ${x.scrollWidth}/${x.clientWidth} 高${x.offsetHeight}`));if(wrong.length){bad++;console.log("工具區擠出或高度不同",name,width,wrong.join("；"))}}
   const search=p.locator(".cy-list-search").filter({visible:true});
   if(await search.count()){const need=await search.evaluate(e=>{const c=document.createElement("canvas").getContext("2d"),s=getComputedStyle(e),h=getComputedStyle(e,"::placeholder");c.font=h.fontSize+" "+s.fontFamily;return[Math.ceil(c.measureText(e.placeholder).width),e.clientWidth-parseFloat(s.paddingLeft)-parseFloat(s.paddingRight)]});console.log("提示字",name,width,need.join("/"));if(need[0]>need[1])bad++}
-  if(process.env.TOOLS&&["sales","defect","worklog","ordering","hr"].includes(name)){
+  if(process.env.TOOLS&&["defect","worklog","ordering","hr"].includes(name)){
    asked.length=0;const field=search.locator("input");await field.pressSequentially("A012",{delay:120});await p.waitForTimeout(1000);const typed=[...new Set(asked.map(q=>q.get("q")).filter(Boolean))];
    if(typed.join()!=="A012"){bad++;console.log("打字途中就查了資料庫",name,width,typed)}
    await field.fill("");await p.waitForTimeout(400);
@@ -116,7 +116,6 @@ try{
     const box=await menu.evaluate(e=>({寬:e.offsetWidth,高:e.offsetHeight,出界:e.getBoundingClientRect().right>innerWidth||e.getBoundingClientRect().bottom>innerHeight,擠出:[...e.querySelectorAll(".cy-filter-menu-body,.cy-f-check")].filter(x=>x.scrollWidth>x.clientWidth+1).length}));
     const gap=await tools.locator(".cy-list-tool[aria-haspopup]").evaluate(e=>document.querySelector(".cy-filter-menu").getBoundingClientRect().top-e.getBoundingClientRect().bottom);if(Math.abs(gap-4)>1){bad++;console.log("視窗沒有貼著按鈕",name,width,gap)}
     if(box.出界||box.擠出)bad++;console.log("篩選",name,width,JSON.stringify(box));await p.screenshot({path:`${out}/${name}-open${i||""}-${width}.png`})}
-   if(name==="sales"&&!asked.some(q=>q.getAll("statusCode").join()==="created,issued")){bad++;console.log("沒有送出複選狀態")}
    await p.mouse.click(5,5);
   }
   if(name==="customer"&&process.env.TOOLS){

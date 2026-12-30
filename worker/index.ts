@@ -21,6 +21,7 @@ import { handleHrRoute } from "./http/hr-routes";
 import {handleOrderingRoute} from "./http/ordering-routes";
 import {handleSupplierRoute} from "./http/supplier-routes";
 import {handleFinanceRoute} from "./http/finance-routes";
+import {handleSalesOrderRoute} from "./http/sales-order-routes";
 import {handleErpMissingRoute} from "./http/erp-missing-routes";
 import {handleStoreRoute} from "./http/store-routes";
 import {handleStoreRepairRoute} from "./http/store-repair-routes";
@@ -131,6 +132,8 @@ async function routeRequest(request: Request, env: Env, url: URL,ctx?:ExecutionC
   if (erpMissingResponse) return erpMissingResponse;
   const financeResponse = await handleFinanceRoute(request, env, requestId);
   if (financeResponse) return financeResponse;
+  const salesOrderResponse = await handleSalesOrderRoute(request, env, requestId);
+  if (salesOrderResponse) return salesOrderResponse;
   const orderingResponse = await handleOrderingRoute(request, env, requestId);
   if(orderingResponse)return orderingResponse;
   const stocktakeResponse = await handleStoreStocktakeRoute(request,env,requestId);

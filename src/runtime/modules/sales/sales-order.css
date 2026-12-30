@@ -1,0 +1,42 @@
+/* 銷售工單：只有版面；表格、標籤、進度條都用共用元件。 */
+.cy-order-total{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px 16px;margin:8px 0}
+.cy-finance-total.cy-order-total>span{margin:0;color:inherit;font-size:inherit}
+.cy-order-problem{margin:0 0 12px;padding:8px 12px;border-radius:var(--cy-radius-md);background:var(--cy-danger-soft);color:var(--cy-danger);white-space:pre-wrap;overflow-wrap:anywhere}
+.cy-order-reading{margin:0 0 12px}
+.cy-step-dot{display:inline-block;width:8px;height:8px;margin-right:5px;border-radius:50%;vertical-align:1px}
+.cy-order-desk-batch{align-items:center}
+.cy-order-invoice{width:100%}
+.cy-order-number-cell{text-align:right}
+.cy-order-stock{display:block;text-align:right;white-space:nowrap}
+.cy-order-stock.is-short{color:var(--cy-warning);font-weight:600}
+.cy-order-number{display:grid;gap:12px}
+.cy-order-number>*{min-width:0}
+.cy-order-number-input{display:flex;align-items:center;gap:8px}
+.cy-order-number-input>.cy-op-input{width:200px}
+.cy-order-weekdays{display:flex;flex-wrap:wrap;gap:4px 14px;padding:6px 8px}
+.cy-order-days{display:flex;align-items:center;gap:4px;padding-right:8px}
+/* 手機打單：一項兩列，格線對齊，欄名只在最上面一次。 */
+.cy-order-phone-lines{width:100%;border-collapse:collapse;table-layout:fixed}
+.cy-order-phone-lines :is(th,td){padding:0;border:1px solid var(--cy-border);white-space:nowrap}
+.cy-order-phone-lines th{padding:4px 5px;background:var(--cy-surface-muted);color:var(--cy-text-muted);font-size:12px;font-weight:400;text-align:right}
+.cy-order-phone-lines th:is(:first-child,:nth-child(4)){text-align:left}
+.cy-order-phone-lines tbody{border-top:2px solid var(--cy-border-strong,#c9c9d6)}
+.cy-order-phone-lines .is-center{text-align:center;color:var(--cy-text-muted);font-size:12px}
+.cy-order-phone-lines .cy-op-input.cy-op-input{width:100%;height:36px;min-height:0;padding:0 6px;border:0;border-radius:0;background:transparent;box-shadow:none;font-size:14px}
+.cy-order-phone-lines .cy-op-input.cy-op-input:focus{outline:0;box-shadow:inset 0 0 0 1.5px var(--cy-accent)}
+.cy-order-phone-lines select.cy-op-input.cy-op-input{padding:0 0 0 3px}
+.cy-order-phone-lines .cy-order-stock{padding:0 5px;font-size:13px}
+@media(max-width:820px){
+ .cy-order-desk-bar>.cy-segmented{overflow-x:auto;width:100%;box-sizing:border-box;gap:0}
+ .cy-order-desk-bar>.cy-segmented>button{flex:1 0 auto;padding:1px 3px;font-size:12px;white-space:nowrap}
+ .cy-order-desk-bar .cy-step-dot{width:7px;height:7px;margin-right:3px}
+ .cy-order-reason{flex:1;min-width:0;white-space:pre-line;overflow-wrap:anywhere}
+ /* 一列放得下所有操作。 */
+ .cy-order-detail .cy-record-actions,.cy-order-detail .cy-record-group{gap:5px}
+ .cy-order-detail .cy-record-group:not(:empty)~.cy-record-group:not(:empty){padding-left:5px}
+ .cy-order-detail .cy-record-actions .cy-op-button{padding:6px 8px;font-size:var(--cy-fs-sm)}
+ .cy-order-weekdays{gap:4px 9px}
+ .cy-order-weekdays .cy-f-check{gap:3px}
+ .cy-order-desk-batch>span{flex:1}
+ .cy-finance-bar>.cy-order-desk-batch>button{flex:none}
+}

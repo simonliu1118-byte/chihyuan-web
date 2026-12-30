@@ -71,6 +71,7 @@ EXPECTED_MIGRATIONS = {
     "0130_customer_erp_codes.sql",
     "0131_erp_sync_schedules.sql",
     "0132_member_navigation_orders.sql",
+    "0133_sales_orders_v2.sql",
 }
 
 

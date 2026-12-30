@@ -28,6 +28,7 @@ import { payableSnapshotStatements, receivableSnapshotStatements } from "../fina
 import { PAYABLE_BILL_LIMIT, type ErpPayableBill, type PayableVoucher } from "../../shared/finance";
 import { salesHistoryStatements } from "./erp-sales-history";
 import { HistoryRangeError, daysInclusive, resolveDateRange, resolveHistoryRange, resolveRestockRange } from "../../shared/erp-query-history";
+import { settleErpRead } from "../sales-order/erp-read";
 import { erpNameContains, parseErpCode, parseErpNameKeyword, parseErpOrderNo } from "../../shared/erp-name-search";
 import { checkModuleAccess, resolveAppMember, type AppMemberRecord } from "../auth/app-access";
 import { requireIdentity } from "../auth/guard";
@@ -1181,6 +1182,11 @@ async function agentRoutes(request: Request, env: ErpBridgeEnv, requestId: strin
     if (row.query_type === "RECEIVABLE" && row.receivable_scope === "ALL")
       itemSync = await receivableSnapshotStatements(env.DB, { status: result.status, truncated: result.truncated, error: result.errorMessage,
         bills: parsedJson<{ bills?: ErpReceivableBill[] }>(result.resultJson)?.bills ?? [] }, completedAt);
+    // 銷售工單依單號讀回的單據；一般的單據查詢沒有對應的工單，不受影響。
+    if (row.query_type === "ORDER") {
+      const read = result.status === "DONE" || result.status === "NOT_FOUND" ? result.status : "FAILED";
+      itemSync = await settleErpRead(env.DB, row.id, { status: read, order: parsedJson<{ orders?: ErpSalesOrder[] }>(result.resultJson)?.orders?.[0] ?? null, error: result.errorMessage }, completedAt);
+    }
     if (row.query_type === "PAYABLE")
       itemSync = await payableSnapshotStatements(env.DB, { status: result.status, truncated: result.truncated, error: result.errorMessage,
         bills: result.payables ?? [] }, completedAt);

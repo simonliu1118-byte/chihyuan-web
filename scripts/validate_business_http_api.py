@@ -47,8 +47,6 @@ def main() -> int:
     assert_guard_before_service(routes, "handleItems", "ITEMS", "BusinessLookupService")
     assert_guard_before_service(routes, "handleDefects", "DEFECTS", "DefectService")
     assert_guard_before_service(routes, "handleDefects", "DEFECTS", "BusinessLookupService")
-    assert_guard_before_service(phase2, "handleOrders", "ORDERS", "SalesWorkOrderService")
-    assert_guard_before_service(phase2, "handleOrders", "ORDERS", "BusinessLookupService")
     assert_guard_before_service(phase2, "handleOutsourcing", "OUTSOURCING", "ContractorService")
     assert_guard_before_service(phase2, "handleOutsourcing", "OUTSOURCING", "BusinessLookupService")
     assert_guard_before_service(phase2, "handleWorkLogs", "WORKLOGS", "WorkLogService")
@@ -73,7 +71,6 @@ def main() -> int:
         "CustomerModuleLookups",
         "CustomerItemOption",
         "DefectModuleLookups",
-        "SalesWorkOrderModuleLookups",
         "OutsourcingModuleLookups",
         "ItemModuleLookups",
         "BusinessActorRef",
@@ -85,7 +82,6 @@ def main() -> int:
         "customerLookups",
         "customerItemOptions",
         "defectLookups",
-        "salesWorkOrderLookups",
         "outsourcingLookups",
         "itemLookups",
         "FROM departments",
@@ -104,18 +100,14 @@ def main() -> int:
     for token in (
         "requireModuleAccess",
         "knownFailure",
-        "SalesWorkOrderServiceError",
         "BusinessLookupService",
         "ContractorServiceError",
         "BomServiceError",
         "OutsourcingFlowService",
         "WorkLogServiceError",
         "actorMemberId: guarded.gate.member.id",
-        "allowHardDelete: admin",
-        "allowShipmentReversal: admin",
         "allowReview: admin",
         "allowCrossEmployeeRead: admin",
-        'opaqueReference("WO")',
         'new WorkLogService(env.DB)',
         'service.review(workLogId, body, context)',
         'worklog_scoring',
@@ -146,8 +138,6 @@ def main() -> int:
             raise AssertionError(f"API contract missing parameterized Customer route: {endpoint}")
 
     for endpoint in (
-        "/api/business/orders",
-        "/api/business/orders/lookups",
         "/api/business/outsourcing/lookups",
         "/api/business/outsourcing/contractors",
         "/api/business/outsourcing/boms",
@@ -176,7 +166,6 @@ def main() -> int:
             raise AssertionError(f"phase 1 business action route missing: {action}")
 
     for action in (
-        "reverse-shipment",
         "issues",
         "inspections",
         "stock-ins",
@@ -190,6 +179,16 @@ def main() -> int:
         if action not in phase2:
             raise AssertionError(f"phase 2 business action route missing: {action}")
 
+    # 銷售工單（V0.36.0）有自己的路由檔：工單與出貨作業各自要權限。
+    sales = (ROOT / "worker/http/sales-order-routes.ts").read_text(encoding="utf-8")
+    for token in ('"/api/business/orders"', '"ORDERS"', '"ORDERS_SHIPPING"', "requireIdentity", "checkModuleAccess"):
+        if token not in sales:
+            raise AssertionError(f"sales order HTTP boundary missing: {token}")
+    for endpoint in ("/api/business/orders", "/api/business/orders/desk", "/api/business/orders/batch", "/api/business/orders/settings"):
+        if endpoint not in api_doc:
+            raise AssertionError(f"API contract missing sales order route: {endpoint}")
+    if "handleSalesOrderRoute" not in index:
+        raise AssertionError("Worker index does not route sales orders")
     if "handleBusinessApiRoute" not in index:
         raise AssertionError("Worker index does not route protected business API phase 1")
     if "handleBusinessApiPhase2Route" not in index:

@@ -37,8 +37,6 @@ function data(p){
  if(p.endsWith("/admin/snapshot"))return snapshot;if(p.includes("application-order"))return {order:[]};if(p.includes("security"))return {policy:{otpResendCooldownSeconds:60,otpMaxAttempts:5,otpMaxSentPerEmailPurposeHour:5,emailDailyLimit:90}};if(p.includes("/module-access/admin"))return {modules:[["CUSTOMERS","客戶"],["ITEMS","商品"],["ITEMS_COST_MARGIN","商品－成本及毛利分析"],["ORDERS","銷售工單"],["ORDERING","叫貨"],["WORKLOGS","工作日誌"],["ERP_ITEM_QUERY","ERP 商品查詢"],["ERP_CUSTOMER_QUERY","ERP 客戶查詢"],["ERP_RESTOCK_ASSIST","進貨輔助"]].map(([code,label])=>({code,label,route:null})),grants:[],groups:[{id:1,name:"門市",modules:["CUSTOMERS","ITEMS"],applications:["CYPriceDesk"],revision:1,memberCount:0},{id:2,name:"倉管",modules:["ITEMS","ORDERING","ERP_ITEM_QUERY"],applications:[],revision:1,memberCount:0}],memberships:[]};
  if(p.endsWith("/items"))return {items:[item],nextCursor:null};if(p.endsWith("/items/1"))return item;if(p.endsWith("/items/lookups"))return {itemCategories:[],erpCategories:[]};
  if(p.endsWith("/photos"))return {photos:[]};if(p.endsWith("/price-history"))return [{id:2,occurredAt:at,before:{門市價:"330",診所價:"250"},after:{門市價:"350",診所價:"260"}},{id:1,occurredAt:at,before:{備註:null},after:{備註:"示範備註"}}];
- if(p.endsWith("/orders/lookups"))return {actor:op,customers:[],items:[],operators:[op]};
- if(p.endsWith("/orders"))return {items:[order],nextCursor:null,statusCounts:{pending:1}};if(p.endsWith("/orders/1"))return order;
  if(p.endsWith("/admin/audit"))return {events,nextCursor:null,actors:[op]};if(p.includes("backup"))return backups;
  if(p.endsWith("/shift-types"))return shifts;if(p.endsWith("/legal-updates"))return laws;if(p.endsWith("/legal-proposals"))return proposals;if(p.endsWith("/legal-schedules"))return [{key:"gender_maternity",effective_date:null}];
  if(p.endsWith("/payroll-rules"))return rules;if(p.includes("bank"))return {count:5832,sourceUrl:"",state:{checked_at:at,success_at:at,error:""}};return [];}
@@ -51,7 +49,6 @@ try{
   page.on("pageerror",e=>console.log("E",view,e.stack.slice(0,500)));
   await page.route(origin+"/api/**",r=>r.fulfill({status:200,contentType:"application/json",body:JSON.stringify({ok:true,requestId:"v",data:data(new URL(r.request().url()).pathname)})}));
   await page.goto(base+"?view="+view);await delay(1200);
-  if(view==="order"&&width===390){await page.getByText("SO20261129001").first().click();await delay(600)}
   if(view==="legal"){await page.getByRole("button",{name:/已處理/}).click().catch(()=>{});await delay(200)}
   if(view==="registry"){await page.getByText("系統與安全").first().click();await delay(400)}
   if(view==="groups"){await page.getByText("權限群組").first().click();await delay(400)}
@@ -68,6 +65,6 @@ try{
    console.log("拖曳排序送出",view,put||"（沒有）");}
   await page.close();};
  const only=process.env.ONLY?.split(",");
- for(const width of [390,1440])await Promise.all(["order","audit","backup","usage","shifts","legal","brackets","bank","item","registry","groups"].filter(v=>!only||only.includes(v)).map(v=>shot(width,v)));
+ for(const width of [390,1440])await Promise.all(["audit","backup","usage","shifts","legal","brackets","bank","item","registry","groups"].filter(v=>!only||only.includes(v)).map(v=>shot(width,v)));
  await browser.close();
 }finally{vite.kill()}

@@ -1,7 +1,9 @@
+import type { ReactNode } from "react";
+
 /** One-of-N view switch (pressed button = current value). Styling: .cy-segmented in app.css. */
 export function SegmentedControl<T extends string>({ label, options, value, onChange, disabled = false, compact = false }: {
   label: string;
-  options: readonly { value: T; label: string }[];
+  options: readonly { value: T; label: ReactNode }[];
   value: T;
   onChange: (value: T) => void;
   disabled?: boolean;
