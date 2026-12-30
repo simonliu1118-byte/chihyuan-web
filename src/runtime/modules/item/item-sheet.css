@@ -19,8 +19,9 @@
 .cy-item-history-form .cy-date-input[data-density],.cy-item-history-form .cy-date-input input{width:100%;min-width:0}
 .cy-item-history-form .cy-op-button{flex:0 0 auto}
 .cy-item-warehouses{margin-top:8px}
-.cy-item-locations{display:inline-flex;flex-wrap:wrap;gap:0 10px}
-.cy-item-locations>span{white-space:nowrap}
+/* 一個儲位一個標籤，才看得出是兩個儲位（使用者 2026-12-30）；外觀同清單的地區標籤。 */
+.cy-item-locations{display:flex;flex-wrap:wrap;max-width:100%;white-space:normal;gap:3px 5px}
+.cy-item-locations>span{box-sizing:border-box;max-width:100%;padding:0 5px;border:1px solid var(--cy-border-strong);border-radius:4px;font-size:var(--cy-fs-sm);line-height:1.5;word-break:keep-all;overflow-wrap:break-word}
 /* 手機的庫別表和上下的基本資料、售價同一種外框與格線。 */
 .cy-item-warehouses .cy-ct{font-size:var(--cy-fs-md)}
 .cy-item-cell.span2{grid-column:span 2}
@@ -127,8 +128,11 @@
 .cy-item-conversion-mini>.cy-op-button{justify-self:start}
 .cy-item-conversion-error{margin:0;color:var(--cy-danger)}
 /* 即時庫存查詢 sits at the right end of the 庫存數量 cell (user 2026-12-09). */
-.cy-item-erp-more{margin-top:12px}
-.cy-item-erp-more>summary{cursor:pointer;padding:8px 0;font-weight:600}
+/* 外框標出哪些屬於「其他 ERP 欄位」，不和下面的項目混在一起（使用者 2026-12-30）；商品、客戶、供應商共用。 */
+.cy-item-erp-more{margin:12px 0 16px;padding:0 12px;border:1px solid var(--cy-border-strong);border-radius:var(--cy-radius-md)}
+.cy-item-erp-more[open]{padding-bottom:12px}
+.cy-item-erp-more>summary{cursor:pointer;margin:0 -12px;padding:8px 12px;font-weight:600}
+.cy-item-erp-more[open]>summary{border-bottom:1px solid var(--cy-border);background:var(--cy-surface-muted);border-radius:var(--cy-radius-md) var(--cy-radius-md) 0 0}
 .cy-item-erp-group h3{margin:10px 0 4px;font-size:var(--cy-fs-md)}
 .cy-item-erp-more>.cy-op-table-wrap{margin-top:8px}
 @media(max-width:820px){

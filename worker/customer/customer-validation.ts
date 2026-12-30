@@ -283,7 +283,7 @@ function normalizeProspectItems(input: Record<string, unknown>, errors: Record<s
  * 這些欄位不看送來的值、也不套網站的格式限制（ERP 的簡稱可能超過網站的 10 字），一律沿用目前存的 ERP 值。
  */
 export type ErpLockedProfile = Partial<Pick<NormalizedCustomerProfile,
-  "customerNo" | "shortName" | "fullName" | "taxId" | "customerCategoryId" | "regionId" | "ownerEmployeeId">>;
+  "customerNo" | "shortName" | "fullName" | "taxId" | "customerCategoryId" | "regionId" | "ownerDepartmentId" | "ownerEmployeeId">>;
 
 function normalizeProfile(raw: unknown, locked: ErpLockedProfile | null = null): NormalizedCustomerProfile {
   const source = asObject(raw);
@@ -302,7 +302,7 @@ function normalizeProfile(raw: unknown, locked: ErpLockedProfile | null = null):
   const invoiceType = bag.optionalText("invoiceType", { maxLength: CUSTOMER_LIMITS.termsLength });
   const customerCategoryId = has("customerCategoryId") ? locked!.customerCategoryId ?? null : bag.requiredPositiveInteger("customerCategoryId");
   const regionId = has("regionId") ? locked!.regionId ?? null : bag.requiredPositiveInteger("regionId");
-  const ownerDepartmentId = bag.optionalPositiveInteger("ownerDepartmentId");
+  const ownerDepartmentId = has("ownerDepartmentId") ? locked!.ownerDepartmentId ?? null : bag.optionalPositiveInteger("ownerDepartmentId");
   const ownerEmployeeId = has("ownerEmployeeId") ? locked!.ownerEmployeeId ?? null : bag.optionalPositiveInteger("ownerEmployeeId");
   const customerStatusId = bag.requiredPositiveInteger("customerStatusId");
 

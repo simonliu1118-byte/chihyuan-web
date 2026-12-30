@@ -24,7 +24,7 @@ const detail={...summary,createdAt:stamp,erpSyncedAt:stamp,erpLatestSuccessfulSy
     單位標準人工成本:"0",單位標準製造費用:"0",單位標準加工費用:"0",標準成本合計:"120",本階人工:"0",本階製費:"0",
     本階加工:"0",本階成本合計:"120",
   }},
-  erpWarehouses:[{warehouse_code:"D01",warehouse_name:"示範倉",warehouse_kind:"1:存貨倉",location:"A-01",
+  erpWarehouses:[{warehouse_code:"D01",warehouse_name:"示範倉",warehouse_kind:"1:存貨倉",location:"1135;4111;二樓後方櫃子;三樓冷藏區靠窗第二排",
     safety_stock:"12",reorder_point:"20",economic_quantity:"24",read_at:stamp}],
   unitConversions:[{id:1,fromUnit:"箱",toUnit:"盒",quantity:"12",sortOrder:0}],platformFeeCategories:[{platformId:1,categoryId:"c1"}],
   wholesalePrices:[{unit:"箱",price:"2400",sortOrder:0},{unit:"盒",price:"110",sortOrder:1}],

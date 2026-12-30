@@ -8,7 +8,7 @@ import { ErpSyncInputError, validItemSyncCode, type ItemSyncTarget } from "../..
 import {
   agentSupportsCustomerSync,
   CUSTOMER_SYNC_COMPARE_LIMIT, CUSTOMER_SYNC_FIRST_CODE, CUSTOMER_SYNC_LAST_CODE, CUSTOMER_SYNC_PAGE_LIMIT,
-  customerAddressKey, customerCodeOf, erpChannelRegionSql, type CustomerSyncCode, customerPhoneKey, customerRegionCode, erpCustomerContactKeys, parseCustomerSyncTarget, parseErpCustomerProfile,
+  customerAddressKey, customerCodeOf, erpRegionNameSql, type CustomerSyncCode, customerPhoneKey, erpCustomerContactKeys, parseCustomerSyncTarget, parseErpCustomerProfile,
   type CustomerSyncRun, type ErpCustomerProfile,
 } from "../../shared/customer-erp-sync";
 
@@ -66,7 +66,7 @@ export async function customerMasterStatements(db: D1Database, profiles: readonl
         code, profile,
         shortName: f.客戶簡稱 || f.客戶全名 || code, fullName: f.客戶全名 ?? null, taxId: f.統一編號 ?? null,
         category: f.型態別 ?? null, categoryName: f.型態簡稱 || f.型態別 || null,
-        region: customerRegionCode(profile), owner: f.業務人員 ?? null,
+        region: f.通路別 ?? null, regionName: f.通路簡稱 ?? null, department: f.部門別 ?? null, owner: f.業務人員 ?? null,
       });
       if (!old) added++;
       else if (old.erp_missing_since) restored++;
@@ -78,19 +78,30 @@ export async function customerMasterStatements(db: D1Database, profiles: readonl
       statements.push(db.prepare(`INSERT INTO customer_categories(code,name,sort_order,is_active,updated_at)
         SELECT value->>'category',MIN(value->>'categoryName'),0,1,?2 FROM json_each(?1)
         WHERE value->>'category' IS NOT NULL GROUP BY value->>'category' ON CONFLICT(code) DO NOTHING`).bind(json, now));
-      // 分類、地區、負責業務一律照 ERP（使用者 2026-12-27：「ERP有同步就不能自己填」）：ERP 空白或對不到時網站也空白，
+      statements.push(db.prepare(`INSERT INTO regions(code,name,group_code,sort_order,is_active)
+        SELECT value->>'region',${erpRegionNameSql("MIN(value->>'regionName')")},'OTHER',100,1 FROM json_each(?1)
+        WHERE value->>'region' IS NOT NULL AND value->>'regionName' IS NOT NULL
+          AND NOT EXISTS(SELECT 1 FROM regions WHERE name=${erpRegionNameSql("value->>'regionName'")})
+        GROUP BY value->>'region' ON CONFLICT(code) DO NOTHING`).bind(json));
+      // 部門別＝負責部門（使用者 2026-12-30）：ERP 只匯出代號，網站還沒有的先用代號當名稱建一筆，名稱在客戶設定改。
+      statements.push(db.prepare(`INSERT INTO departments(code,name,sort_order,is_active,updated_at)
+        SELECT DISTINCT value->>'department',value->>'department',0,1,?2 FROM json_each(?1)
+        WHERE value->>'department' IS NOT NULL ON CONFLICT(code) DO NOTHING`).bind(json, now));
+      // 分類、地區、負責部門、負責業務一律照 ERP（使用者 2026-12-27：「ERP有同步就不能自己填」）：ERP 空白或對不到時網站也空白，
       // 在客戶清單標「待補」，到 ERP 補上後下次同步就帶進來；對不到的代號記在同步紀錄（codes_json）。
       statements.push(db.prepare(`INSERT INTO customers(customer_no,short_name,full_name,tax_id,customer_category_id,region_id,
-          owner_employee_id,erp_profile_json,erp_synced_at,created_at,updated_at)
+          owner_department_id,owner_employee_id,erp_profile_json,erp_synced_at,created_at,updated_at)
         SELECT value->>'code',value->>'shortName',value->>'fullName',value->>'taxId',
           (SELECT id FROM customer_categories WHERE code=value->>'category'),
-          (SELECT id FROM regions WHERE code=value->>'region'),
+          (SELECT id FROM regions WHERE name=${erpRegionNameSql("value->>'regionName'")} ORDER BY id LIMIT 1),
+          (SELECT id FROM departments WHERE code=value->>'department'),
           ${erpSalespersonMemberSql("value->>'owner'")},
           value->'profile',?2,?2,?2
         FROM json_each(?1) WHERE true
         ON CONFLICT(customer_no) WHERE customer_no IS NOT NULL DO UPDATE SET
           short_name=excluded.short_name,full_name=excluded.full_name,tax_id=excluded.tax_id,
-          customer_category_id=excluded.customer_category_id,region_id=excluded.region_id,owner_employee_id=excluded.owner_employee_id,
+          customer_category_id=excluded.customer_category_id,region_id=excluded.region_id,
+          owner_department_id=excluded.owner_department_id,owner_employee_id=excluded.owner_employee_id,
           erp_profile_json=excluded.erp_profile_json,erp_synced_at=?2,erp_missing_since=NULL,
           revision=customers.revision+1,updated_at=?2,updated_by=NULL`).bind(json, now));
     }
@@ -290,20 +301,21 @@ export async function completeCustomerSyncRun(db: D1Database, id: string, target
 export const CUSTOMER_SYNC_CODES_SQL = `WITH c AS (SELECT json_extract(erp_profile_json,'$.fields') f FROM customers
       WHERE erp_synced_at IS NOT NULL AND erp_missing_since IS NULL),
     codes AS (
-      SELECT '業務人員' field,trim(f->>'業務人員') code,count(*) n FROM c WHERE trim(coalesce(f->>'業務人員',''))<>'' GROUP BY 2
-      UNION ALL SELECT '型態別',trim(f->>'型態別'),count(*) FROM c WHERE trim(coalesce(f->>'型態別',''))<>'' GROUP BY 2
-      UNION ALL SELECT '通路別',trim(f->>'通路別'),count(*) FROM c WHERE trim(coalesce(f->>'通路別',''))<>'' GROUP BY 2)
+      SELECT '業務人員' field,trim(f->>'業務人員') code,count(*) n,NULL name FROM c WHERE trim(coalesce(f->>'業務人員',''))<>'' GROUP BY 2
+      UNION ALL SELECT '型態別',trim(f->>'型態別'),count(*),NULL FROM c WHERE trim(coalesce(f->>'型態別',''))<>'' GROUP BY 2
+      UNION ALL SELECT '通路別',trim(f->>'通路別'),count(*),max(f->>'通路簡稱') FROM c WHERE trim(coalesce(f->>'通路別',''))<>'' GROUP BY 2)
   SELECT coalesce(json_group_array(json_object('field',field,'code',code,'count',n,'mapped',CASE field
       WHEN '業務人員' THEN (${erpSalespersonMemberSql("codes.code")} IS NOT NULL OR EXISTS(SELECT 1 FROM erp_salesperson_codes s WHERE s.code=upper(codes.code)))
       WHEN '型態別' THEN EXISTS(SELECT 1 FROM customer_categories WHERE customer_categories.code=codes.code)
-      ELSE EXISTS(SELECT 1 FROM regions WHERE regions.code=${erpChannelRegionSql("codes.code")}) END)),'[]')
+      ELSE EXISTS(SELECT 1 FROM regions WHERE regions.name=${erpRegionNameSql("codes.name")}) END)),'[]')
   FROM (SELECT * FROM codes ORDER BY field,code) codes`;
 
-/** 分類、地區、負責業務照 ERP 的對照（與寫入客戶時同一套）；customers 這列的 ERP 欄位用 erp_profile_json 取。 */
+/** 分類、地區、負責部門、負責業務照 ERP 的對照（與寫入客戶時同一套）；customers 這列的 ERP 欄位用 erp_profile_json 取。 */
 const field = (name: string) => `json_extract(customers.erp_profile_json,'$.fields.${name}')`;
 const MAPPED = {
   category: `(SELECT id FROM customer_categories WHERE code=${field("型態別")})`,
-  region: `(SELECT id FROM regions WHERE code=${erpChannelRegionSql(field("通路別"))})`,
+  region: `(SELECT id FROM regions WHERE name=${erpRegionNameSql(field("通路簡稱"))} ORDER BY id LIMIT 1)`,
+  department: `(SELECT id FROM departments WHERE code=${field("部門別")})`,
   owner: erpSalespersonMemberSql(field("業務人員")),
 };
 
@@ -321,11 +333,19 @@ function verifyOrFinish(db: D1Database, id: string, startedAt: string, now: stri
       WHERE n>0 AND EXISTS(SELECT 1 FROM customer_erp_sync_runs WHERE id=?1 AND status='running')`).bind(id, startedAt, job, now, expires),
     db.prepare(`UPDATE customer_erp_sync_runs SET status='succeeded',completed_at=?2 WHERE id=?1 AND status='running'
       AND NOT EXISTS(SELECT 1 FROM erp_item_queries WHERE id=?3)`).bind(id, now, job),
+    // ERP 改了型態簡稱，網站的分類名稱跟著改（使用者 2026-12-30）；同一代號有兩種簡稱時不動。
+    db.prepare(`UPDATE customer_categories SET name=erp.name,updated_at=?2 FROM (SELECT ${field("型態別")} code,min(${field("型態簡稱")}) name FROM customers
+        WHERE erp_synced_at IS NOT NULL AND erp_missing_since IS NULL GROUP BY 1 HAVING count(DISTINCT ${field("型態簡稱")})=1) erp
+      WHERE customer_categories.code=erp.code AND customer_categories.name<>erp.name
+        AND EXISTS(SELECT 1 FROM customer_erp_sync_runs WHERE id=?1 AND status='succeeded' AND completed_at=?2)`).bind(id, now),
+    db.prepare(`INSERT INTO departments(code,name,sort_order,is_active,updated_at) SELECT DISTINCT ${field("部門別")},${field("部門別")},0,1,?2 FROM customers
+      WHERE erp_synced_at IS NOT NULL AND erp_missing_since IS NULL AND ${field("部門別")} IS NOT NULL
+        AND EXISTS(SELECT 1 FROM customer_erp_sync_runs WHERE id=?1 AND status='succeeded' AND completed_at=?2) ON CONFLICT(code) DO NOTHING`).bind(id, now),
     // 沒變動的客戶同步時會跳過；網站這邊的對照（新成員、新地區）改了，最後統一重算一次，只寫有差的客戶。
-    db.prepare(`UPDATE customers SET customer_category_id=${MAPPED.category},region_id=${MAPPED.region},owner_employee_id=${MAPPED.owner},
+    db.prepare(`UPDATE customers SET customer_category_id=${MAPPED.category},region_id=${MAPPED.region},owner_department_id=${MAPPED.department},owner_employee_id=${MAPPED.owner},
         revision=revision+1,updated_at=?2
       WHERE erp_synced_at IS NOT NULL AND erp_missing_since IS NULL
-        AND (customer_category_id IS NOT ${MAPPED.category} OR region_id IS NOT ${MAPPED.region} OR owner_employee_id IS NOT ${MAPPED.owner})
+        AND (customer_category_id IS NOT ${MAPPED.category} OR region_id IS NOT ${MAPPED.region} OR owner_department_id IS NOT ${MAPPED.department} OR owner_employee_id IS NOT ${MAPPED.owner})
         AND EXISTS(SELECT 1 FROM customer_erp_sync_runs WHERE id=?1 AND status='succeeded' AND completed_at=?2)`).bind(id, now),
     db.prepare(`UPDATE customer_erp_sync_runs SET codes_json=(${CUSTOMER_SYNC_CODES_SQL})
       WHERE id=?1 AND status='succeeded' AND completed_at=?2`).bind(id, now),

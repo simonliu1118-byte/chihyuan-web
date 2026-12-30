@@ -153,3 +153,30 @@ export function RecordRows<T>({ title, addLabel, editing, columns, rows, fixedRo
 function isEmpty(value: ReactNode): boolean {
   return value == null || value === false || (typeof value === "string" && value.trim() === "");
 }
+
+/**
+ * 唯讀欄位排成整齊的列（客戶、供應商的「其他 ERP 欄位」共用）：預設一列四格，超過 24 字的值佔兩格。
+ * 五、六格就排成一列，更多時也不讓最後一格自己佔一列（使用者 2026-12-30）。
+ */
+export function packSheetRows(items: readonly { label: string; view: string }[]): SheetRow[] {
+  const spanOf = (view: string) => view.length > 24 ? 2 : 1;
+  const total = items.reduce((sum, item) => sum + spanOf(item.view), 0);
+  const columns = total === 5 || total === 6 ? total : total > 6 && total % 4 === 1 ? 5 : 4;
+  const rows: SheetRow[] = [];
+  let cells: SheetCell[] = [], used = 0;
+  const flush = () => {
+    if (!cells.length) return;
+    const last = cells[cells.length - 1];
+    if (used < columns) cells[cells.length - 1] = { ...last, span: (last.span ?? 1) + columns - used };
+    rows.push({ columns: `repeat(${columns},minmax(0,1fr))`, cells });
+    cells = []; used = 0;
+  };
+  for (const { label, view } of items) {
+    const span = spanOf(view);
+    if (used + span > columns) flush();
+    cells.push({ label, view, span: span > 1 ? span : undefined });
+    used += span;
+  }
+  flush();
+  return rows;
+}
