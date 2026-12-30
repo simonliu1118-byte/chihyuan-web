@@ -5,5 +5,7 @@
 .cy-supplier-workspace .cy-record-header{padding-bottom:8px}
 .cy-supplier-erp{display:grid;gap:10px;margin:10px 0}
 .cy-supplier-erp-text{margin:0;padding:8px 10px;white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid var(--cy-border);border-radius:var(--cy-radius-md);background:var(--cy-surface);font-size:var(--cy-fs-md)}
+/* 商品頁的主供應商、廠商品號：點了開供應商資料視窗。 */
+.cy-supplier-link{padding:0;border:0;background:none;color:var(--cy-accent);font:inherit;text-align:left;text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere;cursor:pointer}
 .cy-supplier-note{white-space:pre-wrap;overflow-wrap:anywhere}
 .cy-supplier-module>.cy-op-tabs{margin-bottom:12px}

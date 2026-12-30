@@ -4,6 +4,7 @@ import {CompactTable} from "../../../ui/data/CompactTable";
 import {useCompactLayout} from "../../../ui/foundation/useCompactLayout";
 import {IconButton} from "../../../ui/actions/IconButton";
 import {Icons} from "../../../ui/actions/icons";
+import {SupplierLink} from "../supplier/SupplierDialog";
 import {Field} from "../../../ui/forms/Field";
 import {loadItemVendorSources} from "../../api/item-runtime-client";
 
@@ -15,13 +16,14 @@ export const filledVendorCodes=(rows:readonly ItemVendorCode[])=>rows
  .filter(row=>row.sourceId||row.code||row.name);
 
 /** 廠商品號（V0.35.7）：每家廠商一列；叫貨時填過的也會出現在這裡。 */
-export function ItemVendorCodes({rows}:{rows:readonly ItemVendorCode[]}){
+export function ItemVendorCodes({rows,onSupplier}:{rows:readonly ItemVendorCode[];onSupplier?:(id:number)=>void}){
+ const vendor=(row:ItemVendorCode)=><SupplierLink id={row.supplierId} name={row.sourceName} onOpen={onSupplier}/>;
  const compact=useCompactLayout();
  if(compact)return <CompactTable label="廠商品號" empty="尚無廠商品號" columns={[{key:"vendor",label:"廠商",width:84},{key:"code",label:"廠商品號",width:104},{key:"name",label:"廠商品名"}]}
-  rows={rows.map(row=>({key:row.sourceId,label:row.sourceName,cells:{vendor:row.sourceName,code:row.code||"—",name:row.name||"—"}}))}/>;
+  rows={rows.map(row=>({key:row.sourceId,label:row.sourceName,cells:{vendor:vendor(row),code:row.code||"—",name:row.name||"—"}}))}/>;
  return <div className="cy-op-table-wrap"><table className="cy-op-table cy-item-vendors" aria-label="廠商品號">
   <thead><tr><th>廠商</th><th>廠商品號</th><th>廠商品名</th></tr></thead>
-  <tbody>{rows.map(row=><tr key={row.sourceId}><td>{row.sourceName}</td><td>{row.code||"—"}</td><td>{row.name||"—"}</td></tr>)}
+  <tbody>{rows.map(row=><tr key={row.sourceId}><td>{vendor(row)}</td><td>{row.code||"—"}</td><td>{row.name||"—"}</td></tr>)}
    {rows.length?null:<tr><td colSpan={3}>尚無廠商品號</td></tr>}</tbody>
  </table></div>;
 }

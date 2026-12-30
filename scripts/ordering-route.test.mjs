@@ -727,7 +727,15 @@ test("商品頁 edits vendor codes: one per vendor, listed in 修改紀錄, a st
   const save=async vendorCodes=>service.updateWebsite(id,{expectedRevision:(await service.getDetail(id)).revision,vendorCodes},context);
   const fails=(vendorCodes,text)=>assert.rejects(save(vendorCodes),e=>JSON.stringify(e.fields).includes(text));
   let item=await save([{sourceId:a,code:" C001 ",name:""},{sourceId:b,code:"P502",name:"嘉品叫法"}]);
-  assert.deepEqual(item.vendorCodes.map(x=>({...x})),[{sourceId:a,sourceName:"永全",code:"C001",name:""},{sourceId:b,sourceName:"嘉品",code:"P502",name:"嘉品叫法"}]);
+  assert.deepEqual(item.vendorCodes.map(x=>({...x})),[{sourceId:a,sourceName:"永全",code:"C001",name:"",supplierId:null},{sourceId:b,sourceName:"嘉品",code:"P502",name:"嘉品叫法",supplierId:null}]);
+  // 商品頁點廠商看供應商資料：主供應商依代號、廠商品號依叫貨廠商對到供應商；沒有這家就不給連結。
+  assert.equal(item.mainSupplierId,null);
+  const supplier=Number(sql.prepare("INSERT INTO suppliers(supplier_no,short_name,erp_profile_json,erp_synced_at,created_at,updated_at) VALUES('T-V1','測試廠商','{}','x','x','x')").run().lastInsertRowid);
+  sql.prepare("UPDATE ordering_sources SET supplier_id=? WHERE id=?").run(supplier,a);
+  const profile=no=>sql.prepare("UPDATE items SET erp_profile_json=? WHERE id=?").run(JSON.stringify({version:1,fields:{主供應商:no}}),id);
+  profile("T-V1");let linked=await service.getDetail(id);
+  assert.equal(linked.mainSupplierId,supplier);assert.equal(linked.vendorCodes[0].supplierId,supplier);
+  profile("T-NO");assert.equal((await service.getDetail(id)).mainSupplierId,null);
   await fails([{sourceId:a,code:"1",name:""},{sourceId:a,code:"2",name:""}],"同一家廠商不可重複");
   await fails([{sourceId:a,code:" ",name:""}],"請填廠商品號或廠商品名");
   await fails([{sourceId:0,code:"1",name:""}],"請選擇廠商");

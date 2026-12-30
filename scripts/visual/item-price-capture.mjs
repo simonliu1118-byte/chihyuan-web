@@ -7,6 +7,7 @@ const {chromium}=createRequire(import.meta.url)(process.env.PW??"playwright");
 const out=process.argv[2]??"artifacts/item-price";
 const origin=process.env.ITEM_PRICE_VISUAL_ORIGIN??"http://127.0.0.1:4211";
 const stamp="2026-12-09T03:30:00Z";
+const run={id:"demo-full",kind:"ITEM_SYNC",trigger_type:"scheduled",started_at:"2026-12-08T18:30:00Z",completed_at:"2026-12-08T18:39:41Z",
   status:"succeeded",read_count:3000,added_count:6,updated_count:37,retired_count:1,restored_count:2,failed_count:0,error_message:null};
 const summary={id:1,itemNo:"DEMO-001",name:"示範醫療用品",spec:"標準型",baseUnit:"盒",plannedItemNo:"A00001",erpCategoryName:"示範分類",
   category:null,cost:"120.25",costTaxMode:"exclusive",storePrice:"330",clinicPrice:"250",isActive:true,revision:1,updatedAt:stamp};
@@ -28,7 +29,7 @@ const detail={...summary,createdAt:stamp,erpSyncedAt:stamp,erpLatestSuccessfulSy
   unitConversions:[{id:1,fromUnit:"箱",toUnit:"盒",quantity:"12",sortOrder:0}],platformFeeCategories:[{platformId:1,categoryId:"c1"}],
   wholesalePrices:[{unit:"箱",price:"2400",sortOrder:0},{unit:"盒",price:"110",sortOrder:1}],
   onlinePrices:[{platformId:1,price:"139"},{platformId:2,price:"145"}],
-  vendorCodes:[{sourceId:1,sourceName:"示範廠商甲",code:"C001",name:"透氣紙膠帶 1 吋（12 入）"},{sourceId:2,sourceName:"示範廠商乙",code:"P502",name:""},
+  mainSupplierId:7,vendorCodes:[{supplierId:7,sourceId:1,sourceName:"示範廠商甲",code:"C001",name:"透氣紙膠帶 1 吋（12 入）"},{sourceId:2,sourceName:"示範廠商乙",code:"P502",name:""},
     {sourceId:3,sourceName:"名稱比較長的示範廠商丙",code:"KS-2026-000123",name:"醫療用透氣膠帶加長型，廠商自己的品名寫得很長時換行的樣子"}],
 };
 const platforms=[{id:1,name:"蝦皮",sortOrder:1,isActive:true,updatedAt:stamp,feeCategories:[{id:"c1",name:"保健"}]},
@@ -87,6 +88,10 @@ try{
       switch(url.pathname){
         case "/api/business/items": data={items:[summary],nextCursor:null}; break;
         case "/api/business/items/1": data=detail; break;
+        case "/api/business/ordering/suppliers/7": data={id:7,supplierNo:"D0007",shortName:"示範廠商",fullName:"示範醫療器材股份有限公司",taxId:"12345675",category:null,categoryName:null,
+          paymentTerm:"R01",paymentTermName:"月結30天",purchaser:null,purchaserName:null,erpMissingSince:null,erpSyncedAt:stamp,siteNote:"示範備註：週三不出貨",
+          ordering:{active:true,conditions:"滿 3,000 元免運",hasHistory:true},revision:1,updatedAt:stamp,updatedBy:null,erpProfile:{version:1,fields:{公司全名:"示範醫療器材股份有限公司",統一編號:"12345675",
+          聯絡人:"示範聯絡人",TEL:"07-1234567",行動電話:"0912-345-678",FAXNO:"07-7654321",E_MAIL:"demo@example.com",付款條件:"R01",付款條件名稱:"月結30天","郵遞區號(一)":"802","聯絡地址(一)":"高雄市苓雅區示範路 1 號"}}}; break;
         case "/api/business/items/lookups": data={itemCategories:[],erpCategories:[{code:"D01",name:"示範分類"}]}; break;
         case "/api/business/items/platforms": data=platforms; break;
         case "/api/business/items/vendor-sources": data=[{id:1,name:"示範廠商甲"},{id:2,name:"示範廠商乙"},{id:3,name:"名稱比較長的示範廠商丙"},{id:4,name:"示範廠商丁"}]; break;
@@ -110,6 +115,12 @@ try{
     await page.goto(origin+"/scripts/visual/item-price.html");
     await page.getByRole("button",{name:/DEMO-001.*示範醫療用品/}).click();
     await page.getByRole("button",{name:"ERP操作",exact:true}).waitFor();
+    await page.locator(".cy-supplier-link").first().scrollIntoViewIfNeeded();
+    await take("supplier-link",page.locator(".cy-item-erp-sheet"));
+    await page.locator(".cy-supplier-link").first().click();
+    await page.getByRole("dialog",{name:"供應商資料"}).getByText("滿 3,000 元免運").waitFor();
+    await page.screenshot({path:`${out}/supplier-dialog-${width}.png`,animations:"disabled"});
+    await page.keyboard.press("Escape");
     const gap=()=>page.evaluate(()=>{const h=document.querySelector(".cy-item-op .cy-record-header").getBoundingClientRect(),t=document.querySelector(".cy-item-erp-sheet .cy-item-section-title").getBoundingClientRect();return Math.round(t.top-h.bottom)});
     console.log(width,"gap 標題列→基本資料 (unscrolled)",await gap());
     await take("detail-top");

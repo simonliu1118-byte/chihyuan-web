@@ -41,13 +41,16 @@ export interface ItemUnitConversion {
 export interface ItemWholesalePrice { condition: string; unit: string; price: string; sortOrder: number; }
 export interface ItemOnlinePrice { platformId: number; price: string; }
 /** 商品 × 廠商對照（V0.35.7）：一個商品在一個叫貨來源最多一組。 */
-export interface ItemVendorCode { sourceId: number; sourceName: string; code: string; name: string }
+/** supplierId：叫貨廠商對到的供應商；沒有對到時是空的。 */
+export interface ItemVendorCode { sourceId: number; sourceName: string; code: string; name: string; supplierId?: number | null }
 export interface ItemVendorSource { id: number; name: string }
 export interface ItemWebPlatform { id: number; name: string; sortOrder: number; isActive: boolean; updatedAt: string; feeCategories?: readonly PlatformFeeCategoryOption[]; }
 export interface ItemPriceHistoryRecord { id: number; occurredAt: string; action: string; before: Record<string,string|null>; after: Record<string,string|null>; }
 
 export interface ItemDetail extends ItemSummary {
   erpProfile?: ErpItemProfile | null;
+  /** ERP 主供應商對到的供應商；供應商資料裡沒有這個代號時是空的。 */
+  mainSupplierId?: number | null;
   erpSyncedAt?: string | null;
   erpSingleCheckedAt?: string | null;
   erpWarehouseCheckedAt?: string | null;

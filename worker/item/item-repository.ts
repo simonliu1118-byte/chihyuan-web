@@ -48,6 +48,7 @@ type ItemDetailRow = ItemSummaryRow & {
   warehouse_checked_at: string | null;
   header_checked_at: string | null;
   latest_sync_at: string | null;
+  main_supplier_id: number | null;
 };
 
 type ItemUnitConversionRow = {
@@ -276,6 +277,7 @@ export class ItemRepository {
   async getDetail(itemId: number): Promise<ItemDetail | null> {
     const results = await this.db.batch([
       this.db.prepare(`SELECT ${ITEM_SELECT_FIELDS}, i.notes, i.created_at,i.erp_profile_json,i.erp_synced_at,
+        (SELECT id FROM suppliers WHERE supplier_no=trim(json_extract(i.erp_profile_json,'$.fields.主供應商'))) AS main_supplier_id,
         checks.checked_at AS warehouse_checked_at,checks.header_checked_at,
         (SELECT completed_at FROM item_erp_sync_runs WHERE kind='ITEM_SYNC' AND status='succeeded' ORDER BY completed_at DESC LIMIT 1) AS latest_sync_at
         ${ITEM_FROM} LEFT JOIN item_erp_detail_checks checks ON checks.item_id=i.id WHERE i.id = ? LIMIT 1`).bind(itemId),
@@ -305,6 +307,7 @@ export class ItemRepository {
       platformFeeCategories: ((results[4]?.results??[]) as {platform_id:number;category_id:string}[]).map(row=>({platformId:row.platform_id,categoryId:row.category_id})),
       notes: master.notes,
       erpProfile: master.erp_profile_json?JSON.parse(master.erp_profile_json):null,
+      mainSupplierId: master.main_supplier_id,
       erpSyncedAt: master.erp_synced_at,
       erpSingleCheckedAt: master.header_checked_at||null,
       erpWarehouseCheckedAt:master.warehouse_checked_at||null,

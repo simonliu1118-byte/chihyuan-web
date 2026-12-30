@@ -395,7 +395,7 @@ function OperationalApp({
   else if (route === "items" || route === "defects") content = <ItemsModulePage route={route}
     canItems={allowedModules.has("ITEMS")} canDefects={allowedModules.has("DEFECTS")}
     canViewCustomers={allowedModules.has("CUSTOMERS")} canViewCost={allowedModules.has("ITEMS_COST_MARGIN")}
-    canViewErpCost={allowedModules.has("ERP_ITEM_COST")} canAdminSync={adminAllowed}
+    canViewErpCost={allowedModules.has("ERP_ITEM_COST")} canAdminSync={adminAllowed} canViewSuppliers={allowedModules.has("ORDERING")}
     priceDesk={priceDeskLink(verifiedProgramCatalog.programs, webAppsLoaded ? webApps : null)}/>;
   else if (route === "orders") content = <SalesOrderPage allowedModules={allowedModules} />;
   else if (route === "finance") content = <FinancePage allowedModules={allowedModules} />;
