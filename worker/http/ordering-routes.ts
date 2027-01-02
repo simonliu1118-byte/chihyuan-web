@@ -18,7 +18,7 @@ type Line={id:number;order_id:number;section:string;sort_order:number;item_code:
 const defaults:[string,Source["kind"],string][]=[
  ["台北","GENERAL",""],["台中","GENERAL",""],["洲美","GENERAL",""],
  ["定期中國貨","CN_REGULAR",""],["自訂中國貨","CN_CUSTOM",""],
- ["永全","VENDOR",""],["嘉品","VENDOR",""],["其他","VENDOR",""],
+ ["永全","VENDOR",""],["嘉品","VENDOR",""],
  ["坤日","VENDOR","網套最少30包／彈繃最少20包"],["東昇","VENDOR","滿$5000免運費"],
  ["長生堂","VENDOR","最低訂貨12罐"],["興基達","VENDOR","滿$5000免運費"],
  ["知音","VENDOR","滿$2000免運費"],["天德","VENDOR","舒軟最少3箱"],

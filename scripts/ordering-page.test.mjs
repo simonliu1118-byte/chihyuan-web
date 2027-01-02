@@ -57,7 +57,7 @@ try {
 const descendants = node => !node || typeof node !== "object" ? [] :
   [node, ...[node.props?.view, node.props?.danger, node.props?.children].flat(Infinity).flatMap(descendants)];
 const text = node => typeof node === "string" ? node : Array.isArray(node) ? node.map(text).join("") : text(node?.props?.children ?? "");
-const sources = [{ id: 1, name: "測試來源甲", kind: "GENERAL", isActive: true }, { id: 2, name: "測試來源乙", kind: "GENERAL", isActive: true }, {id:3,name:"永全",kind:"VENDOR",isActive:true,sortOrder:2,conditions:"滿額免運",paymentTerms:"月結30天"}, {id:4,name:"其他",kind:"VENDOR",isActive:true,sortOrder:3,conditions:"",paymentTerms:""}];
+const sources = [{ id: 1, name: "測試來源甲", kind: "GENERAL", isActive: true }, { id: 2, name: "測試來源乙", kind: "GENERAL", isActive: true }, {id:3,name:"永全",kind:"VENDOR",isActive:true,sortOrder:2,conditions:"滿額免運",paymentTerms:"月結30天"}, {id:5,name:"其他",kind:"VENDOR",isActive:true},{id:4,name:"嘉品",kind:"VENDOR",isActive:true,sortOrder:3,conditions:"",paymentTerms:""}];
 const order = sourceId => ({ id: sourceId * 10, sourceId, sourceName: sources[sourceId - 1].name, sourceKind: "GENERAL",
   status: "DRAFT", storedStatus: "DRAFT", version: 1, revision: 0, plannedSendDate: null, note: "", createdAt: "2026-10-21T00:00:00Z",
   sentAt: null, lines: [], receipts: [], revisions: [] });
@@ -264,22 +264,23 @@ test("receipt dialog excludes fully received products and retains only outstandi
  assert.equal(rows.some(r=>r.itemCode==="DONE"),false,"completed line absent in receipt UI");
 });
 
-test("廠商 opens a vendor's draft in place: searchable tabs, Other last, no 進入廠商 step",async()=>{
- const page=mount((path,options)=>path==="/orders/30"||path==="/orders/40"?{...order(1),id:Number(path.split("/")[2]),sourceId:Number(path.split("/")[2])/10,sourceName:Number(path.split("/")[2])===30?"永全":"其他",sourceKind:"VENDOR"}:
+test("廠商 opens a vendor's draft in place: searchable tabs, no legacy Other, no 進入廠商 step",async()=>{
+ const page=mount((path,options)=>path==="/orders/30"||path==="/orders/40"?{...order(1),id:Number(path.split("/")[2]),sourceId:Number(path.split("/")[2])/10,sourceName:Number(path.split("/")[2])===30?"永全":"嘉品",sourceKind:"VENDOR"}:
   path.startsWith("/orders?sourceId=")?[{...order(1),id:Number(new URLSearchParams(path.split("?")[1]).get("sourceId"))*10}]:normalTransport(path,options));
  await page.tick();page.click("廠商");await page.tick();
- const vendorTabs=()=>page.nodes.filter(n=>n.props?.role==="tab"&&["永全","其他"].includes(text(n)));
- assert.deepEqual(vendorTabs().map(text),["永全","其他"]);
+ assert.ok(!page.nodes.some(n=>n.props?.role==="tab"&&text(n)==="其他"));
+ const vendorTabs=()=>page.nodes.filter(n=>n.props?.role==="tab"&&["永全","嘉品"].includes(text(n)));
+ assert.deepEqual(vendorTabs().map(text),["永全","嘉品"]);
  assert.deepEqual(page.selectedTabs,["廠商","永全"]);
  assert.equal(page.grid.readOnly,false,"the vendor's draft is editable right under the tabs");
  assert.equal(page.nodes.some(n=>n.type==="button"&&text(n)==="進入廠商"),false);
  // 使用者 2026-12-28：廠商從供應商頁加入與修改，叫貨頁不再新增或修改廠商。
  assert.equal(page.nodes.some(n=>n.type==="button"&&["修改廠商","＋ 新增廠商"].includes(text(n))),false);
- page.click("其他");await page.tick();
- assert.deepEqual(page.selectedTabs,["廠商","其他"]);
+ page.click("嘉品");await page.tick();
+ assert.deepEqual(page.selectedTabs,["廠商","嘉品"]);
  const q=page.nodes.find(n=>n.props?.["aria-label"]==="速查廠商");
  assert.ok(q);q.props.onChange("查無");page.render();
- assert.deepEqual(vendorTabs().map(text),["其他"],"Other stays visible on right even with a no-match search");
+ assert.deepEqual(vendorTabs().map(text),[],"unmatched vendors are hidden");
 });
 
 test("a double-submitted receipt is recorded once while the first save is in flight",async()=>{
@@ -490,4 +491,11 @@ test("a failed line delete is reported as 刪除失敗 and rethrown so the grid 
  assert.equal(await page.grid.confirmDelete({id:1,itemName:"測試",vendorItemName:""}),true);
  await assert.rejects(()=>page.grid.onDelete({id:1,itemName:"測試",vendorItemName:""}));
  assert.ok(globalThis.orderingPageErrors.some(m=>String(m).startsWith("刪除失敗，請再試一次")));
+});
+
+test("管理來源 opens existing supplier list",async()=>{
+ let opened=false;
+ const page=mount(normalTransport,{onOpenSupplierList:()=>{opened=true}});
+ await page.tick();page.click("管理來源");await page.tick();page.click("＋ 新增來源");
+ assert.ok(opened);
 });
