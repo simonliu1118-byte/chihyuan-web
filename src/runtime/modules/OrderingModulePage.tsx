@@ -17,6 +17,7 @@ export function OrderingModulePage({ role, canRestock, canOpenItem, canCnPurchas
   const [section, setSection] = useState<Section>("ordering");
   const [suppliersOpened, setSuppliersOpened] = useState(false);
   const [supplierFocus, setSupplierFocus] = useState<{ id: number } | null>(null);
+  const [listRequest, setListRequest] = useState(0);
   const openSuppliers = () => { setSection("suppliers"); setSuppliersOpened(true); };
   // 從通知打開補貨建議時回到叫貨頁籤。
   useEffect(() => {
@@ -36,8 +37,8 @@ export function OrderingModulePage({ role, canRestock, canOpenItem, canCnPurchas
       onChange={key => { if (key === "suppliers") openSuppliers(); else setSection(key); }} />
     <div hidden={section !== "ordering"}>
       <OrderingPage canRestock={canRestock} canOpenItem={canOpenItem} canCnPurchase={canCnPurchase}
-        shown={section === "ordering"} onOpenSupplier={id => { setSupplierFocus({ id }); openSuppliers(); }} />
+        shown={section === "ordering"} onOpenSupplierList={role==="SUPER_ADMIN"?()=>{setSupplierFocus(null);setListRequest(n=>n+1);openSuppliers()}:undefined} onOpenSupplier={id => { setSupplierFocus({ id }); openSuppliers(); }} />
     </div>
-    {suppliersOpened ? <div hidden={section !== "suppliers"}><SupplierPage role={role} canViewOrders={canPurchaseOrders} focus={supplierFocus} /></div> : null}
+    {suppliersOpened ? <div hidden={section !== "suppliers"}><SupplierPage role={role} canViewOrders={canPurchaseOrders} focus={supplierFocus} listRequest={listRequest} /></div> : null}
   </div>;
 }

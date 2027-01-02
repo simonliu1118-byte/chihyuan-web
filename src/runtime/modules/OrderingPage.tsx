@@ -135,8 +135,8 @@ function OrderingRestockJob({open,onClose,canOpenItem}:{open:boolean;onClose:()=
   <div className="cy-restock-panel"><RestockAssist job={job} canOpenItem={canOpenItem} canOrdering/></div>
  </SidePanel>:null;
 }
-export function OrderingPage({canRestock=false,canOpenItem=false,canCnPurchase=false,shown:sectionShown=true,onOpenSupplier}:{canRestock?:boolean;canOpenItem?:boolean;canCnPurchase?:boolean;
- /** 叫貨頁籤正在顯示；從供應商頁籤回來時重讀廠商。 */shown?:boolean;onOpenSupplier?:(supplierId:number)=>void}={}){
+export function OrderingPage({canRestock=false,canOpenItem=false,canCnPurchase=false,shown:sectionShown=true,onOpenSupplierList,onOpenSupplier}:{canRestock?:boolean;canOpenItem?:boolean;canCnPurchase?:boolean;
+ /** 叫貨頁籤正在顯示；從供應商頁籤回來時重讀廠商。 */shown?:boolean;onOpenSupplierList?:()=>void;onOpenSupplier?:(supplierId:number)=>void}={}){
  // 自訂中國貨採購 (user 2026-11-10): 「叫貨明細｜採購」 inside a sent 自訂中國貨 叫貨單.
  const [orderView_,setOrderView]=useState<"lines"|"purchase">("lines"),cnDirty=useRef(false);
  const [sources,setSources]=useState<OrderingSource[]>([]),[list,setList]=useState<OrderingListRow[]>([]),[pending,setPending]=useState<OrderingPendingLine[]>([]);
@@ -155,7 +155,7 @@ export function OrderingPage({canRestock=false,canOpenItem=false,canCnPurchase=f
  const [sharingExcel,setSharingExcel]=useState(false);
  const headerDirtyRef=useRef({date:false,note:false});
  const headerEditRevisions=useRef({date:0,note:0});
- const [sourceForm,setSourceForm]=useState<{id?:number;name:string;conditions:string;paymentTerms:string;note:string;sortOrder?:number}|null>(null);
+ const [sourceForm,setSourceForm]=useState<{id:number;name:string;conditions:string;paymentTerms:string;note:string;sortOrder?:number}|null>(null);
  const [sourceFilter,setSourceFilter]=useState<readonly string[]>([]);
  const [manageSources,setManageSources]=useState(false);
  const [restockOpen,setRestockOpen]=useState(false);
@@ -228,7 +228,7 @@ export function OrderingPage({canRestock=false,canOpenItem=false,canCnPurchase=f
   setMobileListMode(selected?.storedStatus==="DRAFT"?"drafts":"history");pane.close();
  }
  const source=sources.find(x=>x.id===tab);
- const active=sources.filter(x=>x.isActive),vendors=active.filter(x=>x.kind==="VENDOR");
+ const active=sources.filter(x=>x.isActive),vendors=active.filter(x=>x.kind==="VENDOR"&&(x.name!=="其他"||x.supplier));
  // The history list keeps the filters the user typed; drafts are never listed there.
  const listQuery=useRef("history=1");
  async function refreshLists(){const [b,c]=await Promise.all([call<OrderingListRow[]>("/orders?"+listQuery.current),call<OrderingPendingLine[]>("/pending")]);setList(b);setPending(c);void refreshVendorStatus()}
@@ -381,7 +381,6 @@ export function OrderingPage({canRestock=false,canOpenItem=false,canCnPurchase=f
    if(sourceForm.id){const original=sources.find(x=>x.id===sourceForm.id);
     await call("/sources/"+sourceForm.id,"PATCH",{name:sourceForm.name,conditions:sourceForm.conditions,paymentTerms:sourceForm.paymentTerms,note:sourceForm.note,sortOrder:sourceForm.sortOrder??original?.sortOrder??0});
    }
-   else await call("/sources","POST",{name:sourceForm.name,conditions:sourceForm.conditions,paymentTerms:sourceForm.paymentTerms,note:sourceForm.note});
    setSourceForm(null);await refresh();void refreshLists().catch(e=>setError(errorOf(e)));
   }catch(err){setError(errorOf(err))}finally{setBusy(false)}}
  function editReceipt(target:OrderingReceipt,order:DisplayOrder){
@@ -552,8 +551,6 @@ export function OrderingPage({canRestock=false,canOpenItem=false,canCnPurchase=f
  const orderedVendors=useMemo(()=>{
   const priorities=new Map(vendorTabOrder.map((id,i)=>[id,i]));
   return vendors.slice().sort((a,b)=>{
-   if(a.name==="其他")return 1;
-   if(b.name==="其他")return -1;
    const rankA=priorities.get(a.id),rankB=priorities.get(b.id);
    if(rankA!==undefined&&rankB!==undefined)return rankA-rankB;
    if(rankA!==undefined)return -1;
@@ -561,8 +558,6 @@ export function OrderingPage({canRestock=false,canOpenItem=false,canCnPurchase=f
    return a.sortOrder-b.sortOrder||a.id-b.id;
   });
  },[vendors,vendorTabOrder]);
- const movableVendors=orderedVendors.filter(x=>x.name!=="其他");
- const vendorOther=orderedVendors.find(x=>x.name==="其他");
  const activeVendorId=vendorAll?current?.sourceId??vendorSelected:null;
  async function chooseVendor(id:number){if(id===current?.sourceId&&vendorAll)return;await openDraft(id);void refreshVendorStatus()}
  async function savePersonalVendorOrder(ids:number[]){
@@ -572,7 +567,7 @@ export function OrderingPage({canRestock=false,canOpenItem=false,canCnPurchase=f
  }
  function moveVendor(id:number,targetId:number){
   if(id===targetId)return;
-  const ids=movableVendors.map(x=>x.id),from=ids.indexOf(id),to=ids.indexOf(targetId);
+  const ids=orderedVendors.map(x=>x.id),from=ids.indexOf(id),to=ids.indexOf(targetId);
   if(from<0||to<0)return;
   ids.splice(from,1);ids.splice(to,0,id);
   void savePersonalVendorOrder(ids);
@@ -861,13 +856,11 @@ export function OrderingPage({canRestock=false,canOpenItem=false,canCnPurchase=f
         <span className="cy-ordering-vendor-legend" aria-hidden="true">{VENDOR_DOTS.map(([key,tone,label])=><span key={key}><span className="cy-status-dot" data-tone={tone}/>{label==="已送出待到貨"?"待到貨":label==="有草稿"?"草稿":label}</span>)}</span>
        </div>
        <div className="cy-ordering-vendor-pills" role="tablist" aria-label="廠商（拖曳調整自己的順序）">
-        {movableVendors.filter(v=>v.name.toLocaleLowerCase().includes(vendorQuery.trim().toLocaleLowerCase())).map(v=><button type="button" role="tab" key={v.id} className={activeVendorId===v.id?"active":""} aria-selected={activeVendorId===v.id}
+        {orderedVendors.filter(v=>v.name.toLocaleLowerCase().includes(vendorQuery.trim().toLocaleLowerCase())).map(v=><button type="button" role="tab" key={v.id} className={activeVendorId===v.id?"active":""} aria-selected={activeVendorId===v.id}
          draggable={!busy} title="拖曳調整自己的廠商順序" onDragStart={e=>{vendorDragging.current=v.id;e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("text/plain",String(v.id))}}
          onDragOver={e=>{if(vendorDragging.current!==null)e.preventDefault()}} onDrop={e=>{e.preventDefault();if(vendorDragging.current!==null)moveVendor(vendorDragging.current,v.id);vendorDragging.current=null}}
-         onDragEnd={()=>{vendorDragging.current=null}} onKeyDown={e=>{if(!e.altKey)return;const ix=movableVendors.findIndex(x=>x.id===v.id),target=movableVendors[ix+(e.key==="ArrowLeft"?-1:e.key==="ArrowRight"?1:0)];if(target&&target.id!==v.id){e.preventDefault();moveVendor(v.id,target.id)}}}
+         onDragEnd={()=>{vendorDragging.current=null}} onKeyDown={e=>{if(!e.altKey)return;const ix=orderedVendors.findIndex(x=>x.id===v.id),target=orderedVendors[ix+(e.key==="ArrowLeft"?-1:e.key==="ArrowRight"?1:0)];if(target&&target.id!==v.id){e.preventDefault();moveVendor(v.id,target.id)}}}
          onClick={()=>void chooseVendor(v.id)}>{v.name}<VendorDots status={vendorStatus.get(v.id)}/></button>)}
-        {vendorOther?<><span className="cy-ordering-vendor-sep" aria-hidden="true"/>
-         <button type="button" role="tab" className={activeVendorId===vendorOther.id?"active":""} aria-selected={activeVendorId===vendorOther.id} onClick={()=>void chooseVendor(vendorOther.id)}>其他<VendorDots status={vendorStatus.get(vendorOther.id)}/></button></>:null}
        </div>
       </div>
       {current&&current.sourceId===activeVendorId?orderView:busy?<Loading/>:!orderedVendors.length?<p className="cy-op-empty">目前沒有可使用的廠商來源。</p>:null}
@@ -879,7 +872,7 @@ export function OrderingPage({canRestock=false,canOpenItem=false,canCnPurchase=f
     <div className="cy-ordering-source-management">
      <div className="cy-ordering-source-toolbar">
       <button type="button" className="cy-op-button" onClick={()=>setHiddenSourcesOpen(true)}>查看已隱藏來源（{hiddenSources.length}）</button>
-      <button type="button" className="cy-op-button primary" onClick={()=>setSourceForm({name:"",conditions:"",paymentTerms:"",note:""})}>＋ 新增來源</button>
+      <button type="button" className="cy-op-button primary" disabled={busy||!onOpenSupplierList} onClick={()=>{setManageSources(false);onOpenSupplierList?.()}}>＋ 新增來源</button>
      </div>
      {compact?<CompactTable label="叫貨來源" columns={[{key:"grip",label:"",width:32,align:"center"},{key:"no",label:"#",width:28,align:"center"},{key:"name",label:"名稱"},{key:"state",label:"狀態",width:86,align:"center"},{key:"act",label:"操作",width:38,align:"center"}]}
       rows={orderedSources.map((s,i)=>({key:s.id,label:s.name,attributes:sourceOrder.target(s.id),cells:{grip:sourceOrder.handle(s.id,s.name),no:i+1,name:s.name,state:<StatusToggle checked={s.isActive} label={"隱藏 "+s.name} disabled={busy} onChange={()=>void updateVisibility(s)}/>,act:sourceActions(s)},
@@ -908,7 +901,7 @@ export function OrderingPage({canRestock=false,canOpenItem=false,canCnPurchase=f
      <td data-label="狀態" className="cy-ordering-source-center"><StatusToggle checked={s.isActive} offText="已隱藏" label={"恢復 "+s.name} disabled={busy} onChange={()=>void updateVisibility(s)}/></td></tr>)}</tbody>
     </table>}{!compact&&!hiddenSources.length?<p className="cy-op-empty">目前沒有已隱藏的來源。</p>:null}</div>
   </Dialog>:null}
-  {sourceForm?<Dialog size="medium" showCloseButton={false} open title={sourceForm.id?"修改叫貨來源":"新增叫貨來源"} onClose={()=>setSourceForm(null)} footer={<div className="cy-dialog-action-row"><button type="button" className="cy-op-button" onClick={()=>setSourceForm(null)}>取消</button><button type="submit" form="cy-ordering-source-form" className="cy-op-button primary" disabled={busy}>儲存</button></div>}><form id="cy-ordering-source-form" onKeyDown={enterAdvancesFields} onSubmit={e=>void saveSource(e)}>
+  {sourceForm?<Dialog size="medium" showCloseButton={false} open title="修改叫貨來源" onClose={()=>setSourceForm(null)} footer={<div className="cy-dialog-action-row"><button type="button" className="cy-op-button" onClick={()=>setSourceForm(null)}>取消</button><button type="submit" form="cy-ordering-source-form" className="cy-op-button primary" disabled={busy}>儲存</button></div>}><form id="cy-ordering-source-form" onKeyDown={enterAdvancesFields} onSubmit={e=>void saveSource(e)}>
     <FormSection>
      <Field label="名稱" size="m" required><input className="cy-op-input" maxLength={40} required value={sourceForm.name} onChange={e=>setSourceForm(s=>s?{...s,name:e.target.value}:s)}/></Field>
      <Field label="叫貨條件" size="m"><input className="cy-op-input" maxLength={500} value={sourceForm.conditions} onChange={e=>setSourceForm(s=>s?{...s,conditions:e.target.value}:s)}/></Field>

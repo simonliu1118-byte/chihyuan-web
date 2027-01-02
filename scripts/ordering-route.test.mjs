@@ -30,9 +30,9 @@ function fixture(role="SUPER_ADMIN"){
 test("permission gate and idempotent source seed",async()=>{
  const denied=fixture("USER");try{assert.equal((await denied.call("/sources")).status,403)}finally{denied.sql.close()}
  const {sql,call}=fixture();try{
-  const first=await call("/sources");assert.equal(first.status,200,JSON.stringify(first.body));assert.equal(first.body.data.length,22);
-  assert.equal((await call("/sources")).body.data.length,22);
-  assert.equal(sql.prepare("SELECT COUNT(*) n FROM ordering_sources").get().n,22);
+  const first=await call("/sources");assert.equal(first.status,200,JSON.stringify(first.body));assert.equal(first.body.data.length,21);assert.ok(!first.body.data.some(x=>x.name==="其他"));
+  assert.equal((await call("/sources")).body.data.length,21);
+  assert.equal(sql.prepare("SELECT COUNT(*) n FROM ordering_sources").get().n,21);
   assert.equal(first.body.data.find(x=>x.name==="東昇").conditions,"滿$5000免運費");
  }finally{sql.close()}
 });

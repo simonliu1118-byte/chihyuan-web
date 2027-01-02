@@ -35,7 +35,7 @@ const purchaserLabel = (row: SupplierSummary) => row.purchaserName || row.purcha
  * 網站只能改叫貨條件與備註（小藍三角）。
  * 叫貨的廠商從這裡加入、移除或停止（V0.34.43，使用者 2026-12-28）；`focus` 是叫貨頁「供應商資料」要打開的那一家。
  */
-export function SupplierPage({ role, canViewOrders = false, focus = null }: { role: Role; canViewOrders?: boolean; focus?: { id: number } | null }) {
+export function SupplierPage({ role, canViewOrders = false, focus = null, listRequest = 0 }: { role: Role; listRequest?: number; canViewOrders?: boolean; focus?: { id: number } | null }) {
   const admin = role !== "USER";
   const [rows, setRows] = useState<readonly SupplierSummary[] | null>(null);
   const [query, setQuery] = useState("");
@@ -109,6 +109,10 @@ export function SupplierPage({ role, canViewOrders = false, focus = null }: { ro
     pane.open();
   }, [busy, pane]);
 
+  useEffect(() => {
+    if (!listRequest) return;
+    setQuery(""); setFilter([]); pane.close();
+  }, [listRequest]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (focus) select(focus.id); }, [focus]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const startEdit = () => { if (!selected) return; setNote(selected.siteNote); setConditions(selected.ordering?.conditions ?? ""); setEditing(true); };
